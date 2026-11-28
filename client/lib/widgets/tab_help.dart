@@ -202,6 +202,73 @@ class TabHelpButtons extends StatelessWidget {
   }
 }
 
+/// [TabHelpButtons] as rows for a phone's ⋯ sheet (row 71): the walkthrough
+/// and the how-to video, each only where the tab has one. [onPicked] runs
+/// first (the sheet closes), then the walkthrough or video starts.
+class TabHelpItems extends StatelessWidget {
+  const TabHelpItems({
+    super.key,
+    required this.module,
+    required this.label,
+    required this.api,
+    required this.session,
+    required this.onPicked,
+  });
+
+  final String module;
+  final String label;
+  final ApiClient api;
+  final Session session;
+  final VoidCallback onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    final any = tabTours.keys.any(
+      (k) => k == module || k.startsWith('$module/'),
+    );
+    // The page's context, not the sheet's: the sheet is gone by then.
+    final page = Navigator.of(context, rootNavigator: true).context;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (any)
+          ListTile(
+            key: const Key('tab-help-tour-item'),
+            leading: const Icon(Icons.help_outline),
+            title: Text('Walk me through $label'),
+            onTap: () {
+              onPicked();
+              final key = tourKeyFor(module, openTabs());
+              if (key == null) return;
+              final tour = tabTours[key]!;
+              startTour(
+                page,
+                steps: tour.steps,
+                onEnd: () => _markSeen(session, key, tour.version),
+              );
+            },
+          ),
+        FutureBuilder<Map<String, HelpVideo>>(
+          future: helpVideos(api),
+          builder: (context, snap) {
+            final video = snap.data?[module];
+            if (video == null) return const SizedBox.shrink();
+            return ListTile(
+              key: const Key('tab-help-video-item'),
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text('Watch how $label works'),
+              onTap: () {
+                onPicked();
+                playHelpVideo(page, video, label: label);
+              },
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
 /// One line under the title the first time a tab is opened, or after its
 /// walkthrough gained steps. It never starts the walkthrough by itself:
 /// somebody may have come to do a job.

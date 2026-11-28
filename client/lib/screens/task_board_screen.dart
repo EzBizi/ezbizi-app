@@ -27,6 +27,7 @@ import '../widgets/async_body.dart';
 import '../widgets/colour_field.dart';
 import '../widgets/search_picker.dart';
 import '../widgets/side_panel.dart';
+import '../widgets/tab_help.dart';
 import '../widgets/status_pill.dart';
 import 'task_board_activity.dart';
 import 'task_board_automate.dart';
@@ -3930,6 +3931,15 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         key: const Key('board-menu-sheet'),
         shrinkWrap: true,
         children: [
+          // Help and the how-to video, off the phone's header (row 71).
+          TabHelpItems(
+            module: 'tasks',
+            // The server's name for the tab, never a literal.
+            label: widget.session.me?.modules?.where((m) => m.key == 'tasks').firstOrNull?.label ?? '',
+            api: widget.api,
+            session: widget.session,
+            onPicked: () => Navigator.of(sheet).pop(),
+          ),
           for (final w in items)
             if (w is MenuItemButton)
               Listener(
