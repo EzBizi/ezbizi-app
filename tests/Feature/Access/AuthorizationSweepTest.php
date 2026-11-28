@@ -177,6 +177,7 @@ class AuthorizationSweepTest extends TestCase
         'GET api/v1/email/mailboxes/{mailbox}/messages/{message}/file' => '404: abort(404) in the action, file or provider state the builder does not create',
         'GET api/v1/suggestions/{suggestion}/files/{index}' => '404: abort(404) in the action, file or provider state the builder does not create',
         'GET api/v1/chat/chats/{chat}' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
+        'GET api/v1/chat/chats/{chat}/changes' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
         'GET api/v1/chat/chats/{chat}/media' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
         'GET api/v1/chat/chats/{chat}/messages' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
         'GET api/v1/chat/messages/{chatMessage}/info' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',

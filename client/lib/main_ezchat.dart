@@ -25,6 +25,7 @@ import 'screens/phone/chat/chat_calls_list.dart';
 import 'screens/phone/chat/chat_tab.dart';
 import 'screens/phone/chat/chat_thread.dart';
 import 'screens/update_required_screen.dart';
+import 'widgets/user_avatar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -149,27 +150,10 @@ class _EzChatHomeState extends State<EzChatHome> {
     return Scaffold(
       bottomNavigationBar: !mayChat || _inChat
           ? null
-          : NavigationBar(
+          : _PillBar(
               key: const ValueKey('ezchat-bar'),
-              selectedIndex: _tab,
-              onDestinationSelected: (i) => setState(() => _tab = i),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
-                  selectedIcon: Icon(Icons.chat_bubble),
-                  label: 'Chats',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.call_outlined),
-                  selectedIcon: Icon(Icons.call),
-                  label: 'Calls',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
-                  label: 'You',
-                ),
-              ],
+              index: _tab,
+              onTap: (i) => setState(() => _tab = i),
             ),
       body: SafeArea(
         child: mayChat
@@ -183,7 +167,14 @@ class _EzChatHomeState extends State<EzChatHome> {
                   ),
                   // Built when first opened, so it reads fresh calls then.
                   if (_tab == 1)
-                    ChatCallsList(api: widget.api)
+                    ChatCallsList(
+                      api: widget.api,
+                      // The (i) on a call opens its chat, on the Chats tab.
+                      onOpenChat: (id) {
+                        setState(() => _tab = 0);
+                        ChatTab.openFromNotification('chat:$id');
+                      },
+                    )
                   else
                     const SizedBox(),
                   _You(session: widget.session),
@@ -224,6 +215,82 @@ class _EzChatHomeState extends State<EzChatHome> {
 }
 
 /// You: who is signed in, light or dark, and signing out.
+/// Chats · Calls · You as a floating pill, as WhatsApp's bar on iOS.
+class _PillBar extends StatelessWidget {
+  const _PillBar({super.key, required this.index, required this.onTap});
+
+  final int index;
+  final ValueChanged<int> onTap;
+
+  static const _items = [
+    (Icons.chat_bubble_outline, Icons.chat_bubble, 'Chats'),
+    (Icons.call_outlined, Icons.call, 'Calls'),
+    (Icons.person_outline, Icons.person, 'You'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+        child: Material(
+          color: scheme.surfaceContainerHigh,
+          elevation: 3,
+          shadowColor: scheme.shadow.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(36),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              children: [
+                for (final (i, item) in _items.indexed)
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(30),
+                      onTap: () => onTap(i),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: i == index
+                              ? scheme.secondaryContainer
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              i == index ? item.$2 : item.$1,
+                              color: i == index
+                                  ? scheme.onSecondaryContainer
+                                  : scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.$3,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: i == index
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _You extends StatelessWidget {
   const _You({required this.session});
 
@@ -238,21 +305,61 @@ class _You extends StatelessWidget {
       key: const ValueKey('ezchat-you'),
       padding: const EdgeInsets.all(16),
       children: [
-        Text('You', style: theme.textTheme.headlineSmall),
-        const SizedBox(height: 12),
-        Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: theme.colorScheme.primaryContainer,
-              foregroundColor: theme.colorScheme.onPrimaryContainer,
-              child: Text(me.name.isEmpty ? '?' : me.name[0].toUpperCase()),
-            ),
-            title: Text(me.name),
-            subtitle: Text(me.email),
+        Text(
+          'You',
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 16),
+        // A big photo with the online dot, name and email under it (WhatsApp's
+        // You tab, Jose's reference 11-28).
+        Center(
+          child: Stack(
+            children: [
+              UserAvatar(
+                key: const ValueKey('ezchat-you-photo'),
+                api: session.api,
+                userId: me.id,
+                name: me.name,
+                hasAvatar: me.hasAvatar,
+                radius: 52,
+              ),
+              Positioned(
+                right: 4,
+                bottom: 4,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: theme.colorScheme.surface,
+                      width: 3,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
+        Text(
+          me.name,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Text(
+          me.email,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 20),
         Card(
           margin: EdgeInsets.zero,
           child: SwitchListTile(

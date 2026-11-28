@@ -115,6 +115,7 @@ class ChatController extends Controller
                 'unread' => (int) ($unread[$chat->id] ?? 0),
                 'marked_unread' => $member->marked_unread,
                 'pinned' => $member->pinned_at !== null,
+                'favorite' => $member->favorite_at !== null,
                 'archived' => $member->archived_at !== null,
                 'muted' => $member->isMuted(),
                 'activity_at' => ($last?->created_at ?? $chat->created_at)?->toIso8601ZuluString('microsecond'),
@@ -203,7 +204,7 @@ class ChatController extends Controller
     {
         $me = $request->user();
         $member = $this->member($chat, $me);
-        $chat->load('activeMembers.user:id,name,email');
+        $chat->load(['activeMembers.user:id,name,email,role_id', 'activeMembers.user.role:id,name']);
         $online = $this->pulse->online($chat->activeMembers->pluck('user_id')->all());
 
         return response()->json(['data' => [
@@ -216,6 +217,7 @@ class ChatController extends Controller
             'muted' => $member->isMuted(),
             'muted_until' => $member->muted_until?->toIso8601String(),
             'pinned' => $member->pinned_at !== null,
+            'favorite' => $member->favorite_at !== null,
             'archived' => $member->archived_at !== null,
             'media_count' => $this->visible($chat, $member)->whereIn('kind', ['image', 'video', 'file', 'audio'])->count(),
             'starred_count' => $this->visible($chat, $member)->whereJsonContains('starred_by', $me->id)->count(),
@@ -223,11 +225,34 @@ class ChatController extends Controller
                 'id' => $m->user_id,
                 'name' => $m->user?->name,
                 'email' => $m->user?->email,
+                // The role line under a member's name (WhatsApp's "about").
+                'role' => $m->user?->role?->name,
                 'is_admin' => $m->is_admin,
                 'online' => in_array($m->user_id, $online, true),
                 'last_seen' => $this->pulse->lastSeen($m->user_id),
             ])->sortBy(fn ($m) => [$m['id'] !== $me->id, ! $m['is_admin'], $m['name']])->values(),
         ]]);
+    }
+
+    /** GET chat/chats/{chat}/changes — WhatsApp's "View member changes": who joined, was added, removed or left. */
+    public function changes(Request $request, Chat $chat): JsonResponse
+    {
+        $me = $request->user();
+        $this->member($chat, $me);
+        $rows = $chat->messages()->where('kind', 'system')->with('sender:id,name')
+            ->latest('created_at')->limit(200)->get()
+            ->filter(fn (ChatMessage $m) => in_array($m->meta['event'] ?? null, ['created', 'added', 'removed', 'left'], true))
+            ->map(fn (ChatMessage $m) => [
+                'id' => $m->id,
+                'event' => $m->meta['event'] ?? null,
+                'by_id' => $m->sender_id,
+                'by' => $m->sender?->name,
+                'user_id' => $m->meta['user_id'] ?? null,
+                'name' => $m->meta['name'] ?? null,
+                'at' => $m->created_at?->toIso8601ZuluString(),
+            ])->values();
+
+        return response()->json(['data' => $rows]);
     }
 
     /** PATCH chat/chats/{chat} — group name, description, who may send (admins). */
@@ -359,6 +384,7 @@ class ChatController extends Controller
         $member = $this->member($chat, $me);
         $input = $request->validate([
             'pinned' => ['sometimes', 'boolean'],
+            'favorite' => ['sometimes', 'boolean'],
             'archived' => ['sometimes', 'boolean'],
             // Hours; 0 unmutes, -1 is "always".
             'mute_hours' => ['sometimes', 'integer', 'min:-1', 'max:8760'],
@@ -373,6 +399,9 @@ class ChatController extends Controller
 
         if (array_key_exists('pinned', $input)) {
             $member->pinned_at = $input['pinned'] ? now() : null;
+        }
+        if (array_key_exists('favorite', $input)) {
+            $member->favorite_at = $input['favorite'] ? now() : null;
         }
         if (array_key_exists('archived', $input)) {
             $member->archived_at = $input['archived'] ? now() : null;

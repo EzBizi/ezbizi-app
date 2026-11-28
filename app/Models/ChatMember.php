@@ -17,7 +17,7 @@ class ChatMember extends Model implements StatesRetention
 
     protected $fillable = [
         'organization_id', 'chat_id', 'user_id', 'is_admin', 'delivered_at', 'read_at',
-        'cleared_at', 'pinned_at', 'archived_at', 'muted_until', 'marked_unread', 'left_at',
+        'cleared_at', 'pinned_at', 'favorite_at', 'archived_at', 'muted_until', 'marked_unread', 'left_at',
     ];
 
     // Receipts compare with message created_at to the microsecond.
@@ -32,6 +32,7 @@ class ChatMember extends Model implements StatesRetention
             'read_at' => 'datetime',
             'cleared_at' => 'datetime',
             'pinned_at' => 'datetime',
+            'favorite_at' => 'datetime',
             'archived_at' => 'datetime',
             'muted_until' => 'datetime',
             'left_at' => 'datetime',

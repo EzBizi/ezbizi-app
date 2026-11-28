@@ -74,12 +74,11 @@ void main() {
     expect(find.byKey(const ValueKey('chat-row-c-1')), findsOneWidget);
   });
 
-  // Design 213 B1: a technician's hands are busy. On a phone the thread
-  // offers one-tap replies and a hold-to-talk mic; a desk keeps its plain
-  // composer.
+  // Jose 11-28: no canned replies ("we dont need the templates"). The
+  // composer is WhatsApp's: + | field with the emoji inside | camera | mic.
   for (final phone in [true, false]) {
     testWidgets(
-      'quick replies ${phone ? 'send in one tap on a phone' : 'stay off a desk'}',
+      'no quick replies; the composer is WhatsApp\'s on a ${phone ? 'phone' : 'desk'}',
       (tester) async {
         final fake = _Fake();
         await _pump(
@@ -89,17 +88,21 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
         await tester.pumpAndSettle();
-        final onMyWay = find.byKey(const ValueKey('chat-quick-On my way'));
-        expect(onMyWay, phone ? findsOneWidget : findsNothing);
+        expect(find.text('On my way'), findsNothing);
         expect(find.byKey(const ValueKey('chat-mic-hold')), findsOneWidget);
-        if (!phone) return;
-        await tester.tap(onMyWay);
-        await tester.pumpAndSettle();
-        expect(fake.sent.last['body'], 'On my way');
-        // Typing hides them; the field is the message.
-        await tester.enterText(find.byKey(const ValueKey('chat-input')), 'Hi');
-        await tester.pump();
-        expect(onMyWay, findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('chat-input')),
+            matching: find.byKey(const ValueKey('chat-emoji')),
+          ),
+          findsOneWidget,
+          reason: 'the emoji button sits inside the field',
+        );
+        expect(find.byKey(const ValueKey('chat-wallpaper')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('chat-call-menu')),
+          phone ? findsOneWidget : findsNothing,
+        );
       },
     );
   }
@@ -280,6 +283,69 @@ void main() {
     expect(find.text('You have not blocked anyone.'), findsOneWidget);
   });
 
+  // Jose's WhatsApp reference (11-28): All / Unread / Favorites / Groups.
+  testWidgets('the Favorites chip shows only favorite chats', (tester) async {
+    final fake = _Fake();
+    fake.chats[1]['favorite'] = true;
+    await _pump(tester, fake, size: const Size(390, 800));
+    await tester.tap(find.byKey(const ValueKey('chat-filter-favorites')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-row-c-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-row-c-1')), findsNothing);
+  });
+
+  // Group info as WhatsApp: Members (role line, Admin, member changes),
+  // Media, Settings.
+  testWidgets('group info splits into Members, Media and Settings', (
+    tester,
+  ) async {
+    final fake = _Fake()
+      ..members = [
+        {
+          'id': 'u-1',
+          'name': 'Jose Silva',
+          'is_admin': true,
+          'role': 'Administrator',
+        },
+        {
+          'id': 'u-2',
+          'name': 'Ana Ruiz',
+          'is_admin': false,
+          'role': 'Dispatcher',
+        },
+      ];
+    fake.chats.first['type'] = 'group';
+    fake.chats.first['name'] = 'Crew';
+    await _pump(tester, fake, size: const Size(390, 800));
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-header')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('chat-info-sections')), findsOneWidget);
+    expect(find.text('Dispatcher'), findsOneWidget);
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-exit-group')), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('chat-member-changes')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-member-changes')));
+    await tester.pumpAndSettle();
+    expect(find.text('You added Ana Ruiz'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('chat-exit-group')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-exit-group')), findsOneWidget);
+  });
+
   testWidgets('a new group picks people, then a name, and opens', (
     tester,
   ) async {
@@ -422,6 +488,21 @@ class _Fake {
     }
     final path = request.url.path;
     final method = request.method;
+    if (path.endsWith('/changes') && method == 'GET') {
+      return _json({
+        'data': [
+          {
+            'id': 's-1',
+            'event': 'added',
+            'by_id': 'u-1',
+            'by': 'Jose Silva',
+            'user_id': 'u-2',
+            'name': 'Ana Ruiz',
+            'at': '2026-11-28T10:00:00Z',
+          },
+        ],
+      });
+    }
     if (path.endsWith('/report') && method == 'POST') {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       reports.add({

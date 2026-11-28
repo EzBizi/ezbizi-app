@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import '../../../core/api_client.dart';
 import '../../../core/session.dart';
 import '../../../core/soft_keyboard.dart';
+import '../../../core/theme.dart';
 import '../../../widgets/side_panel.dart';
 import '../../../widgets/user_avatar.dart';
 import '../../../core/client_platform.dart';
@@ -338,10 +339,11 @@ class _ChatTabState extends State<ChatTab> {
     String title, {
     VoidCallback? back,
     List<Widget> actions = const [],
+    bool large = false,
   }) {
     final theme = Theme.of(context);
     return SizedBox(
-      height: 56,
+      height: large ? 64 : 56,
       child: Row(
         children: [
           if (back != null)
@@ -355,9 +357,14 @@ class _ChatTabState extends State<ChatTab> {
           Expanded(
             child: Text(
               title,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              // A phone's list wears WhatsApp's large title (Jose, 11-28).
+              style:
+                  (large
+                          ? theme.textTheme.headlineMedium
+                          : theme.textTheme.titleLarge)
+                      ?.copyWith(
+                        fontWeight: large ? FontWeight.w700 : FontWeight.w600,
+                      ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -390,7 +397,16 @@ class _ChatTabState extends State<ChatTab> {
                     },
                   ),
             filled: true,
+            // A pill, as WhatsApp's search (the theme's outline would win).
             border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
               borderSide: BorderSide.none,
             ),
@@ -413,6 +429,7 @@ class _ChatTabState extends State<ChatTab> {
             'unread' =>
               (c['unread'] as int? ?? 0) > 0 || c['marked_unread'] == true,
             'groups' => c['type'] == 'group',
+            'favorites' => c['favorite'] == true,
             // Chats tied to a job (design 213 B1; Chat 9820ac23a).
             'jobs' => c['job'] is Map,
             _ => true,
@@ -444,6 +461,7 @@ class _ChatTabState extends State<ChatTab> {
           _paneHeader(
             context,
             archived ? 'Archived' : 'Chats',
+            large: !archived && MediaQuery.sizeOf(context).width < 760,
             back: archived ? () => setState(() => _side = _Side.chats) : null,
             actions: archived
                 ? const []
@@ -516,11 +534,13 @@ class _ChatTabState extends State<ChatTab> {
                 key: const ValueKey('chat-filters'),
                 spacing: 8,
                 children: [
-                  for (final (key, label) in const [
+                  // WhatsApp's four; Jobs too where jobs exist (not EzChat).
+                  for (final (key, label) in [
                     ('all', 'All'),
                     ('unread', 'Unread'),
-                    ('jobs', 'Jobs'),
+                    ('favorites', 'Favorites'),
                     ('groups', 'Groups'),
+                    if (!EzBiziTheme.isEzChat) ('jobs', 'Jobs'),
                   ])
                     ChoiceChip(
                       key: ValueKey('chat-filter-$key'),
@@ -817,6 +837,10 @@ class _ChatTabState extends State<ChatTab> {
         c['pinned'] == true ? 'Unpin chat' : 'Pin chat',
       ),
       (
+        c['favorite'] == true ? 'unfavorite' : 'favorite',
+        c['favorite'] == true ? 'Remove from Favorites' : 'Add to Favorites',
+      ),
+      (
         (c['unread'] as int? ?? 0) > 0 || c['marked_unread'] == true
             ? 'read'
             : 'unread',
@@ -859,6 +883,8 @@ class _ChatTabState extends State<ChatTab> {
       'unmute' => {'mute_hours': 0},
       'pin' => {'pinned': true},
       'unpin' => {'pinned': false},
+      'favorite' => {'favorite': true},
+      'unfavorite' => {'favorite': false},
       'read' => {'marked_unread': false},
       'unread' => {'marked_unread': true},
       'clear' => {'clear': true},

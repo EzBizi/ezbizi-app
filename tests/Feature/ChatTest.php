@@ -461,4 +461,26 @@ class ChatTest extends TestCase
         $this->signedInAs($this->eve)->getJson('/api/v1/chat/blocks')->assertJsonPath('data.0.id', $this->ana->id);
         $this->signedInAs($this->eve)->getJson("/api/v1/chat/chats/{$chat}/messages")->assertJsonMissing(['body' => 'Something nasty']);
     }
+
+    /** Jose's WhatsApp reference (11-28): Favorites, a role line per member, and member changes. */
+    public function test_favorites_member_roles_and_member_changes(): void
+    {
+        $g = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', [
+            'name' => 'Crew', 'user_ids' => [$this->ana->id],
+        ])->assertCreated()->json('data.id');
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$g}/members", ['user_ids' => [$this->eve->id]])->assertOk();
+        $this->signedInAs($this->bar)->deleteJson("/api/v1/chat/chats/{$g}/members/{$this->ana->id}")->assertOk();
+
+        $this->signedInAs($this->bar)->patchJson("/api/v1/chat/chats/{$g}/settings", ['favorite' => true])->assertOk();
+        $this->signedInAs($this->bar)->getJson('/api/v1/chat/chats')->assertJsonPath('data.0.favorite', true);
+        $this->signedInAs($this->eve)->getJson('/api/v1/chat/chats')->assertJsonPath('data.0.favorite', false);
+
+        $members = collect($this->signedInAs($this->bar)->getJson("/api/v1/chat/chats/{$g}")->json('data.members'))->keyBy('id');
+        $this->assertSame('Dispatch', $members[$this->eve->id]['role']);
+
+        $changes = $this->signedInAs($this->eve)->getJson("/api/v1/chat/chats/{$g}/changes")->assertOk()->json('data');
+        $this->assertSame(['removed', 'added', 'created'], array_column($changes, 'event'));
+        $this->assertSame($this->ana->name, $changes[0]['name']);
+        $this->signedInAs($this->ana)->getJson("/api/v1/chat/chats/{$g}/changes")->assertNotFound();
+    }
 }

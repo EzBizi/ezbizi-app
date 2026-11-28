@@ -126,6 +126,9 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byKey(const ValueKey('ezchat-calls')), findsOneWidget);
+    // WhatsApp's Calls tab (Jose, 11-28): round Call and Video first.
+    expect(find.byKey(const ValueKey('ezchat-calls-Call')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ezchat-calls-Video')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('ezchat-call-k1')),
       findsOneWidget,
@@ -135,6 +138,8 @@ void main() {
     await tester.tap(find.text('You'));
     await tester.pump();
     expect(find.byKey(const ValueKey('ezchat-you')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ezchat-you-photo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ezchat-blocked')), findsOneWidget);
     expect(find.byKey(const ValueKey('ezchat-sign-out')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

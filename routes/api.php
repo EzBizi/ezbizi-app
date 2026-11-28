@@ -2906,6 +2906,7 @@ Route::prefix('v1')
             Route::get('chat/chats/{chat}/messages', [ChatController::class, 'messages']);
             Route::post('chat/chats/{chat}/messages', [ChatController::class, 'send']);
             Route::get('chat/chats/{chat}/media', [ChatController::class, 'media']);
+            Route::get('chat/chats/{chat}/changes', [ChatController::class, 'changes']);
             Route::post('chat/chats/{chat}/members', [ChatController::class, 'addMembers']);
             Route::patch('chat/chats/{chat}/members/{user}', [ChatController::class, 'updateMember']);
             Route::delete('chat/chats/{chat}/members/{user}', [ChatController::class, 'removeMember']);
