@@ -69,6 +69,10 @@ class AuthorizationSweepTest extends TestCase
 
     /** Case (b) reaching a record that has no company/franchise/scope column; each carries its ruling, from the desk. */
     private const ORG_WIDE_B = [
+        // By design (Chat 2026-11-28, for the desk): Chat's colleagues are the whole
+        // organization, so unblocking one in a sibling company is allowed; it only
+        // deletes the caller's own chat_blocks row, never touching the user.
+        'DELETE api/v1/chat/blocks/{user} b' => 'status 200',
         // By design (desk ruling 2026-11-17)
         'DELETE api/v1/ai-assistance/manuals/{manual} b' => 'status 204',
         // By design (desk ruling 2026-11-17)

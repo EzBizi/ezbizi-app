@@ -2890,6 +2890,10 @@ Route::prefix('v1')
             Route::get('chat/pulse', [ChatController::class, 'pulse']);
             Route::post('chat/read-all', [ChatController::class, 'readAll']);
             Route::get('chat/contacts', [ChatController::class, 'contacts']);
+            Route::get('chat/blocks', [ChatController::class, 'blocks']);
+            Route::post('chat/blocks', [ChatController::class, 'block']);
+            Route::delete('chat/blocks/{user}', [ChatController::class, 'unblock']);
+            Route::post('chat/messages/{chatMessage}/report', [ChatController::class, 'report']);
             Route::get('chat/starred', [ChatController::class, 'starred']);
             Route::get('chat/search', [ChatController::class, 'search']);
             Route::get('chat/chats', [ChatController::class, 'index']);
@@ -4029,6 +4033,9 @@ Route::prefix('v1/staff')
         // The suggestion queue. Reads across every tenant on purpose — control
         // plane, behind the `staff` middleware, not `tenant`.
         Route::get('suggestions', [StaffSuggestionsController::class, 'index']);
+        // Chat messages people reported (App Review 1.2, 11-28).
+        Route::get('chat-reports', [\App\Http\Controllers\Api\StaffChatReportsController::class, 'index']);
+        Route::post('chat-reports/{report}/review', [\App\Http\Controllers\Api\StaffChatReportsController::class, 'review']);
         Route::post('suggestions/{suggestion}/decide', [StaffSuggestionsController::class, 'decide']);
         Route::post('suggestions/{suggestion}/progress', [StaffSuggestionsController::class, 'progress']);
         Route::get('suggestions/{suggestion}/files/{index}', [StaffSuggestionsController::class, 'file'])->whereNumber('index');

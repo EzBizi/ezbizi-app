@@ -114,6 +114,8 @@ class ChatMessage extends Model implements HoldsPersonalData
             ->where(fn ($q) => $q->whereNull('chat_messages.sender_id')->orWhere('chat_messages.sender_id', '!=', $userId))
             ->whereNull('chat_messages.deleted_at')
             ->whereNotIn('chat_messages.kind', ['system'])
+            // Nothing from a person they blocked (Chat's Block, 11-28).
+            ->whereNotExists(fn ($q) => $q->from('chat_blocks')->where('chat_blocks.user_id', $userId)->whereColumn('chat_blocks.blocked_user_id', 'chat_messages.sender_id'))
             ->whereRaw('chat_messages.created_at > COALESCE(m.read_at, ?)', ['1970-01-01'])
             ->whereRaw('chat_messages.created_at > COALESCE(m.cleared_at, ?)', ['1970-01-01']);
     }

@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/api_client.dart';
 import '../../../core/files.dart';
 import '../../../core/session.dart';
 import '../../../core/soft_keyboard.dart';
@@ -645,7 +646,83 @@ class _ChatThreadState extends State<ChatThread> {
         await _download(m);
       case 'delete':
         await _delete(m);
+      case 'report':
+        await _report(m);
     }
+  }
+
+  /// Report (App Review 1.2): to the organization's administrators and
+  /// EzBizi; optionally blocks the sender too, as WhatsApp's "Report and block".
+  Future<void> _report(Json m) async {
+    final sender = '${m['sender_name'] ?? 'this colleague'}';
+    var reason = 'harassment';
+    var block = false;
+    final go = await showSidePanel<bool>(
+      context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, set) => ChatPanel(
+          title: const Text('Report message'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Your administrators and EzBizi will see this message, who '
+                'sent it and that you reported it. $sender is not told.',
+              ),
+              const SizedBox(height: 8),
+              RadioGroup<String>(
+                groupValue: reason,
+                onChanged: (v) => set(() => reason = v ?? reason),
+                child: const Column(
+                  children: [
+                    RadioListTile(
+                      value: 'harassment',
+                      title: Text('Harassment or bullying'),
+                    ),
+                    RadioListTile(
+                      value: 'inappropriate',
+                      title: Text('Inappropriate content'),
+                    ),
+                    RadioListTile(value: 'spam', title: Text('Spam')),
+                    RadioListTile(
+                      value: 'other',
+                      title: Text('Something else'),
+                    ),
+                  ],
+                ),
+              ),
+              CheckboxListTile(
+                key: const ValueKey('chat-report-block'),
+                value: block,
+                title: Text('Also block $sender'),
+                onChanged: (v) => set(() => block = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey('chat-report-send'),
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: const Text('Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (go != true) return;
+    final r = await store.api.post('/chat/messages/${m['id']}/report', {
+      'reason': reason,
+      'block': block,
+    });
+    if (!mounted) return;
+    _snack(r.ok ? (block ? 'Reported and blocked' : 'Reported') : r.reason);
+    if (r.ok && block) await store.load();
+    await _refresh();
   }
 
   List<(String, String, IconData)> _actionsFor(Json m) {
@@ -673,6 +750,8 @@ class _ChatThreadState extends State<ChatThread> {
       ),
       if (editable) ('edit', 'Edit', Icons.edit_outlined),
       if (mine) ('info', 'Message info', Icons.info_outline),
+      if (!mine && !['call', 'system'].contains(m['kind']))
+        ('report', 'Report', Icons.flag_outlined),
       ('delete', 'Delete', Icons.delete_outline),
     ];
   }
@@ -1122,6 +1201,16 @@ class _ChatThreadState extends State<ChatThread> {
                   onSelected: (v) async {
                     if (v == 'info') setState(() => _info = true);
                     if (v == 'close') widget.onBack();
+                    if (v == 'block' || v == 'unblock') {
+                      await setChatBlock(
+                        context,
+                        store,
+                        '${chat?['user_id']}',
+                        '${chat?['name']}',
+                        v == 'block',
+                      );
+                      return;
+                    }
                     if (v == 'clear' && await confirmClear(context)) {
                       await store.settings(widget.chatId, {'clear': true});
                       await _load();
@@ -1180,6 +1269,15 @@ class _ChatThreadState extends State<ChatThread> {
                       value: 'clear',
                       child: Text('Clear chat'),
                     ),
+                    // WhatsApp's Block, in a 1:1 chat's menu (App Review 1.2).
+                    if (chat?['type'] == 'direct' && chat?['user_id'] != null)
+                      PopupMenuItem(
+                        key: const ValueKey('chat-menu-block'),
+                        value: chat?['blocked'] == true ? 'unblock' : 'block',
+                        child: Text(
+                          chat?['blocked'] == true ? 'Unblock' : 'Block',
+                        ),
+                      ),
                     if (!widget.phone)
                       const PopupMenuItem(
                         value: 'close',
@@ -1540,6 +1638,26 @@ class _ChatThreadState extends State<ChatThread> {
   Widget _composer(ThemeData theme) {
     final chat = _chat;
     final onlyAdmins = _infoData?['only_admins_send'] == true && !_iAmAdmin;
+    if (chat != null && chat['blocked'] == true) {
+      return Container(
+        key: const ValueKey('chat-blocked-bar'),
+        color: theme.colorScheme.surfaceContainer,
+        padding: const EdgeInsets.all(12),
+        alignment: Alignment.center,
+        child: TextButton(
+          onPressed: () => unawaited(
+            setChatBlock(
+              context,
+              store,
+              '${chat['user_id']}',
+              '${chat['name']}',
+              false,
+            ),
+          ),
+          child: Text('You blocked ${chat['name']}. Tap to unblock.'),
+        ),
+      );
+    }
     if (chat == null || onlyAdmins) {
       return Container(
         color: theme.colorScheme.surfaceContainer,
@@ -2681,6 +2799,134 @@ Future<String?> _emojiDialog(BuildContext context, {bool quickFirst = false}) =>
 
 // ── contact / group info ───────────────────────────────────────────
 
+/// Block or unblock a colleague (App Review 1.2). Blocking asks first, as
+/// WhatsApp: their messages, calls and notifications stop reaching you.
+Future<bool> setChatBlock(
+  BuildContext context,
+  ChatStore store,
+  String userId,
+  String name,
+  bool block,
+) async {
+  if (block) {
+    final ok = await showSidePanel<bool>(
+      context,
+      builder: (dialog) => ChatPanel(
+        title: Text('Block $name?'),
+        content: const Text(
+          'Blocked contacts can no longer call you or send you messages. '
+          'They are not told.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('chat-block-confirm'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+  }
+  final r = block
+      ? await store.api.post('/chat/blocks', {'user_id': userId})
+      : await store.api.delete('/chat/blocks/$userId');
+  if (context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          r.ok ? (block ? '$name blocked' : '$name unblocked') : r.reason,
+        ),
+      ),
+    );
+  }
+  if (r.ok) await store.load();
+  return r.ok;
+}
+
+/// Chat settings › Blocked contacts: who I blocked, each with Unblock.
+/// The chat list follows through the pulse, which the unblock moves.
+Future<void> showBlockedContacts(BuildContext context, ApiClient api) {
+  return showSidePanel<void>(
+    context,
+    builder: (dialog) => _BlockedContacts(api: api),
+  );
+}
+
+class _BlockedContacts extends StatefulWidget {
+  const _BlockedContacts({required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<_BlockedContacts> createState() => _BlockedContactsState();
+}
+
+class _BlockedContactsState extends State<_BlockedContacts> {
+  List<Json>? _rows;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final r = await widget.api.get('/chat/blocks');
+    if (!mounted) return;
+    setState(() {
+      _rows = [
+        for (final u in (r.ok ? r.data as List? : null) ?? const [])
+          if (u is Map) Json.from(u),
+      ];
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    return ChatPanel(
+      title: const Text('Blocked contacts'),
+      content: SizedBox(
+        width: 380,
+        child: rows == null
+            ? const Center(child: CircularProgressIndicator())
+            : rows.isEmpty
+            ? const Text('You have not blocked anyone.')
+            : ListView(
+                key: const ValueKey('chat-blocked-list'),
+                shrinkWrap: true,
+                children: [
+                  for (final u in rows)
+                    ListTile(
+                      leading: const Icon(Icons.block),
+                      title: Text('${u['name']}'),
+                      trailing: TextButton(
+                        key: ValueKey('chat-unblock-${u['id']}'),
+                        onPressed: () async {
+                          await widget.api.delete('/chat/blocks/${u['id']}');
+                          await _load();
+                        },
+                        child: const Text('Unblock'),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+}
+
 class ChatInfoPane extends StatefulWidget {
   const ChatInfoPane({
     super.key,
@@ -3264,6 +3510,31 @@ class _ChatInfoPaneState extends State<ChatInfoPane> {
                       widget.onClose();
                     },
                   ),
+                  // WhatsApp's Block, in a direct chat's info (App Review 1.2).
+                  if (!group && info['user_id'] != null)
+                    ListTile(
+                      key: const ValueKey('chat-block'),
+                      leading: Icon(
+                        Icons.block,
+                        color: theme.colorScheme.error,
+                      ),
+                      title: Text(
+                        info['blocked'] == true
+                            ? 'Unblock ${info['name']}'
+                            : 'Block ${info['name']}',
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                      onTap: () async {
+                        await setChatBlock(
+                          context,
+                          widget.store,
+                          '${info['user_id']}',
+                          '${info['name']}',
+                          info['blocked'] != true,
+                        );
+                        if (mounted) await _load();
+                      },
+                    ),
                   // An automatic group follows the role: nobody exits it.
                   if (group && info['auto'] != true)
                     ListTile(

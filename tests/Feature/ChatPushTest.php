@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\DeviceToken;
+use App\Models\PhoneConnection;
 use App\Models\User;
 use App\Support\Settings\SettingsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -119,6 +120,19 @@ class ChatPushTest extends TestCase
         $this->assertCount(1, $this->sentTo('ana-phone'), 'mentioned');
     }
 
+    /** App Review 1.2 (11-28): a blocked colleague's messages never buzz the person who blocked them. */
+    public function test_a_blocked_colleague_sends_no_push(): void
+    {
+        $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
+        $this->signedInAs($this->ana)->postJson('/api/v1/chat/blocks', ['user_id' => $this->bar->id])->assertCreated();
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'Hello?'])->assertCreated();
+        $this->assertCount(0, $this->sentTo('ana-phone'), 'blocked');
+
+        $this->signedInAs($this->ana)->deleteJson("/api/v1/chat/blocks/{$this->bar->id}")->assertOk();
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'Hello again'])->assertCreated();
+        $this->assertSame(['Hello again'], array_column(array_column($this->sentTo('ana-phone'), 'notification'), 'body'), 'unblocked');
+    }
+
     /** WhatsApp's "Show preview" off: who wrote, never what. */
     public function test_show_preview_off_hides_the_text_but_not_the_sender(): void
     {
@@ -177,8 +191,8 @@ class ChatPushTest extends TestCase
             $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices', ['token' => $token, 'platform' => $platform, 'app' => 'ezchat'])
                 ->assertSuccessful();
         }
-        $this->inTenant($this->t['org'], fn () => \App\Models\PhoneConnection::factory()->create([
-            'organization_id' => $this->t['org']->id, 'scope_type' => \App\Models\PhoneConnection::SCOPE_ORGANIZATION,
+        $this->inTenant($this->t['org'], fn () => PhoneConnection::factory()->create([
+            'organization_id' => $this->t['org']->id, 'scope_type' => PhoneConnection::SCOPE_ORGANIZATION,
             'scope_id' => $this->t['org']->id, 'api_key_sid' => 'SK'.str_repeat('a', 32), 'credentials' => 'secret-for-signing',
         ]));
         $apple = fn (string $token) => collect(Http::recorded())->map(fn ($p) => $p[0])
@@ -209,9 +223,9 @@ class ChatPushTest extends TestCase
     public function test_a_call_rings_on_the_urgent_channel_and_a_missed_one_says_so(): void
     {
         $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
-        $this->inTenant($this->t['org'], fn () => \App\Models\PhoneConnection::factory()->create([
+        $this->inTenant($this->t['org'], fn () => PhoneConnection::factory()->create([
             'organization_id' => $this->t['org']->id,
-            'scope_type' => \App\Models\PhoneConnection::SCOPE_ORGANIZATION,
+            'scope_type' => PhoneConnection::SCOPE_ORGANIZATION,
             'scope_id' => $this->t['org']->id,
             'api_key_sid' => 'SK'.str_repeat('a', 32),
             'credentials' => 'secret-for-signing',

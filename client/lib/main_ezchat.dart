@@ -23,6 +23,7 @@ import 'screens/login_screen.dart';
 import 'screens/phone/chat/chat_calls.dart';
 import 'screens/phone/chat/chat_calls_list.dart';
 import 'screens/phone/chat/chat_tab.dart';
+import 'screens/phone/chat/chat_thread.dart';
 import 'screens/update_required_screen.dart';
 
 Future<void> main() async {
@@ -273,6 +274,17 @@ class _You extends StatelessWidget {
             title: const Text('Show message text in notifications'),
             value: session.me?.preferences['chat.show_preview'] != false,
             onChanged: (on) => session.setPreference('chat.show_preview', on),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            key: const ValueKey('ezchat-blocked'),
+            leading: const Icon(Icons.block),
+            title: const Text('Blocked contacts'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showBlockedContacts(context, session.api),
           ),
         ),
         const SizedBox(height: 12),

@@ -3,6 +3,7 @@
 namespace App\Support\Chat;
 
 use App\Models\Chat;
+use App\Models\ChatBlock;
 use App\Models\ChatMessage;
 use App\Models\PhoneConnection;
 use App\Models\User;
@@ -75,9 +76,17 @@ final class ChatCalls
             'group' => $chat->type === 'group',
             'until' => now()->addSeconds(self::RING_SECONDS)->timestamp,
         ];
-        foreach ($chat->activeMembers()->where('user_id', '!=', $caller->id)->pluck('user_id') as $id) {
+        // Nobody who blocked the caller (Chat's Block, 11-28).
+        $blockers = ChatBlock::blockersOf($caller->id);
+        foreach ($chat->activeMembers()->where('user_id', '!=', $caller->id)->pluck('user_id')->diff($blockers) as $id) {
             $this->put($id, fn (array $rows) => [...$rows, $entry]);
         }
+    }
+
+    /** Blocking someone stops their call ringing for me now. */
+    public function silenceFrom(string $userId, string $callerId): void
+    {
+        $this->put($userId, fn (array $rows) => array_values(array_filter($rows, fn ($r) => ($r['from_id'] ?? null) !== $callerId)));
     }
 
     /** @param string[]|null $only stop it ringing for these people, or for everybody */
