@@ -13,7 +13,11 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0667', date: '28 Nov 2026', items: [
+    VersionRelease(version: '0.0.0668', date: '28 Nov 2026', items: [
+      'EzChat and Chat now look like WhatsApp: a new message bar, chat wallpaper, bubbles with sender photos, a Favorites filter, group info tabs and a Calls tab; the quick replies are gone',
+      'EzChat and Chat: long-press a message to report it to your admins, and block or unblock a colleague from the chat menu',
+    ]),
+    VersionRelease(version: '0.0.0667', date: '28 Nov 2026', deployed: '2026-11-28 17:57', items: [
       'Task Board on phones: the board name, view, + and menu now sit in one compact row, and the menu opens as a bottom sheet with the walkthrough and how-to video',
     ]),
     VersionRelease(version: '0.0.0666', date: '28 Nov 2026', deployed: '2026-11-28 01:18', items: [
