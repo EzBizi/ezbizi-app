@@ -620,6 +620,8 @@ void main() {
     await tester.tap(find.byKey(const Key('board-menu')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('board-menu-sheet')), findsOneWidget);
+    // Help moved off the header into the sheet (row 71), not lost.
+    expect(find.byKey(const Key('tab-help-tour-item')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
