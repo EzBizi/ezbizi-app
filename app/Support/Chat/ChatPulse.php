@@ -39,6 +39,12 @@ final class ChatPulse
         }
     }
 
+    /** Move one person's revision: a change only they see (blocking someone). */
+    public function bumpUser(string $userId): void
+    {
+        Cache::put("chat:rev:{$userId}", (string) Str::ulid(), now()->addDays(7));
+    }
+
     public function rev(string $userId): string
     {
         return (string) Cache::get("chat:rev:{$userId}", '0');

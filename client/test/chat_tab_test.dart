@@ -219,6 +219,67 @@ void main() {
     expect(fake.sent.single['mentions'], ['u-2']);
   });
 
+  // App Review 1.2 (11-28): long-press Report, with Block; the blocked chat
+  // offers Unblock instead of the composer, and Unblock brings it back.
+  testWidgets('report and block a colleague from a message, then unblock', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await _pump(tester, fake);
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(_inThread('Is the van back?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Spam'));
+    await tester.tap(find.byKey(const ValueKey('chat-report-block')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('chat-report-send')));
+    await tester.pumpAndSettle();
+
+    expect(fake.reports.single, {'id': 'm-1', 'reason': 'spam', 'block': true});
+    expect(find.byKey(const ValueKey('chat-blocked-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-input')), findsNothing);
+
+    // The 'Reported and blocked' note covers the bar until it goes.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('You blocked Ana Ruiz. Tap to unblock.'));
+    await tester.pumpAndSettle();
+    expect(fake.unblocked, ['u-2']);
+    expect(find.byKey(const ValueKey('chat-input')), findsOneWidget);
+  });
+
+  // Desk 11-28: Block from the 1:1 menu; Unblock from Blocked contacts.
+  testWidgets('block from the chat menu, unblock from Blocked contacts', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await _pump(tester, fake);
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Menu').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-menu-block')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-block-confirm')));
+    await tester.pumpAndSettle();
+    expect(fake.blocked, ['u-2']);
+
+    await tester.tap(find.byTooltip('Menu').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-menu-blocked')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-blocked-list')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-unblock-u-2')));
+    await tester.pumpAndSettle();
+    expect(fake.unblocked, ['u-2']);
+    expect(find.text('You have not blocked anyone.'), findsOneWidget);
+  });
+
   testWidgets('a new group picks people, then a name, and opens', (
     tester,
   ) async {
@@ -254,6 +315,9 @@ class _Fake {
   final sent = <Map<String, dynamic>>[];
   final groups = <Map<String, dynamic>>[];
   final jobLinks = <Object?>[];
+  final reports = <Map<String, Object?>>[];
+  final unblocked = <String>[];
+  final blocked = <String>[];
   var jobsView = false;
   var members = <Object>[];
 
@@ -358,6 +422,35 @@ class _Fake {
     }
     final path = request.url.path;
     final method = request.method;
+    if (path.endsWith('/report') && method == 'POST') {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      reports.add({
+        'id': path.split('/').reversed.elementAt(1),
+        'reason': body['reason'],
+        'block': body['block'],
+      });
+      if (body['block'] == true) chats.first['blocked'] = true;
+      return _json({'ok': true}, 201);
+    }
+    if (path.contains('/chat/blocks/') && method == 'DELETE') {
+      final id = path.split('/').last;
+      unblocked.add(id);
+      blocked.remove(id);
+      chats.first['blocked'] = false;
+      return _json({'ok': true});
+    }
+    if (path.endsWith('/chat/blocks') && method == 'POST') {
+      blocked.add('${(jsonDecode(request.body) as Map)['user_id']}');
+      chats.first['blocked'] = true;
+      return _json({'ok': true}, 201);
+    }
+    if (path.endsWith('/chat/blocks') && method == 'GET') {
+      return _json({
+        'data': [
+          for (final id in blocked) {'id': id, 'name': 'Ana Ruiz'},
+        ],
+      });
+    }
     if (path.endsWith('/me')) {
       return _json({
         'data': {

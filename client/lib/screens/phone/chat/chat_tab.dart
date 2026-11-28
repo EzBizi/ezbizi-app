@@ -471,6 +471,8 @@ class _ChatTabState extends State<ChatTab> {
                           setState(() => _side = _Side.archived);
                         } else if (v == 'read') {
                           unawaited(_store.readAll());
+                        } else if (v == 'blocked') {
+                          unawaited(showBlockedContacts(context, _store.api));
                         } else if (v == 'preview') {
                           widget.session.setPreference(
                             'chat.show_preview',
@@ -491,6 +493,11 @@ class _ChatTabState extends State<ChatTab> {
                         PopupMenuItem(
                           value: 'read',
                           child: Text('Mark all read'),
+                        ),
+                        PopupMenuItem(
+                          key: ValueKey('chat-menu-blocked'),
+                          value: 'blocked',
+                          child: Text('Blocked contacts'),
                         ),
                         CheckedPopupMenuItem(
                           value: 'preview',

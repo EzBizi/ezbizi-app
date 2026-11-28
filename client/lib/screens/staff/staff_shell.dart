@@ -4,6 +4,7 @@ import '../../core/staff_session.dart';
 import '../../core/theme.dart';
 import '../../widgets/enrolment_dialog.dart';
 import '../../widgets/side_panel.dart';
+import 'chat_reports_screen.dart';
 import 'client_versions_screen.dart';
 import 'help_videos_screen.dart';
 import 'health_screen.dart';
@@ -78,6 +79,7 @@ class _StaffShellState extends State<StaffShell> {
     'organizations',
     'modules',
     'phone-requests',
+    'chat-reports',
     'client-versions',
     'help-videos',
     'client-access',
@@ -169,6 +171,13 @@ class _StaffShellState extends State<StaffShell> {
         Icons.ring_volume_outlined,
         PhoneRequestsScreen(staff: widget.staff),
         id: 'phone-requests',
+      ),
+      // Chat messages people reported (App Review 1.2, 11-28).
+      _Destination(
+        'Chat reports',
+        Icons.flag_outlined,
+        ChatReportsScreen(staff: widget.staff),
+        id: 'chat-reports',
       ),
       _Destination(
         'Client versions',
