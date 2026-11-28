@@ -2385,26 +2385,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         // UI queue 67: a phone's browser hears about the app on every page;
         // a computer, once, on the Dashboard. Both draw nothing otherwise.
         if (!_typing) PhoneAppBanner(session: widget.session),
-        _HiddenWhileTyping(
-          typing: _typing && (!_wideShell(context) || typingShort(context)),
-          child: ListenableBuilder(
-            listenable: Listenable.merge([toolbar, action]),
-            builder: (context, _) => ModulePageHeader(
-              actions: [?action.value],
-              title: destination.label,
-              subtitle: UiStrings.maybe('module.${destination.id}.subtitle'),
-              // UI queue 81: the walkthrough and the how-to video, as A1 Tools
-              // had them, each only where the tab has one.
-              beside: TabHelpButtons(
-                module: destination.id,
-                label: destination.label,
-                api: widget.api,
-                session: widget.session,
+        // Row 71 (Jose 11-28): the Task Board's phone header is its own one
+        // line (board ▾ · view · + · ⋯), as Monday's; no module title above it.
+        if (!(destination.id == 'tasks' &&
+            MediaQuery.sizeOf(context).width < ModulePageHeader.phoneBelow))
+          _HiddenWhileTyping(
+            typing: _typing && (!_wideShell(context) || typingShort(context)),
+            child: ListenableBuilder(
+              listenable: Listenable.merge([toolbar, action]),
+              builder: (context, _) => ModulePageHeader(
+                actions: [?action.value],
+                title: destination.label,
+                subtitle: UiStrings.maybe('module.${destination.id}.subtitle'),
+                // UI queue 81: the walkthrough and the how-to video, as A1 Tools
+                // had them, each only where the tab has one.
+                beside: TabHelpButtons(
+                  module: destination.id,
+                  label: destination.label,
+                  api: widget.api,
+                  session: widget.session,
+                ),
+                toolbar: toolbar.value,
               ),
-              toolbar: toolbar.value,
             ),
           ),
-        ),
         if (!_typing)
           TourOffer(
             module: destination.id,

@@ -27,6 +27,7 @@ import '../widgets/async_body.dart';
 import '../widgets/colour_field.dart';
 import '../widgets/search_picker.dart';
 import '../widgets/side_panel.dart';
+import '../widgets/tab_help.dart';
 import '../widgets/status_pill.dart';
 import 'task_board_activity.dart';
 import 'task_board_automate.dart';
@@ -329,7 +330,11 @@ String _dayLabel(DateTime? day, DisplayFormats formats) {
   final now = DateTime.now();
   // Calendar days in UTC: a DST day is 23 or 25 hours (audit 11-27).
   final today = DateTime.utc(now.year, now.month, now.day);
-  return switch (DateTime.utc(day.year, day.month, day.day).difference(today).inDays) {
+  return switch (DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+  ).difference(today).inDays) {
     0 => 'Today',
     1 => 'Tomorrow',
     -1 => 'Yesterday',
@@ -618,7 +623,10 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (id is String) {
       store.writeItem(_lastKey, id, persist: true);
       // The phone home's "Recently visited" (row 70); a phone is where it shows.
-      if (mounted && MediaQuery.sizeOf(context).width < TaskBoardScreen.phoneTableBelow) _visited(id);
+      if (mounted &&
+          MediaQuery.sizeOf(context).width < TaskBoardScreen.phoneTableBelow) {
+        _visited(id);
+      }
     }
     setState(() {
       _selected = index;
@@ -913,7 +921,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     // move it here (audit 11-27). It is reordered on its own board.
     final ids = [
       for (final one in all)
-        if (_tasks.where((t) => t['id'] == one).firstOrNull?['rolled_up_from'] == null) one,
+        if (_tasks
+                .where((t) => t['id'] == one)
+                .firstOrNull?['rolled_up_from'] ==
+            null)
+          one,
     ];
     if (ids.length < all.length) {
       _say('A row from a branch board moves on its own board');
@@ -946,7 +958,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     final groups = ((res.body['data'] as Map?)?['groups'] as List?) ?? const [];
     if (groups.isEmpty) return _say('That board has no group to put it in.');
     // "Moved" only when it did (audit 11-27); a failure already said why.
-    if (await _moveTo(id, (groups.first as Map)['id'], null) && mounted) _say('Moved to ${_boards[index]['name'] ?? 'that board'}');
+    if (await _moveTo(id, (groups.first as Map)['id'], null) && mounted) {
+      _say('Moved to ${_boards[index]['name'] ?? 'that board'}');
+    }
   }
 
   /// [ids] in the order the board lists them, group by group.
@@ -1020,7 +1034,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           // Failures are said, not swallowed (audit 11-27).
           var failed = 0;
           for (final id in gone) {
-            if (!(await widget.api.post('/tasks/$id/restore', const {})).ok) failed++;
+            if (!(await widget.api.post('/tasks/$id/restore', const {})).ok) {
+              failed++;
+            }
           }
           if (!mounted) return;
           if (failed > 0) _say('$failed could not be restored');
@@ -1396,11 +1412,15 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       case 'duplicate':
         var failed = 0;
         for (final id in ids) {
-          if (!(await widget.api.post('/tasks/$id/copy', const {})).ok) failed++;
+          if (!(await widget.api.post('/tasks/$id/copy', const {})).ok) {
+            failed++;
+          }
         }
         if (!mounted) return;
         setState(_picked.clear);
-        if (failed > 0) _say('$failed of ${ids.length} could not be duplicated');
+        if (failed > 0) {
+          _say('$failed of ${ids.length} could not be duplicated');
+        }
         return _load();
       case 'move':
       case 'copy':
@@ -3134,7 +3154,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_boards.isNotEmpty) _picker(context, phone: cards),
+              if (_boards.isNotEmpty && !_phoneTable)
+                _picker(context, phone: cards),
               Expanded(
                 child: AsyncBody(
                   loading: _loading,
@@ -3171,7 +3192,10 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                                   formats: _formats,
                                   onOpenTask: _openTaskById,
                                 ),
-                                _ => _tableView(context, cards: cards && !_phoneTable),
+                                _ => _tableView(
+                                  context,
+                                  cards: cards && !_phoneTable,
+                                ),
                               }),
                             ),
                           ],
@@ -3232,7 +3256,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
 
   /// [{id, at}] newest first, at most 8: the boards this person opened.
   List<Map<String, dynamic>> get _recent => [
-    for (final r in (widget.session.me?.preferences[_recentKey] as List?) ?? const [])
+    for (final r
+        in (widget.session.me?.preferences[_recentKey] as List?) ?? const [])
       if (r is Map && r['id'] is String) Map<String, dynamic>.from(r),
   ];
 
@@ -3246,7 +3271,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   }
 
   List<String> get _favoriteIds => [
-    for (final f in (widget.session.me?.preferences['task_board.favorites'] as List?) ?? const [])
+    for (final f
+        in (widget.session.me?.preferences['task_board.favorites'] as List?) ??
+            const [])
       '$f',
   ];
 
@@ -3267,7 +3294,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     return '${d.inDays} d ago';
   }
 
-  String _boardTitle(_Json b) => b['kind'] == 'user' &&
+  String _boardTitle(_Json b) =>
+      b['kind'] == 'user' &&
           b['section'] != 'shared' &&
           b['section'] != 'everyone'
       ? 'My board'
@@ -3285,7 +3313,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     ].take(4).toList();
     final hour = DateTime.now().hour;
     final first = (widget.session.me?.name ?? '').split(' ').first;
-    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     void go(int i) {
       setState(() => _choosing = false);
       _open(i);
@@ -3298,8 +3328,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
           child: Text(
-            '${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}${first.isEmpty ? '' : ', $first'}',
-            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+            '${hour < 12
+                ? 'Good morning'
+                : hour < 18
+                ? 'Good afternoon'
+                : 'Good evening'}${first.isEmpty ? '' : ', $first'}',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
         if (favs.isNotEmpty) ...[
@@ -3329,9 +3365,16 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(Icons.table_chart_outlined, size: 18),
+                                const Icon(
+                                  Icons.table_chart_outlined,
+                                  size: 18,
+                                ),
                                 const Spacer(),
-                                Text(_boardTitle(b), maxLines: 2, overflow: TextOverflow.ellipsis),
+                                Text(
+                                  _boardTitle(b),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ],
                             ),
                           ),
@@ -3353,14 +3396,22 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
               key: ValueKey('tasks-home-recent-${b['id']}'),
               dense: true,
               leading: const Icon(Icons.table_chart_outlined),
-              title: Text(_boardTitle(b), maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(
+                _boardTitle(b),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: Text('Visited ${_ago(at)}', style: muted),
               trailing: IconButton(
                 key: ValueKey('tasks-home-star-${b['id']}'),
                 tooltip: 'Favorite',
                 icon: Icon(
-                  _favoriteIds.contains('${b['id']}') ? Icons.star : Icons.star_border,
-                  color: _favoriteIds.contains('${b['id']}') ? EzBiziTheme.boardPalette[3] : null,
+                  _favoriteIds.contains('${b['id']}')
+                      ? Icons.star
+                      : Icons.star_border,
+                  color: _favoriteIds.contains('${b['id']}')
+                      ? EzBiziTheme.boardPalette[3]
+                      : null,
                 ),
                 onPressed: () => _toggleFavorite('${b['id']}'),
               ),
@@ -3393,25 +3444,28 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           ],
         )
       : Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
-        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconButton(
-              key: const Key('tasks-boards-back'),
-              tooltip: 'Back to the board',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => setState(() => _choosing = false),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: const Key('tasks-boards-back'),
+                    tooltip: 'Back to the board',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => setState(() => _choosing = false),
+                  ),
+                  Text(
+                    'Boards',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ],
+              ),
             ),
-            Text('Boards', style: Theme.of(context).textTheme.titleMedium),
+            Expanded(child: _tree(docked: false)),
           ],
-        ),
-      ),
-      Expanded(child: _tree(docked: false)),
-    ],
-  );
+        );
 
   /// [My Board] [<Company> Board] (Jose, 2026-10-26), lit when theirs is
   /// open. Every other board is in the tree; on a phone the board's title ▾
@@ -3544,9 +3598,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     required double pickerWidth,
     bool phone = false,
   }) {
-    if (!segments && !phone) {
+    if (!segments && (!phone || _phoneTable)) {
       // A narrow desktop: one button and a menu, not a side panel for five
-      // choices (hands-on QA 11-16).
+      // choices (hands-on QA 11-16). A phone: the icon alone (row 71).
       final (_, label, icon) = _viewChoices.firstWhere(
         (c) => c.$1 == _view,
         orElse: () => _viewChoices.first,
@@ -3567,18 +3621,25 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
               child: Text(name),
             ),
         ],
-        builder: (context, menu, _) => OutlinedButton.icon(
-          key: const Key('tasks-view-picker'),
-          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-          icon: Icon(icon, size: 18),
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label),
-              const Icon(Icons.arrow_drop_down, size: 20),
-            ],
-          ),
-        ),
+        builder: (context, menu, _) => _phoneTable
+            ? IconButton(
+                key: const Key('tasks-view-picker'),
+                tooltip: 'View: $label',
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                icon: Icon(icon),
+              )
+            : OutlinedButton.icon(
+                key: const Key('tasks-view-picker'),
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                icon: Icon(icon, size: 18),
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(label),
+                    const Icon(Icons.arrow_drop_down, size: 20),
+                  ],
+                ),
+              ),
       );
     }
     if (!segments) {
@@ -3722,6 +3783,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         // Chevel 11-24: the search is first, so it is the last thing a
         // narrow line gives up; narrower there rather than gone.
         final line = <(Widget, List<Widget>)>[
+          if (_phoneTable && _boards.isNotEmpty)
+            (_phoneBoardTitle(context), const []),
           if (searchOnLine)
             (
               box.maxWidth < 900
@@ -3801,7 +3864,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                       padding: const EdgeInsets.only(right: 4),
                       child: invite,
                     ),
-                  if (folded.isNotEmpty || board.isNotEmpty)
+                  if (_phoneTable && (folded.isNotEmpty || board.isNotEmpty))
+                    IconButton(
+                      key: const Key('board-menu'),
+                      tooltip: 'More',
+                      icon: const Icon(Icons.more_horiz),
+                      onPressed: () => _moreSheet([...folded, ...board]),
+                    )
+                  else if (folded.isNotEmpty || board.isNotEmpty)
                     MenuAnchor(
                       menuChildren: [
                         ...folded,
@@ -3825,6 +3895,68 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       },
     );
   }
+
+  /// Row 71: the board title ▾ on a phone's one toolbar line; it opens the
+  /// Task Board home (favorites, recent, every board).
+  Widget _phoneBoardTitle(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: _phoneWidth * 0.5),
+    child: TextButton.icon(
+      key: const ValueKey('tasks-boards'),
+      iconAlignment: IconAlignment.end,
+      icon: const Icon(Icons.arrow_drop_down),
+      onPressed: () => setState(() => _choosing = true),
+      label: Text(
+        _boardTitle(_boards[_selected]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+
+  /// Row 71: the ⋯ as a bottom sheet on a phone. A tap on an item closes it
+  /// after the item runs; a submenu (Group by) opens in place.
+  Future<void> _moreSheet(List<Widget> items) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheet) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(sheet).height * 0.7,
+      ),
+      child: ListView(
+        key: const Key('board-menu-sheet'),
+        shrinkWrap: true,
+        children: [
+          // Help and the how-to video, off the phone's header (row 71).
+          TabHelpItems(
+            module: 'tasks',
+            // The server's name for the tab, never a literal.
+            label: widget.session.me?.modules?.where((m) => m.key == 'tasks').firstOrNull?.label ?? '',
+            api: widget.api,
+            session: widget.session,
+            onPicked: () => Navigator.of(sheet).pop(),
+          ),
+          for (final w in items)
+            if (w is MenuItemButton)
+              Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerUp: (_) => Future.microtask(() {
+                  if (sheet.mounted && Navigator.of(sheet).canPop()) {
+                    Navigator.of(sheet).pop();
+                  }
+                }),
+                child: w,
+              )
+            else
+              w,
+        ],
+      ),
+    ),
+  );
 
   /// "Group by" as a submenu of the ⋯.
   Widget _groupByItem() {
@@ -3963,8 +4095,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (compact) {
       // A phone's line: the + alone; New group and Import stay on the
       // board's "Add group" and the desktop.
-      return IconButton.filled(
+      return IconButton.filledTonal(
         key: const Key('tasks-new-task'),
+        visualDensity: VisualDensity.compact,
         tooltip: 'New task',
         onPressed: first == null
             ? null
@@ -5432,14 +5565,19 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         onTap: _quickFilters,
       ),
     ];
-    Widget icon(Key key, IconData i, String tip, VoidCallback onTap, {bool on = false}) =>
-        IconButton(
-          key: key,
-          tooltip: tip,
-          isSelected: on,
-          onPressed: onTap,
-          icon: Icon(i),
-        );
+    Widget icon(
+      Key key,
+      IconData i,
+      String tip,
+      VoidCallback onTap, {
+      bool on = false,
+    }) => IconButton(
+      key: key,
+      tooltip: tip,
+      isSelected: on,
+      onPressed: onTap,
+      icon: Icon(i),
+    );
     return Stack(
       children: [
         Positioned.fill(child: view),
@@ -5469,7 +5607,13 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                       Badge(
                         isLabelVisible: a.count > 0,
                         label: Text('${a.count}'),
-                        child: icon(Key('tasks-pill-${a.key}'), a.icon, a.label, a.onTap, on: a.count > 0),
+                        child: icon(
+                          Key('tasks-pill-${a.key}'),
+                          a.icon,
+                          a.label,
+                          a.onTap,
+                          on: a.count > 0,
+                        ),
                       ),
                   ],
                 ),
@@ -5480,6 +5624,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       ],
     );
   }
+
   double _phoneWidth = 400;
 
   void _rowLongPress(_Json t) {
@@ -5554,7 +5699,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                               ),
                             ),
                           ],
-                          if (!sub && !_phoneTable) SizedBox(width: 32, child: _rowMenu(t)),
+                          if (!sub && !_phoneTable)
+                            SizedBox(width: 32, child: _rowMenu(t)),
                           if (!sub) _subtaskToggle(t),
                           Flexible(
                             // Jose 11-24: the name edits in the same card as
@@ -9189,5 +9335,6 @@ Widget _formatShortcuts(FormattedNotesController c, Widget child) =>
 
 /// The web app's origin for a shared link: this page's on web; app.ezbizi.com on a native
 /// build, where Uri.base is a file: URI whose origin throws (audit 11-27).
-String _appOrigin() =>
-    Uri.base.isScheme('http') || Uri.base.isScheme('https') ? Uri.base.origin : 'https://app.ezbizi.com';
+String _appOrigin() => Uri.base.isScheme('http') || Uri.base.isScheme('https')
+    ? Uri.base.origin
+    : 'https://app.ezbizi.com';

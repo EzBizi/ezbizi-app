@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0667', date: '28 Nov 2026', items: [
+      'Task Board on phones: the board name, view, + and menu now sit in one compact row, and the menu opens as a bottom sheet with the walkthrough and how-to video',
+    ]),
     VersionRelease(version: '0.0.0666', date: '28 Nov 2026', deployed: '2026-11-28 01:18', items: [
       'Chat: technicians assigned to a branch now join their company automatic groups',
     ]),
