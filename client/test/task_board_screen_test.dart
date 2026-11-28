@@ -609,6 +609,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('row 71: a phone header is one line (board ▾, view, +, ⋯) '
+      'and the ⋯ opens a bottom sheet', (tester) async {
+    await pumpBoard(tester, size: const Size(390, 844));
+    final row = tester.getCenter(find.byKey(const ValueKey('tasks-boards'))).dy;
+    for (final k in ['tasks-view-picker', 'tasks-new-task', 'board-menu']) {
+      expect(tester.getCenter(find.byKey(Key(k))).dy, moreOrLessEquals(row, epsilon: 4), reason: k);
+    }
+    expect(row, lessThan(80), reason: 'nothing stacked above it');
+    await tester.tap(find.byKey(const Key('board-menu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('board-menu-sheet')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('row 70: a phone has one header line and a floating pill; '
       'its search opens the search line', (tester) async {
     await pumpBoard(tester, size: const Size(390, 844));
