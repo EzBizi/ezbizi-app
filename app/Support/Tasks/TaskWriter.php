@@ -551,6 +551,13 @@ class TaskWriter
             $at = $position === null ? count($ids) : max(0, min($position, count($ids)));
             array_splice($ids, $at, 0, [$task->id]);
 
+            // Desk 11-29: off a Monday board onto one with none (Merav's copy moved to a person
+            // board): archived on Monday and unlinked, never left behind there (recorded while the
+            // task still reads the board it is leaving).
+            if (isset($fields['board_id']) && str_starts_with((string) $task->external_ref, 'monday:')
+                && ! str_starts_with((string) $board->external_ref, 'monday:')) {
+                app(MondayOutbox::class)->record($task, ['leave']);
+            }
             $task->fill($fields);
             $this->audit->logChange('task.moved', $task, $actor);
             $task->save();

@@ -175,6 +175,13 @@ final class MondayPush
             return $this->close($entry, MondayOutboxEntry::SUPERSEDED, $task?->sensitive ? 'A sensitive task is not sent to Monday.' : 'The task is gone.');
         }
         $boardId = $this->mondayId($task->board?->external_ref);
+        if ($boardId === null && in_array('leave', $kinds, true) && $itemId !== null) {
+            // Moved here onto a board with no Monday board: archived there (subitems go with it), unlinked here.
+            $this->writer->archiveItem($itemId);
+            Task::query()->withTrashed()->whereKey($task->id)->orWhere('parent_task_id', $task->id)->update(['external_ref' => null]);
+
+            return $this->close($entry, MondayOutboxEntry::SENT);
+        }
         if ($boardId === null) {
             return $this->close($entry, MondayOutboxEntry::SUPERSEDED, 'The board no longer answers for a Monday board.');
         }
