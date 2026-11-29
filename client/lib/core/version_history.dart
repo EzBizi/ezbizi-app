@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0669', date: '29 Nov 2026', items: [
+      'Task Board: duplicating a task, or a group with its tasks, now copies its files too',
+    ]),
     VersionRelease(version: '0.0.0668', date: '28 Nov 2026', deployed: '2026-11-28 18:47', items: [
       'EzChat and Chat now look like WhatsApp: a new message bar, chat wallpaper, bubbles with sender photos, a Favorites filter, group info tabs and a Calls tab; the quick replies are gone',
       'EzChat and Chat: long-press a message to report it to your admins, and block or unblock a colleague from the chat menu',
