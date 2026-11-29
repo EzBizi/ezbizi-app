@@ -589,7 +589,59 @@ class TaskWriter
             $input['assignee_user_ids'] = $this->ownerIds($task);
         }
 
-        return $this->create($group->board, $input, $actor);
+        $copy = $this->create($group->board, $input, $actor);
+        $map = $this->copyFiles($task, $copy, $actor);
+        // A Files cell on the same board points at the copy's own files, not the original's.
+        if ($sameBoard && $map !== []) {
+            foreach ($copy->values()->with('column')->get() as $v) {
+                if ($v->column?->type === 'files') {
+                    $ids = json_decode((string) SensitiveTasks::open($v->value_text), true) ?: [];
+                    $text = json_encode(array_values(array_map(fn ($id) => $map[$id] ?? $id, $ids)));
+                    $v->forceFill(['value_text' => SensitiveTasks::isSealed($v->value_text) ? SensitiveTasks::seal($text) : $text])->saveQuietly();
+                }
+            }
+        }
+
+        return $copy;
+    }
+
+    /**
+     * Merav 11-29 (row 72): a duplicate carries its files. Every file on the
+     * original's updates is copied, bytes and all, onto one update on the copy,
+     * so deleting a file on one task never touches the other's.
+     *
+     * @return array<string, string> original attachment id => its copy's id
+     */
+    private function copyFiles(Task $from, Task $to, ?User $actor): array
+    {
+        $files = Attachment::query()->where('attachable_type', 'task_updates')
+            ->whereIn('attachable_id', TaskUpdate::query()->where('task_id', $from->id)->select('id'))
+            ->orderBy('created_at')->get();
+        if ($files->isEmpty()) {
+            return [];
+        }
+        $store = app(\App\Support\Files\FileStore::class);
+        $update = TaskUpdate::query()->create([
+            'organization_id' => $to->organization_id, 'task_id' => $to->id,
+            'user_id' => $actor?->id ?? $from->created_by_user_id,
+            'body' => (fn (string $b) => $to->sensitive ? SensitiveTasks::seal($b) : $b)('Files copied from "'.$from->title.'"'),
+        ]);
+        $map = [];
+        foreach ($files as $a) {
+            $bytes = $store->contents((string) $a->path, $a->disk);
+            if ($bytes === null) {
+                continue; // gone on the disk: nothing to copy
+            }
+            $copy = $a->replicate(['attachable_id']);
+            $copy->attachable_id = $update->id;
+            $copy->forceFill([
+                'path' => $store->putContents($bytes, dirname((string) $a->path), pathinfo((string) $a->path, PATHINFO_EXTENSION) ?: 'bin', $a->disk),
+                'uploaded_by_user_id' => $actor?->id ?? $a->uploaded_by_user_id,
+            ])->save();
+            $map[(string) $a->id] = (string) $copy->id;
+        }
+
+        return $map;
     }
 
     /** Undo a delete: the task and the subtasks that went with it. */

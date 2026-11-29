@@ -106,6 +106,36 @@ class TaskUpdateAttachmentsTest extends TestCase
         $this->signedInAs($this->tenant['admin'])->patchJson("/api/v1/tasks/{$this->taskId}", ['values' => [$col->id => [$mine]]])->assertOk();
     }
 
+    /** Row 72 (Merav 11-29): a duplicate carries its files, as copies of its own. */
+    public function test_a_duplicated_task_gets_its_own_copies_of_the_files(): void
+    {
+        $this->postUpdate(['body' => 'Quote', 'files' => [UploadedFile::fake()->createWithContent('quote.pdf', 'QUOTE-BYTES')]])->assertCreated();
+        $copyId = $this->signedInAs($this->tenant['admin'])->postJson("/api/v1/tasks/{$this->taskId}/copy", [])->assertCreated()->json('data.id');
+
+        [$mine, $theirs] = $this->inTenant($this->tenant['org'], fn () => [
+            Attachment::query()->whereIn('attachable_id', \App\Models\TaskUpdate::query()->where('task_id', $this->taskId)->select('id'))->sole(),
+            Attachment::query()->whereIn('attachable_id', \App\Models\TaskUpdate::query()->where('task_id', $copyId)->select('id'))->sole(),
+        ]);
+        $this->assertSame('quote.pdf', $theirs->original_name);
+        $this->assertNotSame($mine->path, $theirs->path, 'its own bytes, not a shared row');
+        $this->assertSame('QUOTE-BYTES', Storage::disk($theirs->disk)->get($theirs->path));
+
+        // Deleting the copy's file leaves the original's in place.
+        $this->signedInAs($this->tenant['admin'])->deleteJson("/api/v1/attachments/{$theirs->id}")->assertSuccessful();
+        Storage::disk($mine->disk)->assertExists($mine->path);
+        $this->assertNotNull($this->inTenant($this->tenant['org'], fn () => Attachment::query()->find($mine->id)));
+    }
+
+    /** Row 72: "Duplicate this group" with its tasks copies their files too. */
+    public function test_a_duplicated_group_copies_its_tasks_files(): void
+    {
+        $this->postUpdate(['files' => [UploadedFile::fake()->createWithContent('photo.jpg', 'PHOTO')]])->assertCreated();
+        $task = $this->inTenant($this->tenant['org'], fn () => \App\Models\Task::query()->findOrFail($this->taskId));
+        $this->signedInAs($this->tenant['admin'])->postJson("/api/v1/task-boards/{$task->board_id}/groups/{$task->group_id}/duplicate", ['with_items' => true])->assertCreated();
+
+        $this->assertSame(2, $this->inTenant($this->tenant['org'], fn () => Attachment::query()->where('original_name', 'photo.jpg')->distinct()->count('path')));
+    }
+
     public function test_a_text_file_never_opens_inline(): void
     {
         $id = $this->postUpdate(['files' => [UploadedFile::fake()->createWithContent('notes.txt', 'hello')]])
