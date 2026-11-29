@@ -4098,3 +4098,26 @@ Play `200`; Apple `resultCount` 1, 0.0631. EzChat: Play 404, Apple `resultCount`
 Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of 15, Scheduled Jobs Triplex Group 80 / 0
 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 56,601 all with `remote_id`. No new publisher.
 chats 17, chat_messages 26. Plaid 0/0/0.
+
+## 2026-11-28: 0.0.0666-0.0.0668 live, nothing on the site went false
+
+Production `/download/windows.json` reads 0.0.0668 at `137d944a0`. All 10 live pages contain their WP post_content
+(method of 11-15); the only WP change since 11-27 is that day's page 8 push edit (`post_modified_gmt` 2026-11-28
+00:08). www `/ezbizi-api.json` byte-identical to the app's `/api/v1/openapi.json`.
+
+`b201db3cd..137d944a0` is 37 files: Chat WhatsApp-style UI and favourites (`chat_members.favorite_at`), Chat **Report a
+message / Block a colleague** (App Review 1.2; `chat_blocks`, `chat_reports`), Task Board phone header, test clock pins.
+0 new hosts (only `app.ezbizi.com`), 0 composer/pubspec changes, 0 `app/Support/Social` changes; new routes all
+authenticated (5 chat, 2 staff `chat-reports`). No sentence moves.
+- **Chat reports go to EzBizi:** `chat_reports.body` copies the reported message's text (kept if the sender deletes it),
+  the org's administrators are notified, and EzBizi platform staff review it (`StaffChatReportsController`). `/privacy/`
+  makes no claim about who sees Chat messages or about EzBizi staff access, so nothing goes false. **Trigger:** any
+  sentence saying Chat is seen only by its members, or about EzBizi staff access, must mention reports.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split, Python, on the
+box) over the 10 LIVE pages ok - 4 terms, none present (control `ezbizi` hit all 10). Stores: Play `200`; Apple
+`resultCount` 1, 0.0631. EzChat: Play 404, Apple `resultCount` 0.
+
+Desk asked by `send_message` (delivered, ~00:10 UTC 11-29), reply requested as
+`docs/agents/done/website-daily-2026-11-28-desk-reply.md`; not in at commit time. The code measurement above stands
+without it; record its row counts next run.
