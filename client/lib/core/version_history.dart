@@ -13,7 +13,7 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0670', date: '29 Nov 2026', items: [
+    VersionRelease(version: '0.0.0670', date: '29 Nov 2026', deployed: '2026-11-29 16:47', items: [
       'Task Board: moving a task from a Monday board to a board Monday does not have now archives it on Monday',
     ]),
     VersionRelease(version: '0.0.0669', date: '29 Nov 2026', deployed: '2026-11-29 15:33', items: [
