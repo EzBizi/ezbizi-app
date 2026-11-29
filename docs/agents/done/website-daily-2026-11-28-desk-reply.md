@@ -15,7 +15,7 @@
      - chat_blocks (new table): who blocked whom. It is retained with its parent (StatesRetention).
      - chat_reports (new table): reporter, sender, reason, an optional note and a **copy of the reported message body**, plus who reviewed it. It is registered as personal data (HoldsPersonalData) and retained with its parent. Users are nulled on delete.
      - chat_members.favorite_at (new column).
-     - App Review 1.2 (UGC): a reported message goes to the Development › Chat reports queue for EzBizi staff. A block hides that colleague's messages from the blocker.
+     - App Review 1.2 (UGC): a reported message goes to the Development › Chat reports queue for EzBizi staff. A block hides that colleague's messages, calls and notifications from the blocker (system lines stay), and a direct chat with them takes no sends until unblocked.
 
 3. **Row counts (prod):**
    - training_attempts 59, training_progress 83, training_assignments 12 (unchanged).
