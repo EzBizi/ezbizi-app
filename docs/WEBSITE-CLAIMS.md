@@ -4118,6 +4118,8 @@ Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbi
 box) over the 10 LIVE pages ok - 4 terms, none present (control `ezbizi` hit all 10). Stores: Play `200`; Apple
 `resultCount` 1, 0.0631. EzChat: Play 404, Apple `resultCount` 0.
 
-Desk asked by `send_message` (delivered, ~00:10 UTC 11-29), reply requested as
-`docs/agents/done/website-daily-2026-11-28-desk-reply.md`; not in at commit time. The code measurement above stands
-without it; record its row counts next run.
+**Desk (11-29, ~00:15 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-28-desk-reply.md`, `7903c759d`):
+0666, 0667, 0668 live, 0 folded or rolled back. Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group
+6 of 15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads
+56,604 all with `remote_id`. No new publisher. chats 17, chat_messages 26, chat_blocks 0, chat_reports 0 (registered
+as personal data). Plaid 0/0/0. (`2e4595d2d` is an empty commit from a failed edit; this is.)
