@@ -297,11 +297,8 @@ class TaskBoardSettingsController extends Controller
             if ($withItems) {
                 $writer = app(TaskWriter::class);
                 foreach (Task::query()->where('group_id', $row->id)->whereNull('parent_task_id')->orderBy('position')->get() as $t) {
-                    $writer->create($taskBoard, [
-                        'title' => $t->title, 'group_id' => $copy->id, 'status_id' => $t->status_id, 'due_on' => $t->due_on?->toDateString(),
-                        'assignee_user_ids' => $t->owners()->pluck('user_id')->map(fn ($id) => (string) $id)->all(),
-                        'values' => $t->values()->get()->mapWithKeys(fn ($v) => [$v->column_id => \App\Http\Controllers\Api\TasksController::valueOf($v)])->filter(fn ($v) => $v !== null)->all(),
-                    ], $request->user());
+                    // The task's own copy (status, owners, values and, row 72, its files).
+                    $writer->copy($t, $copy, $request->user());
                 }
             }
             $this->audit->log('task_board.group_duplicated', $copy, actor: $request->user());
