@@ -292,6 +292,24 @@ class MondayPushTest extends TestCase
         $this->assertSame(['i' => '11', 'b' => '200', 'g' => 'topics'], $move['vars']);
     }
 
+    /** Desk 11-29: a Monday task moved onto a board with no Monday board is archived there and unlinked here. */
+    public function test_a_task_moved_off_monday_onto_a_plain_board_is_archived_there_and_unlinked(): void
+    {
+        $this->inTenant($this->tenant['org'], function () {
+            $plain = app(TaskBoards::class)->ensureFor($this->tenant['franchise']);
+            $plain->forceFill(['external_ref' => null])->saveQuietly();
+            $group = $plain->groups()->create(['organization_id' => $plain->organization_id, 'name' => 'Company Files', 'position' => 99]);
+            app(TaskWriter::class)->move($this->task->fresh(), $group, null, $this->jose);
+            app(TaskWriter::class)->update($this->task->fresh(), ['title' => 'Renamed after the move'], $this->jose);
+        });
+        $this->artisan('ezbizi:monday-push')->assertSuccessful();
+
+        $this->assertCount(1, $this->mutations, 'only the archive; the rename stays here');
+        $this->assertStringContainsString('archive_item(', $this->mutations[0]['query']);
+        $this->assertSame('11', $this->mutations[0]['vars']['i']);
+        $this->assertNull($this->inTenant($this->tenant['org'], fn () => $this->task->fresh()->external_ref));
+    }
+
     /** Desk 11-19: Monday's "wait N seconds" past the budget stops the run at once (no sleep, no timeout); the row waits. */
     public function test_a_monday_wait_past_the_budget_stops_the_run_and_the_row_stays_pending(): void
     {
