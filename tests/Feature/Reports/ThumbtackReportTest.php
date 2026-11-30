@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Reports;
 
+use App\Models\Company;
 use App\Models\Customer;
+use App\Models\Franchise;
 use App\Models\Job;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -83,6 +85,37 @@ class ThumbtackReportTest extends TestCase
         $this->signedInAs($this->userWithRole($t, 'Tech', []))
             ->getJson('/api/v1/reports/thumbtack?from=2026-10-01&to=2026-10-07')
             ->assertForbidden();
+    }
+
+    /**
+     * Desk, 2026-11-30: EverDoors' view showed 16 A-1 Chimney rows, because a
+     * lead with no branch showed in every view. It belongs to its own company's
+     * views only; with no company either, to the organization view alone.
+     */
+    public function test_a_lead_with_no_branch_shows_only_in_its_own_companys_view(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $doors = $this->inTenant($t['org'], function () use ($t) {
+            $other = Company::query()->create(['organization_id' => $t['org']->id, 'name' => 'Doors', 'is_active' => true]);
+
+            return Franchise::query()->create(['organization_id' => $t['org']->id, 'company_id' => $other->id, 'name' => 'Doors CT',
+                'timezone' => 'America/New_York', 'currency' => 'USD', 'is_active' => true]);
+        });
+        foreach ([[$t['company']->id, null, 'Chimney'], [$doors->company_id, $doors->id, 'Doors'], [null, null, 'Orphan']] as [$company, $branch, $category]) {
+            DB::table('leads')->insert([
+                'id' => (string) Str::uuid(), 'organization_id' => $t['org']->id, 'company_id' => $company,
+                'franchise_id' => $branch, 'source' => 'thumbtack', 'is_test' => false, 'remote_id' => Str::random(8),
+                'category' => $category, 'charge_status' => 'CHARGED', 'lead_cost_minor' => 100,
+                'received_at' => '2026-10-06 12:00:00', 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $user = $this->userWithRole($t, 'Marketer', ['reports.thumbtack.view']);
+        $categories = fn (string $view) => collect($this->signedInAs($user)->withHeader('X-EzBizi-View', $view)
+            ->getJson('/api/v1/reports/thumbtack?from=2026-10-01&to=2026-10-07')->assertOk()->json('data.rows'))->pluck('category')->sort()->values()->all();
+
+        $this->assertSame(['Doors'], $categories('company:'.$doors->company_id));
+        $this->assertSame(['Chimney'], $categories('company:'.$t['company']->id));
+        $this->assertSame(['Chimney', 'Doors', 'Orphan'], $categories('organization'));
     }
 
     private function makeJobId(array $t): string
