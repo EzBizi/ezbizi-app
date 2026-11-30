@@ -1455,6 +1455,13 @@ class ModuleServiceProvider extends ServiceProvider
                             .'example after 30 days with nothing paid.',
                     ),
                     new TriggerDefinition(
+                        key: 'job.joined_project_board',
+                        label: 'Joined Project Management',
+                        description: 'A deposit tag put the job on the Project Management board (Jose, '
+                            .'2026-11-23). Fires once per job, within 15 minutes of the tag; '
+                            .'use it to send the project manager\'s intro text.',
+                    ),
+                    new TriggerDefinition(
                         key: 'job.completed',
                         label: 'Completed',
                         description: 'A job reached one of the statuses your organization counts '
