@@ -14,6 +14,8 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0680', date: '30 Nov 2026', items: [
+      'Leads: a RingCentral copy of a Google call now hands its texts and replies to the Google lead, so replies are never lost on a duplicate',
+      'Leads: call transcripts reach the lead again, newest first',
       'Automations: texts from organization-wide rules now send from the company number of the customer, instead of failing',
       'Automations: the after-a-call booking text skips callers who only heard the menu, wanted support, or are existing customers',
     ]),
