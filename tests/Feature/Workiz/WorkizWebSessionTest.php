@@ -149,6 +149,19 @@ class WorkizWebSessionTest extends TestCase
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'franchiseLogin'));
     }
 
+    /** 11-30: the login lapsed 11-20 and nobody knew for 10 days. Admins are told once, on the way into expired. */
+    public function test_admins_are_told_once_when_the_login_expires(): void
+    {
+        $this->connected();
+        Http::fake(['app.workiz.com/*' => Http::response('Session Expired')]);
+
+        $this->artisan('ezbizi:workiz-web-payments')->assertSuccessful();
+        $this->artisan('ezbizi:workiz-web-payments')->assertSuccessful();
+
+        $this->assertSame(1, $this->inTenant($this->t['org'], fn () => \App\Models\Notification::query()->where('source', 'workiz_web_expired')->distinct()->count('title')));
+        $this->assertSame(1, $this->inTenant($this->t['org'], fn () => \App\Models\Notification::query()->where('source', 'workiz_web_expired')->count()));
+    }
+
     public function test_a_dead_session_marks_the_card_and_reads_nothing_more(): void
     {
         $c = $this->connected();
