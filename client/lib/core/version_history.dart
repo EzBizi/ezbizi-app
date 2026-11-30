@@ -23,7 +23,7 @@ class VersionHistory {
       'Windows: if a hidden web view of the app ends up on screen and blocks clicks, it is now moved out of the way automatically',
       'Task Board on phones: works with the phone on its side, tap a task name to open it, and rows are bigger',
     ]),
-    VersionRelease(version: '0.0.0671', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0671', date: '30 Nov 2026', deployed: '2026-11-30 13:59', items: [
       'EzChat: Delete my account is now in the You tab, above Sign out, with the same password and DELETE check as EzBizi',
     ]),
     VersionRelease(version: '0.0.0670', date: '29 Nov 2026', deployed: '2026-11-29 16:47', items: [
