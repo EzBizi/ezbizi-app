@@ -67,6 +67,19 @@ class WorkizWebSessionTest extends TestCase
         $this->postJson($link, ['cookies' => $this->cookies()])->assertStatus(422)->assertJsonPath('message', WorkizWebSession::EXPIRED);
     }
 
+    /** Desk 11-30: another company's Workiz session sent to this company's link never replaces this company's login. */
+    public function test_a_different_workiz_login_does_not_replace_this_companys(): void
+    {
+        Http::fake(['app.workiz.com/root/home' => Http::response('<script>var accountId = "98765";</script>')]);
+        $this->postJson($this->link(), ['cookies' => $this->cookies()])->assertOk();
+
+        $theirs = ['sendajob_sessid' => 'sess-other', 'sendajob_user' => base64_encode('userid_777001')] + $this->cookies();
+        $this->postJson($this->link(), ['cookies' => $theirs])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'different Workiz login'));
+
+        $row = $this->inTenant($this->t['org'], fn () => SocialConnection::query()->where('provider', SocialProvider::WorkizWeb->value)->sole());
+        $this->assertSame(['sess-abc', '406487'], [$row->credentials['cookies']['sendajob_sessid'], $row->credentials['user_id']]);
+    }
+
     /** Roles & Permissions, 2026-10-20: a link is good once. A replayed one cannot re-point the reports. */
     public function test_a_link_works_once(): void
     {
