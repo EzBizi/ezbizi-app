@@ -188,6 +188,27 @@ class ApiKeysAndMcpTest extends TestCase
         $this->signedInAs($editor)->postJson('/api/v1/me/api-keys', ['name' => 'x', 'level' => 'full'])->assertForbidden();
     }
 
+    public function test_reach_is_the_role_capped_by_the_key_level(): void
+    {
+        $t = $this->provisionTenant();
+        $user = $this->userWithRole($t, 'Desk', ['api_keys.edit', 'customers.view', 'customers.edit']);
+        foreach (['viewer', 'editor'] as $level) {
+            $this->signedInAs($user)->postJson('/api/v1/me/api-keys', ['name' => $level, 'level' => $level])->assertCreated();
+        }
+
+        $keys = collect($this->signedInAs($user)->getJson('/api/v1/me/api-keys')->assertOk()->json('api_keys'))->keyBy('name');
+        $access = fn (string $name) => collect($keys[$name]['reach'])->flatMap(fn ($m) => collect($m['tabs'])->pluck('access'))->unique()->values()->all();
+        $modules = fn (string $name) => collect($keys[$name]['reach'])->pluck('module')->all();
+
+        // Same role, same modules; only the key level differs.
+        $this->assertContains('customers', $modules('viewer'));
+        $this->assertSame($modules('viewer'), $modules('editor'));
+        $this->assertSame(['read'], $access('viewer'));
+        $this->assertContains('edit', $access('editor'));
+        // The role lacks Fleet, so no key of this person reaches it.
+        $this->assertNotContains('fleet', $modules('editor'));
+    }
+
     public function test_an_editor_key_edits_but_cannot_delete(): void
     {
         $t = $this->provisionTenant();

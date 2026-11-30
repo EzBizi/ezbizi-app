@@ -5,6 +5,7 @@ import '../core/api_client.dart';
 import '../core/theme.dart';
 import '../core/timestamps.dart';
 import 'api_activity.dart';
+import 'api_key_reach.dart';
 import 'date_range_picker.dart';
 import 'error_note.dart';
 import 'side_panel.dart';
@@ -74,6 +75,9 @@ class _ApiKeysCardState extends State<ApiKeysCard> {
 
   /// The key whose last few changes are open under it (UI queue 66).
   String? _activity;
+
+  /// The key whose reach (modules and tabs it can open) is shown under it.
+  String? _reach;
 
   @override
   void initState() {
@@ -588,6 +592,16 @@ class _ApiKeysCardState extends State<ApiKeysCard> {
             ),
           ),
           TextButton.icon(
+            key: ValueKey('api-key-reach-toggle-$id'),
+            onPressed: () => setState(() => _reach = _reach == id ? null : id),
+            iconAlignment: IconAlignment.end,
+            icon: Icon(
+              _reach == id ? Icons.expand_less : Icons.expand_more,
+              size: 18,
+            ),
+            label: const Text('Reach'),
+          ),
+          TextButton.icon(
             key: ValueKey('api-key-activity-$id'),
             onPressed: () =>
                 setState(() => _activity = _activity == id ? null : id),
@@ -610,6 +624,25 @@ class _ApiKeysCardState extends State<ApiKeysCard> {
       row = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [row, ErrorNote(why)],
+      );
+    }
+    if (_reach == id) {
+      row = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          Container(
+            key: ValueKey('api-key-reach-$id'),
+            margin: const EdgeInsets.only(left: 30, bottom: 8),
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(color: theme.colorScheme.primary, width: 2),
+              ),
+            ),
+            child: ApiKeyReach(reach: key['reach'] as List? ?? const []),
+          ),
+        ],
       );
     }
     if (_activity != id) return row;
