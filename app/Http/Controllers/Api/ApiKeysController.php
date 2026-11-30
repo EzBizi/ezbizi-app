@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Auth\ApiKey;
+use App\Support\Auth\ApiKeyReach;
 use App\Support\Auth\ApiKeyRevert;
 use App\Support\Http\InternalRequest;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +39,8 @@ class ApiKeysController
                     'level' => ApiKey::levelOf($token),
                     // What it can do today: the role may have been narrowed since.
                     'effective_level' => ApiKey::effectiveLevel($token, $user),
+                    // Module by module, tab by tab: role permissions x key level.
+                    'reach' => ApiKeyReach::for($user, ApiKey::effectiveLevel($token, $user)),
                     // Kept for installed clients that predate levels.
                     'access' => ApiKey::levelOf($token) === 'viewer' ? 'read' : 'write',
                     'last_used_at' => $token->last_used_at?->toIso8601String(),

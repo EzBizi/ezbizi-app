@@ -432,7 +432,7 @@ class ProjectBoardTest extends TestCase
         $costs = "/api/v1/project-board/jobs/{$id}/project-costs";
 
         $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertUnprocessable()
-            ->assertJsonPath('errors.status.0', 'A Project job needs its Parts cost and Labor cost before it is complete. Add them in Project Management.');
+            ->assertJsonPath('errors.status.0', 'This job needs Parts cost and Labor cost before it is complete. Do them in Project Management.');
         $api->patchJson("/api/v1/jobs/{$plain}", ['status' => $done])->assertOk();
 
         $api->patchJson($costs, ['parts_cost_minor' => 12000, 'labor_kind' => 'team', 'labor_helper' => true])->assertUnprocessable();
@@ -441,6 +441,40 @@ class ProjectBoardTest extends TestCase
         $api->patchJson($costs, ['parts_cost_minor' => 0, 'labor_kind' => 'contractor', 'labor_price_minor' => 150000])
             ->assertOk()->assertJsonPath('data.labor_cost', 150000);
         $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertOk();
+    }
+
+    /**
+     * Jose's PM flow, 2026-11-23: a board job is Done only when its parts are
+     * in and the PM signed off the quality review and the financials; the
+     * review shows the job's money and what still holds it.
+     */
+    public function test_a_board_job_is_done_only_after_parts_in_and_the_pm_quality_and_financials_sign_off(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        [$id, $done, $part] = $this->inTenant($alpha['org'], function () use ($alpha) {
+            app(\App\Support\Settings\SettingsResolver::class)->set('jobs.earned_statuses', $alpha['org'],
+                [collect(Job::allowedStatuses($alpha['franchise']))->last()]);
+            $id = $this->job($alpha['franchise'], 'J-1', 'Submitted', null, ['DEPOSIT RECEIVED']);
+            Job::query()->whereKey($id)->update(['amount_minor' => 250000]);
+            $part = \App\Models\JobPart::create(['organization_id' => $alpha['org']->id, 'job_id' => $id, 'kind' => 'order', 'item' => 'Damper', 'quantity' => 1, 'position' => 0]);
+
+            return [$id, \App\Support\Jobs\EarnedStatuses::for($alpha['franchise'])[0], $part->id];
+        });
+        $api = $this->signedInAs($alpha['admin']);
+
+        $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertUnprocessable()->assertJsonPath('errors.status.0',
+            'This job needs every part received, the quality review and the financials review before it is complete. Do them in Project Management.');
+
+        $this->inTenant($alpha['org'], fn () => \App\Models\JobPart::query()->whereKey($part)->update(['received_at' => now()]));
+        $api->postJson("/api/v1/project-board/jobs/{$id}/review", ['step' => 'quality', 'note' => 'Crown sealed'])->assertOk()
+            ->assertJsonPath('data.review.quality.note', 'Crown sealed')->assertJsonPath('data.missing', ['the financials review']);
+        $review = $api->getJson("/api/v1/project-board/jobs/{$id}/review")->assertOk();
+        $this->assertSame(250000, $review->json('data.money.total_minor'));
+        $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertUnprocessable();
+
+        $api->postJson("/api/v1/project-board/jobs/{$id}/review", ['step' => 'financials'])->assertOk()->assertJsonPath('data.missing', []);
+        $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertOk();
+        $api->postJson("/api/v1/project-board/jobs/{$id}/review", ['step' => 'nope'])->assertUnprocessable();
     }
 
     /** Desk, 2026-11-20, Monday's PM boards: Job Cost, Production job, Total Cost = cost + 10% of the amount. */
@@ -1236,6 +1270,23 @@ class ProjectBoardTest extends TestCase
 
         $this->assertSame(['KENNI REPAIR TEAM J-1'], array_map(fn ($j) => $j['team'].' '.$j['number'], $data), 'open, tagged, own tenant only');
         $this->assertSame([41.88, -87.63, 'Chicago', ['1 × Damper']], [$data[0]['latitude'], $data[0]['longitude'], $data[0]['city'], $data[0]['parts']]);
+    }
+
+    /** Jose's PM flow, 2026-11-23: a deposit tag puts the job on the board, and Automations hears it once. */
+    public function test_a_job_joining_the_board_raises_joined_project_management_once(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        [$on, $off] = $this->inTenant($alpha['org'], fn () => [
+            $this->job($alpha['franchise'], 'J-1', 'Submitted', null, ['DEPOSIT RECEIVED']),
+            $this->job($alpha['franchise'], 'J-2', 'Submitted', null, ['FOLLOW UP']),
+        ]);
+        $this->artisan('ezbizi:project-board-client-messages')->assertSuccessful();
+        $this->artisan('ezbizi:project-board-client-messages')->assertSuccessful();
+
+        $fired = $this->inTenant($alpha['org'], fn () => \App\Models\AutomationEvent::query()
+            ->where('event_key', 'job.joined_project_board')->pluck('subject_id')->all());
+        $this->assertSame([$on], $fired, 'once, and only for the board job');
+        $this->assertNotContains($off, $fired);
     }
 
     private function job(Franchise $franchise, string $number, string $status, ?string $at = null, array $tags = [], array $payload = []): string
