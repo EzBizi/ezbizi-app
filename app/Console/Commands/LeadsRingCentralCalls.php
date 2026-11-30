@@ -108,7 +108,8 @@ class LeadsRingCentralCalls extends Command
                     // ends (measured 2026-11-18: 9 of 10 listed had stopped growing),
                     // which held every missed call "In progress" for a pass or two.
                     // Live: listed AND its length still reaching now (or no length yet).
-                    $rows = array_map(fn (array $c) => $c + ['live' => isset($live[(string) $c['id']]) && ((int) ($c['duration'] ?? 0) === 0 || self::endedAt($c) >= $now->subSeconds(20))], $rows);
+                    // `listed` holds a missed-call text back until the call is off the list (desk, 11-30).
+                    $rows = array_map(fn (array $c) => $c + ['listed' => isset($live[(string) $c['id']]), 'live' => isset($live[(string) $c['id']]) && ((int) ($c['duration'] ?? 0) === 0 || self::endedAt($c) >= $now->subSeconds(20))], $rows);
 
                     $new = $calls->file($rows, $log->numberNames(), $company);
                     $filed += $new;

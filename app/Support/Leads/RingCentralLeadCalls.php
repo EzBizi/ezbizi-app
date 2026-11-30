@@ -66,6 +66,9 @@ final class RingCentralLeadCalls
 
     public const MISSED = 'MISSED_CALL';
 
+    /** How long after a call ends its unanswered result counts as final. */
+    public const SETTLE_MINUTES = 3;
+
     public const VOICEMAIL = 'VOICEMAIL';
 
     /*
@@ -235,10 +238,7 @@ final class RingCentralLeadCalls
                 // The only RingCentral calls anybody is told about (Jose,
                 // 2026-10-15: "just report the Missed Calls instead from now on";
                 // 2026-10-16: menu hang-ups excluded, voicemails included).
-                if (($outcome === self::MISSED || $outcome === self::VOICEMAIL)
-                    && $times[$i]->gte(CarbonImmutable::now()->subMinutes((int) SettingsResolver::forOrganization('leads.announce_minutes', $lead->organization_id)))) {
-                    RingCentralLeadCalls::firstMissedThisHour($lead) && $this->events->emitAfterCommit('lead.missed_call', $lead, ['after' => self::missed($lead, self::line($call, $lineNames), $times[$i])]);
-                }
+                $this->announce($lead, $call, $outcome, $times[$i], $lineNames, fresh: true);
                 // A new caller is a new lead like any other source's (UI-UX
                 // parity audit, 2026-11-06): never a repeat call, a menu
                 // hang-up, an existing client or a catch-up run. Its kind,
@@ -275,14 +275,16 @@ final class RingCentralLeadCalls
             $fields['duration_ms'] = $call['talk_seconds'] === null ? null : (int) $call['talk_seconds'] * 1000;
             $fields['text'] = self::words($outcome, $call);
         }
-        $was = $row->text;
         $row->fill($fields);
+        $lead = $row->lead;
+        if (! $out && $lead !== null) {
+            $this->announce($lead, $call, $outcome, $at, $lineNames, fresh: false);
+        }
         if (! $row->isDirty()) {
             return;
         }
         $row->save();
 
-        $lead = $row->lead;
         if ($lead === null) {
             return;
         }
@@ -300,11 +302,41 @@ final class RingCentralLeadCalls
         if ($call['answered_by'] !== null) {
             self::fillDispatcher(Lead::query()->whereKey($lead->getKey()), (string) $call['answered_by']);
         }
-        // Held back while it was live: told now that it ended unanswered.
-        if ($was === self::WORDS[self::IN_PROGRESS] && ($outcome === self::MISSED || $outcome === self::VOICEMAIL)
-            && $at->gte(CarbonImmutable::now()->subMinutes((int) SettingsResolver::forOrganization('leads.announce_minutes', $lead->organization_id)))) {
-            RingCentralLeadCalls::firstMissedThisHour($lead) && $this->events->emitAfterCommit('lead.missed_call', $lead, ['after' => self::missed($lead, self::line($call, $lineNames), $at)]);
+    }
+
+    /**
+     * lead.missed_call only from a SETTLED read: off RingCentral's active list
+     * and ended SETTLE_MINUTES ago, still with no answered leg. A first read
+     * while the call is live, or before RingCentral fills in its legs, is
+     * provisional: it is held and decided on a later read. Desk, 2026-11-30:
+     * 684 of 1,615 "Sorry we missed your call" texts in 7 days went to callers
+     * we had answered - every one read 40-150 s into the call.
+     *
+     * ponytail: the hold is a cache key; lost with the cache, the text is not sent (the safe side).
+     *
+     * @param  array<string, mixed>  $call
+     */
+    private function announce(Lead $lead, array $call, ?string $outcome, CarbonImmutable $at, array $lineNames, bool $fresh): void
+    {
+        $key = 'rc-missed-held:'.$call['id'];
+        if (! $fresh && ! \Illuminate\Support\Facades\Cache::has($key)) {
+            return;
         }
+        $window = CarbonImmutable::now()->subMinutes((int) SettingsResolver::forOrganization('leads.announce_minutes', $lead->organization_id));
+        $unanswered = $outcome === self::MISSED || $outcome === self::VOICEMAIL;
+        if ($at->lt($window) || ! ($unanswered || $outcome === self::IN_PROGRESS)) {
+            \Illuminate\Support\Facades\Cache::forget($key);
+
+            return;
+        }
+        $ended = $at->addSeconds((int) ($call['duration'] ?? 0));
+        if (! $unanswered || ! empty($call['listed']) || $ended->gt(CarbonImmutable::now()->subMinutes(self::SETTLE_MINUTES))) {
+            \Illuminate\Support\Facades\Cache::put($key, true, now()->addHours(2));
+
+            return;
+        }
+        \Illuminate\Support\Facades\Cache::forget($key);
+        RingCentralLeadCalls::firstMissedThisHour($lead) && $this->events->emitAfterCommit('lead.missed_call', $lead, ['after' => self::missed($lead, self::line($call, $lineNames), $at)]);
     }
 
     /**
