@@ -240,7 +240,7 @@ class _UpdatesFeedPanelState extends State<UpdatesFeedPanel> {
                           children: [
                             TextSpan(
                               text:
-                                  '${(u['author'] as Map?)?['name'] ?? 'Somebody'}  ',
+                                  '${(u['author'] as Map?)?['name'] ?? 'Monday user'}  ',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                               ),

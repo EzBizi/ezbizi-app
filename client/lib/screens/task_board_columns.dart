@@ -2860,7 +2860,10 @@ class _InlineCellEditorState extends State<InlineCellEditor> {
   Widget _editor() => CallbackShortcuts(
     bindings: {const SingleActivator(LogicalKeyboardKey.escape): _stop},
     child: TapRegion(
-      groupId: this,
+      // The text fields' group (Adeline 11-30, 01a22ce4): their Cut / Copy /
+      // Paste menu sits in the overlay, and a click on it was "outside", so
+      // the editor closed before Copy or Paste ran.
+      groupId: EditableText,
       onTapOutside: (_) => Future.microtask(_stop),
       child: Stack(
         clipBehavior: Clip.none,

@@ -2790,16 +2790,19 @@ class ModuleServiceProvider extends ServiceProvider
                  * all three (Role::hasPermission). create_boards replaced
                  * tasks.edit on POST task-boards with no backfill, on purpose.
                  */
-                actions: ['view', 'edit', 'view_all', 'manage_members', 'create_boards'],
+                actions: ['view', 'edit', 'view_all', 'manage_members', 'create_boards', 'open_locked'],
                 actionLabels: [
                     'view_all' => 'See every board',
                     'manage_members' => 'Add people to any board',
                     'create_boards' => 'Create boards',
+                    'open_locked' => 'Open locked items without the authenticator',
                 ],
                 actionDescriptions: [
                     'view_all' => "Everyone's boards in their picker, grouped by person, including personal ones.",
                     'manage_members' => "Share any board they can see with others, and change who is on it. A board's owner can always do this on their own board.",
                     'create_boards' => 'Make new boards of their own.',
+                    // Jose 11-30 (row 75): Eve handles cards all day. Granted by a tick only, never implied by Administrator.
+                    'open_locked' => 'Unlock sensitive (locked) tasks without an authenticator code. Every unlock is still recorded.',
                 ],
                 subject: new AutomationSubject(Task::class, 'Task'),
                 emits: [Task::class],

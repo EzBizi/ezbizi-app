@@ -1403,6 +1403,7 @@
         "tasks.create_boards",
         "tasks.edit",
         "tasks.manage_members",
+        "tasks.open_locked",
         "tasks.view",
         "tasks.view_all",
         "time_clock.anywhere",
