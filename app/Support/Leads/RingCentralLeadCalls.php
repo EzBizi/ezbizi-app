@@ -357,11 +357,14 @@ final class RingCentralLeadCalls
 
         $withdrawn = 0;
         foreach ($rows as $row) {
-            if (self::matches($ls[self::ten($row->lead?->phone)] ?? [], CarbonImmutable::parse($row->occurred_at)) === null) {
+            if (($twin = self::matches($ls[self::ten($row->lead?->phone)] ?? [], CarbonImmutable::parse($row->occurred_at))) === null) {
                 continue;
             }
             $lead = $row->lead;
             $row->delete();
+            if ($lead !== null && $lead->getKey() !== $twin) {
+                self::mergeIntoTwin($lead, $twin);
+            }
             if ($lead !== null && $lead->source === Lead::SOURCE_RINGCENTRAL && ! $lead->conversations()->exists()) {
                 $lead->delete();
             } elseif ($lead !== null) {
@@ -374,13 +377,39 @@ final class RingCentralLeadCalls
     }
 
     /**
+     * A RingCentral lead whose only call was Google's: what is left on it (the
+     * missed-call text, the caller's replies) moves to Google's lead, so the
+     * reply lands where the call is (desk, 2026-11-30: 924 such leads, 460 new,
+     * a cancellation and 4 STOPs on them). A lead with another call of its own
+     * keeps everything. STOP is the phone number's (sms_opt_outs), not the
+     * lead's, so it holds on the twin already.
+     */
+    public static function mergeIntoTwin(Lead $lead, string $twinId): int
+    {
+        if ($lead->source !== Lead::SOURCE_RINGCENTRAL
+            || $lead->conversations()->where('channel', LeadConversation::CHANNEL_PHONE_CALL)->exists()
+            || ($twin = Lead::query()->find($twinId)) === null) {
+            return 0;
+        }
+        $moved = $lead->conversations()->update(['lead_id' => $twin->getKey()]);
+        $moved > 0 && app(LeadThread::class)->refresh($twin);
+
+        return $moved;
+    }
+
+    /**
      * The words Reports already has for these calls (TranscribeReportCalls,
      * Whisper or the matching LS call), so a call is never transcribed twice.
      */
     public function fillTranscripts(): int
     {
+        // Only rows Reports has words for, newest first (desk, 11-30: the first
+        // 500 waiting were the same wordless 11-12..17 calls every run, so 0 of
+        // 310 recorded calls that day got a transcript).
         $rows = LeadConversation::query()->where('remote_id', 'like', 'rc\_%')
-            ->whereNotNull('recording_url')->whereNull('transcript')->limit(500)->get();
+            ->whereNotNull('recording_url')->whereNull('transcript')
+            ->whereIn(\Illuminate\Support\Facades\DB::raw('substring(remote_id, 4)'), CallReportTranscript::query()->whereNotNull('transcript')->select('call_id'))
+            ->orderByDesc('occurred_at')->limit(500)->get();
         $words = CallReportTranscript::query()
             ->whereIn('call_id', $rows->map(fn ($r) => substr((string) $r->remote_id, 3)))
             ->whereNotNull('transcript')->get()->keyBy('call_id');
