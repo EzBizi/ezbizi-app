@@ -27,7 +27,7 @@ class VersionHistory {
       'Reports: Performance counts jobs without duplicates like Jobs does; Marketing puts each channel cost on the source the branch books, and adds Meta spend',
       'Reports › Period: Closed as cancelled, a note on what each figure counts, and deposits show Unavailable instead of 0 where Workiz payments are not read',
     ]),
-    VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0678', date: '30 Nov 2026', deployed: '2026-11-30 21:18', items: [
       'Reports › Marketing: Sales now says it counts jobs done, and Leads shows the jobs booked without duplicates, the same count as Jobs',
       'Reports › Jobs: the gross is now Booked value, with a new Booked, not cancelled figure; a job booked online shows Booked online and its booking time',
       'Reports and job sources: the number a customer dialed is now read from every RingCentral account',
