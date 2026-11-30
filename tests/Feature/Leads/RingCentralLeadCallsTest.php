@@ -482,6 +482,60 @@ class RingCentralLeadCallsTest extends TestCase
             LeadConversation::query()->pluck('remote_id')->all()));
     }
 
+    /**
+     * Desk, 2026-11-30: EverDoors' account was refused for 15 hours and nobody
+     * knew. A cooling account no longer stops the others, Manage › Phone lines
+     * says so, and admins hear when it files nothing while the others do.
+     */
+    public function test_a_cooling_account_is_shown_skipped_and_alerted_while_the_other_still_files(): void
+    {
+        $t = $this->setUpTenant();
+        $zone = (string) ($this->inTenant($t['org'], fn () => \App\Support\Settings\SettingsResolver::forOrganization('timezone', $t['org']->id)) ?: config('app.timezone'));
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-02 12:00', $zone)); // a Wednesday, inside default hours
+        foreach (['one', 'two'] as $i => $server) {
+            $this->inTenant($t['org'], function () use ($t, $server, $i) {
+                $rc = new \App\Models\SocialConnection;
+                $rc->forceFill(['organization_id' => $t['org']->id, 'scope_type' => 'company', 'scope_id' => $t['company']->id,
+                    'provider' => 'ringcentral', 'remote_id' => "acct-$server", 'display_name' => "RingCentral $server",
+                    'created_at' => now()->subMinutes(10 - $i)]);
+                $rc->connect(['refresh_token' => '-', 'server' => "https://$server.test", 'client_id' => 'one-app', 'client_secret' => 's', 'jwt' => "jwt-$server"]);
+                $rc->save();
+            });
+        }
+        $fake = [];
+        foreach (['one', 'two'] as $server) {
+            $fake["$server.test/restapi/oauth/token"] = \Illuminate\Support\Facades\Http::response(['access_token' => "t-$server", 'expires_in' => 3600]);
+            $fake["$server.test/restapi/v1.0/account/~/active-calls*"] = \Illuminate\Support\Facades\Http::response(['records' => []]);
+            $fake["$server.test/restapi/v1.0/account/~/phone-number*"] = \Illuminate\Support\Facades\Http::response(['records' => []]);
+            $fake["$server.test/restapi/v1.0/account/~/call-log*"] = \Illuminate\Support\Facades\Http::response(['records' => [
+                ['id' => "call-$server", 'direction' => 'Inbound', 'startTime' => now()->subHours(5)->toIso8601String(),
+                    'from' => ['phoneNumber' => '+1555000000'.($server === 'one' ? 1 : 2)], 'to' => ['phoneNumber' => '+17320000001'], 'result' => 'Accepted',
+                    'legs' => [['legType' => 'PstnToSip', 'from' => ['name' => 'Sasha'], 'result' => 'Call connected', 'duration' => 60]]],
+            ]]);
+        }
+        \Illuminate\Support\Facades\Http::fake($fake);
+        // Reports' cool-down on the FIRST account: it used to throw the run out before the second.
+        \Illuminate\Support\Facades\Cache::put('ringcentral-cooling:acct-one', '23:59:00', 600);
+
+        $this->artisan('ezbizi:leads-ringcentral')->assertSuccessful();
+        $this->artisan('ezbizi:leads-ringcentral')->assertSuccessful();
+
+        $this->inTenant($t['org'], fn () => $this->assertSame(['rc_call-two'], LeadConversation::query()->pluck('remote_id')->all()));
+        $accounts = collect($this->signedInAs($t['admin']->fresh())->getJson('/api/v1/leads/phone-lines')->assertOk()->json('data.accounts'))->keyBy('name');
+        $one = $accounts->first(fn ($a) => str_contains($a['name'], 'acct-one'))['status'];
+        $two = $accounts->first(fn ($a) => str_contains($a['name'], 'acct-two'))['status'];
+        $this->assertSame('23:59:00', $one['cooling_until']);
+        $this->assertNull($one['read_at']);
+        $this->assertSame(0, $one['filed_today']);
+        $this->assertNull($two['cooling_until']);
+        $this->assertSame(1, $two['filed_today']);
+        $this->assertNotNull($two['ran_at']);
+        // Once a day, to the administrators, naming the quiet account.
+        $alerts = $this->inTenant($t['org'], fn () => \App\Models\Notification::query()->where('title', 'RingCentral calls stopped reaching Leads')->get());
+        $this->assertSame([$t['admin']->id], $alerts->pluck('user_id')->all());
+        $this->assertStringContainsString('acct-one', (string) $alerts->first()->body);
+    }
+
     /** Jose, 2026-10-19: "think we can also get the lenght of the call" (B Imperato, 0:00:01). */
     public function test_an_unanswered_call_says_how_long_it_lasted(): void
     {
