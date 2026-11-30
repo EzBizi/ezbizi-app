@@ -46,7 +46,7 @@ class EventEmitter
 
         $actor ??= auth()->user() instanceof User ? auth()->user() : null;
 
-        return AutomationEvent::create([
+        $event = AutomationEvent::create([
             'organization_id' => $this->tenant->idOrFail(),
             'event_key'       => $eventKey,
             'subject_type'    => $subject ? $subject::class : null,
@@ -65,6 +65,15 @@ class EventEmitter
             'occurred_at'     => now(),
             'available_at'    => $availableAt ?? now(),
         ]);
+
+        // Instant, not at the next minute sweep (Jose 11-30: a task moved 74 s
+        // late). After commit, so the worker sees the row; the sweep stays the
+        // safety net and the shared claim stops a second run.
+        if ($availableAt === null) {
+            DB::afterCommit(fn () => \App\Console\Commands\DispatchAutomationEvents::queueNow($event));
+        }
+
+        return $event;
     }
 
     /**
