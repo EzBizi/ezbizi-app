@@ -22,13 +22,8 @@ class VersionHistory {
       'Task Board: copy and paste inside an open cell work again',
       'Reviews: EzBizi never replaces a Google review reply that someone else already posted',
       'Workiz: administrators get an alert when the Workiz web login expires, with how to sign in again',
-    ]),
-    VersionRelease(version: '0.0.0674', date: '30 Nov 2026', items: [
-      'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
       'Roles & permissions: inboxes, inspections, phone lines and invitable roles have a search box, Select all and an "N of M selected" count',
       'Roles & permissions: "Who has it" opens the full list of everyone holding the role, with search',
-    ]),
-    VersionRelease(version: '0.0.0673', date: '30 Nov 2026', items: [
       'Reviews: replies now reach Google listings that Google moved to a new location ID, such as after a re-verification',
       'Leaderboard: no longer crashes when there is no earlier period to compare against',
       'Leads: a call filed late, for example after a phone-system outage, no longer sends "not booked" or complaint alerts a day after the call',
