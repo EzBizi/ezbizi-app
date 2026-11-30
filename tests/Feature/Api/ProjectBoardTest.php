@@ -1218,6 +1218,26 @@ class ProjectBoardTest extends TestCase
         $this->assertSame([], $api->getJson('/api/v1/project-board/jobs?tab=unscheduled')->json('data.0.appointments'));
     }
 
+    /** Jose + Shoval, 2026-11-23: each repair team's open jobs, with where they are, for the Repair teams tab. */
+    public function test_the_repair_teams_tab_lists_each_teams_open_jobs_with_their_place_and_parts(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $beta = $this->provisionTenant('Beta');
+        $this->inTenant($alpha['org'], function () use ($alpha) {
+            $open = $this->job($alpha['franchise'], 'J-1', 'Submitted', '2026-12-01 09:00:00', ['DEPOSIT RECEIVED', 'KENNI REPAIR TEAM']);
+            WorkizJob::query()->where('job_id', $open)->update(['latitude' => 41.88, 'longitude' => -87.63, 'city' => 'Chicago']);
+            \App\Models\JobPart::create(['organization_id' => $alpha['org']->id, 'job_id' => $open, 'kind' => 'order', 'item' => 'Damper', 'quantity' => 1, 'position' => 0]);
+            $this->job($alpha['franchise'], 'J-2', 'Done', null, ['KENNI REPAIR TEAM']);
+            $this->job($alpha['franchise'], 'J-3', 'Submitted', null, ['DEPOSIT RECEIVED']);
+        });
+        $this->inTenant($beta['org'], fn () => $this->job($beta['franchise'], 'B-1', 'Submitted', null, ['CONTRACTOR: OTHER']));
+
+        $data = $this->signedInAs($alpha['admin'])->getJson('/api/v1/project-board/repair-teams/jobs')->assertOk()->json('data');
+
+        $this->assertSame(['KENNI REPAIR TEAM J-1'], array_map(fn ($j) => $j['team'].' '.$j['number'], $data), 'open, tagged, own tenant only');
+        $this->assertSame([41.88, -87.63, 'Chicago', ['1 × Damper']], [$data[0]['latitude'], $data[0]['longitude'], $data[0]['city'], $data[0]['parts']]);
+    }
+
     private function job(Franchise $franchise, string $number, string $status, ?string $at = null, array $tags = [], array $payload = []): string
     {
         $customer = Customer::create(['owning_franchise_id' => $franchise->id, 'number' => "C-{$number}", 'name' => 'Ann Smith']);

@@ -1,3 +1,4 @@
+import 'repair_teams_tab.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -133,7 +134,10 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
 
   /// A tab of jobs, not Settings or the Dashboard.
   bool get _isBoard =>
-      _tab != 'settings' && _tab != 'dashboard' && _tab != 'inbox';
+      _tab != 'settings' &&
+      _tab != 'dashboard' &&
+      _tab != 'inbox' &&
+      _tab != 'teams';
   String? _franchise;
   final _search = TextEditingController();
   Timer? _debounce;
@@ -160,6 +164,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     ('dashboard', 'Dashboard', Icons.space_dashboard_outlined),
     // The clients' texts, one thread per job (Jose, 2026-11-17).
     ('inbox', 'Inbox', Icons.forum_outlined),
+    // Each team's open jobs, listed and on a field map (Jose + Shoval, 2026-11-23).
+    ('teams', 'Repair teams', Icons.engineering_outlined),
     ..._tabs,
     if (_canSet) ('settings', 'Settings', Icons.tune),
   ];
@@ -363,7 +369,9 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     const pad = EdgeInsets.fromLTRB(16, 16, 16, 16);
     // The Inbox sizes itself: its list and its thread scroll on their own,
     // so the composer stays on screen (Jose, 2026-11-18).
-    if (_tab == 'inbox') return Padding(padding: pad, child: kids.single);
+    if (_tab == 'inbox' || _tab == 'teams') {
+      return Padding(padding: pad, child: kids.single);
+    }
     if (!_isBoard || !_fills(context)) {
       return ListView(padding: pad, children: kids);
     }
@@ -1641,6 +1649,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
                   session: widget.session,
                   canReply: _canEditJobs,
                 )
+              else if (_tab == 'teams')
+                RepairTeamsTab(api: widget.api)
               else if (_tab == 'dashboard')
                 _PartsDashboard(
                   api: widget.api,
