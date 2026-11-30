@@ -30,7 +30,8 @@ class FieldTranscribeChunk implements ShouldQueue
     // Whisper is given 120 s; `database-long` has retry_after 200.
     public int $timeout = 150;
 
-    public function __construct(public string $chunkId)
+    /** $waits: how many times Whisper was busy with another transcription (each a fresh job, never an attempt). */
+    public function __construct(public string $chunkId, public int $waits = 0)
     {
         $this->onConnection('database-long')->onQueue('long');
     }
@@ -46,6 +47,13 @@ class FieldTranscribeChunk implements ShouldQueue
         $disk = Storage::disk($files->defaultDisk());
         $bytes = $disk->get($chunk->path);
         $segments = $bytes === null || $bytes === '' ? [] : $whisper->whisperSegments($bytes);
+        if ($segments === null) {
+            // Whisper is busy with another call (one at a time, desk 11-30): a fresh try later,
+            // 15 s doubling to 5 minutes, so waiting never costs one of this chunk's attempts.
+            self::dispatch($this->chunkId, $this->waits + 1)->delay(now()->addSeconds(min(300, 15 * 2 ** $this->waits)));
+
+            return;
+        }
 
         $tenant->run(Organization::withoutGlobalScopes()->findOrFail($recording->organization_id), function () use ($chunk, $recording, $segments) {
             foreach ($segments as $s) {

@@ -40,6 +40,8 @@ class MarketingReportTest extends TestCase
             $this->job($f, ['job_source' => 'LS Ads', 'status' => 'Submitted', 'booked_at' => '2026-09-22 09:00:00']);
             $this->job($f, ['job_source' => 'LS Ads', 'status' => 'Done', 'booked_at' => '2026-09-22 10:00:00',
                 'last_status_update' => '2026-09-24 10:00:00', 'payload' => ['JobTotalPrice' => 1000]]);
+            // Workiz's $0 copy of the done job: a duplicate, in no count.
+            $this->job($f, ['job_source' => 'LS Ads', 'status' => 'done pending approval', 'booked_at' => '2026-09-22 11:00:00', 'payload' => ['JobTotalPrice' => 0]]);
             $this->job($f, ['job_source' => 'GMB /SEO', 'status' => 'Done', 'booked_at' => '2026-09-23 10:00:00',
                 'last_status_update' => '2026-09-25 10:00:00', 'payload' => ['JobTotalPrice' => 500]]);
         });
@@ -61,6 +63,9 @@ class MarketingReportTest extends TestCase
             $ls['clicks'], $ls['conversions'], $ls['cost_minor'], $ls['jobs_created'], $ls['cost_per_job_minor'],
             $ls['done_jobs'], $ls['gross_minor'], $ls['profit_minor'], $ls['net_profit_minor'],
         ]);
+
+        // Leads are the jobs booked without duplicates (Jose 11-30), one of the two now Done.
+        $this->assertSame([2, 1, 50.0], [$ls['leads'], $ls['lead_jobs'], $ls['leads_to_jobs']]);
 
         // No ad cost: null, not zero; profit is still the margin's.
         $this->assertNull($by['GMB /SEO']['cost_minor']);

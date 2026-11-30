@@ -15,6 +15,7 @@ use App\Support\Settings\SettingsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
@@ -169,6 +170,38 @@ class FieldRecordingsTest extends TestCase
         // Closing the recording with every minute done asks for the summary.
         $this->postJson("/api/v1/field/recordings/{$id}/finish", ['ended_at' => '2026-10-16T13:01:00Z', 'stop_reason' => 'done'])->assertOk();
         Bus::assertDispatched(FieldSummarizeRecording::class);
+    }
+
+    /**
+     * Desk 11-30: Whisper runs one at a time on the box. A minute that meets it busy comes back
+     * later as a fresh job, never a failed attempt; when free, Field holds the lock itself, so
+     * its 120 s run only once Whisper works for it.
+     */
+    public function test_a_minute_that_meets_whisper_busy_tries_again_later_without_failing(): void
+    {
+        Bus::fake([FieldTranscribeChunk::class, FieldSummarizeRecording::class]);
+        Process::fake(['*' => Process::result(output: '[]')]);
+        config(['services.whisper.lock' => $path = tempnam(sys_get_temp_dir(), 'whisper-lock-')]);
+        $id = $this->record($this->tech);
+        $this->chunk($id, 0)->assertCreated();
+        $chunkId = $this->inTenant($this->t['org'], fn () => FieldRecording::query()->find($id)->chunks()->value('id'));
+
+        $held = fopen($path, 'c');
+        flock($held, LOCK_EX);
+        app()->call([new FieldTranscribeChunk($chunkId, 2), 'handle']);
+
+        Process::assertNothingRan();
+        Bus::assertDispatched(FieldTranscribeChunk::class, fn (FieldTranscribeChunk $job) => $job->chunkId === $chunkId && $job->waits === 3
+            && $job->delay->diffInSeconds(now(), true) >= 59);
+        $this->assertSame(1, $this->inTenant($this->t['org'], fn () => FieldRecording::query()->find($id)->chunks()->whereNull('transcribed_at')->count()));
+
+        flock($held, LOCK_UN);
+        fclose($held);
+        app()->call([new FieldTranscribeChunk($chunkId), 'handle']);
+
+        Process::assertRan(fn ($process) => in_array('--locked', (array) $process->command, true));
+        $this->assertSame(0, $this->inTenant($this->t['org'], fn () => FieldRecording::query()->find($id)->chunks()->whereNull('transcribed_at')->count()));
+        @unlink($path);
     }
 
     public function test_a_silent_minute_leaves_no_words_and_no_audio(): void

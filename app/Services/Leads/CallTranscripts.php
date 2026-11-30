@@ -91,20 +91,34 @@ class CallTranscripts
      * audio, [] for silence (Field's safety-recording chunks, 2026-11-03). The
      * bytes live only in a temp file for the run.
      *
-     * @return list<array{start_s: float, end_s: float, text: string}>
+     * Null when another transcription holds Whisper (one at a time on the box,
+     * desk 11-30): busy, never a failure. It takes the lock itself, so the
+     * timeout runs only while Whisper works on this audio.
+     *
+     * @return list<array{start_s: float, end_s: float, text: string}>|null
      *
      * @throws RuntimeException with a sentence, when it cannot be done
      */
-    public function whisperSegments(string $audio, int $timeout = 120): array
+    public function whisperSegments(string $audio, int $timeout = 120): ?array
     {
+        $lock = @fopen((string) config('services.whisper.lock'), 'c');
+        if ($lock !== false && ! flock($lock, LOCK_EX | LOCK_NB)) {
+            fclose($lock);
+
+            return null;
+        }
         $file = tempnam(sys_get_temp_dir(), 'field-');
         file_put_contents($file, $audio);
 
         try {
             $process = \Illuminate\Support\Facades\Process::timeout($timeout)
-                ->run([(string) config('services.whisper.python'), (string) config('services.whisper.script'), $file, '--json']);
+                ->run([(string) config('services.whisper.python'), (string) config('services.whisper.script'), $file, '--json', ...($lock !== false ? ['--locked'] : [])]);
         } finally {
             @unlink($file);
+            if ($lock !== false) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
         }
 
         $segments = $process->successful() ? json_decode(trim($process->output()), true) : null;

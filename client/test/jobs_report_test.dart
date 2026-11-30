@@ -11,7 +11,12 @@ import 'package:http/testing.dart';
 /// Reports › Jobs (Jose, 2026-11-11): every job created, both ids, the
 /// number dialed, filtered and counted by the server, a page at a time.
 void main() {
-  Map<String, dynamic> row(String workiz, {String? ezbizi, String? dialed}) => {
+  Map<String, dynamic> row(
+    String workiz, {
+    String? ezbizi,
+    String? dialed,
+    String? online,
+  }) => {
     'ezbizi_number': ezbizi,
     'ezbizi_syncing': ezbizi == null,
     'workiz_id': workiz,
@@ -24,7 +29,12 @@ void main() {
     'source': 'LS Ads',
     'dialed': dialed,
     'dialed_name': dialed == null ? null : 'Ace Fireplace · Akron',
-    'called_at': dialed == null ? null : '2026-11-10 08:55:00',
+    'online': online,
+    'called_at': dialed != null
+        ? '2026-11-10 08:55:00'
+        : online != null
+        ? '2026-11-10 08:40:00'
+        : null,
     'job_type': 'Chimney Sweep',
     'status': 'Submitted',
     'total': 300.5,
@@ -44,10 +54,11 @@ void main() {
           jsonEncode({
             'data': {
               'rows': next
-                  ? [row('J2')]
+                  ? [row('J2', online: 'website booking')]
                   : [row('J1', ezbizi: '1042', dialed: '+13305550000')],
               'count': 2,
               'total': 601,
+              'total_not_canceled': 451,
               'sources': [
                 {'value': 'LS Ads', 'count': 2},
               ],
@@ -92,6 +103,10 @@ void main() {
     expect(find.text('6000J1'), findsOneWidget);
     expect(find.textContaining('Ace Fireplace · Akron'), findsWidgets);
     expect(find.text('\$601.00'), findsOneWidget);
+    // What is counted, on the tile (Jose 11-30): booked, then without the cancelled.
+    expect(find.text('BOOKED VALUE'), findsOneWidget);
+    expect(find.text('BOOKED, NOT CANCELLED'), findsOneWidget);
+    expect(find.text('\$451.00'), findsOneWidget);
 
     // Pressed twice before the page arrives: one request, its rows once (audit 2026-11-27).
     await tester.tap(find.byKey(const ValueKey('jobs-more')));
@@ -106,6 +121,9 @@ void main() {
     expect(find.text('Called at'), findsOneWidget);
     expect(find.text('2026-11-10 08:55'), findsOneWidget);
     expect(find.text('Syncing'), findsOneWidget);
+    // No call, booked online (Jose 11-30): said in Number dialed, the time in Called at.
+    expect(find.text('Booked online · website booking'), findsOneWidget);
+    expect(find.text('2026-11-10 08:40'), findsOneWidget);
     expect(find.byKey(const ValueKey('jobs-more')), findsNothing);
   });
 
@@ -244,7 +262,15 @@ void main() {
       expect(why.message, contains('done pending approval'));
       expect(why.message, contains(': 14'));
 
-      expect(find.text('GROSS, INCL. TAX'), findsOneWidget);
+      final booked = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.byKey(const ValueKey('jobs-gross')),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(booked.message, contains('cancelled and pending included'));
+      // An older server sends no second figure: no tile, never $0.
+      expect(find.byKey(const ValueKey('jobs-not-canceled')), findsNothing);
       expect(find.text('Job total'), findsOneWidget);
 
       expect(find.text('+1 (732) 555-0105'), findsOneWidget);
