@@ -130,6 +130,9 @@ final class WidgetDefaults
             'avatar_url' => '',
             'show_status' => false,
             'online_text' => 'Online now',
+            // Outside the hours: `hide` the bubble, or keep it as a leave-a-
+            // message form worded with `away` (Toula 01a0d8e5-a6c5).
+            'offline' => 'hide',
             'bubble_icon' => 'chat',
             'bubble_size' => 48,
             'offset_x' => 20,
@@ -371,6 +374,7 @@ final class WidgetDefaults
                 })(),
                 'show_status' => self::flag($chat['show_status'] ?? false, false),
                 'online_text' => self::text($chat['online_text'] ?? '', 60),
+                'offline' => ($chat['offline'] ?? '') === 'form' ? 'form' : 'hide',
                 'bubble_icon' => in_array($chat['bubble_icon'] ?? '', ['chat', 'message', 'phone', 'help'], true) ? $chat['bubble_icon'] : 'chat',
                 'bubble_size' => max(36, min(96, (int) ($chat['bubble_size'] ?? 48))),
                 'offset_x' => max(0, min(300, (int) ($chat['offset_x'] ?? 20))),

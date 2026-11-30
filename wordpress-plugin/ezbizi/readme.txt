@@ -4,7 +4,7 @@ Tags: shortcode, business info, contact details, opening hours, local business
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.26.37
+Stable tag: 1.26.38
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -232,6 +232,12 @@ Deleting the plugin does not revoke the token at the EzBizi end — use "Issue a
 new token" in EzBizi for that.
 
 == Changelog ==
+
+= 1.26.38 =
+* Live Chat: outside the hours the bubble can stay as a leave-a-message form.
+* Map: your own centre, more pins, pin colour, mouse-wheel zoom and zoom buttons can be switched off.
+* Opening Hours: holiday, seasonal and closure hours under the week, honoured by the open-now badge.
+* New Email and Location widgets and shortcodes ([ezbizi_email_block], [ezbizi_location_block]).
 
 = 1.26.37 =
 * Tested with WordPress 7.2 (RC1): admin screen, REST routes and shortcodes run with no notices.

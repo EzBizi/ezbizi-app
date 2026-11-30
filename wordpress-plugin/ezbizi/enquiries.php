@@ -700,7 +700,15 @@ function openNow(){
     return till>from?(now>=from&&now<till):(now>=from||now<till);
   }catch(e){return true;}
 }
-if(!openNow()){if(root.parentNode)root.parentNode.removeChild(root);return;}
+if(!openNow()){
+  if(" . wp_json_encode(ezbizi_widget_text($config, 'offline', 'hide') !== 'form') . "){if(root.parentNode)root.parentNode.removeChild(root);return;}
+  // Toula 01a0d8e5-a6c5: outside the hours the bubble stays as a leave-a-message form.
+  var away=" . wp_json_encode(ezbizi_widget_text($config, 'away', 'We are not at the desk right now, but leave a message and we will come back to you.')) . ";
+  root.className+=' ezbizi-chat-offline';
+  var st=root.querySelector('.ezbizi-chat-sub-text'),li=root.querySelector('.ezbizi-chat-leadin'),dt=root.querySelector('.ezbizi-chat-dot'),sb=root.querySelector('.ezbizi-chat-start'),lb=root.querySelector('.ezbizi-chat-launch-text small');
+  if(st)st.textContent=" . wp_json_encode(__('Offline — leave a message', 'ezbizi')) . ";if(li)li.textContent=away;if(dt)dt.style.background='#9aa0a6';
+  if(sb)sb.textContent=" . wp_json_encode(__('Send message', 'ezbizi')) . ";if(lb)lb.textContent=" . wp_json_encode(__('Leave a message', 'ezbizi')) . ";
+}
 var delay=" . (int) $delay . ";
 if(delay)setTimeout(function(){root.style.display='';},delay*1000);
 var tell=" . (empty($config['analytics']) ? 'function(){}' : "function(e){try{(window.dataLayer=window.dataLayer||[]).push({event:'ezbizi_chat_'+e});if(window.gtag)gtag('event','ezbizi_chat_'+e);}catch(x){}}") . ";
