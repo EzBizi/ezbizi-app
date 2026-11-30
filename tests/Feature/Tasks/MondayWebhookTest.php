@@ -156,6 +156,31 @@ class MondayWebhookTest extends TestCase
         $this->postJson(self::URL, $delete, ['Authorization' => $jwt])->assertOk()->assertJson(['queued' => 1]);
     }
 
+    /** Desk 11-30: Monday's delete event names the item as itemId (its documented payload), and is queued. */
+    public function test_a_delete_event_naming_the_item_as_item_id_is_queued(): void
+    {
+        $jwt = MondayWebhookSignature::sign(['accountId' => 'acc1', 'userId' => 1, 'exp' => time() + 300], self::SECRET);
+        Queue::fake();
+        $delete = ['event' => ['type' => 'delete_pulse', 'boardId' => 100, 'itemId' => 11, 'itemName' => 'Order the liner', 'userId' => 1,
+            'app' => 'monday', 'triggerTime' => '2026-11-30T17:54:45.000Z', 'subscriptionId' => 1, 'triggerUuid' => 'x']];
+
+        $this->postJson(self::URL, $delete, ['Authorization' => $jwt])->assertOk()->assertJson(['queued' => 1]);
+        Queue::assertPushedOn('monday', SyncMondayItem::class);
+    }
+
+    /** Desk 11-30: an item moved to another mirrored board on Monday has that board read too, where the move is followed. */
+    public function test_a_move_to_another_board_queues_that_board_as_well(): void
+    {
+        $jwt = MondayWebhookSignature::sign(['accountId' => 'acc1', 'userId' => 1, 'exp' => time() + 300], self::SECRET);
+        $this->inTenant($this->tenant['org'], fn () => \App\Models\TaskBoard::query()->create(['organization_id' => $this->tenant['org']->id,
+            'kind' => 'custom', 'name' => 'IL', 'created_by_user_id' => $this->jose->id])->forceFill(['external_ref' => 'monday:200'])->save());
+        Queue::fake();
+        $move = ['event' => ['type' => 'move_pulse_into_board', 'boardId' => 200, 'pulseId' => 11, 'userId' => 1, 'triggerTime' => '2026-11-30T17:53:11.000Z']];
+
+        $this->postJson(self::URL, $move, ['Authorization' => $jwt])->assertOk()->assertJson(['queued' => 2]);
+        Queue::assertPushed(SyncMondayItem::class, fn ($j) => $j->boardId === '200');
+    }
+
     /** Desk 11-18: our own push coming back is dropped at the door, not queued; a later change still is. */
     public function test_an_event_no_later_than_our_last_write_is_our_echo_and_is_not_queued(): void
     {
