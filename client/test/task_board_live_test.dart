@@ -50,6 +50,8 @@ void main() {
   };
 
   /// A board of [count] tasks; [changes] is what the next changes read says.
+  final posted = <Map<String, dynamic>>[];
+
   ({ApiClient api, List<String> paths}) fakeServer(
     int count,
     Map<String, dynamic> Function() changes, {
@@ -148,6 +150,19 @@ void main() {
           });
         }
         if (path == '/task-boards/b1/changes') return json({'data': changes()});
+        if (path == '/tasks/t99') {
+          return json({
+            'data': {...task(99, title: 'New task'), 'updates': <dynamic>[]},
+          });
+        }
+        if (path == '/tasks' && request.method == 'POST') {
+          posted.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return http.Response(
+            jsonEncode({'data': task(99, title: 'New task')}),
+            201,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
         return json({'data': <dynamic>[]});
       }),
     );
@@ -295,6 +310,28 @@ void main() {
     await kanban(tester, true);
     expect(find.byKey(const ValueKey('kanban-o1')), findsNothing);
     expect(find.byKey(const ValueKey('kanban-o2')), findsNothing);
+  });
+
+  testWidgets('Jose rule: New task never lands in the first group by '
+      'default', (tester) async {
+    posted.clear();
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    await tester.tap(find.byKey(const Key('tasks-new-task')).first);
+    await tester.pumpAndSettle();
+    final box = find.byKey(const Key('task-new-title'));
+    if (box.evaluate().isNotEmpty) {
+      await tester.enterText(box, 'Job #1 - Harrison');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+    expect(posted, isNotEmpty);
+    expect(
+      posted.last.containsKey('group_id') ? posted.last['group_id'] : null,
+      isNot('g1'),
+      reason: 'g1 ("Open") is the first group; the server picks Open Tasks',
+    );
+    await tester.pump(const Duration(seconds: 10));
   });
 
   testWidgets('row 76: Refresh reads the board again in place', (tester) async {
