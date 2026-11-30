@@ -227,13 +227,32 @@ void main() {
     expect(log.last.$2, '/tasks/t1/restore');
     expect(find.byKey(const ValueKey('task-t1')), findsOneWidget);
   });
-  testWidgets('row 70: on a phone a long press opens the row menu', (tester) async {
+  testWidgets('row 70: on a phone a long press opens the row menu', (
+    tester,
+  ) async {
     await pumpBoard(tester, size: const Size(390, 844));
     expect(find.byKey(const ValueKey('task-menu-t1')), findsNothing);
     await tester.longPress(find.text('Sweep the Oak Park flue'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('task-rc-open')), findsOneWidget);
     expect(find.byKey(const Key('task-bulk-bar')), findsNothing);
+  });
+
+  testWidgets('row 70: on a phone each group has its own add line', (
+    tester,
+  ) async {
+    await pumpBoard(tester, size: const Size(390, 844));
+    final add = find.byKey(const ValueKey('task-add-g1'));
+    await tester.scrollUntilVisible(
+      add,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(add.hitTestable(), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('task-new-title')), findsOneWidget);
   });
 
   testWidgets('right-click on a row opens the fast actions', (tester) async {
