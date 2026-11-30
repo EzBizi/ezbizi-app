@@ -1965,6 +1965,31 @@ class _GmailInboxState extends State<GmailInbox> {
   };
 }
 
+/// How a row says read or unread (Jose 11-30: in dark mode the two were
+/// "very hard to tell apart"). Theme tokens only: unread sits on a lighter
+/// surface in dark mode (in light mode white against the read rows' grey, as
+/// before), with full-contrast text at w700 and a primary bar at its edge;
+/// read is muted text at w400.
+@visibleForTesting
+({Color background, Color text, FontWeight weight, Color? bar}) unreadLook(
+  ColorScheme scheme, {
+  required bool unread,
+}) {
+  final dark = scheme.brightness == Brightness.dark;
+  return (
+    background: unread
+        ? (dark ? scheme.surfaceContainerHighest : scheme.surface)
+        : (dark ? scheme.surface : scheme.surfaceContainerLow),
+    // Read ink recedes in dark mode too, where the plain variant out-shone
+    // unread text on its darker surface (10.7:1 against 9.6:1).
+    text: unread
+        ? scheme.onSurface
+        : scheme.onSurfaceVariant.withValues(alpha: dark ? 0.7 : 1),
+    weight: unread ? FontWeight.w700 : FontWeight.w400,
+    bar: unread ? scheme.primary : null,
+  );
+}
+
 /// One desktop row: tick, star, sender (+ count), inbox tags, subject and
 /// grey snippet, time — or, under the pointer, Archive / Mark read / Snooze.
 class _InboxLine extends StatefulWidget {
@@ -2009,17 +2034,18 @@ class _InboxLineState extends State<_InboxLine> {
     final row = widget.row;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final weight = row.unread ? FontWeight.w700 : FontWeight.w400;
-    final base = theme.textTheme.bodyMedium?.copyWith(fontWeight: weight);
+    final look = unreadLook(scheme, unread: row.unread);
+    final base = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: look.weight,
+      color: look.text,
+    );
     final grey = theme.textTheme.bodyMedium?.copyWith(
-      color: scheme.onSurfaceVariant,
+      color: scheme.onSurfaceVariant.withValues(alpha: row.unread ? 1 : 0.8),
     );
 
     final background = widget.selected || widget.checked
         ? scheme.secondaryContainer
-        : row.unread
-        ? scheme.surface
-        : scheme.surfaceContainerLow;
+        : look.background;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -2029,9 +2055,16 @@ class _InboxLineState extends State<_InboxLine> {
         child: InkWell(
           onTap: widget.onTap,
           child: Container(
+            key: ValueKey('email-row-look-${row.key}'),
             height: 44,
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+              border: Border(
+                bottom: BorderSide(color: scheme.outlineVariant),
+                left: BorderSide(
+                  color: look.bar ?? Colors.transparent,
+                  width: 3,
+                ),
+              ),
             ),
             padding: const EdgeInsets.only(left: 4, right: 8),
             child: LayoutBuilder(
@@ -2223,7 +2256,8 @@ class _PhoneLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final weight = row.unread ? FontWeight.w700 : FontWeight.w400;
+    final look = unreadLook(scheme, unread: row.unread);
+    final weight = look.weight;
 
     Widget swipeBackground(Alignment alignment) => Container(
       color: scheme.primaryContainer,
@@ -2239,7 +2273,7 @@ class _PhoneLine extends StatelessWidget {
       confirmDismiss: (_) => onSwipe(),
       onDismissed: (_) => onSwiped(),
       child: Material(
-        color: checked ? scheme.secondaryContainer : scheme.surface,
+        color: checked ? scheme.secondaryContainer : look.background,
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
@@ -2265,6 +2299,7 @@ class _PhoneLine extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodyLarge?.copyWith(
                                 fontWeight: weight,
+                                color: look.text,
                               ),
                             ),
                           ),
@@ -2293,6 +2328,7 @@ class _PhoneLine extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: weight,
+                          color: look.text,
                         ),
                       ),
                       Row(
