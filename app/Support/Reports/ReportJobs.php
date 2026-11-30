@@ -62,6 +62,37 @@ final class ReportJobs
             ]);
     }
 
+    /**
+     * Workiz's own profit per job (its Sales report, SyncWorkizWebSales), keyed by the job's
+     * UUID, jobs()'s ref. A job it has no row for is missing, never 0.
+     *
+     * @param  list<string>  $refs
+     * @return array<string, float>
+     */
+    public static function profits(string $branchId, array $refs): array
+    {
+        if ($refs === []) {
+            return [];
+        }
+        $uuid = DB::raw("json_unquote(json_extract(payload, '$.job_uuid'))");
+
+        return DB::table('workiz_records')->where('franchise_id', $branchId)->where('type', 'web_sale')->whereIn($uuid, $refs)
+            ->get([DB::raw("json_unquote(json_extract(payload, '$.job_uuid')) as ref"), DB::raw("json_unquote(json_extract(payload, '$.profit')) as profit")])
+            ->filter(fn ($r) => is_numeric($r->profit))->mapWithKeys(fn ($r) => [$r->ref => (float) $r->profit])->all();
+    }
+
+    /** Jobs still open that a payment came in for between two wall-clock stamps (a deposit): price, amount due, team. */
+    public static function deposited(string $branchId, string $from, string $to): Collection
+    {
+        return DB::table('workiz_jobs as j')->where('j.franchise_id', $branchId)->whereNotIn('j.status', ['Done', 'Canceled'])
+            ->whereIn('j.v2_id', self::received($branchId)->whereBetween('workiz_records.starts_at', [$from, $to])->select('workiz_records.job_remote_id'))
+            ->get([
+                DB::raw("cast(coalesce(json_unquote(json_extract(j.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as total"),
+                DB::raw("cast(coalesce(json_unquote(json_extract(j.payload, '$.JobAmountDue')), 0) as decimal(12,2)) as due"),
+                DB::raw("coalesce(json_extract(j.payload, '$.Team'), json_array()) as team"),
+            ]);
+    }
+
     /** A branch's payments received, one row each. */
     public static function payments(string $branchId): Builder
     {
@@ -102,7 +133,10 @@ final class ReportJobs
     /** When the branch's jobs or payments were last brought up to date; null if never. */
     public static function syncedAt(string $branchId, string $what = 'jobs'): ?string
     {
-        return DB::table($what === 'payments' ? 'workiz_records' : 'workiz_jobs')->where('franchise_id', $branchId)->max('synced_at');
+        $q = DB::table($what === 'jobs' ? 'workiz_jobs' : 'workiz_records')->where('franchise_id', $branchId);
+
+        // 'sales': Workiz's Sales report, read through a signed-in web session that can expire.
+        return ($what === 'sales' ? $q->where('type', 'web_sale') : $q)->max('synced_at');
     }
 
     /** The branches that have any job at all, for an organization's reports. @return list<string> */
