@@ -41,10 +41,10 @@ class SourceFromDialed
      *
      * @return list<array{0: WorkizJob, 1: ?string, 2: string, 3: string}>
      */
-    public function changes(CarbonImmutable $since, ?string $franchiseId = null): array
+    public function changes(CarbonImmutable $since, ?array $franchiseIds = null): array
     {
         $jobs = WorkizJob::query()->where('booked_at', '>=', $since->toDateTimeString())
-            ->when($franchiseId, fn ($q) => $q->where('franchise_id', $franchiseId))->get();
+            ->when($franchiseIds !== null, fn ($q) => $q->whereIn('franchise_id', $franchiseIds))->get();
         if ($jobs->isEmpty() || ($rules = $this->lists->rows('jobs.sources_by_line')) === []) {
             return [];
         }
@@ -80,7 +80,13 @@ class SourceFromDialed
         $since = CarbonImmutable::parse($rule->created_at)->max(CarbonImmutable::now()->subHours($hours));
         $changed = 0;
         $refused = [];
-        foreach ($this->changes($since, $rule->scope_type === 'franchise' ? $rule->scope_id : null) as [$mirror, $from, $to, $line]) {
+        // A company's rule changes only its own branches' jobs (A-1's PPC lines are not EverDoors' sources).
+        $branches = match ($rule->scope_type) {
+            'franchise' => [(string) $rule->scope_id],
+            'company' => Franchise::query()->where('company_id', $rule->scope_id)->pluck('id')->map(fn ($id) => (string) $id)->all(),
+            default => null,
+        };
+        foreach ($this->changes($since, $branches) as [$mirror, $from, $to, $line]) {
             try {
                 $this->writeToWorkiz($mirror, $to);
             } catch (RuntimeException $e) {

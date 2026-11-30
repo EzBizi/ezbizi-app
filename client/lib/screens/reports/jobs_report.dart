@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/job_money.dart';
 import '../../core/numbers.dart';
 import '../../core/phone_numbers.dart';
+import '../../core/theme.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/date_range_picker.dart';
 import '../../widgets/empty_state.dart';
@@ -153,7 +154,8 @@ class _JobsReportState extends State<JobsReport> {
     ]);
   }
 
-  /// A filter's choices with how many jobs each has; 'none' is the jobs with none.
+  /// A filter's choices with how many jobs each has; 'none' is the jobs with none,
+  /// 'online' those booked online (Jose 11-30).
   Map<String, String> _choices(String key, String none, [String? name]) => {
     for (final c in (_data?[key] as List? ?? const []))
       '${c['value']}':
@@ -161,6 +163,8 @@ class _JobsReportState extends State<JobsReport> {
               ? none
               : name == null
               ? c['value']
+              : c['value'] == 'online'
+              ? 'Booked online'
               : _line(c['value'], c[name])} '
           '(${formatCount((c['count'] as num).toInt())})',
   };
@@ -208,9 +212,14 @@ class _JobsReportState extends State<JobsReport> {
       formatPhoneNumber(toE164('${number ?? ''}') ?? '${number ?? ''}');
 
   static const _grossHelp =
-      "Each job's Workiz total: its line items after discounts, plus tax. "
-      'Every job in the list counts, cancelled ones too. Not net: Workiz '
-      'jobs carry no costs.';
+      "The job's Workiz total: its line items after discounts, plus tax. "
+      'Not net: Workiz jobs carry no costs.';
+
+  // Jose 11-30: Marketing's "Sales (jobs done)" and this differed with no
+  // word why. This counts by booking, whatever happened to the job since.
+  static const _bookedHelp =
+      'Workiz total incl. tax of every job created in these dates, '
+      'cancelled and pending included.';
 
   /// What "Without duplicates" left out, as the server counted it.
   static String _duplicatesHelp(Object? kinds) {
@@ -261,8 +270,11 @@ class _JobsReportState extends State<JobsReport> {
     _text(r['branch']),
     _text(r['service_area']),
     _text(r['source']),
+    // Jose 11-30: no call, booked online: say so, and the channel; same column.
     r['dialed'] == null
-        ? const GridCell.none()
+        ? r['online'] == null
+              ? const GridCell.none()
+              : GridCell('Booked online · ${r['online']}', tone: Tone.info)
         : GridCell(_line(r['dialed'], r['dialed_name'])),
     r['called_at'] == null
         ? const GridCell.none()
@@ -359,12 +371,21 @@ class _JobsReportState extends State<JobsReport> {
               // Jose: "specify what total means like gross, net etc".
               OverviewFigure(
                 key: const ValueKey('jobs-gross'),
-                label: 'Gross, incl. tax',
+                label: 'Booked value',
                 value: formatMoney(
                   (((data['total'] as num?) ?? 0) * 100).round(),
                 ),
-                help: _grossHelp,
+                help: _bookedHelp,
               ),
+              if (data['total_not_canceled'] is num)
+                OverviewFigure(
+                  key: const ValueKey('jobs-not-canceled'),
+                  label: 'Booked, not cancelled',
+                  value: formatMoney(
+                    ((data['total_not_canceled'] as num) * 100).round(),
+                  ),
+                  help: 'The same, cancelled jobs left out.',
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -404,7 +425,8 @@ class _JobsReportState extends State<JobsReport> {
                 : 'Number dialed is the line the client called: the call '
                       'Workiz tied to the job, else the client\'s last call '
                       'in the week before it was booked. Called at is when '
-                      'that call started.',
+                      'that call started. Booked online: no call, and the '
+                      "job's lead came in online; Called at is when it did.",
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
