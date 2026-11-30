@@ -15,6 +15,7 @@ import '../../widgets/side_panel.dart';
 import 'message_html.dart';
 import 'signature_builder.dart';
 import '../../widgets/tag.dart';
+import '../../widgets/placeholder_text.dart';
 
 /// Email › Google Workspace (UI queue 134, options 1 and 4).
 ///
@@ -1508,7 +1509,9 @@ class _PersonPaneState extends State<PersonPane> {
   String? _own;
   String? _preview;
   bool _ownChosen = false;
-  final _editor = TextEditingController();
+  late final _editor = PlaceholderTextController(
+    known: [for (final p in widget.placeholders) '{{$p}}'],
+  );
 
   /// Their own signature as it is being typed, with their values filled in
   /// (Jose 11-13: "i should be able to see it"). Asked of the server, which
@@ -2028,7 +2031,7 @@ class PlaceholderChips extends StatelessWidget {
   });
 
   final List<String> placeholders;
-  final TextEditingController controller;
+  final PlaceholderTextController controller;
   final String keyPrefix;
 
   @override
@@ -2041,24 +2044,11 @@ class PlaceholderChips extends StatelessWidget {
           ActionChip(
             key: ValueKey('$keyPrefix-$p'),
             label: Text('+ ${placeholderLabel(p)}'),
-            onPressed: () => insertAtCursor(controller, '{{$p}}'),
+            onPressed: () => insertPlaceholder(controller, '{{$p}}'),
           ),
       ],
     );
   }
-}
-
-/// Puts [token] where the cursor is, over any selection, and leaves the
-/// cursor after it. With no cursor yet, at the end.
-void insertAtCursor(TextEditingController controller, String token) {
-  final text = controller.text;
-  final selection = controller.selection;
-  final start = selection.isValid ? selection.start : text.length;
-  final end = selection.isValid ? selection.end : text.length;
-  controller.value = TextEditingValue(
-    text: text.replaceRange(start, end, token),
-    selection: TextSelection.collapsed(offset: start + token.length),
-  );
 }
 
 /// A signature as Gmail draws it: the real HTML engine on a white page
