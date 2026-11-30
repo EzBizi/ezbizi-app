@@ -18,7 +18,7 @@ class VersionHistory {
       'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
       'Project Management › Settings › Stages: redesigned so each stage and its rules are easier to read and change',
       'Task Board: Calendar items show the Workiz job number (name · #job · person)',
-      'Project Management: a new Repair teams tab lists each repair team's and contractor's open jobs, with a field map in team colours; hover a pin for the job, customer, type, status, date, city and parts',
+      'Project Management: a new Repair teams tab lists the open jobs of each repair team and contractor, with a field map in team colours; hover a pin for the job, customer, type, status, date, city and parts',
     ]),
     VersionRelease(version: '0.0.0676', date: '30 Nov 2026', items: [
       'Project Management: the Add a tag list offers every Workiz tag, including PROJECT, even when no job carries it yet',
