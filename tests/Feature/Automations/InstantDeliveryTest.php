@@ -21,6 +21,7 @@ class InstantDeliveryTest extends TestCase
     {
         $t = $this->provisionTenant('Alpha');
         Queue::fake();
+        config(['queue.automations_instant' => true]);
 
         $event = $this->inTenant($t['org'], fn () => DB::transaction(function () {
             $e = app(EventEmitter::class)->emit('lead.received');
@@ -36,10 +37,22 @@ class InstantDeliveryTest extends TestCase
         Queue::assertPushed(DeliverAutomationEvent::class, 1);   // the sweep did not queue it again
     }
 
+    public function test_switched_off_it_only_writes_the_outbox_row(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        Queue::fake();
+        config(['queue.automations_instant' => false]);
+
+        $this->inTenant($t['org'], fn () => app(EventEmitter::class)->emit('lead.received'));
+
+        Queue::assertNothingPushed();
+    }
+
     public function test_a_delayed_event_waits_for_the_sweep(): void
     {
         $t = $this->provisionTenant('Alpha');
         Queue::fake();
+        config(['queue.automations_instant' => true]);
 
         $this->inTenant($t['org'], fn () => app(EventEmitter::class)->emit('lead.received', availableAt: now()->addHour()));
 

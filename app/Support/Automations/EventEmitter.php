@@ -69,7 +69,7 @@ class EventEmitter
         // Instant, not at the next minute sweep (Jose 11-30: a task moved 74 s
         // late). After commit, so the worker sees the row; the sweep stays the
         // safety net and the shared claim stops a second run.
-        if ($availableAt === null) {
+        if ($availableAt === null && config('queue.automations_instant')) {
             DB::afterCommit(fn () => \App\Console\Commands\DispatchAutomationEvents::queueNow($event));
         }
 
