@@ -483,7 +483,12 @@ class ActionRunner
         // A step whose provider is not connected here is skipped and says so,
         // not failed: an unconnected integration must not switch the rule off
         // (Jose, 2026-10-27: EzBizi is the master; every integration removable).
-        $notConnected = StepReadiness::at($automation?->scope_type, $automation?->scope_id)[$type] ?? null;
+        // Asked at the RECORD's place, as the send resolves its number: an
+        // org-wide rule found no org-level number and skipped every text (desk 11-30).
+        $place = in_array($event->scope_snapshot['type'] ?? null, ['company', 'franchise'], true)
+            ? [$event->scope_snapshot['type'], $event->scope_snapshot['id'] ?? null]
+            : [$automation?->scope_type, $automation?->scope_id];
+        $notConnected = StepReadiness::at(...$place)[$type] ?? null;
         if ($notConnected !== null) {
             return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => 'Not connected: '.$notConnected];
         }
