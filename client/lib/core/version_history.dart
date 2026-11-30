@@ -21,6 +21,7 @@ class VersionHistory {
       'Task Board: updates brought over from Monday show their real author instead of "Somebody"',
       'Task Board: copy and paste inside an open cell work again',
       'Reviews: EzBizi never replaces a Google review reply that someone else already posted',
+      'Workiz: administrators get an alert when the Workiz web login expires, with how to sign in again',
     ]),
     VersionRelease(version: '0.0.0674', date: '30 Nov 2026', items: [
       'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
