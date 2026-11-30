@@ -361,6 +361,7 @@ class Attachment extends Model implements HoldsPersonalData
             'original_name' => $this->original_name,
             'mime'          => $this->mime,
             'label'         => $this->label,
+            'web_approved_at' => $this->web_approved_at,
             'size_bytes'    => $this->size_bytes,
             'checksum'      => $this->checksum,
             'uploaded_by'   => [
