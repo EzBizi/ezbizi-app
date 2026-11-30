@@ -3462,6 +3462,11 @@ Route::prefix('v1')
         // above it, which is what keeps the two from colliding.
         Route::get('attachments', [AttachmentsController::class, 'index']);
         Route::post('attachments', [AttachmentsController::class, 'store']);
+        // A job's before/after portfolio (Jose's PM flow, 2026-11-23).
+        Route::get('jobs/{job}/portfolio', [\App\Http\Controllers\Api\JobPortfolioController::class, 'index']);
+        Route::patch('jobs/{job}/photos/{attachment}', [\App\Http\Controllers\Api\JobPortfolioController::class, 'label']);
+        Route::post('jobs/{job}/photos/{attachment}/web', [\App\Http\Controllers\Api\JobPortfolioController::class, 'approve']);
+        Route::delete('jobs/{job}/photos/{attachment}/web', [\App\Http\Controllers\Api\JobPortfolioController::class, 'withdraw']);
         Route::get('attachments/{attachment}', [AttachmentsController::class, 'show']);
         Route::delete('attachments/{attachment}', [AttachmentsController::class, 'destroy']);
 

@@ -131,6 +131,28 @@ final class AirtableSections
             return '<p class="na">No office expenses table is mapped (Financials → Settings).</p>';
         }
 
+        $byName = $this->hqByName($org, $from, $to);
+
+        if ($byName === []) {
+            return '<p class="na">No office expenses in these dates.</p>';
+        }
+
+        ksort($byName);
+        $rows = array_map(fn ($r) => [e($r[0]), self::money($r[1])], array_values($byName));
+        $rows[] = ['<b>Total</b>', '<b>'.self::money(array_sum(array_column($byName, 1))).'</b>'];
+
+        return PeriodReport::table(['Expense', 'Amount'], $rows, raw: true);
+    }
+
+    /** All office expenses in the dates, in cents; null when no table is mapped. */
+    public function hqExpenseCents(string $org, string $from, string $to): ?int
+    {
+        return ReportSources::mapped($org, 'hq_expenses', null) ? array_sum(array_column($this->hqByName($org, $from, $to), 1)) : null;
+    }
+
+    /** @return array<string, array{0: string, 1: int}> lower-case name => [name, cents] */
+    private function hqByName(string $org, string $from, string $to): array
+    {
         $skip = ReportSources::marker($org, 'hq_expenses', null, 'skip');
         $byName = [];
 
@@ -145,15 +167,7 @@ final class AirtableSections
             $byName[$key][1] += self::cents($r['amount']);
         }
 
-        if ($byName === []) {
-            return '<p class="na">No office expenses in these dates.</p>';
-        }
-
-        ksort($byName);
-        $rows = array_map(fn ($r) => [e($r[0]), self::money($r[1])], array_values($byName));
-        $rows[] = ['<b>Total</b>', '<b>'.self::money(array_sum(array_column($byName, 1))).'</b>'];
-
-        return PeriodReport::table(['Expense', 'Amount'], $rows, raw: true);
+        return $byName;
     }
 
     public static function cents(mixed $amount): int

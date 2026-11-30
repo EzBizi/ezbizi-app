@@ -315,12 +315,14 @@ Future<void> _pump(
 
   final api = ApiClient(
     client: MockClient((request) async {
-      if (request.url.path.endsWith('/me')) return _json({
-        'data': {
-          ..._me,
-          'permissions': [..._me['permissions'] as List, ...permissions],
-        },
-      });
+      if (request.url.path.endsWith('/me')) {
+        return _json({
+          'data': {
+            ..._me,
+            'permissions': [..._me['permissions'] as List, ...permissions],
+          },
+        });
+      }
       if (request.method == 'POST') {
         posts?.add(request);
         return onPost?.call(request) ??

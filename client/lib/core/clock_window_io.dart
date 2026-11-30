@@ -4,6 +4,8 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'app_window.dart';
+
 /// The io half of clock_window.dart. Windows and macOS only; every other
 /// platform with dart:io (Android, iOS, Linux) is a no-op here.
 bool get _desktop => Platform.isWindows || Platform.isMacOS;
@@ -119,7 +121,11 @@ Future<void> release() async {
   // first version never took and so never returned. A window left
   // unminimizable after somebody clocks in is a worse bug than the one this
   // fixes, and it is invisible until they try.
-  await _apply('alwaysOnTop', () => windowManager.setAlwaysOnTop(false));
+  // Back to the person's own pin (design 216), not always off.
+  await _apply(
+    'alwaysOnTop',
+    () => windowManager.setAlwaysOnTop(AppWindow.pinned.value),
+  );
   await _apply('preventClose', () => windowManager.setPreventClose(false));
 
   // setClosable writes the CLASS style (GCL_STYLE / CS_NOCLOSE), which
