@@ -13,6 +13,10 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0680', date: '30 Nov 2026', items: [
+      'Automations: texts from organization-wide rules now send from the company number of the customer, instead of failing',
+      'Automations: the after-a-call booking text skips callers who only heard the menu, wanted support, or are existing customers',
+    ]),
     VersionRelease(version: '0.0.0679', date: '30 Nov 2026', items: [
       'Leads: a call counts as missed only once RingCentral has finished recording it, so an answered call never sends a missed-call text or alert',
       'Email: unread messages stand out in dark mode too, with a lighter row, bold text and a coloured bar',
