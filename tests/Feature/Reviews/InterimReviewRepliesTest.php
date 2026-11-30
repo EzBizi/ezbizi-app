@@ -88,4 +88,35 @@ class InterimReviewRepliesTest extends TestCase
         $this->assertSame('Ours.', $open->reply()->withoutGlobalScopes()->first()->body);
     }
 
+    /** A1 Leads review 11-30: an automatic draft gives way to a reply someone else posted; publishing never overwrites it. */
+    public function test_an_automatic_draft_gives_way_to_a_reply_already_on_google(): void
+    {
+        $this->sync();
+        $open = $this->inTenant($this->t['org'], fn () => Review::query()->where('remote_name', 'like', '%/open')->firstOrFail());
+        $draft = $this->inTenant($this->t['org'], fn () => ReviewReply::create(['organization_id' => $this->t['org']->id, 'review_id' => $open->id,
+            'body' => 'Auto.', 'drafted_by' => ReviewReply::BY_AUTOMATION, 'status' => ReviewReply::STATUS_DRAFT]));
+        $this->reviews[1]['reviewReply'] = ['comment' => 'From A1 Leads.', 'updateTime' => '2026-10-15T12:00:00Z'];
+
+        $this->sync();
+
+        $reply = ReviewReply::withoutGlobalScopes()->findOrFail($draft->id);
+        $this->assertSame(['From A1 Leads.', ReviewReply::STATUS_PUBLISHED, ReviewReply::BY_GOOGLE], [$reply->body, $reply->status, $reply->drafted_by]);
+    }
+
+    public function test_publishing_never_overwrites_a_different_reply_already_on_google(): void
+    {
+        $this->sync();
+        $open = $this->inTenant($this->t['org'], fn () => Review::query()->where('remote_name', 'like', '%/open')->firstOrFail());
+        $this->signedInAs($this->t['admin'])->putJson("/api/v1/reviews/{$open->id}/reply", ['body' => 'Ours.'])->assertOk();
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::fake(fn (Request $r) => match (true) {
+            str_contains($r->url(), 'oauth2.googleapis.com') => Http::response(['access_token' => 'at', 'expires_in' => 3600]),
+            $r->method() === 'GET' => Http::response(['name' => 'x', 'reviewReply' => ['comment' => 'Someone else.']]),
+            default => Http::response([], 200),
+        });
+
+        $this->postJson("/api/v1/reviews/{$open->id}/reply/publish")->assertStatus(502);
+
+        Http::assertNotSent(fn (Request $r) => $r->method() === 'PUT');
+    }
 }
