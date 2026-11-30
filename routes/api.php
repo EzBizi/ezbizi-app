@@ -1102,6 +1102,7 @@ Route::prefix('v1')
         Route::post('project-board/inbox/{job}', [ProjectInboxController::class, 'reply']);
         Route::patch('project-board/parts/{part}/reminder', [ProjectBoardController::class, 'partReminder']);
         Route::patch('project-board/jobs/{job}/proposal', [ProjectBoardController::class, 'updateProposal']);
+        Route::put('project-board/jobs/{job}/appointments', [ProjectBoardController::class, 'appointments']);
         Route::post('project-board/jobs/{job}/ready', [ProjectBoardController::class, 'ready']);
         Route::get('project-board/options', [ProjectBoardController::class, 'options']);
 
