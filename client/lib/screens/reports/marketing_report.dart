@@ -19,9 +19,9 @@ import '../../widgets/error_note.dart';
 import 'report_dates.dart';
 
 /// Ad cost against jobs, sales and profit, per branch and Workiz job source
-/// (Jose, 2026-10-12). Profit is an estimate: the source's done-job sales
-/// times the branch's P&L margin before marketing, as the note under the
-/// table says.
+/// (Jose, 2026-10-12). Profit is Workiz's own (its Sales report); when that
+/// is missing a done job, an estimate, marked ≈: the source's done-job sales
+/// times the branch's P&L margin before marketing.
 class MarketingReport extends StatefulWidget {
   const MarketingReport({
     super.key,
@@ -136,8 +136,8 @@ class _MarketingReportState extends State<MarketingReport> {
     'done_jobs': 'Jobs marked Done in these dates.',
     'gross_minor': 'Sales of the jobs marked Done in these dates.',
     'profit_minor':
-        "An estimate: Workiz holds no job costs, so gross sales times the branch's P&L margin before marketing.",
-    'net_profit_minor': 'Profit (est.) minus the ad cost.',
+        "Workiz's own, from its Sales report. ≈: it is missing a done job, so an estimate: gross sales times the branch's P&L margin before marketing.",
+    'net_profit_minor': 'Profit minus the ad cost.',
   };
 
   static const _columns = <(String, String)>[
@@ -152,7 +152,7 @@ class _MarketingReportState extends State<MarketingReport> {
     ('cost_per_job_minor', 'Avg cost per job'),
     ('done_jobs', 'Done jobs'),
     ('gross_minor', 'Gross sales'),
-    ('profit_minor', 'Profit (est.)'),
+    ('profit_minor', 'Profit'),
     ('net_profit_minor', 'Net profit'),
   ];
 
@@ -175,7 +175,12 @@ class _MarketingReportState extends State<MarketingReport> {
     final value = row[key];
     // A sub company's account that names no branch, shared out by jobs
     // (Angi Sweep, Ace, Jose 2026-11-16): an estimate, and the cell says so.
-    final note = key == 'cost_minor' ? row['cost_note'] : null;
+    final note = key == 'cost_minor'
+        ? row['cost_note']
+        : (key == 'profit_minor' || key == 'net_profit_minor') &&
+              row['profit_estimated'] == true
+        ? "An estimate: gross sales times the branch's P&L margin; Workiz's Sales report is missing a done job."
+        : null;
     return GridCell(
       note is String ? '≈ $text' : text,
       tooltip: note is String ? note : null,
@@ -387,7 +392,9 @@ class _MarketingReportState extends State<MarketingReport> {
             label: 'Net profit',
             value: _money(net),
             tone: net is num && net < 0 ? Tone.bad : null,
-            note: 'estimated, after ad cost',
+            note: _rows.any((r) => r['profit_estimated'] == true)
+                ? 'partly estimated, after ad cost'
+                : 'after ad cost',
           ),
         ],
       ),
