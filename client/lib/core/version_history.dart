@@ -23,7 +23,7 @@ class VersionHistory {
       'Reports: Workiz profit on Ad sources and Field performance; when each source was last read on every PDF; cancellations with area and job numbers; Google reviews per branch and technician; Losing money; Technician sales per company; open deposits; office cost per job',
       'Web Management (plugin 1.26.38): Live Chat can show a leave-a-message form outside opening hours; Maps take your own pins, colours and zoom settings; Opening Hours list holidays and closures; new standalone Email and Location widgets',
     ]),
-    VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0677', date: '30 Nov 2026', deployed: '2026-11-30 19:54', items: [
       'Your account › API keys: a Reach button shows, module by module, what each key can read or edit',
       'Automations: a new Jobs trigger, Joined Project Management, fires once when a deposit puts a job on the board, so a rule can send the project intro',
       'Task Board on phones: updates read as chat bubbles',
