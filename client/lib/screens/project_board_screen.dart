@@ -1,3 +1,4 @@
+import 'repair_teams_tab.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -133,7 +134,10 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
 
   /// A tab of jobs, not Settings or the Dashboard.
   bool get _isBoard =>
-      _tab != 'settings' && _tab != 'dashboard' && _tab != 'inbox';
+      _tab != 'settings' &&
+      _tab != 'dashboard' &&
+      _tab != 'inbox' &&
+      _tab != 'teams';
   String? _franchise;
   final _search = TextEditingController();
   Timer? _debounce;
@@ -160,6 +164,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     ('dashboard', 'Dashboard', Icons.space_dashboard_outlined),
     // The clients' texts, one thread per job (Jose, 2026-11-17).
     ('inbox', 'Inbox', Icons.forum_outlined),
+    // Each team's open jobs, listed and on a field map (Jose + Shoval, 2026-11-23).
+    ('teams', 'Repair teams', Icons.engineering_outlined),
     ..._tabs,
     if (_canSet) ('settings', 'Settings', Icons.tune),
   ];
@@ -363,7 +369,9 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     const pad = EdgeInsets.fromLTRB(16, 16, 16, 16);
     // The Inbox sizes itself: its list and its thread scroll on their own,
     // so the composer stays on screen (Jose, 2026-11-18).
-    if (_tab == 'inbox') return Padding(padding: pad, child: kids.single);
+    if (_tab == 'inbox' || _tab == 'teams') {
+      return Padding(padding: pad, child: kids.single);
+    }
     if (!_isBoard || !_fills(context)) {
       return ListView(padding: pad, children: kids);
     }
@@ -1204,6 +1212,125 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     );
   }
 
+  Widget _reviewButton(Map<String, dynamic> row) => Center(
+    child: OutlinedButton(
+      key: ValueKey('project-board-review:${row['id']}'),
+      onPressed: _canEditJobs ? () => _review(row) : null,
+      child: const Text('Review'),
+    ),
+  );
+
+  /// The PM's two sign-offs before Done: the quality review, and the
+  /// financials, shown with the job's money; and what still holds Done.
+  Future<void> _review(Map<String, dynamic> row) async {
+    final id = '${row['id']}';
+    final first = await widget.api.get('/project-board/jobs/$id/review');
+    if (!mounted) return;
+    if (!first.ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(first.reason)));
+      return;
+    }
+    var data = Map<String, dynamic>.from(first.data as Map);
+    final note = TextEditingController();
+    final currency = '${row['currency'] ?? 'USD'}';
+    String money(Object? v) =>
+        v is int ? formatMoney(v, currency: currency) : '—';
+    await showSidePanel<void>(
+      context,
+      builder: (panel) => StatefulBuilder(
+        builder: (context, set) {
+          final review = (data['review'] as Map?) ?? const {};
+          final m = (data['money'] as Map?) ?? const {};
+          final missing = [
+            for (final x in (data['missing'] as List?) ?? const []) '$x',
+          ];
+          Future<void> sign(String step, {bool undo = false}) async {
+            final r = await widget.api.post('/project-board/jobs/$id/review', {
+              'step': step,
+              if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
+              'undo': undo,
+            });
+            if (!r.ok) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(r.reason)));
+              }
+              return;
+            }
+            note.clear();
+            set(() => data = Map<String, dynamic>.from(r.data as Map));
+          }
+
+          Widget step(String key, String title) {
+            final done = review[key] as Map?;
+            return ListTile(
+              key: ValueKey('project-board-review-$key'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                done == null
+                    ? Icons.radio_button_unchecked
+                    : Icons.check_circle,
+              ),
+              title: Text(title),
+              subtitle: done == null
+                  ? null
+                  : Text(
+                      '${done['by'] ?? ''}${done['note'] == null ? '' : ' · ${done['note']}'}',
+                    ),
+              trailing: done == null
+                  ? FilledButton(
+                      key: ValueKey('project-board-review-sign-$key'),
+                      onPressed: () => sign(key),
+                      child: const Text('Sign off'),
+                    )
+                  : TextButton(
+                      onPressed: () => sign(key, undo: true),
+                      child: const Text('Undo'),
+                    ),
+            );
+          }
+
+          return SidePanel(
+            title: 'Review',
+            subtitle: '${row['number'] ?? ''}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Total ${money(m['total_minor'])} · Paid ${money(m['paid_minor'])} · Due ${money(m['due_minor'])}',
+                ),
+                Text(
+                  'Parts ${money(m['parts_minor'])} · Labor ${money(m['labor_minor'])} · Margin ${money(m['margin_minor'])}',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('project-board-review-note'),
+                  controller: note,
+                  decoration: const InputDecoration(
+                    labelText: 'Note with the next sign-off (optional)',
+                  ),
+                ),
+                step('quality', 'Quality review'),
+                step('financials', 'Financials review'),
+                const SizedBox(height: 8),
+                Text(
+                  key: const Key('project-board-review-missing'),
+                  missing.isEmpty
+                      ? 'Ready to be set Done.'
+                      : 'Before Done: ${missing.join(', ')}.',
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted) _load(quiet: true);
+  }
+
   Future<void> _ready(Map<String, dynamic> row) async {
     final times = await _askTimes(row, title: 'Ready to schedule');
     if (times == null || !mounted) return;
@@ -1602,6 +1729,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     final Widget Function(Map<String, dynamic>)? action = switch (_tab) {
       'unscheduled' => _readyButton,
       'ready_to_schedule' => _proposalCell,
+      // The PM's quality and financials sign-off (Jose's PM flow, 2026-11-23).
+      'in_progress' || 'done_waiting_payment' => _reviewButton,
       _ => null,
     };
     final keys = [
@@ -1641,6 +1770,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
                   session: widget.session,
                   canReply: _canEditJobs,
                 )
+              else if (_tab == 'teams')
+                RepairTeamsTab(api: widget.api)
               else if (_tab == 'dashboard')
                 _PartsDashboard(
                   api: widget.api,

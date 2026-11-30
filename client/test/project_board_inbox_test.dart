@@ -33,6 +33,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Inbox'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Inbox'));
     await tester.pumpAndSettle();
 
@@ -136,6 +138,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Inbox'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Inbox'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('project-inbox-thread-j-1')));
@@ -166,6 +170,8 @@ void main() {
         home: Scaffold(body: ProjectBoardScreen(api: api, session: session)),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Inbox'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Inbox'));
     await tester.pumpAndSettle();

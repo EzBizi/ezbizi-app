@@ -1089,6 +1089,7 @@ Route::prefix('v1')
         Route::get('project-board/jobs', [ProjectBoardController::class, 'jobs']);
         Route::patch('project-board/jobs/{job}/repair-team', [ProjectBoardController::class, 'repairTeam']);
         Route::get('project-board/repair-teams', [ProjectBoardController::class, 'repairTeamList']);
+        Route::get('project-board/repair-teams/jobs', [ProjectBoardController::class, 'repairTeamJobs']);
         Route::post('project-board/repair-teams', [ProjectBoardController::class, 'repairTeams']);
         Route::put('project-board/jobs/{job}/parts', [ProjectBoardController::class, 'parts']);
         Route::patch('project-board/jobs/{job}/cost', [ProjectBoardController::class, 'cost']);
@@ -1103,6 +1104,8 @@ Route::prefix('v1')
         Route::patch('project-board/parts/{part}/reminder', [ProjectBoardController::class, 'partReminder']);
         Route::patch('project-board/jobs/{job}/proposal', [ProjectBoardController::class, 'updateProposal']);
         Route::put('project-board/jobs/{job}/appointments', [ProjectBoardController::class, 'appointments']);
+        Route::get('project-board/jobs/{job}/review', [ProjectBoardController::class, 'review']);
+        Route::post('project-board/jobs/{job}/review', [ProjectBoardController::class, 'signOff']);
         Route::post('project-board/jobs/{job}/ready', [ProjectBoardController::class, 'ready']);
         Route::get('project-board/options', [ProjectBoardController::class, 'options']);
 
@@ -3459,6 +3462,11 @@ Route::prefix('v1')
         // above it, which is what keeps the two from colliding.
         Route::get('attachments', [AttachmentsController::class, 'index']);
         Route::post('attachments', [AttachmentsController::class, 'store']);
+        // A job's before/after portfolio (Jose's PM flow, 2026-11-23).
+        Route::get('jobs/{job}/portfolio', [\App\Http\Controllers\Api\JobPortfolioController::class, 'index']);
+        Route::patch('jobs/{job}/photos/{attachment}', [\App\Http\Controllers\Api\JobPortfolioController::class, 'label']);
+        Route::post('jobs/{job}/photos/{attachment}/web', [\App\Http\Controllers\Api\JobPortfolioController::class, 'approve']);
+        Route::delete('jobs/{job}/photos/{attachment}/web', [\App\Http\Controllers\Api\JobPortfolioController::class, 'withdraw']);
         Route::get('attachments/{attachment}', [AttachmentsController::class, 'show']);
         Route::delete('attachments/{attachment}', [AttachmentsController::class, 'destroy']);
 

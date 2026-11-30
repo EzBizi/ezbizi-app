@@ -1077,7 +1077,7 @@ class SettingRegistry
                 key: 'project_board.client_messages', label: 'Project Management: texts to the client',
                 type: SettingDefinition::TYPE_JSON,
                 default: [
-                    'project_link' => ['on' => false, 'since' => null, 'text' => 'Hi {client_first}, thank you for choosing {company}. Your project is underway, and your project manager is {pm_name} ({pm_phone}). You can see where it stands any time here: {link}'],
+                    'project_link' => ['on' => false, 'since' => null, 'text' => "Hi {client_first}, this is {pm_name}, your project manager at {company}. Thanks for your deposit! I'll keep you posted on parts and scheduling. You can follow your project here: {link}. Questions? Call or text me at {pm_phone}."],
                     'scheduled' => ['on' => false, 'since' => null, 'text' => 'Hi {client_first}, your project with {company} is scheduled for {date}. See it here: {link}'],
                     'day_before' => ['on' => false, 'since' => null, 'text' => 'Hi {client_first}, happy to remind you about your appointment tomorrow, {date}, to complete your project. Our repair crews are booked 7 to 14 days ahead, so moving it may take 1 to 2 weeks.'],
                     'complete' => ['on' => false, 'since' => null, 'text' => 'Thank you for your business, {client_first}. It was a pleasure working on your project with {company}.'],

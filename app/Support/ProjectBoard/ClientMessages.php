@@ -51,6 +51,17 @@ final class ClientMessages
         private readonly NotificationDispatcher $notify,
     ) {}
 
+    /** Raises job.joined_project_board the first time the sweep sees [job] on the board. */
+    public function entered(Job $job): void
+    {
+        try {
+            ProjectBoardMessage::query()->create(['job_id' => $job->id, 'kind' => 'entered', 'for_date' => '']);
+        } catch (UniqueConstraintViolationException) {
+            return;
+        }
+        app(\App\Support\Automations\EventEmitter::class)->emit('job.joined_project_board', $job, ['number' => $job->number]);
+    }
+
     /** The company's switch and wording for [kind], or null when off. */
     public function wording(Job $job, string $kind): ?string
     {

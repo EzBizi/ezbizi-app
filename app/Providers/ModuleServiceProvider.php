@@ -1455,6 +1455,13 @@ class ModuleServiceProvider extends ServiceProvider
                             .'example after 30 days with nothing paid.',
                     ),
                     new TriggerDefinition(
+                        key: 'job.joined_project_board',
+                        label: 'Joined Project Management',
+                        description: 'A deposit tag put the job on the Project Management board (Jose, '
+                            .'2026-11-23). Fires once per job, within 15 minutes of the tag; '
+                            .'use it to send the project manager\'s intro text.',
+                    ),
+                    new TriggerDefinition(
                         key: 'job.completed',
                         label: 'Completed',
                         description: 'A job reached one of the statuses your organization counts '
@@ -1576,6 +1583,8 @@ class ModuleServiceProvider extends ServiceProvider
                     new TabDefinition('dashboard', 'Dashboard', action: 'view'),
                     // The clients' texts, one thread per job (Jose, 2026-11-17).
                     new TabDefinition('inbox', 'Inbox', action: 'view'),
+                    // Each team's open jobs, listed and on a field map (Jose + Shoval, 2026-11-23).
+                    new TabDefinition('teams', 'Repair teams', action: 'view'),
                     new TabDefinition('unscheduled', 'Unscheduled', action: 'view'),
                     new TabDefinition('ready_to_schedule', 'Ready to Schedule', action: 'view'),
                     new TabDefinition('scheduled', 'Scheduled', action: 'view'),

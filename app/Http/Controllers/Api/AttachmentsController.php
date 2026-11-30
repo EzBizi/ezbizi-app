@@ -156,6 +156,12 @@ class AttachmentsController extends Controller
             $this->destroy($old);
         }
 
+        // In Progress photos on a board job make its before/after portfolio.
+        if ($subject instanceof \App\Models\Job) {
+            \App\Support\ProjectBoard\JobPortfolio::label($subject, $attachment);
+            $attachment->refresh();
+        }
+
         return response()->json(['data' => $attachment->present()], Response::HTTP_CREATED);
     }
 

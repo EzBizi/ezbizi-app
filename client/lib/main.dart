@@ -636,6 +636,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_quickSearchKey);
+    // This computer's Keep on top, as last chosen (design 216).
+    unawaited(AppWindow.restorePin());
 
     // One-time tips: what this person already dismissed, and where a new
     // dismissal is written.
@@ -1705,6 +1707,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 // Each person's own "Alert me" switch, in the panel.
                 session: widget.session,
               ),
+              // Keep on top (Jovanni 01a0ee83, design 216): the window's own
+              // bar belongs to Windows/macOS, so the pin ends ours.
+              if (AppWindow.canPin)
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppWindow.pinned,
+                  builder: (context, on, _) => IconButton(
+                    key: const Key('shell-keep-on-top'),
+                    isSelected: on,
+                    tooltip: on ? 'On top — click to stop' : 'Keep on top',
+                    icon: Icon(on ? Icons.push_pin : Icons.push_pin_outlined),
+                    onPressed: () => unawaited(AppWindow.setPinned(!on)),
+                  ),
+                ),
               // The organization requires a second factor and this person has
               // not set one up (§6). Every screen except their own account is
               // answering 403 until they do, so the chrome has to say why and

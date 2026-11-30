@@ -787,6 +787,7 @@
             "tabs": [
                 "Dashboard",
                 "Inbox",
+                "Repair teams",
                 "Unscheduled",
                 "Ready to Schedule",
                 "Scheduled",
@@ -801,6 +802,10 @@
                     "project_board.view"
                 ],
                 "Inbox": [
+                    "jobs.view",
+                    "project_board.view"
+                ],
+                "Repair teams": [
                     "jobs.view",
                     "project_board.view"
                 ],

@@ -13,16 +13,29 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Reports › Thumbtack: a company view shows only its own leads; leads with no branch show under No branch in their own company',
+      'Task Board: Monday deletes and moves between boards now reach EzBizi right away',
+      'Windows and Mac: a Keep on top pin in the top bar keeps EzBizi above other windows, remembered on each computer',
+      'Task Board: Board settings in the board menu: colour rules, item height, frozen columns, and Kanban lanes by any label column',
+      'Project Management: photos added while a job is In Progress are labelled Before and After, and approved pairs can show on the website',
+      'Reports: Workiz profit on Ad sources and Field performance; when each source was last read on every PDF; cancellations with area and job numbers; Google reviews per branch and technician; Losing money; Technician sales per company; open deposits; office cost per job',
+      'Web Management (plugin 1.26.38): Live Chat can show a leave-a-message form outside opening hours; Maps take your own pins, colours and zoom settings; Opening Hours list holidays and closures; new standalone Email and Location widgets',
+    ]),
     VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
+      'Your account › API keys: a Reach button shows, module by module, what each key can read or edit',
+      'Automations: a new Jobs trigger, Joined Project Management, fires once when a deposit puts a job on the board, so a rule can send the project intro',
+      'Task Board on phones: updates read as chat bubbles',
+      'Scheduling › Schedule board: click an empty technician slot to book a job into it, with the technician and time filled in',
+      'Project Management: a Review button on In Progress and Done Waiting Payment jobs shows total, paid, due, parts, labor and margin; the PM signs off quality and financials, and a board job can be set Done only when parts are in and both sign-offs are done',
+      'Project Management: the Add a tag list offers every Workiz tag, including PROJECT, even when no job carries it yet',
       'Project Management › Ready to Schedule: a job can have several appointments, each with its own time, repair team or technician and items; the client message lists them all',
       'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
       'Project Management › Settings › Stages: redesigned so each stage and its rules are easier to read and change',
       'Task Board: Calendar items show the Workiz job number (name · #job · person)',
+      'Project Management: a new Repair teams tab lists the open jobs of each repair team and contractor, with a field map in team colours; hover a pin for the job, customer, type, status, date, city and parts',
     ]),
-    VersionRelease(version: '0.0.0676', date: '30 Nov 2026', items: [
-      'Project Management: the Add a tag list offers every Workiz tag, including PROJECT, even when no job carries it yet',
-    ]),
-    VersionRelease(version: '0.0.0675', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0675', date: '30 Nov 2026', deployed: '2026-11-30 17:11', items: [
       'Leads › Manage › Phone lines: each RingCentral account shows its last run, calls filed today, or "Rate-limited until HH:MM"; admins are alerted when an account files nothing for 2 business hours while others do',
       'RingCentral: an account that is paused no longer stops the other accounts from being read',
       'Task Board: updates show newest first with the write box on top; replies read oldest to newest',

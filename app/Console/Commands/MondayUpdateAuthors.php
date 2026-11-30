@@ -45,10 +45,18 @@ class MondayUpdateAuthors extends Command
                 $byName = $users->groupBy(fn (User $u) => $words($u->name));
                 $byEmail = $users->keyBy(fn (User $u) => mb_strtolower((string) $u->email));
                 $blank()->select(['id', 'external_ref'])->chunkById(100, function ($rows) use ($api, $words, $byName, $byEmail, &$counts) {
-                    $ids = $files = [];
+                    $ids = $files = $replies = [];
                     foreach ($rows as $r) {
-                        $last = last(explode('.', substr((string) $r->external_ref, 7)));
-                        str_starts_with((string) $r->external_ref, 'monday:files.') ? $files[$r->id] = $last : $ids[$r->id] = $last;
+                        $ref = substr((string) $r->external_ref, 7);
+                        $parts = explode('.', $ref);
+                        if (str_starts_with($ref, 'files.')) {
+                            $files[$r->id] = $parts[1];
+                        } elseif (count($parts) === 2) {
+                            // A reply: "parent.replyId", or (the 11-03 run) "parent.position" by time.
+                            $replies[$r->id] = $parts;
+                        } else {
+                            $ids[$r->id] = $ref;
+                        }
                     }
                     $who = [];
                     if ($ids !== []) {
@@ -61,8 +69,23 @@ class MondayUpdateAuthors extends Command
                             $who['f'.$it['id']] = $it['creator'] ?? null;
                         }
                     }
+                    if ($replies !== []) {
+                        $parents = array_values(array_unique(array_column($replies, 0)));
+                        foreach ($api->query('query($i:[ID!]){ updates(ids:$i, limit:100) { id replies { id created_at creator { name email } } } }', ['i' => $parents])['updates'] ?? [] as $u) {
+                            $list = $u['replies'] ?? [];
+                            usort($list, fn ($a, $b) => strcmp((string) ($a['created_at'] ?? ''), (string) ($b['created_at'] ?? '')));
+                            foreach ($list as $i => $rep) {
+                                $who['r'.$u['id'].'.'.$rep['id']] = $rep['creator'] ?? null;
+                                $who['r'.$u['id'].'.'.$i] = $rep['creator'] ?? null;
+                            }
+                        }
+                    }
                     foreach ($rows as $r) {
-                        $c = isset($files[$r->id]) ? ($who['f'.$files[$r->id]] ?? null) : ($who['u'.$ids[$r->id]] ?? null);
+                        $c = match (true) {
+                            isset($files[$r->id]) => $who['f'.$files[$r->id]] ?? null,
+                            isset($replies[$r->id]) => $who['r'.implode('.', $replies[$r->id])] ?? null,
+                            default => $who['u'.$ids[$r->id]] ?? null,
+                        };
                         $named = $byName[$words($c['name'] ?? null)] ?? collect();
                         $user = ($named->count() === 1 ? $named->first() : null) ?? $byEmail[mb_strtolower(trim((string) ($c['email'] ?? '')))] ?? null;
                         $label = $user === null ? MondayImport::mondaySender($c['name'] ?? null, $c['email'] ?? null) : null;

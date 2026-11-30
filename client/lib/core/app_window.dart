@@ -44,4 +44,23 @@ class AppWindow {
 
   /// The OS window's title, so two windows tell apart in the taskbar.
   static Future<void> setTitle(String title) => impl.setTitle(title);
+
+  /// Whether this build can keep its window above the others (Windows and
+  /// macOS; Jovanni's suggestion 01a0ee83, design 216).
+  static bool get canPin => impl.canPin;
+
+  /// Kept above other windows, as last chosen on this computer.
+  static final pinned = ValueNotifier<bool>(false);
+
+  /// The choice saved on this computer, applied; once, when the shell opens.
+  static Future<void> restorePin() async {
+    pinned.value = await impl.readPin();
+    if (pinned.value) await impl.applyPin(true);
+  }
+
+  static Future<void> setPinned(bool on) async {
+    pinned.value = on;
+    await impl.applyPin(on);
+    await impl.savePin(on);
+  }
 }

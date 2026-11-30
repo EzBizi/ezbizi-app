@@ -384,6 +384,52 @@ class EzBizi_Elementor_Contact_Info extends EzBizi_Elementor_Preset_Widget {
     }
 }
 
+/** The email address on its own; Contact details presets (Toula 01a0d8e6-c15c). */
+class EzBizi_Elementor_Email extends EzBizi_Elementor_Contact_Info {
+    public function get_name() {
+        return 'ezbizi-email';
+    }
+
+    public function get_title() {
+        return esc_html__('EzBizi Email', 'ezbizi');
+    }
+
+    public function get_icon() {
+        return 'eicon-email-field';
+    }
+
+    protected function ezbizi_widget() {
+        return 'contact_info';
+    }
+
+    protected function ezbizi_draw($atts) {
+        return ezbizi_email_shortcode($atts);
+    }
+}
+
+/** The address on its own; Contact details presets (Toula 01a0d8e6-db63). */
+class EzBizi_Elementor_Location extends EzBizi_Elementor_Contact_Info {
+    public function get_name() {
+        return 'ezbizi-location';
+    }
+
+    public function get_title() {
+        return esc_html__('EzBizi Location', 'ezbizi');
+    }
+
+    public function get_icon() {
+        return 'eicon-map-pin';
+    }
+
+    protected function ezbizi_widget() {
+        return 'contact_info';
+    }
+
+    protected function ezbizi_draw($atts) {
+        return ezbizi_location_shortcode($atts);
+    }
+}
+
 /** A button that calls, books or opens the form. */
 class EzBizi_Elementor_Cta extends EzBizi_Elementor_Preset_Widget {
     public function get_name() {
