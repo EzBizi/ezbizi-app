@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0679', date: '30 Nov 2026', items: [
+      'Leads: a call counts as missed only once RingCentral has finished recording it, so an answered call never sends a missed-call text or alert',
       'Email: unread messages stand out in dark mode too, with a lighter row, bold text and a coloured bar',
       'Templates: placeholders like {company} show in colour wherever you write a message (Automations, Client texts, Leads replies, Re-Scheduling, Promotions, signatures, contracts); a misspelt one shows amber',
       'Task Board: New task and Import now go to Open Tasks, never the first group of the board',
