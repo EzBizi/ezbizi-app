@@ -14,6 +14,10 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Reports › Marketing: Sales now says it counts jobs done, and Leads shows the jobs booked without duplicates, the same count as Jobs',
+      'Reports › Jobs: the gross is now Booked value, with a new Booked, not cancelled figure; a job booked online shows Booked online and its booking time',
+      'Reports and job sources: the number a customer dialed is now read from every RingCentral account',
+      'QR codes: the picture choices are also in each code’s menu',
       'Workiz: each company keeps its own Workiz web login; signing in with a different Workiz user is refused instead of replacing it',
       'Reports › Thumbtack: a company view shows only its own leads; leads with no branch show under No branch in their own company',
       'Task Board: Monday deletes and moves between boards now reach EzBizi right away',
