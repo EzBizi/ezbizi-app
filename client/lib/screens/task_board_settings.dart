@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../core/api_client.dart';
 import '../core/theme.dart';
 import '../widgets/colour_field.dart';
+import '../widgets/search_picker.dart';
 import '../widgets/side_panel.dart';
 import 'task_board_columns.dart';
 
@@ -209,32 +210,36 @@ class _BoardSettingsPanelState extends State<BoardSettingsPanel> {
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 6),
-          DropdownButton<int>(
+          SearchPickerField<int>(
             key: const Key('board-settings-frozen'),
+            isDense: true,
             value: ((_s['frozen'] as num?) ?? 0).toInt(),
-            items: [
+            options: [
               for (var i = 0; i <= 3; i++)
-                DropdownMenuItem(value: i, child: Text(i == 0 ? 'None' : '$i')),
+                SearchOption(value: i, label: i == 0 ? 'None' : '$i'),
             ],
             onChanged: (v) => setState(() => _s['frozen'] = v ?? 0),
           ),
           const SizedBox(height: 16),
           Text('Kanban', style: theme.textTheme.titleSmall),
           const SizedBox(height: 6),
-          DropdownButton<String?>(
+          SearchPickerField<String>(
             key: const Key('board-settings-kanban-by'),
+            isDense: true,
+            // '' is Status: the picker's values are not nullable.
             value: _kanbanColumns.any((c) => c.$1 == kanban['by'])
-                ? kanban['by'] as String?
-                : null,
-            items: [
+                ? (kanban['by'] as String?) ?? ''
+                : '',
+            options: [
               for (final c in _kanbanColumns)
-                DropdownMenuItem(
-                  value: c.$1,
-                  child: Text('Columns by ${c.$2}'),
-                ),
+                SearchOption(value: c.$1 ?? '', label: 'Columns by ${c.$2}'),
             ],
-            onChanged: (v) =>
-                setState(() => _s['kanban'] = {...kanban, 'by': v}),
+            onChanged: (v) => setState(
+              () => _s['kanban'] = {
+                ...kanban,
+                'by': (v == null || v.isEmpty) ? null : v,
+              },
+            ),
           ),
           CheckboxListTile(
             key: const Key('board-settings-kanban-hide-empty'),
@@ -292,23 +297,31 @@ class _BoardSettingsPanelState extends State<BoardSettingsPanel> {
           runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            DropdownButton<String>(
-              value: _columns.any((c) => c.$1 == r['column'])
-                  ? '${r['column']}'
-                  : 'status',
-              items: [
-                for (final c in _columns)
-                  DropdownMenuItem(value: c.$1, child: Text(c.$2)),
-              ],
-              onChanged: (v) => setState(() => r['column'] = v),
+            SizedBox(
+              width: 160,
+              child: SearchPickerField<String>(
+                isDense: true,
+                value: _columns.any((c) => c.$1 == r['column'])
+                    ? '${r['column']}'
+                    : 'status',
+                options: [
+                  for (final c in _columns)
+                    SearchOption(value: c.$1, label: c.$2),
+                ],
+                onChanged: (v) => setState(() => r['column'] = v ?? 'status'),
+              ),
             ),
-            DropdownButton<String>(
-              value: '${r['op']}',
-              items: [
-                for (final e in _ops.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value)),
-              ],
-              onChanged: (v) => setState(() => r['op'] = v),
+            SizedBox(
+              width: 150,
+              child: SearchPickerField<String>(
+                isDense: true,
+                value: '${r['op']}',
+                options: [
+                  for (final e in _ops.entries)
+                    SearchOption(value: e.key, label: e.value),
+                ],
+                onChanged: (v) => setState(() => r['op'] = v ?? 'is'),
+              ),
             ),
             if (needsValue)
               SizedBox(
