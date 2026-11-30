@@ -14,7 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0672', date: '30 Nov 2026', items: [
-      'Windows: if one of the app's hidden web views ends up on screen and blocks clicks, it is now moved out of the way automatically',
+      'Windows: if a hidden web view of the app ends up on screen and blocks clicks, it is now moved out of the way automatically',
       'Task Board on phones: works with the phone on its side, tap a task name to open it, and rows are bigger',
     ]),
     VersionRelease(version: '0.0.0671', date: '30 Nov 2026', items: [
