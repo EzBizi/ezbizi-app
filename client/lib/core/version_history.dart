@@ -19,7 +19,7 @@ class VersionHistory {
       'Automations: texts from organization-wide rules now send from the company number of the customer, instead of failing',
       'Automations: the after-a-call booking text skips callers who only heard the menu, wanted support, or are existing customers',
     ]),
-    VersionRelease(version: '0.0.0679', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0679', date: '30 Nov 2026', deployed: '2026-11-30 22:25', items: [
       'Leads: a call counts as missed only once RingCentral has finished recording it, so an answered call never sends a missed-call text or alert',
       'Email: unread messages stand out in dark mode too, with a lighter row, bold text and a coloured bar',
       'Templates: placeholders like {company} show in colour wherever you write a message (Automations, Client texts, Leads replies, Re-Scheduling, Promotions, signatures, contracts); a misspelt one shows amber',
