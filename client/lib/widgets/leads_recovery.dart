@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
 import '../core/session.dart';
+import 'placeholder_text.dart';
 import 'scope_choice_field.dart';
 import 'search_picker.dart';
 import 'side_panel.dart';
@@ -257,7 +258,14 @@ class _MessageCard extends StatefulWidget {
 }
 
 class _MessageCardState extends State<_MessageCard> {
-  late final _text = TextEditingController(text: widget.message);
+  /// What each chip drops in: `{x}` as given, a bare name as `{{name}}`.
+  late final _tokens = [
+    for (final v in widget.variables) v.startsWith('{') ? v : '{{$v}}',
+  ];
+  late final _text = PlaceholderTextController(
+    text: widget.message,
+    known: _tokens,
+  );
   String _preview = '';
   String? _from;
   String? _note;
@@ -433,12 +441,11 @@ class _MessageCardState extends State<_MessageCard> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final v in widget.variables)
+                for (final v in _tokens)
                   ActionChip(
-                    label: Text(v.startsWith('{') ? v : '{{$v}}'),
+                    label: Text(v),
                     onPressed: widget.canEdit
-                        ? () => _text.text +=
-                              v.startsWith('{') ? v : '{{$v}}'
+                        ? () => insertPlaceholder(_text, v)
                         : null,
                   ),
               ],

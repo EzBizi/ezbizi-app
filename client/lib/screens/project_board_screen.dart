@@ -25,6 +25,7 @@ import '../widgets/list_search.dart';
 import '../widgets/search_picker.dart';
 import '../widgets/list_table.dart';
 import '../widgets/pdf_panel.dart';
+import '../widgets/placeholder_text.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/tab_bar_like.dart';
@@ -2023,7 +2024,7 @@ class _BoardSettingsState extends State<_BoardSettings> {
 
   /// The texts to the client (Jose, 2026-11-17), each a switch, its wording
   /// and when it was switched on; all OFF until he approves the wording.
-  final Map<String, ({bool on, String? since, TextEditingController text})>
+  final Map<String, ({bool on, String? since, PlaceholderTextController text})>
   _clientTexts = {};
   final Map<String, List<String>> _tabNoTags = {};
 
@@ -2165,7 +2166,10 @@ class _BoardSettingsState extends State<_BoardSettings> {
         _clientTexts[kind] = (
           on: t['on'] == true,
           since: t['since'] as String?,
-          text: TextEditingController(text: t['text'] as String? ?? ''),
+          text: PlaceholderTextController(
+            text: t['text'] as String? ?? '',
+            known: _clientTextTokens,
+          ),
         );
       }
       for (final r in _suppliers) {
@@ -2675,6 +2679,20 @@ class _BoardSettingsState extends State<_BoardSettings> {
     },
   );
 
+  /// What ClientMessages::fill replaces, in its order.
+  static const _clientTextTokens = [
+    '{client_first}',
+    '{company}',
+    '{date}',
+    '{appointments}',
+    '{link}',
+    '{job}',
+    '{balance}',
+    '{work_order}',
+    '{pm_name}',
+    '{pm_phone}',
+  ];
+
   static const _clientTextKinds = [
     ('project_link', 'When a job reaches the board: the project link'),
     (
@@ -2690,8 +2708,8 @@ class _BoardSettingsState extends State<_BoardSettings> {
   Widget _clientTextsCard() => _card(
     'client-texts',
     'Texts to the client',
-    'Off until switched on. {client_first}, {company}, {date} and {link} '
-        'fill in. Replies land in Inbox.',
+    'Off until switched on. ${_clientTextTokens.join(', ')} fill in. '
+        'Replies land in Inbox.',
     [
       for (final (kind, label) in _clientTextKinds)
         if (_clientTexts[kind] case final t?)
@@ -2756,7 +2774,7 @@ class _BoardSettingsState extends State<_BoardSettings> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: theme.textTheme.titleMedium),
-            Text(explain, style: theme.textTheme.bodySmall),
+            PlaceholderText(explain, style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
             ...body,
             const SizedBox(height: 12),

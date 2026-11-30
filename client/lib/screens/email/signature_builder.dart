@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../widgets/search_picker.dart';
 import 'message_html.dart';
+import '../../widgets/placeholder_text.dart';
 
 /// Email → Google Workspace → a signature template, built without HTML
 /// (Jose, 2026-11-09: "feels pretty lacking"; he must be able to rebuild
@@ -294,7 +295,7 @@ class SignatureBuilder extends StatefulWidget {
 
 class _SignatureBuilderState extends State<SignatureBuilder> {
   late final TextEditingController _name;
-  late final TextEditingController _code;
+  late final PlaceholderTextController _code;
   Map<String, dynamic>? _design;
   bool _codeView = false;
   bool _busy = false;
@@ -318,7 +319,8 @@ class _SignatureBuilderState extends State<SignatureBuilder> {
         ? mergeDesign(widget.seed)
         : null;
     _codeView = _design == null;
-    _code = TextEditingController(
+    _code = PlaceholderTextController(
+      known: signatureTokens,
       text: _design == null
           ? '${t?['html'] ?? ''}'
           : compileSignature(_design!),
@@ -557,7 +559,7 @@ class _SignatureBuilderState extends State<SignatureBuilder> {
         decoration: const InputDecoration(border: OutlineInputBorder()),
       ),
       const SizedBox(height: 6),
-      Text(
+      PlaceholderText(
         'Fills: {{name}} {{title}} {{email}} {{phone}} {{mobile}} '
         '{{office_phone}} {{extension}} {{photo_url}} {{address}}. '
         '{{#mobile}}…{{/mobile}} shows only when there is one.',
@@ -972,3 +974,16 @@ String signaturePreviewPage(String signature, {required bool dark}) =>
     'background:${dark ? '#202124' : '#ffffff'};'
     'color:${dark ? '#e8eaed' : '#202124'}}</style></head><body>'
     'Hi,<br><br>Thanks for reaching out.<br><br>--<br>$signature</body></html>';
+
+/// What the server fills in a signature (and its `{{#key}}` sections).
+const signatureTokens = [
+  '{{name}}',
+  '{{title}}',
+  '{{email}}',
+  '{{phone}}',
+  '{{mobile}}',
+  '{{office_phone}}',
+  '{{extension}}',
+  '{{photo_url}}',
+  '{{address}}',
+];

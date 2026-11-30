@@ -9,6 +9,7 @@ import '../../widgets/dashboard_card.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/tab_bar_like.dart';
+import '../../widgets/placeholder_text.dart';
 
 /// Web Management › SEO › SEO Helper: each page's search title, description
 /// and focus keyphrase, checked and edited (design 29, Jose's picks 1 and 4,
@@ -609,7 +610,7 @@ class _SeoPageEditorState extends State<_SeoPageEditor> {
   Timer? _debounce;
 
   final _keyphrase = TextEditingController();
-  final _title = TextEditingController();
+  final _title = PlaceholderTextController(known: _tokens.values);
   final _description = TextEditingController();
   final _socialTitle = TextEditingController();
   final _socialDescription = TextEditingController();
