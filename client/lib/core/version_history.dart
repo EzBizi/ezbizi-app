@@ -14,6 +14,11 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Reports › Marketing: Sales now says it counts jobs done, and Leads shows the jobs booked without duplicates, the same count as Jobs',
+      'Reports › Jobs: the gross is now Booked value, with a new Booked, not cancelled figure; a job booked online shows Booked online and its booking time',
+      'Reports and job sources: the number a customer dialed is now read from every RingCentral account',
+      'QR codes: the picture choices are also in each code’s menu',
+      'Workiz: each company keeps its own Workiz web login; signing in with a different Workiz user is refused instead of replacing it',
       'Reports › Thumbtack: a company view shows only its own leads; leads with no branch show under No branch in their own company',
       'Task Board: Monday deletes and moves between boards now reach EzBizi right away',
       'Windows and Mac: a Keep on top pin in the top bar keeps EzBizi above other windows, remembered on each computer',
@@ -22,7 +27,7 @@ class VersionHistory {
       'Reports: Workiz profit on Ad sources and Field performance; when each source was last read on every PDF; cancellations with area and job numbers; Google reviews per branch and technician; Losing money; Technician sales per company; open deposits; office cost per job',
       'Web Management (plugin 1.26.38): Live Chat can show a leave-a-message form outside opening hours; Maps take your own pins, colours and zoom settings; Opening Hours list holidays and closures; new standalone Email and Location widgets',
     ]),
-    VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0677', date: '30 Nov 2026', deployed: '2026-11-30 19:54', items: [
       'Your account › API keys: a Reach button shows, module by module, what each key can read or edit',
       'Automations: a new Jobs trigger, Joined Project Management, fires once when a deposit puts a job on the board, so a rule can send the project intro',
       'Task Board on phones: updates read as chat bubbles',

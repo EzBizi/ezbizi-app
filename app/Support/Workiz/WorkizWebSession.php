@@ -77,6 +77,13 @@ final class WorkizWebSession
             return 'That is not a signed-in Workiz session. Sign in at app.workiz.com first, then send it.';
         }
 
+        // A different Workiz person than this company's login is another company's
+        // session (Desk 11-30: an Everdoors capture must never replace A-1's).
+        $held = (string) (($connection->credentials ?? [])['user_id'] ?? '');
+        if ($held !== '' && $held !== $user) {
+            return 'This is a different Workiz login than the one this company uses. Send it from the Integrations page of the company it belongs to.';
+        }
+
         // A signed-out session is sent to /login; never followed.
         $home = Http::withoutRedirecting()->withHeaders(['Cookie' => self::cookieHeader($cookies)])->timeout(30)->get(self::ORIGIN.'/root/home');
         $account = preg_match('/accountId["\']?\s*[:=]\s*["\']?(\d+)/', $home->body(), $a) ? $a[1] : null;
