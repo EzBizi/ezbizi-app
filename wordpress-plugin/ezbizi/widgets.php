@@ -990,6 +990,7 @@ function ezbizi_hours_table_shortcode($atts) {
 
     $title = isset($preset['title']) ? trim((string) $preset['title']) : '';
     $badge = '';
+    $special = ezbizi_special_hours($preset);
 
     // Open or closed NOW, worked out in the visitor's browser in the site's
     // own zone — a page cache would freeze an answer worked out here.
@@ -1006,7 +1007,6 @@ week.forEach(function(d){if(d.day===o.weekday&&!d.closed&&d.open&&d.close){var a
 b.textContent=open?" . wp_json_encode((string) (isset($preset['open_text']) ? $preset['open_text'] : 'Open now')) . ":" . wp_json_encode((string) (isset($preset['shut_text']) ? $preset['shut_text'] : 'Closed now')) . ";b.hidden=false;}catch(e){}})();</script>";
     }
 
-    $special = ezbizi_special_hours($preset);
     $head = ($title !== '' ? '<p class="ezbizi-hours-title"><strong>' . esc_html($title) . '</strong></p>' : '') . $badge;
     // The title and badge sit beside the table, so they are styled from a
     // wrapper of their own rather than from inside it.
@@ -1591,7 +1591,7 @@ function ezbizi_contact_hours($closed) {
 }
 
 /**
- * [ezbizi_email] and [ezbizi_location] — one detail on its own (Toula
+ * [ezbizi_email_block] and [ezbizi_location_block] — one detail on its own (Toula
  * 01a0d8e6-c15c, -db63). The Contact details block with every other detail
  * off, so they share its presets, icons and styles.
  */
@@ -2280,8 +2280,8 @@ add_action('init', function () {
     add_shortcode('ezbizi_hours_table', 'ezbizi_hours_table_shortcode');
     add_shortcode('ezbizi_city_list', 'ezbizi_city_list_shortcode');
     add_shortcode('ezbizi_contact_info', 'ezbizi_contact_info_shortcode');
-    add_shortcode('ezbizi_email', 'ezbizi_email_shortcode');
-    add_shortcode('ezbizi_location', 'ezbizi_location_shortcode');
+    add_shortcode('ezbizi_email_block', 'ezbizi_email_shortcode');
+    add_shortcode('ezbizi_location_block', 'ezbizi_location_shortcode');
     add_shortcode('ezbizi_cta', 'ezbizi_cta_shortcode');
     add_shortcode('ezbizi_phone_box', 'ezbizi_phone_box_shortcode');
     add_shortcode('ezbizi_review_faces', 'ezbizi_review_faces_shortcode');

@@ -237,7 +237,7 @@ new token" in EzBizi for that.
 * Live Chat: outside the hours the bubble can stay as a leave-a-message form.
 * Map: your own centre, more pins, pin colour, mouse-wheel zoom and zoom buttons can be switched off.
 * Opening Hours: holiday, seasonal and closure hours under the week, honoured by the open-now badge.
-* New Email and Location widgets and shortcodes ([ezbizi_email], [ezbizi_location]).
+* New Email and Location widgets and shortcodes ([ezbizi_email_block], [ezbizi_location_block]).
 
 = 1.26.37 =
 * Tested with WordPress 7.2 (RC1): admin screen, REST routes and shortcodes run with no notices.

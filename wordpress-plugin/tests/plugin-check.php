@@ -2252,9 +2252,9 @@ check('links can be switched off', str_contains($contact(['links' => 'no']), 'ma
 $more = $contact(['labels' => 'yes', 'extra_phones' => 'Fax | 555-0101; 555-0102', 'phone_icon' => 'none']);
 check('more numbers than two', str_contains($more, 'tel:5550101') && str_contains($more, 'tel:5550102'), true);
 check('each with its own label', str_contains($more, '>Fax<'), true);
-$mail = $GLOBALS['sc']['ezbizi_email']([]);
+$mail = $GLOBALS['sc']['ezbizi_email_block']([]);
 check('the email widget shows only the email', str_contains($mail, 'office@a1.test') && ! str_contains($mail, '984-4344'), true);
-check('the location widget has no email', str_contains($GLOBALS['sc']['ezbizi_location']([]), 'office@a1.test'), false);
+check('the location widget has no email', str_contains($GLOBALS['sc']['ezbizi_location_block']([]), 'office@a1.test'), false);
 check('a section can drop its icon', substr_count($more, 'ezbizi-contact-phone"><span class="ezbizi-contact-icon"'), 0);
 
 echo PHP_EOL . "The call to action does what Toula's list asks" . PHP_EOL;
