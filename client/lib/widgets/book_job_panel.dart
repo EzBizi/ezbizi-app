@@ -52,6 +52,9 @@ class BookPrefill {
     this.jobSource,
     this.matches = const [],
     this.customerTimes,
+    this.start = '',
+    this.end = '',
+    this.technicianIds = const [],
   });
 
   /// Leads: the lead's contact, address and source, with `lead_id`. The
@@ -125,6 +128,12 @@ class BookPrefill {
   final String description;
   final String? jobSource;
   final List<Map<String, dynamic>> matches;
+
+  /// Schedule board's empty slot (Toula, suggestion 01a08151): `Y-m-d H:i`
+  /// times and the roster technician. Service areas still drop a tech who
+  /// does not cover the ZIP, and the server's full-slot refusal still applies.
+  final String start, end;
+  final List<String> technicianIds;
 }
 
 /// Opens the shared Book panel over the current screen. Pops with the
@@ -294,6 +303,9 @@ class _BookJobPanelState extends State<BookJobPanel> {
     super.initState();
     _postal.addListener(_zipChanged);
     if (_p.customerId != null) _pickCustomer(_p.customerId!);
+    _start.text = _p.start;
+    _end.text = _p.end;
+    _team.addAll(_p.technicianIds);
     _loadOptions();
   }
 
