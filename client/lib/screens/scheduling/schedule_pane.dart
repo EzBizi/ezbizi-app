@@ -7,6 +7,7 @@ import '../../core/live_changes.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/timestamps.dart';
+import '../../widgets/book_job_panel.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/search_picker.dart';
 
@@ -380,6 +381,15 @@ class _SchedulePaneState extends State<SchedulePane> {
                       children: [
                         for (final c in byCell['$id|$window'] ?? const [])
                           _jobCard(theme, c),
+                        if (window != null &&
+                            (byCell['$id|$window'] ?? const []).isEmpty &&
+                            _canBook)
+                          TextButton.icon(
+                            key: Key('schedule-book-$id-$window'),
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Book'),
+                            onPressed: () => _bookInto(t, windows[window]),
+                          ),
                       ],
                     ),
                   );
@@ -1090,6 +1100,32 @@ class _SchedulePaneState extends State<SchedulePane> {
     'canceled' || 'cancelled' => Tone.bad,
     _ => Tone.neutral,
   };
+
+  /// Toula, suggestion 01a08151: book straight into a free slot.
+  bool get _canBook {
+    final me = widget.session.me;
+    return me != null && me.can('jobs.create') && me.franchises.isNotEmpty;
+  }
+
+  Future<void> _bookInto(
+    Map<String, dynamic> tech,
+    Map<String, dynamic> window,
+  ) async {
+    final day = formatCalendarDay(_day);
+    String hm(Object? t) => '$t'.length >= 5 ? '$t'.substring(0, 5) : '$t';
+    await showBookJobPanel(
+      context,
+      api: widget.api,
+      session: widget.session,
+      prefill: BookPrefill(
+        franchiseId: tech['franchise_id'] as String?,
+        start: '$day ${hm(window['start_time'])}',
+        end: '$day ${hm(window['end_time'])}',
+        technicianIds: ['${tech['id']}'],
+      ),
+    );
+    if (mounted) _load();
+  }
 
   Widget _empty(ThemeData theme, String text) => Center(
     child: Padding(
