@@ -118,7 +118,13 @@ final class WorkizWebSession
         };
 
         if (trim($response->body()) === 'Session Expired' || $response->status() === 401 || $response->redirect()) {
+            $was = $connection->getOriginal('status');
             $connection->forceFill(['status' => 'expired', 'status_reason' => self::EXPIRED])->save();
+
+            // Told once, on the way into expired (11-20..11-30 it lapsed silently for 10 days).
+            if ($was !== 'expired') {
+                self::tellAdmins($connection);
+            }
 
             return ['data' => null, 'refused' => self::EXPIRED];
         }
@@ -141,6 +147,22 @@ final class WorkizWebSession
         }
 
         return ['data' => $response->json() ?? $response->body(), 'refused' => null];
+    }
+
+    private static function tellAdmins(SocialConnection $connection): void
+    {
+        $org = \App\Models\Organization::query()->withoutGlobalScopes()->find($connection->organization_id);
+
+        if ($org === null) {
+            return;
+        }
+
+        app(\App\Support\Tenancy\TenantContext::class)->run($org, fn () => app(\App\Support\Notifications\NotificationDispatcher::class)->dispatch(
+            title: 'Workiz web login expired',
+            body: 'EzBizi can no longer read Workiz reports (profit, costs, payments). Sign in to Workiz in Chrome, then press Sign in again on the Workiz web login card in Integrations.',
+            subject: $connection, source: 'workiz_web_expired', urgent: true,
+            roleIds: \App\Models\Role::query()->where('name', \App\Models\Role::ADMINISTRATOR)->pluck('id')->all(),
+        ));
     }
 
     /**
