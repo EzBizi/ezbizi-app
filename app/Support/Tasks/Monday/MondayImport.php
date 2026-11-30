@@ -790,11 +790,10 @@ final class MondayImport
         $files = $u['files'] ?? [];
         $existing = TaskUpdate::query()->withTrashed()->whereIn('external_ref', array_filter([$ref, $legacy]))->first();
         $body = trim((string) preg_replace('/\n\n— from EzBizi.*$/su', '', trim((string) ($u['body'] ?? ''))));
-        $author = $this->person($u['author_email'] ?? null);
-        if ($author === null && ! empty($u['author_email'])) {
-            $who = ! empty($u['author_name']) && $u['author_name'] !== 'Deleted member' ? $u['author_name'] : $u['author_email'];
-            $body = $who.' (on Monday): '.$body;
-        }
+        // Row 77 (Jose 11-30, "Somebody" on 31,336 updates): the Monday writer by
+        // name first, then email; no account here keeps their Monday name as the sender.
+        $author = $this->personByName($u['author_name'] ?? null) ?? $this->person($u['author_email'] ?? null);
+        $label = $author === null ? self::mondaySender($u['author_name'] ?? null, $u['author_email'] ?? null) : null;
         if ($existing !== null) {
             $this->counts['updates already there']++;
             if ($parentId !== null && $existing->parent_update_id === null) {
@@ -828,7 +827,7 @@ final class MondayImport
             'mentions' => $mentioned ?: null,
         ]);
         $at = isset($u['created_at']) ? CarbonImmutable::parse($u['created_at']) : null;
-        $update->forceFill(array_filter(['external_ref' => $ref, 'created_at' => $at, 'updated_at' => $at]))->saveQuietly();
+        $update->forceFill(array_filter(['external_ref' => $ref, 'created_at' => $at, 'updated_at' => $at, 'sender_label' => $label]))->saveQuietly();
         $this->counts['updates']++;
         $this->files($update, $files, $author ?? $as, false);
         // A tech's update on Monday rings the task's followers here too; the first import and old history do not.
@@ -1414,6 +1413,31 @@ final class MondayImport
      * email, then a name that names one person only — exactly, or with every
      * word of the monday name in theirs ("Jose Demasi" is "Jose Luis Demasi").
      */
+    /** A Monday writer with no account here, as the update's sender: their name, else their email. */
+    public static function mondaySender(?string $name, ?string $email): ?string
+    {
+        $name = trim((string) $name);
+        if ($name !== '' && $name !== 'Deleted member') {
+            return mb_substr($name, 0, 120);
+        }
+        $email = trim((string) $email);
+
+        return $email !== '' ? mb_substr($email, 0, 120) : null;
+    }
+
+    /** One person here of exactly that name (any case, any spacing); null when none or several. */
+    private function personByName(?string $name): ?User
+    {
+        $words = fn (string $n) => array_values(array_filter(preg_split('/\s+/u', mb_strtolower(trim($n))) ?: []));
+        $want = $words((string) $name);
+        if ($want === [] || $name === 'Deleted member') {
+            return null;
+        }
+        $same = array_values(array_filter($this->people, fn (User $u) => $words((string) $u->name) === $want));
+
+        return count($same) === 1 ? $same[0] : null;
+    }
+
     private function person(?string $email): ?User
     {
         if ($email === null || trim($email) === '') {
