@@ -14,6 +14,10 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Windows and Mac: a Keep on top pin in the top bar keeps EzBizi above other windows, remembered on each computer',
+      'Task Board: Board settings in the board menu: colour rules, item height, frozen columns, and Kanban lanes by any label column',
+      'Project Management: photos added while a job is In Progress are labelled Before and After, and approved pairs can show on the website',
+      'Reports: Workiz profit on Ad sources and Field performance; when each source was last read on every PDF; cancellations with area and job numbers; Google reviews per branch and technician; Losing money; Technician sales per company; open deposits; office cost per job',
       'Web Management (plugin 1.26.38): Live Chat can show a leave-a-message form outside opening hours; Maps take your own pins, colours and zoom settings; Opening Hours list holidays and closures; new standalone Email and Location widgets',
     ]),
     VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
