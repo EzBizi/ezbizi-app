@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Task Board: Monday deletes and moves between boards now reach EzBizi right away',
       'Windows and Mac: a Keep on top pin in the top bar keeps EzBizi above other windows, remembered on each computer',
       'Task Board: Board settings in the board menu: colour rules, item height, frozen columns, and Kanban lanes by any label column',
       'Project Management: photos added while a job is In Progress are labelled Before and After, and approved pairs can show on the website',
