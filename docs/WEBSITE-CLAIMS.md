@@ -4138,6 +4138,8 @@ Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbi
 pages ok - 4 terms, none present (control `ezbizi` hit all 10). Stores: Play `200`; Apple `resultCount` 1, 0.0631.
 EzChat: Play 404, Apple `resultCount` 0.
 
-**Desk asked** (11-29, `send_message` to Deployment Lead, delivered) for 0669/0670 status and the do-not-list row
-counts; reply requested as `docs/agents/done/website-daily-2026-11-29-desk-reply.md`. Not received at commit time; the
-window holds no schema change, so the 11-28 counts stand unless that file says otherwise.
+**Desk (11-29, ~17:00 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-29-desk-reply.md`, `204894bec`):
+0669, 0670 live, 0 folded or rolled back. Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of
+15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 56,685 all
+with `remote_id`. No new publisher. chats 17, chat_messages 26, chat_blocks 0, chat_reports 0. Only new external write
+is a Monday item archive (existing integration; no live page names Monday).
