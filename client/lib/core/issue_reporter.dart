@@ -10,7 +10,8 @@ import 'api_client.dart';
 import 'client_platform.dart';
 import 'exit_hooks.dart';
 import 'issue_reporter_env_io.dart'
-    if (dart.library.js_interop) 'issue_reporter_env_web.dart' as env;
+    if (dart.library.js_interop) 'issue_reporter_env_web.dart'
+    as env;
 
 /// The app reporting its own problems: Dart errors, native crashes, freezes and
 /// failed server calls (Jose, 2026-10-15: "We should have the app log crashes
@@ -90,11 +91,9 @@ class IssueReporter {
   /// leaves it alone.
   static String shortAgent(String ua) {
     final os = RegExp(r'\(([^;)]+)').firstMatch(ua)?.group(1);
-    final products =
-        RegExp(r'\b(Edg|OPR|Chrome|CriOS|Firefox|FxiOS|Version|Safari)/(\d+)')
-            .allMatches(ua)
-            .map((m) => '${m[1]}/${m[2]}')
-            .join(' ');
+    final products = RegExp(
+      r'\b(Edg|OPR|Chrome|CriOS|Firefox|FxiOS|Version|Safari)/(\d+)',
+    ).allMatches(ua).map((m) => '${m[1]}/${m[2]}').join(' ');
     return [products, if (os != null) '($os)'].join(' ').trim();
   }
 
@@ -132,8 +131,11 @@ class IssueReporter {
     installed = true;
     final previous = FlutterError.onError;
     FlutterError.onError = (details) {
-      instance.record('dart_error', details.exceptionAsString(),
-          detail: details.stack?.toString());
+      instance.record(
+        'dart_error',
+        details.exceptionAsString(),
+        detail: details.stack?.toString(),
+      );
       previous?.call(details);
     };
     PlatformDispatcher.instance.onError = (error, stack) {
@@ -153,6 +155,15 @@ class IssueReporter {
   /// what must go first (see [ExitHooks]); the reply is what it waits for.
   void answerExitRequests() {
     _watchdog.setMethodCallHandler((call) async {
+      // The runner parked a stray WebView2 window that sat on screen eating
+      // clicks (Natalie 11-30); its rect is the measurement.
+      if (call.method == 'webviewParked') {
+        record(
+          'webview_parked',
+          'A hidden web view covered the window: ${call.arguments}',
+        );
+        return null;
+      }
       if (call.method != 'prepareToExit') return null;
       await ExitHooks.runAll();
       return true;
@@ -242,7 +253,10 @@ class IssueReporter {
   /// "the handler that was running". Wrap a call in [trackNative].
   static final Set<String> inFlight = {};
 
-  static Future<T> trackNative<T>(String name, Future<T> Function() call) async {
+  static Future<T> trackNative<T>(
+    String name,
+    Future<T> Function() call,
+  ) async {
     inFlight.add(name);
     try {
       return await call();
@@ -278,7 +292,10 @@ class IssueReporter {
       }
     });
 
-    _platformWatch ??= Timer.periodic(const Duration(seconds: 5), (_) => _ping());
+    _platformWatch ??= Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _ping(),
+    );
   }
 
   // ── Away is not frozen (2026-10-16) ──────────────────────────────
@@ -373,7 +390,9 @@ class IssueReporter {
     return state == null || state == AppLifecycleState.resumed;
   }
 
-  static const MethodChannel _watchdog = MethodChannel('com.ezbizi.app/watchdog');
+  static const MethodChannel _watchdog = MethodChannel(
+    'com.ezbizi.app/watchdog',
+  );
   bool _pingOutstanding = false;
   bool _pingUnsupported = false;
 
@@ -403,9 +422,9 @@ class IssueReporter {
   }
 
   String _context() => [
-        'module: ${module ?? 'unknown'}',
-        'native calls in flight: ${inFlight.isEmpty ? 'none' : inFlight.join(', ')}',
-      ].join('\n');
+    'module: ${module ?? 'unknown'}',
+    'native calls in flight: ${inFlight.isEmpty ? 'none' : inFlight.join(', ')}',
+  ].join('\n');
 
   // ── Native crashes from the last run ───────────────────────────
 
@@ -421,7 +440,9 @@ class IssueReporter {
         final closing = crash.startsWith('during shutdown');
         record(
           'native_crash',
-          closing ? 'The app crashed while closing last time' : 'The app closed unexpectedly last time',
+          closing
+              ? 'The app crashed while closing last time'
+              : 'The app closed unexpectedly last time',
           detail: crash,
         );
       }
@@ -439,7 +460,8 @@ class IssueReporter {
     _life = null;
   }
 
-  static String _clip(String s, int max) => s.length <= max ? s : s.substring(0, max);
+  static String _clip(String s, int max) =>
+      s.length <= max ? s : s.substring(0, max);
 }
 
 /// "The page hit a problem and needs to reload · Reload", over every screen,
@@ -466,14 +488,19 @@ class PageProblemBanner extends StatelessWidget {
               child: SafeArea(
                 bottom: false,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
                           'The page hit a problem and needs to reload',
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onErrorContainer,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onErrorContainer,
                           ),
                         ),
                       ),

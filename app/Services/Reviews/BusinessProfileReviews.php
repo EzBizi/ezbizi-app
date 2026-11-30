@@ -232,6 +232,20 @@ class BusinessProfileReviews
      *
      * @throws RuntimeException with a sentence fit to show somebody
      */
+    /**
+     * The review under the listing's current location, tried when remote_name 404s.
+     * A re-verified listing gets a new location id and remote_name keeps the old one
+     * (health sweep 11-30: 60 EverDoors Hartford replies, 730777267864362395 -> 7848517178737957316).
+     */
+    public static function replyTarget(Review $review): string
+    {
+        $location = (string) $review->location_name;
+
+        return str_starts_with($location, 'accounts/') && $review->review_key !== null
+            ? rtrim($location, '/').'/reviews/'.$review->review_key
+            : (string) $review->remote_name;
+    }
+
     public function publish(ReviewReply $reply): void
     {
         $review = $reply->review;
@@ -247,12 +261,12 @@ class BusinessProfileReviews
         $token = GoogleToken::forConnection($connection, 'business_profile');
 
         try {
-            $response = Http::withToken($token)
-                ->timeout(self::TIMEOUT)
-                ->put(
-                    BusinessProfileOAuth::LEGACY_V4.'/'.ltrim($review->remote_name, '/').'/reply',
-                    ['comment' => $reply->body],
-                );
+            $put = fn (string $name) => Http::withToken($token)->timeout(self::TIMEOUT)
+                ->put(BusinessProfileOAuth::LEGACY_V4.'/'.ltrim($name, '/').'/reply', ['comment' => $reply->body]);
+            $response = $put((string) $review->remote_name);
+            if ($response->status() === 404 && self::replyTarget($review) !== $review->remote_name) {
+                $response = $put(self::replyTarget($review));
+            }
         } catch (ConnectionException) {
             throw new RuntimeException('Google did not answer while sending the reply.');
         }

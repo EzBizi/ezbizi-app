@@ -25,7 +25,7 @@ class ClientIssue extends Model implements HoldsPersonalData
 
     public const UPDATED_AT = null;
 
-    public const KINDS = ['dart_error', 'native_crash', 'freeze', 'api_failure'];
+    public const KINDS = ['dart_error', 'native_crash', 'freeze', 'api_failure', 'webview_parked'];
 
     protected $fillable = [
         'organization_id', 'user_id', 'kind', 'fingerprint', 'message', 'detail',
