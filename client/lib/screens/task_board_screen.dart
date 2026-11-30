@@ -4090,7 +4090,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   }
 
   /// Import: tasks pasted one per line (a spreadsheet's first column comes
-  /// across the same way), each added to the board's first group.
+  /// across the same way), each added to Open Tasks.
   Future<void> _import(Object? groupId) async {
     final box = TextEditingController();
     final lines = await showSidePanel<List<String>>(
@@ -4120,7 +4120,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           children: [
             const Text(
               'Paste one task per line, or copy a column from a spreadsheet. '
-              'Each line becomes a task in the first group.',
+              'Each line becomes a task in Open Tasks.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -4162,7 +4162,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   /// Monday's "New task" split button: the task opens its add box in the
   /// first group; the arrow offers a new group (Jose 11-13).
   Widget _newTaskButton({bool compact = false}) {
-    final first = _groups(_board!).where((g) => g['id'] != null).firstOrNull;
+    final first = _openTasksGroup;
     if (compact) {
       // A phone's line: the + alone; New group and Import stay on the
       // board's "Add group" and the desktop.
@@ -4171,7 +4171,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         visualDensity: VisualDensity.compact,
         tooltip: 'New task',
         onPressed: first == null
-            ? null
+            ? () => _newTaskOpen(null)
             : _view != 'table'
             ? () => _newTaskOpen(first['id'])
             : () => setState(() {
@@ -4193,7 +4193,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             ),
           ),
           onPressed: first == null
-              ? null
+              ? () => _newTaskOpen(null)
               : _view != 'table'
               // No add line outside Table: the task is made and opens to be
               // named (hands-on QA 11-16: New task vanished off Table).
@@ -4218,13 +4218,12 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
               }),
               child: const Text('New group'),
             ),
-            if (first != null)
-              MenuItemButton(
-                key: const Key('tasks-import'),
-                leadingIcon: const Icon(Icons.upload_file_outlined, size: 18),
-                onPressed: () => _import(first['id']),
-                child: const Text('Import'),
-              ),
+            MenuItemButton(
+              key: const Key('tasks-import'),
+              leadingIcon: const Icon(Icons.upload_file_outlined, size: 18),
+              onPressed: () => _import(first?['id']),
+              child: const Text('Import'),
+            ),
           ],
           builder: (context, menu, _) => FilledButton(
             key: const Key('tasks-new-more'),
@@ -4613,13 +4612,26 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     child: Text(_inviteLabel),
   );
 
+  /// Where the toolbar's New task and Import put a task (Jose, ruled three
+  /// times: never the board's first group, which on a Monday board is
+  /// "Company Info"; 11-30, Ryan's job landed there): the "Open Tasks" group.
+  /// A board without one gets it made by the server, at the end, on the
+  /// first task: the toolbar then makes the task and opens it.
+  _Json? get _openTasksGroup => _groups(_board!)
+      .where(
+        (g) =>
+            g['id'] != null &&
+            '${g['name'] ?? ''}'.trim().toLowerCase() == 'open tasks',
+      )
+      .firstOrNull;
+
   /// New task in the ⋯, when the line has no room for the button.
   Widget _newTaskItem() {
-    final first = _groups(_board!).where((g) => g['id'] != null).firstOrNull;
+    final first = _openTasksGroup;
     return MenuItemButton(
       key: const Key('tasks-more-new-task'),
       leadingIcon: const Icon(Icons.add, size: 18),
-      onPressed: first == null ? null : () => _newTaskOpen(first['id']),
+      onPressed: () => _newTaskOpen(first?['id']),
       child: const Text('New task'),
     );
   }
