@@ -303,6 +303,10 @@ final class WidgetPresets
                 'shut_text' => 'Closed now',
                 'dividers' => false,
                 'divider_color' => '',
+                // Holiday, seasonal and one-off closures (Toula 01a0d8e6-0598):
+                // "2026-12-25 | Christmas | closed" or "2026-12-20..2027-01-05 | Winter | 10:00-14:00".
+                'special' => '',
+                'special_title' => 'Special hours',
             ],
             'google_map' => [
                 'height' => 320,
@@ -314,6 +318,15 @@ final class WidgetPresets
                 'directions' => false,
                 'directions_text' => 'Get directions',
                 'address' => false,
+                // Toula's Map list (01a0d8e5-e13a): a centre of its own, more
+                // pins ("lat, lng | label" per line), their colour, and whether
+                // the map scrolls with the wheel or shows its zoom buttons.
+                'latitude' => '',
+                'longitude' => '',
+                'markers' => '',
+                'marker_color' => '',
+                'scroll_zoom' => true,
+                'controls' => true,
             ],
             /*
              * The block in every footer on all three A1 sites: an icon, a
@@ -634,8 +647,8 @@ final class WidgetPresets
         'services' => ['category' => 60, 'button_text' => 40],
         'before_after' => ['category' => 60, 'before_label' => 30, 'after_label' => 30],
         'faq' => ['category' => 60],
-        'hours_table' => ['title' => 80, 'closed_text' => 30, 'open_text' => 30, 'shut_text' => 30],
-        'google_map' => ['directions_text' => 40],
+        'hours_table' => ['title' => 80, 'closed_text' => 30, 'open_text' => 30, 'shut_text' => 30, 'special' => 1000, 'special_title' => 60],
+        'google_map' => ['directions_text' => 40, 'latitude' => 20, 'longitude' => 20, 'markers' => 2000],
         'post_title' => ['prefix' => 80, 'suffix' => 80, 'fallback' => 120],
         'social_links' => ['networks' => 300, 'custom' => 1000],
         'contact_info' => [
@@ -673,6 +686,7 @@ final class WidgetPresets
         'reviews' => ['star_color'],
         'before_after' => ['handle_color'],
         'hours_table' => ['divider_color'],
+        'google_map' => ['marker_color'],
     ];
 
     /**

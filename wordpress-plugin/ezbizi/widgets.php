@@ -743,8 +743,13 @@ function ezbizi_social_style($id, $preset) {
  */
 function ezbizi_google_map_shortcode($atts) {
     $preset = ezbizi_preset('google_map', $atts);
-    $latitude = trim(ezbizi_value('latitude'));
-    $longitude = trim(ezbizi_value('longitude'));
+    $own = function ($key) use ($preset) {
+        $v = isset($preset[$key]) ? trim((string) $preset[$key]) : '';
+
+        return is_numeric($v) ? $v : trim(ezbizi_value($key));
+    };
+    $latitude = $own('latitude');
+    $longitude = $own('longitude');
 
     $company = ezbizi_value('company_name');
     $title = $company === ''
@@ -768,9 +773,11 @@ function ezbizi_google_map_shortcode($atts) {
             . ($mobile > 0 ? '@media (max-width:767px){#' . $id . '{height:' . $mobile . 'px}}' : '') . '</style>';
 
         $out = ezbizi_style_css('google_map', $id, $preset, array('box' => '')) . $extra
-            . '<iframe class="ezbizi-map" id="' . esc_attr($id) . '" src="' . esc_url($src) . '"'
-            . ' title="' . esc_attr($title) . '"'
-            . ' loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>';
+            . (ezbizi_map_is_interactive($preset)
+                ? ezbizi_map_interactive($id, $title, $latitude, $longitude, $preset)
+                : '<iframe class="ezbizi-map" id="' . esc_attr($id) . '" src="' . esc_url($src) . '"'
+                    . ' title="' . esc_attr($title) . '"'
+                    . ' loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>');
 
         if (! empty($preset['address']) && ezbizi_value('address') !== '') {
             $out .= '<p class="ezbizi-map-address" id="' . esc_attr($id) . '-a">' . esc_html(ezbizi_value('address')) . '</p>';
@@ -798,6 +805,60 @@ function ezbizi_google_map_shortcode($atts) {
     }
 
     return '';
+}
+
+/**
+ * Google's keyless embed shows one pin and cannot turn off the wheel or the
+ * buttons, so any of Toula's map options (01a0d8e5-e13a) switches to Leaflet
+ * over OpenStreetMap. Untouched presets keep the Google frame they always had.
+ */
+function ezbizi_map_is_interactive($p) {
+    return ezbizi_map_markers($p) !== array()
+        || (isset($p['scroll_zoom']) && empty($p['scroll_zoom']))
+        || (isset($p['controls']) && empty($p['controls']))
+        || (isset($p['marker_color']) && $p['marker_color'] !== '');
+}
+
+/** "lat, lng | label" per line; a line that is not two numbers is skipped. */
+function ezbizi_map_markers($p) {
+    $out = array();
+
+    foreach (ezbizi_preset_lines($p, 'markers') as $parts) {
+        $ll = array_map('trim', explode(',', $parts[0]));
+
+        if (count($ll) === 2 && is_numeric($ll[0]) && is_numeric($ll[1])) {
+            $out[] = array((float) $ll[0], (float) $ll[1], isset($parts[1]) ? (string) $parts[1] : '');
+        }
+    }
+
+    return $out;
+}
+
+function ezbizi_map_interactive($id, $title, $lat, $lng, $p) {
+    $pins = array_merge(array(array((float) $lat, (float) $lng, ezbizi_value('company_name'))), ezbizi_map_markers($p));
+    $color = isset($p['marker_color']) && preg_match('/^#[0-9a-fA-F]{3,8}$/', (string) $p['marker_color']) ? (string) $p['marker_color'] : '';
+    $tiles = isset($p['map_type']) && in_array($p['map_type'], array('satellite', 'hybrid'), true)
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+    $opts = array(
+        'zoom' => (int) $p['zoom'],
+        'wheel' => ! isset($p['scroll_zoom']) || ! empty($p['scroll_zoom']),
+        'controls' => ! isset($p['controls']) || ! empty($p['controls']),
+        'pins' => $pins, 'color' => $color, 'tiles' => $tiles,
+    );
+
+    // ponytail: Leaflet from unpkg per map; bundle it with the plugin if a site blocks CDNs.
+    return '<div class="ezbizi-map" id="' . esc_attr($id) . '" role="region" aria-label="' . esc_attr($title) . '"></div>'
+        . '<script>(function(){var o=' . wp_json_encode($opts) . ',id=' . wp_json_encode($id) . ';
+function go(){var L=window.L,el=document.getElementById(id);if(!L||!el||el._ez)return;el._ez=1;
+var m=L.map(el,{scrollWheelZoom:o.wheel,zoomControl:o.controls,attributionControl:true}).setView([o.pins[0][0],o.pins[0][1]],o.zoom);
+L.tileLayer(o.tiles,{maxZoom:19,attribution:o.tiles.indexOf("arcgis")>-1?"Esri":"&copy; OpenStreetMap"}).addTo(m);
+var b=[];o.pins.forEach(function(p){var k=o.color?L.circleMarker([p[0],p[1]],{radius:9,color:"#fff",weight:2,fillColor:o.color,fillOpacity:1}):L.marker([p[0],p[1]]);k.addTo(m);if(p[2])k.bindPopup(document.createTextNode(p[2]));b.push([p[0],p[1]]);});
+if(b.length>1)m.fitBounds(b,{padding:[30,30],maxZoom:o.zoom});}
+if(window.L)return go();var h=document.head;
+if(!document.getElementById("ezbizi-leaflet")){var c=document.createElement("link");c.rel="stylesheet";c.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";h.appendChild(c);
+var s=document.createElement("script");s.id="ezbizi-leaflet";s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";h.appendChild(s);}
+document.getElementById("ezbizi-leaflet").addEventListener("load",go);})();</script>';
 }
 
 // ── Page title ──────────────────────────────────────────────────────
@@ -939,10 +1000,13 @@ function ezbizi_hours_table_shortcode($atts) {
 var week=" . wp_json_encode(array_values($week)) . ",zone=" . wp_json_encode(ezbizi_value('timezone')) . ";
 try{var p=new Intl.DateTimeFormat('en-US',{timeZone:zone||undefined,weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date()),o={};
 p.forEach(function(x){o[x.type]=x.value;});var now=(+o.hour%24)*60+(+o.minute),open=false;
+var ymd=new Intl.DateTimeFormat('en-CA',{timeZone:zone||undefined}).format(new Date()),sp=" . wp_json_encode($special) . ";
+sp.forEach(function(s){if(ymd>=s.from&&ymd<=s.to)week=[{day:o.weekday,closed:s.closed,open:s.open,close:s.close}];});
 week.forEach(function(d){if(d.day===o.weekday&&!d.closed&&d.open&&d.close){var a=d.open.split(':'),c=d.close.split(':');open=now>=(+a[0]*60+ +a[1])&&now<(+c[0]*60+ +c[1]);}});
 b.textContent=open?" . wp_json_encode((string) (isset($preset['open_text']) ? $preset['open_text'] : 'Open now')) . ":" . wp_json_encode((string) (isset($preset['shut_text']) ? $preset['shut_text'] : 'Closed now')) . ";b.hidden=false;}catch(e){}})();</script>";
     }
 
+    $special = ezbizi_special_hours($preset);
     $head = ($title !== '' ? '<p class="ezbizi-hours-title"><strong>' . esc_html($title) . '</strong></p>' : '') . $badge;
     // The title and badge sit beside the table, so they are styled from a
     // wrapper of their own rather than from inside it.
@@ -953,10 +1017,75 @@ b.textContent=open?" . wp_json_encode((string) (isset($preset['open_text']) ? $p
         ? $head . '<table class="ezbizi-hours" id="' . esc_attr($id) . '"><tbody>' . $rows . '</tbody></table>'
         : $head . '<div class="ezbizi-hours ezbizi-hours-list" id="' . esc_attr($id) . '">' . $rows . '</div>';
 
+    // Upcoming holiday / seasonal / closure hours, under the week. Past ones
+    // drop off on their own (a cached page shows one a day late at worst).
+    $today_ymd = ezbizi_today('Y-m-d');
+    $list = '';
+
+    foreach ($special as $sp) {
+        if ($today_ymd !== '' && $sp['to'] < $today_ymd) {
+            continue;
+        }
+
+        $when = $sp['from'] === $sp['to'] ? ezbizi_special_date($sp['from']) : ezbizi_special_date($sp['from']) . ' – ' . ezbizi_special_date($sp['to']);
+        $list .= '<li class="ezbizi-hours-special-row"><span class="ezbizi-hours-day">' . esc_html(trim($sp['label'] . ' · ' . $when, ' ·')) . '</span> '
+            . '<span class="ezbizi-hours-time' . ($sp['closed'] ? ' ezbizi-hours-closed' : '') . '">'
+            . esc_html($sp['closed'] ? $closed_text : $clock($sp['open']) . ' – ' . $clock($sp['close'])) . '</span></li>';
+    }
+
+    if ($list !== '') {
+        $st = isset($preset['special_title']) ? trim((string) $preset['special_title']) : '';
+        $out .= '<div class="ezbizi-hours-special" id="' . esc_attr($id) . '-s">'
+            . ($st !== '' ? '<p class="ezbizi-hours-title"><strong>' . esc_html($st) . '</strong></p>' : '')
+            . '<ul style="list-style:none;margin:0;padding:0">' . $list . '</ul></div>'
+            . ezbizi_style_css('hours_table', $id . '-s', $preset, array('title' => ' .ezbizi-hours-title', 'day' => ' .ezbizi-hours-day', 'time' => ' .ezbizi-hours-time', 'closed' => ' .ezbizi-hours-closed'));
+    }
+
     return $out . ezbizi_style_css('hours_table', $id, $preset, array(
         'box' => '', 'day' => $layout === 'table' ? ' th' : ' .ezbizi-hours-day',
         'time' => $layout === 'table' ? ' td' : ' .ezbizi-hours-time', 'closed' => ' .ezbizi-hours-closed',
     ));
+}
+
+/**
+ * Holiday, seasonal and closure lines (Toula 01a0d8e6-0598):
+ * "2026-12-25 | Christmas | closed", "2026-12-20..2027-01-05 | Winter | 10:00-14:00".
+ * A line whose dates or hours cannot be read is skipped, never guessed.
+ */
+function ezbizi_special_hours($p) {
+    $out = array();
+
+    foreach (ezbizi_preset_lines($p, 'special') as $parts) {
+        if (! preg_match('/^(\d{4}-\d{2}-\d{2})(?:\s*\.\.\s*(\d{4}-\d{2}-\d{2}))?$/', $parts[0], $d)) {
+            continue;
+        }
+
+        $hours = strtolower(isset($parts[2]) ? $parts[2] : (isset($parts[1]) ? $parts[1] : 'closed'));
+        $label = isset($parts[2]) ? $parts[1] : '';
+        $row = array('from' => $d[1], 'to' => isset($d[2]) && $d[2] !== '' ? $d[2] : $d[1], 'label' => $label, 'closed' => true, 'open' => '', 'close' => '');
+
+        if (preg_match('/^(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})$/u', $hours, $h)) {
+            $row['closed'] = false;
+            $row['open'] = str_pad($h[1], 5, '0', STR_PAD_LEFT);
+            $row['close'] = str_pad($h[2], 5, '0', STR_PAD_LEFT);
+        } elseif ($hours !== 'closed') {
+            // Two parts and the second is not hours: it is the name, closed.
+            $row['label'] = isset($parts[2]) ? $label : (isset($parts[1]) ? $parts[1] : '');
+        }
+
+        if ($row['to'] >= $row['from']) {
+            $out[] = $row;
+        }
+    }
+
+    return $out;
+}
+
+/** `2026-12-25` as `Dec 25`. */
+function ezbizi_special_date($ymd) {
+    $t = strtotime($ymd . ' 12:00:00 UTC');
+
+    return $t ? gmdate('M j', $t) : $ymd;
 }
 
 /**
@@ -979,7 +1108,7 @@ b.textContent=open?" . wp_json_encode((string) (isset($preset['open_text']) ? $p
  * widget; hiding the way a visitor gets in touch is not. Nothing is hidden
  * here, so the cheap answer is the right one.
  */
-function ezbizi_today() {
+function ezbizi_today($format = 'D') {
     $zone = null;
     $named = ezbizi_value('timezone');
 
@@ -1004,7 +1133,7 @@ function ezbizi_today() {
     $now = new DateTime('now', $zone);
 
     // `D` is `Mon`…`Sun`, which is exactly how the server names the days.
-    return $now->format('D');
+    return $now->format($format);
 }
 
 /**
@@ -1459,6 +1588,29 @@ function ezbizi_contact_hours($closed) {
     }
 
     return $out;
+}
+
+/**
+ * [ezbizi_email] and [ezbizi_location] — one detail on its own (Toula
+ * 01a0d8e6-c15c, -db63). The Contact details block with every other detail
+ * off, so they share its presets, icons and styles.
+ */
+function ezbizi_contact_only($what, $atts) {
+    $atts = is_array($atts) ? $atts : array();
+
+    foreach (array('phone', 'email', 'address', 'hours', 'license') as $k) {
+        $atts[$k] = $k === $what ? 'yes' : 'no';
+    }
+
+    return ezbizi_contact_info_shortcode($atts);
+}
+
+function ezbizi_email_shortcode($atts) {
+    return ezbizi_contact_only('email', $atts);
+}
+
+function ezbizi_location_shortcode($atts) {
+    return ezbizi_contact_only('address', $atts);
 }
 
 /** Digits a phone can dial, from a number written for a person to read. */
@@ -2128,6 +2280,8 @@ add_action('init', function () {
     add_shortcode('ezbizi_hours_table', 'ezbizi_hours_table_shortcode');
     add_shortcode('ezbizi_city_list', 'ezbizi_city_list_shortcode');
     add_shortcode('ezbizi_contact_info', 'ezbizi_contact_info_shortcode');
+    add_shortcode('ezbizi_email', 'ezbizi_email_shortcode');
+    add_shortcode('ezbizi_location', 'ezbizi_location_shortcode');
     add_shortcode('ezbizi_cta', 'ezbizi_cta_shortcode');
     add_shortcode('ezbizi_phone_box', 'ezbizi_phone_box_shortcode');
     add_shortcode('ezbizi_review_faces', 'ezbizi_review_faces_shortcode');
