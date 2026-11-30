@@ -385,30 +385,42 @@ final class RingCentralCallLog
         return 'ringcentral-calls-v2:'.$day->toDateString().':'.$day->getTimezone()->getName();
     }
 
-    /**
-     * One page, waiting out RingCentral's rate limit rather than failing on it:
-     * a 429 says how long to wait, and the report would rather be slow once
-     * than refuse. Bounded, so a limit that never lifts still ends in an error.
-     */
+    /** One page of the call log; a 429 cools the account (heavy()). */
     private function page(string $token, string $server, string $from, string $to, int $page): Response
     {
-        for ($attempt = 1; ; $attempt++) {
-            $response = Http::withToken($token)
-                ->acceptJson()
-                ->get($server.'/restapi/v1.0/account/~/call-log', [
-                    'view' => 'Detailed',
-                    'dateFrom' => $from,
-                    'dateTo' => $to,
-                    'perPage' => 1000,
-                    'page' => $page,
-                ]);
+        return $this->heavy(fn () => Http::withToken($token)
+            ->acceptJson()
+            ->get($server.'/restapi/v1.0/account/~/call-log', [
+                'view' => 'Detailed',
+                'dateFrom' => $from,
+                'dateTo' => $to,
+                'perPage' => 1000,
+                'page' => $page,
+            ]));
+    }
 
-            if ($response->status() !== 429 || $attempt >= 3) {
-                return $response;
-            }
-
-            Sleep::for(min(60, max(1, (int) ($response->header('Retry-After') ?: 30))))->seconds();
+    /**
+     * A request in RingCentral's heavy group (call log, active calls), unless the
+     * account is cooling. A 429 cools it for its Retry-After, a minute at least,
+     * and every caller (the every-minute commands, the warm, a report) stays off
+     * it until then. They used to wait and ask again, three times each: four
+     * commands kept EverDoors' account refused from 11-29 14:49Z to 11-30 06:08Z,
+     * and its 46 calls in that time never reached Leads (desk sweep, 2026-11-30).
+     */
+    private function heavy(callable $request): Response
+    {
+        $key = 'ringcentral-cooling:'.($this->credentialsOrFail()['account'] ?? 'env');
+        if (is_string($until = Cache::get($key))) {
+            throw new RuntimeException("RingCentral is limiting this account until {$until} UTC; not asked again before then.");
         }
+
+        $response = $request();
+        if ($response->status() === 429) {
+            $wait = max(60, (int) $response->header('Retry-After'));
+            Cache::put($key, now()->utc()->addSeconds($wait)->format('H:i:s'), $wait);
+        }
+
+        return $response;
     }
 
     /**
@@ -629,8 +641,9 @@ final class RingCentralCallLog
      */
     public function activeCallIds(): array
     {
-        $response = Http::withToken($this->token())->acceptJson()
-            ->get($this->server().'/restapi/v1.0/account/~/active-calls', ['view' => 'Simple', 'perPage' => 1000]);
+        $token = $this->token();
+        $response = $this->heavy(fn () => Http::withToken($token)->acceptJson()
+            ->get($this->server().'/restapi/v1.0/account/~/active-calls', ['view' => 'Simple', 'perPage' => 1000]));
         if ($response->failed()) {
             throw new RuntimeException('RingCentral did not list the calls in progress ('.$response->status().').');
         }

@@ -389,6 +389,7 @@ class TaskStepsTest extends TestCase
     public function test_a_status_change_undone_before_the_rule_runs_is_not_acted_on(): void
     {
         $t = $this->provisionTenant('Alpha');
+        \Illuminate\Support\Facades\Queue::fake();   // the worker is late here, so the undo lands first
         $this->inTenant($t['org'], function () use ($t) {
             $board = TaskBoard::query()->where('franchise_id', $t['franchise']->id)->first();
             $rule = Automation::create(['organization_id' => $t['org']->id, 'name' => 'To Done', 'trigger_key' => 'task.status_changed', 'is_active' => true, 'created_by' => $t['admin']->id]);

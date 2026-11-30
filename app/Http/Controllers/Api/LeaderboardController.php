@@ -251,7 +251,8 @@ final class LeaderboardController extends Controller
             'booking_rate' => $rate($now) === null ? null : (int) round($rate($now)),
             'answer_rate' => $answer($now) === null ? null : (int) round($answer($now)),
             'score' => $score($now) === null ? null : round($score($now), 1),
-            'change' => array_filter([
+            // An object even when nothing compares: an empty PHP array is JSON [], which 0669 cast to Map and crashed.
+            'change' => (object) array_filter([
                 'new_calls' => $percent($now['new_calls'], $before['new_calls']),
                 'booked' => $percent($now['booked'], $before['booked']),
                 'booking_rate' => $points($rate($now), $rate($before)),

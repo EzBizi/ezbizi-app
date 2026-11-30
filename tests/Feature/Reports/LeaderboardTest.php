@@ -146,6 +146,11 @@ class LeaderboardTest extends TestCase
         $this->signedInAs($this->users['Di'])->getJson('/api/v1/leaderboard/mine?from=2026-10-18&to=2026-10-23')->assertOk();
         app(PerformancePeople::class)->shouldHaveReceived('report')
             ->withArgs(fn ($from, $to) => $to->toDateString() === '2026-10-22')->once();
+
+        // Two empty weeks running: nothing compares, and the change is still an object ([] crashed 0669's cast to Map).
+        $this->travelTo(CarbonImmutable::parse('2026-10-29 12:00', 'America/New_York'));
+        $team = json_decode($this->signedInAs($this->users['Di'])->getJson('/api/v1/leaderboard')->assertOk()->getContent())->data->team;
+        $this->assertEquals(new \stdClass, $team->change);
     }
 
     public function test_my_performance_is_the_readers_alone(): void
