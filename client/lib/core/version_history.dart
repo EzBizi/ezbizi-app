@@ -15,6 +15,7 @@ class VersionHistory {
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
       'Your account › API keys: a Reach button shows, module by module, what each key can read or edit',
+      'Automations: a new Jobs trigger, Joined Project Management, fires once when a deposit puts a job on the board, so a rule can send the project intro',
     ]),
     VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
       'Task Board on phones: updates read as chat bubbles',
