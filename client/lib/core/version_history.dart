@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Web Management (plugin 1.26.38): Live Chat can show a leave-a-message form outside opening hours; Maps take your own pins, colours and zoom settings; Opening Hours list holidays and closures; new standalone Email and Location widgets',
+    ]),
     VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
       'Your account › API keys: a Reach button shows, module by module, what each key can read or edit',
       'Automations: a new Jobs trigger, Joined Project Management, fires once when a deposit puts a job on the board, so a rule can send the project intro',
