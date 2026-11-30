@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Workiz: each company keeps its own Workiz web login; signing in with a different Workiz user is refused instead of replacing it',
       'Reports › Thumbtack: a company view shows only its own leads; leads with no branch show under No branch in their own company',
       'Task Board: Monday deletes and moves between boards now reach EzBizi right away',
       'Windows and Mac: a Keep on top pin in the top bar keeps EzBizi above other windows, remembered on each computer',
