@@ -254,7 +254,9 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
       'sort': ?_sortKey,
       if (_sortKey != null) 'dir': _sortDesc ? 'desc' : 'asc',
     });
-    if (!mounted || seq != _loadSeq || franchise != _franchise || q != _q) return;
+    if (!mounted || seq != _loadSeq || franchise != _franchise || q != _q) {
+      return;
+    }
     setState(() {
       _loading = false;
       _fetching = false;
@@ -1030,7 +1032,11 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
   /// A Project job's Parts cost and Labor: a contractor's set price, or a
   /// repair team's days, alone or with a helper, at the Settings day rate.
   void _badMoney() => ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('Not saved: the amount is not a number. Use digits, like 1300 or 1,300.50.')),
+    const SnackBar(
+      content: Text(
+        'Not saved: the amount is not a number. Use digits, like 1300 or 1,300.50.',
+      ),
+    ),
   );
 
   Future<void> _editProjectCosts(Map<String, dynamic> row) async {
@@ -1327,12 +1333,174 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
               _load(quiet: true);
             }
           : null,
-      child: p.isEmpty
-          ? const Text('Set times…')
-          : Text(
-              '${day(p['date'])} · ${p['slot']}\nor ${day(p['alt_date'])} · ${p['alt_slot']}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          p.isEmpty
+              ? const Text('Set times…')
+              : Text(
+                  '${day(p['date'])} · ${p['slot']}\nor ${day(p['alt_date'])} · ${p['alt_slot']}',
+                ),
+          // Several visits, each its own crew and items (Jose + Shoval, 2026-11-23).
+          TextButton(
+            key: ValueKey('project-board-appointments:${row['id']}'),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
             ),
+            onPressed: _canEditJobs ? () => _editAppointments(row) : null,
+            child: Text(switch ((row['appointments'] as List?)?.length ?? 0) {
+              0 => 'Appointments…',
+              1 => '1 appointment',
+              final n => '$n appointments',
+            }),
+          ),
+        ],
+      ),
     );
+  }
+
+  /// The job's visits: when, which crew (a repair team or a technician) and
+  /// what each brings. The client's scheduled text lists them all.
+  Future<void> _editAppointments(Map<String, dynamic> row) async {
+    final rows = [
+      for (final a in (row['appointments'] as List?) ?? const [])
+        if (a is Map)
+          (
+            when: TextEditingController(text: '${a['starts_at'] ?? ''}'),
+            crew: TextEditingController(text: '${a['crew'] ?? ''}'),
+            items: TextEditingController(text: '${a['items'] ?? ''}'),
+          ),
+    ];
+    final crews = {
+      for (final t in (row['repair_options'] as List?) ?? const [])
+        if (t is Map) '${t['name']}',
+      for (final u in _technicians) '${u['name']}',
+    }.toList();
+    String? error;
+    final saved = await showSidePanel<bool>(
+      context,
+      builder: (panel) => StatefulBuilder(
+        builder: (context, set) => SidePanel(
+          title: 'Appointments',
+          subtitle: '${row['number'] ?? ''}',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(panel).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('project-board-appointments-save'),
+              onPressed: () {
+                final bad = rows.any(
+                  (r) => !RegExp(
+                    r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$',
+                  ).hasMatch(r.when.text.trim()),
+                );
+                if (bad) {
+                  set(() => error = 'Write each time like 2026-12-01 09:00.');
+                  return;
+                }
+                Navigator.of(panel).pop(true);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (error != null) ...[
+                ErrorNote(error!),
+                const SizedBox(height: 8),
+              ],
+              for (final (i, r) in rows.indexed) ...[
+                Row(
+                  children: [
+                    Text(
+                      'Visit ${i + 1}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'Remove visit',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => set(() => rows.removeAt(i)),
+                    ),
+                  ],
+                ),
+                TextField(
+                  key: ValueKey('appointment-when-$i'),
+                  controller: r.when,
+                  decoration: const InputDecoration(
+                    labelText: 'When',
+                    hintText: '2026-12-01 09:00',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownMenu<String>(
+                  key: ValueKey('appointment-crew-$i'),
+                  controller: r.crew,
+                  expandedInsets: EdgeInsets.zero,
+                  enableFilter: true,
+                  requestFocusOnTap: true,
+                  label: const Text('Repair team or technician'),
+                  dropdownMenuEntries: [
+                    for (final c in crews)
+                      DropdownMenuEntry(value: c, label: c),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: ValueKey('appointment-items-$i'),
+                  controller: r.items,
+                  minLines: 1,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Items for this visit',
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              OutlinedButton.icon(
+                key: const Key('project-board-appointment-add'),
+                onPressed: () => set(
+                  () => rows.add((
+                    when: TextEditingController(),
+                    crew: TextEditingController(),
+                    items: TextEditingController(),
+                  )),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Add a visit'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final body = [
+      for (final r in rows)
+        {
+          'starts_at': r.when.text.trim(),
+          'crew': r.crew.text.trim(),
+          'items': r.items.text.trim(),
+        },
+    ];
+    // ponytail: not disposed; the closing panel still draws them for a frame or two.
+    if (saved != true || !mounted) return;
+    final res = await widget.api.put(
+      '/project-board/jobs/${row['id']}/appointments',
+      {'appointments': body},
+    );
+    if (!mounted) return;
+    if (!res.ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(res.reason)));
+      return;
+    }
+    _load(quiet: true);
   }
 
   Widget _cell(Map<String, dynamic> row, Map<String, dynamic> column) {
@@ -3264,7 +3432,11 @@ class _PartsPanelState extends State<_PartsPanel> {
         key: const Key('project-board-parts-save'),
         onPressed: () => _value.any((p) => p['price_minor'] == badMoney)
             ? ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('A price is not a number. Use digits, like 1300 or 1,300.50.')),
+                const SnackBar(
+                  content: Text(
+                    'A price is not a number. Use digits, like 1300 or 1,300.50.',
+                  ),
+                ),
               )
             : Navigator.of(context).pop(_value),
         child: const Text('Save'),

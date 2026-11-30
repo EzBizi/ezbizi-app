@@ -108,6 +108,11 @@ class _LeadsPhoneLinesState extends State<LeadsPhoneLines> {
         for (final account in _accounts) ...[
           const SizedBox(height: 16),
           Text('${account['name']}', style: theme.textTheme.titleMedium),
+          Text(
+            rcStatusLine(account['status'] as Map<String, dynamic>?),
+            key: ValueKey('rc-status-${account['id']}'),
+            style: theme.textTheme.bodySmall,
+          ),
           const SizedBox(height: 4),
           for (final line
               in (account['numbers'] as List)
@@ -162,4 +167,38 @@ class _LeadsPhoneLinesState extends State<LeadsPhoneLines> {
       ],
     );
   }
+}
+
+/// The account's line under its name (desk, 2026-11-30): its last run, today's
+/// calls, or Reports' cool-down after a 429 and since when calls wait.
+String rcStatusLine(Map<String, dynamic>? status, {DateTime? now}) {
+  String hm(DateTime t) {
+    final l = t.toLocal();
+    return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+  }
+
+  DateTime? at(Object? v) => v is String ? DateTime.tryParse(v) : null;
+  final s = status ?? const {};
+  final ran = at(s['ran_at']);
+  final read = at(s['read_at']);
+  final cooling = s['cooling_until'];
+  if (cooling is String) {
+    final today = (now ?? DateTime.now()).toUtc();
+    var until = DateTime.tryParse(
+      '${today.toIso8601String().substring(0, 10)}T${cooling}Z',
+    );
+    // A time earlier than now is tomorrow's (a cool-down across UTC midnight).
+    if (until != null && until.isBefore(today)) {
+      until = until.add(const Duration(days: 1));
+    }
+    final waiting = read == null ? '' : ' · calls since ${hm(read)} waiting';
+    return 'Rate-limited until ${until == null ? cooling : hm(until)}$waiting';
+  }
+  if (ran == null) return 'Not run yet';
+  final error = s['error'];
+  if (error is String && error.isNotEmpty) {
+    return 'Last run ${hm(ran)} · $error';
+  }
+  final n = (s['filed_today'] as num?)?.toInt() ?? 0;
+  return 'Last run ${hm(ran)} · $n call${n == 1 ? '' : 's'} filed today';
 }

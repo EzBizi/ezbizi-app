@@ -503,8 +503,14 @@ class ProjectBoardController extends Controller
             'statuses' => $jobs()->whereNotNull('status')->where('status', '!=', '')
                 ->groupBy('status')->orderByRaw('COUNT(*) DESC')->pluck('status')->values(),
             // ponytail: reads every tagged job's tags; a tags table if this gets slow.
+            // Used tags first, then every tag the Workiz accounts define (PROJECT always),
+            // so a tag no job carries yet can still be picked (Jose, 2026-11-30).
             'tags' => $tags = $jobs()->whereNotNull('tags')->pluck('tags')->flatten()
-                ->map(fn ($t) => trim((string) $t))->filter()->countBy()->sortDesc()->keys()->values(),
+                ->map(fn ($t) => trim((string) $t))->filter()->countBy()->sortDesc()->keys()
+                ->concat(collect(ViewScope::forUser($user)->switchedOnFranchiseIds())
+                    ->flatMap(fn (string $f) => array_column(app(WorkizTagColours::class)->definitions($f), 'name')))
+                ->push(ProjectCosts::TAG)
+                ->unique(fn ($t) => mb_strtoupper(trim((string) $t)))->values(),
             // In their Workiz colours, read from an account inside the view.
             // For a repair team's "user" (Jose, 2026-11-10).
             'repair_colours' => WorkizTags::COLORS,
@@ -766,6 +772,7 @@ class ProjectBoardController extends Controller
             'attachments' => $files,
             'notes' => $note['latest'] ?? null,
             'schedule_proposal' => $job->schedule_proposal,
+            'appointments' => array_values((array) ($job->appointments ?? [])),
             'parts' => collect($extras['parts'][$job->id] ?? [])->map(fn (JobPart $p) => $p->present())->values()->all(),
             'notes_count' => $notes,
         ];
@@ -968,6 +975,40 @@ class ProjectBoardController extends Controller
             (bool) ($input['all'] ?? false), ViewScope::forUser($request->user())->franchiseIds());
 
         return response()->json(['data' => $data, 'meta' => ['total_minor' => $data->sum('amount_minor')]]);
+    }
+
+    /**
+     * PUT /api/v1/project-board/jobs/{job}/appointments: the job's whole list
+     * of visits (Jose + Shoval, 2026-11-23: "multiple appointments, each with
+     * techs or a team and its own items"), earliest first. The client's
+     * scheduled text lists them all.
+     */
+    public function appointments(Request $request, Job $job): JsonResponse
+    {
+        $this->editable($request, $job);
+        $in = $request->validate([
+            'appointments' => ['present', 'array', 'max:20'],
+            'appointments.*.starts_at' => ['required', 'date_format:Y-m-d H:i'],
+            'appointments.*.crew' => ['nullable', 'string', 'max:120'],
+            'appointments.*.items' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $list = collect($in['appointments'])->map(fn (array $a) => ['starts_at' => $a['starts_at'],
+            'crew' => trim((string) ($a['crew'] ?? '')) ?: null, 'items' => trim((string) ($a['items'] ?? '')) ?: null])
+            ->sortBy('starts_at')->values()->all();
+        $job->forceFill(['appointments' => $list ?: null])->save();
+        app(AuditLogger::class)->log('job.appointments_set', $job, ['count' => count($list)], actor: $request->user());
+
+        return response()->json(['data' => ['id' => $job->id, 'appointments' => $list]]);
+    }
+
+    /** "Mon, Dec 1 at 9:00 AM (KENNI REPAIR TEAM): cap, crown" per visit, for the client's text. */
+    public static function appointmentLines(Job $job): array
+    {
+        return collect((array) ($job->appointments ?? []))->map(function (array $a) {
+            $when = Carbon::createFromFormat('Y-m-d H:i', (string) $a['starts_at'])->format('D, M j \a\t g:i A');
+
+            return $when.(filled($a['crew'] ?? null) ? " ({$a['crew']})" : '').(filled($a['items'] ?? null) ? ": {$a['items']}" : '');
+        })->all();
     }
 
     /** PATCH /api/v1/project-board/jobs/{job}/proposal: view or change the offered times. */

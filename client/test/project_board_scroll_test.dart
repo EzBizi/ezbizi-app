@@ -36,10 +36,16 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1440, 900),
     double above = 0,
+    bool canEdit = false,
+    List<http.Request>? sent,
   }) async {
     final api = ApiClient(
       client: MockClient((request) async {
         final path = request.url.path;
+        if (request.method == 'PUT') {
+          sent?.add(request);
+          return _json({'data': <String, dynamic>{}});
+        }
         if (path.endsWith('/me')) {
           return _json({
             'data': {
@@ -96,7 +102,7 @@ void main() {
               for (final k in keys) {'key': k, 'label': k, 'visible': true},
             ],
             'labels': <String, dynamic>{},
-            'can_edit': false,
+            'can_edit': canEdit,
             'sortable': ['customer'],
           },
         });
@@ -229,6 +235,47 @@ void main() {
         );
       }
     }
+  });
+
+  // Jose + Shoval, 2026-11-23: several visits, each its own crew and items.
+  testWidgets('Ready to Schedule takes several appointments for a job', (
+    tester,
+  ) async {
+    final sent = <http.Request>[];
+    await app(tester, canEdit: true, sent: sent);
+    await tester.tap(tab('Ready to Schedule'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('project-board-appointments:j-1-0')),
+    );
+    await tester.pumpAndSettle();
+    for (final (i, at, items) in [
+      (0, '2026-12-01 09:00', 'cap'),
+      (1, '2026-12-03 13:00', 'crown'),
+    ]) {
+      await tester.tap(find.byKey(const Key('project-board-appointment-add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(ValueKey('appointment-when-$i')), at);
+      await tester.enterText(
+        find.byKey(ValueKey('appointment-items-$i')),
+        items,
+      );
+    }
+    await tester.tap(find.byKey(const Key('project-board-appointments-save')));
+    await tester.pumpAndSettle();
+
+    expect(
+      sent.single.url.path,
+      endsWith('/project-board/jobs/j-1-0/appointments'),
+    );
+    final body = jsonDecode(sent.single.body) as Map;
+    expect(
+      [
+        for (final a in body['appointments'] as List)
+          '${a['starts_at']} ${a['items']}',
+      ],
+      ['2026-12-01 09:00 cap', '2026-12-03 13:00 crown'],
+    );
   });
 
   testWidgets('a width is saved by column key, not position', (tester) async {

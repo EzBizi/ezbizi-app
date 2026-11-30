@@ -13,7 +13,16 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
+      'Project Management › Ready to Schedule: a job can have several appointments, each with its own time, repair team or technician and items; the client message lists them all',
+    ]),
+    VersionRelease(version: '0.0.0676', date: '30 Nov 2026', items: [
+      'Project Management: the Add a tag list offers every Workiz tag, including PROJECT, even when no job carries it yet',
+    ]),
     VersionRelease(version: '0.0.0675', date: '30 Nov 2026', items: [
+      'Leads › Manage › Phone lines: each RingCentral account shows its last run, calls filed today, or "Rate-limited until HH:MM"; admins are alerted when an account files nothing for 2 business hours while others do',
+      'RingCentral: an account that is paused no longer stops the other accounts from being read',
+      'Task Board: updates show newest first with the write box on top; replies read oldest to newest',
       'Task Board: long-press anywhere on a task to drag it',
       'Task Board: a Refresh button, and the board re-reads right after your change so automation moves show at once',
       'Task Board: missed-call tasks post "Missed call at <time> from <caller>" and tag the task owners; a repeat call adds an update instead of a new task',
