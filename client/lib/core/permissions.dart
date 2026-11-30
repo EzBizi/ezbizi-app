@@ -331,6 +331,10 @@ class PermissionCatalogue {
   }
 }
 
+/// One person holding a role, for "Who has it". [place] is their company and
+/// branch, e.g. "A-1 Chimney · NJ", empty when unplaced.
+typedef RoleHolder = ({String id, String name, bool active, String place});
+
 /// One of the organization's roles.
 @immutable
 class RoleSummary {
@@ -359,8 +363,9 @@ class RoleSummary {
   /// Null when the server did not send the field, which is a different
   /// statement from an empty list: an older server says nothing about who, and
   /// the screen then shows [userCount] alone rather than an empty row of faces.
-  /// The list may be shorter than [userCount]; the rest are shown as "+N".
-  final List<({String id, String name})>? people;
+  /// Every holder since 2026-11-30, deactivated ones included, exactly the
+  /// set [userCount] counts; an older server sent eight.
+  final List<RoleHolder>? people;
 
   /// Whether its holders are left off "X is viewing this lead" - marketing,
   /// people inspecting rather than answering (Mia, 2026-10-02).
@@ -451,7 +456,21 @@ class RoleSummary {
     lockedReason: json['locked_reason'] as String?,
     people: (json['people'] as List<dynamic>?)
         ?.whereType<Map<String, dynamic>>()
-        .map((p) => (id: '${p['id']}', name: p['name'] as String? ?? ''))
+        .map(
+          (p) => (
+            id: '${p['id']}',
+            name: p['name'] as String? ?? '',
+            active: p['is_active'] as bool? ?? true,
+            place: [
+              for (final a in (p['assigned'] as List<dynamic>? ?? const []))
+                if (a is Map)
+                  [
+                    a['company'],
+                    a['branch'],
+                  ].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
+            ].where((s) => s.isNotEmpty).join(', '),
+          ),
+        )
         .toList(growable: false),
   );
 
