@@ -3,6 +3,10 @@
 namespace Tests\Feature\Console;
 
 use App\Models\Assignment;
+use App\Models\Attachment;
+use App\Models\Chat;
+use App\Models\ChatMember;
+use App\Models\ChatMessage;
 use App\Models\Company;
 use App\Models\Franchise;
 use App\Models\Organization;
@@ -16,6 +20,7 @@ use App\Models\VehicleAssignment;
 use App\Models\VehicleServiceVisit;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
 
@@ -312,7 +317,7 @@ class DemoFillTest extends TestCase
      */
     public function test_it_fills_chat_for_the_review_login_once(): void
     {
-        \Illuminate\Support\Facades\Storage::fake(config('filesystems.default'));
+        Storage::fake(config('filesystems.default'));
         $tenant = $this->demoTenant();
         $reviewer = app(TenantContext::class)->run($tenant['org'], fn () => User::query()->create([
             'organization_id' => $tenant['org']->id,
@@ -324,22 +329,55 @@ class DemoFillTest extends TestCase
 
         $this->artisan('demo:fill')->assertSuccessful();
 
-        $chats = \App\Models\ChatMember::query()->withoutGlobalScopes()->where('user_id', $reviewer->id)->pluck('chat_id');
+        $chats = ChatMember::query()->withoutGlobalScopes()->where('user_id', $reviewer->id)->pluck('chat_id');
         $this->assertCount(6, $chats);
-        $messages = \App\Models\ChatMessage::query()->withoutGlobalScopes()->whereIn('chat_id', $chats);
+        $messages = ChatMessage::query()->withoutGlobalScopes()->whereIn('chat_id', $chats);
         $this->assertSame(1, (clone $messages)->where('kind', 'image')->count());
         $this->assertSame(1, (clone $messages)->where('kind', 'voice')->count());
         $this->assertSame(3, (clone $messages)->where('kind', 'call')->count());
-        $this->assertSame(2, \App\Models\Attachment::query()->withoutGlobalScopes()->where('attachable_type', 'chat_messages')->count());
-        $this->assertSame(1, \App\Models\ChatMember::query()->withoutGlobalScopes()->where('user_id', $reviewer->id)->whereNull('read_at')->count(),
+        $this->assertSame(2, Attachment::query()->withoutGlobalScopes()->where('attachable_type', 'chat_messages')->count());
+        $this->assertSame(1, ChatMember::query()->withoutGlobalScopes()->where('user_id', $reviewer->id)->whereNull('read_at')->count(),
             'one chat, Priya\'s, is left unread');
         // Nobody else in the organization is touched.
-        $this->assertSame(0, \App\Models\ChatMember::query()->withoutGlobalScopes()->where('user_id', '!=', $reviewer->id)
+        $this->assertSame(0, ChatMember::query()->withoutGlobalScopes()->where('user_id', '!=', $reviewer->id)
             ->whereNotIn('chat_id', $chats)->count());
 
         $before = $this->counts();
         $this->artisan('demo:fill')->assertSuccessful();
         $this->assertSame($before, $this->counts(), 'a second run adds no chats');
+    }
+
+    /**
+     * Desk 11-30: Google Play's reviewer signs in as android@. Added after
+     * apple@ was filled (production's order), it gets its own six chats with
+     * the invented staff, and apple@'s are left exactly as they were.
+     */
+    public function test_android_review_login_gets_its_own_chats_later(): void
+    {
+        Storage::fake(config('filesystems.default'));
+        $tenant = $this->demoTenant();
+        $login = fn (string $name, string $email) => app(TenantContext::class)->run($tenant['org'], fn () => User::query()->create([
+            'organization_id' => $tenant['org']->id, 'name' => $name, 'email' => $email,
+            'password' => 'a-real-password', 'is_active' => true,
+        ]));
+        $apple = $login('Apple Review', 'apple@ezbizi.com');
+        $this->artisan('demo:fill')->assertSuccessful();
+        $appleChats = ChatMember::query()->withoutGlobalScopes()->where('user_id', $apple->id)->pluck('chat_id')->sort()->values()->all();
+        $appleMessages = ChatMessage::query()->withoutGlobalScopes()->whereIn('chat_id', $appleChats)->count();
+
+        $android = $login('Android Review', 'android@ezbizi.com');
+        $this->artisan('demo:fill')->assertSuccessful();
+
+        $chats = ChatMember::query()->withoutGlobalScopes()->where('user_id', $android->id)->pluck('chat_id');
+        $this->assertCount(6, $chats);
+        $this->assertSame([], array_values(array_intersect($chats->all(), $appleChats)), 'its own chats, not apple@\'s');
+        $this->assertSame($appleChats, ChatMember::query()->withoutGlobalScopes()->where('user_id', $apple->id)->pluck('chat_id')->sort()->values()->all());
+        $this->assertSame($appleMessages, ChatMessage::query()->withoutGlobalScopes()->whereIn('chat_id', $appleChats)->count());
+        $this->assertSame(2, Chat::query()->withoutGlobalScopes()->whereIn('id', $chats)->where('type', 'group')->count());
+        // Only the invented staff share android@'s chats.
+        $others = ChatMember::query()->withoutGlobalScopes()->whereIn('chat_id', $chats)->where('user_id', '!=', $android->id)
+            ->join('users', 'users.id', '=', 'chat_members.user_id')->pluck('users.email');
+        $this->assertTrue($others->every(fn ($e) => str_ends_with($e, '@demo.ezbizi.invalid')));
     }
 
     /** @return array<string, int> */
@@ -358,8 +396,8 @@ class DemoFillTest extends TestCase
             'assignments' => VehicleAssignment::query()->withoutGlobalScopes()->count(),
             'visits' => VehicleServiceVisit::query()->withoutGlobalScopes()->count(),
             'shifts' => TimeClockShift::query()->withoutGlobalScopes()->count(),
-            'chats' => \App\Models\Chat::query()->withoutGlobalScopes()->count(),
-            'chat_messages' => \App\Models\ChatMessage::query()->withoutGlobalScopes()->count(),
+            'chats' => Chat::query()->withoutGlobalScopes()->count(),
+            'chat_messages' => ChatMessage::query()->withoutGlobalScopes()->count(),
         ];
     }
 

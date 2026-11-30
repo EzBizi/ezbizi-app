@@ -4123,3 +4123,23 @@ box) over the 10 LIVE pages ok - 4 terms, none present (control `ezbizi` hit all
 6 of 15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads
 56,604 all with `remote_id`. No new publisher. chats 17, chat_messages 26, chat_blocks 0, chat_reports 0 (registered
 as personal data). Plaid 0/0/0. (`2e4595d2d` is an empty commit left by a failed edit; ignore it.)
+
+## 2026-11-29: 0.0.0669-0.0.0670 live, nothing on the site went false
+
+Production `/download/windows.json` reads 0.0.0670 at `f39477bc6`. All 10 live pages contain their WP post_content
+(method of 11-15); no WP page modified since the 11-27 page 8 push edit (`post_modified_gmt` 2026-11-28 00:08). www
+`/ezbizi-api.json` byte-identical to the app's `/api/v1/openapi.json`.
+
+`137d944a0..f39477bc6` is 10 files, all Task Board (duplicate copies attachments; a Monday task moved to a board with
+no Monday board is archived there and unlinked) plus release notes and this file. 0 migrations, routes, hosts, scopes,
+composer/pubspec or `app/Support/Social` changes. No live page names Task Board. No sentence moves.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split) over the 10 LIVE
+pages ok - 4 terms, none present (control `ezbizi` hit all 10). Stores: Play `200`; Apple `resultCount` 1, 0.0631.
+EzChat: Play 404, Apple `resultCount` 0.
+
+**Desk (11-29, ~17:00 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-29-desk-reply.md`, `204894bec`):
+0669, 0670 live, 0 folded or rolled back. Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of
+15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 56,685 all
+with `remote_id`. No new publisher. chats 17, chat_messages 26, chat_blocks 0, chat_reports 0. Only new external write
+is a Monday item archive (existing integration; no live page names Monday).

@@ -13,7 +13,13 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0669', date: '29 Nov 2026', items: [
+    VersionRelease(version: '0.0.0671', date: '30 Nov 2026', items: [
+      'EzChat: Delete my account is now in the You tab, above Sign out, with the same password and DELETE check as EzBizi',
+    ]),
+    VersionRelease(version: '0.0.0670', date: '29 Nov 2026', deployed: '2026-11-29 16:47', items: [
+      'Task Board: moving a task from a Monday board to a board Monday does not have now archives it on Monday',
+    ]),
+    VersionRelease(version: '0.0.0669', date: '29 Nov 2026', deployed: '2026-11-29 15:33', items: [
       'Task Board: duplicating a task, or a group with its tasks, now copies its files too',
     ]),
     VersionRelease(version: '0.0.0668', date: '28 Nov 2026', deployed: '2026-11-28 18:47', items: [
