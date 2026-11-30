@@ -187,6 +187,20 @@ class PeriodReportTest extends TestCase
         $this->assertSame(['LS Ads', 'MS Chimney'], $sources, 'no record for EC-9 yet: falls back to job_source');
     }
 
+    /** Everdoors, 11-30: no Workiz payments are read for it. Deposits are a dash and say why, never $0. */
+    public function test_a_branch_with_no_payments_read_shows_deposits_unavailable_not_zero(): void
+    {
+        [$t, $f] = $this->connecticut();
+        $this->inTenant($t['org'], fn () => $this->job($f, ['job_source' => 'PPC', 'status' => 'Done', 'booked_at' => '2026-09-22 09:00:00',
+            'closed_at' => '2026-09-23 10:00:00', 'payload' => ['JobTotalPrice' => 400, 'Team' => [['id' => 1, 'Name' => 'Ann']]]]));
+
+        $html = preg_replace('#</?span[^>]*>#', '', $this->inTenant($t['org'], fn () => app(PeriodReport::class)->html($f, '2026-09-21', '2026-09-27')));
+
+        $this->assertStringContainsString($this->row('Ann', '1', '0', '0.0%', '0', '$400.00', '100.0%', '$400.00', '—', '—'), $html);
+        $this->assertStringContainsString('Unavailable: no Workiz payments are read for this branch yet', $html);
+        $this->assertStringNotContainsString('No money was taken on a job still open', $html);
+    }
+
     /** 2026-10-16: one table stood for the branch until a date, another from it. */
     public function test_a_branch_reads_each_pnl_table_only_for_its_own_dates(): void
     {

@@ -4,6 +4,8 @@ namespace Tests\Feature\Reports;
 
 use App\Models\Company;
 use App\Models\Franchise;
+use App\Models\MetaAdCampaign;
+use App\Models\MetaAdInsight;
 use App\Models\SocialConnection;
 use App\Models\WorkizJob;
 use App\Support\Reports\MarketingReport;
@@ -79,6 +81,60 @@ class MarketingReportTest extends TestCase
 
         // PPC is paid for but had nothing and no cost: left out.
         $this->assertFalse($by->has('PPC'));
+    }
+
+    /**
+     * Desk audit 11-30: Everdoors books its PPC as "Everdoors - PPC". With both names on the PPC channel,
+     * the cost goes to the one this branch books, once, never to both rows.
+     */
+    public function test_two_sources_on_one_channel_carry_its_cost_once(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $this->signedInAs($t['admin'])->postJson('/api/v1/settings/lists/reports.paid_sources/items',
+            ['value' => ['source' => 'Everdoors - PPC', 'channel' => 'PPC']])->assertSuccessful();
+        $rows = fn () => collect($this->inTenant($t['org'], fn () => app(MarketingReport::class)
+            ->withCost(fn () => ['ppc' => ['cost_minor' => 12300, 'clicks' => 9, 'conversions' => 1]])
+            ->rows(Franchise::query()->find($f->id), '2026-09-21', '2026-09-27')))->keyBy('source');
+
+        $this->inTenant($t['org'], fn () => $this->job($f, ['job_source' => 'Everdoors - PPC', 'status' => 'Submitted', 'booked_at' => '2026-09-22 09:00:00']));
+        $by = $rows();
+        $this->assertSame(12300, $by['Everdoors - PPC']['cost_minor']);
+        $this->assertFalse($by->has('PPC'), 'no second row carrying the same cost');
+
+        // Both booked: the one booked most carries it; the other shows no cost, not the same again.
+        $this->inTenant($t['org'], function () use ($f) {
+            $this->job($f, ['job_source' => 'PPC', 'status' => 'Submitted', 'booked_at' => '2026-09-22 10:00:00']);
+            $this->job($f, ['job_source' => 'PPC', 'status' => 'Submitted', 'booked_at' => '2026-09-22 11:00:00']);
+        });
+        $by = $rows();
+        $this->assertSame([12300, null], [$by['PPC']['cost_minor'], $by['Everdoors - PPC']['cost_minor']]);
+    }
+
+    /** Desk audit 11-30: Meta's spend was never joined. The branch's own campaigns' spend is the meta channel's cost. */
+    public function test_meta_spend_on_the_branchs_campaigns_is_the_meta_cost(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $cost = $this->inTenant($t['org'], function () use ($t, $f) {
+            $c = new SocialConnection;
+            $c->forceFill(['organization_id' => $t['org']->id, 'scope_type' => SocialConnection::SCOPE_ORGANIZATION, 'scope_id' => (string) $t['org']->id,
+                'provider' => 'facebook_ads', 'remote_id' => 'act_1', 'display_name' => 'A1', 'handle' => 'act_1']);
+            $c->connect(['access_token' => 'x']);
+            $c->save();
+            $other = Franchise::create(['company_id' => $t['company']->id, 'name' => 'Other']);
+            MetaAdCampaign::query()->create(['connection_id' => $c->id, 'campaign_id' => '1', 'name' => 'CT Chimney', 'franchise_id' => $f->id]);
+            MetaAdCampaign::query()->create(['connection_id' => $c->id, 'campaign_id' => '2', 'name' => 'TX Garage', 'franchise_id' => $other->id]);
+            // Region '' is each day's total; a region row is Meta's breakdown of it, never added on top.
+            foreach ([['1', '', 100.50, 4], ['1', 'Connecticut', 80.00, 3], ['2', '', 50.00, 1]] as [$campaign, $region, $spend, $forms]) {
+                MetaAdInsight::query()->create(['connection_id' => $c->id, 'date' => '2026-09-22', 'campaign_id' => $campaign,
+                    'adset_id' => 'as'.$campaign, 'region' => $region, 'spend' => $spend, 'leads' => 999, 'forms' => $forms, 'clicks' => 10, 'impressions' => 100]);
+            }
+
+            return MarketingReport::metaCost($f, '2026-09-21', '2026-09-27');
+        });
+
+        $this->assertEquals(['meta' => ['cost_minor' => 10050, 'clicks' => 10, 'conversions' => 4.0]], $cost);
     }
 
     /** Jose, 2026-11-04: which job source an ad channel pays for is the business's list, not "PPC" in code. */

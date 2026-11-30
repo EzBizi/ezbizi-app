@@ -6,6 +6,7 @@ use App\Models\Automation;
 use App\Models\Organization;
 use App\Support\Jobs\SourceFromDialed;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 
 /**
@@ -15,7 +16,7 @@ use Illuminate\Console\Command;
  */
 class SourceFromDialedNow extends Command
 {
-    protected $signature = 'ezbizi:jobs-source-from-dialed {--hours=2}';
+    protected $signature = 'ezbizi:jobs-source-from-dialed {--hours=2} {--since= : a backfill Jose asked for, from this day (Y-m-d)}';
 
     protected $description = 'Set job sources from the line dialed for recent jobs, for every active rule that does it.';
 
@@ -26,7 +27,8 @@ class SourceFromDialedNow extends Command
                 if (! collect((array) $rule->activeVersion?->actions)->contains('type', 'job.source_from_dialed')) {
                     return;
                 }
-                [$changed, $refused] = $sources->apply($rule, (int) $this->option('hours'));
+                $since = $this->option('since') ? CarbonImmutable::parse((string) $this->option('since'))->startOfDay() : null;
+                [$changed, $refused] = $sources->apply($rule, (int) $this->option('hours'), $since);
                 $this->line("{$rule->name}: {$changed} changed".($refused === [] ? '' : '; '.implode('; ', $refused)));
             });
         }
