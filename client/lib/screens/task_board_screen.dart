@@ -38,6 +38,7 @@ import 'task_board_columns.dart';
 import 'task_board_files.dart';
 import 'task_board_gallery.dart';
 import 'task_board_live.dart';
+import 'task_board_settings.dart';
 import '../widgets/list_filters.dart';
 import '../widgets/list_toolbar.dart';
 import '../widgets/formatted_notes.dart';
@@ -2886,6 +2887,15 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     await _open(at < 0 ? 0 : at);
   }
 
+  /// Board settings… (rows 62/69): height, frozen, Kanban, colour rules.
+  Future<void> _editSettings() async {
+    final saved = await showSidePanel<bool>(
+      context,
+      builder: (_) => BoardSettingsPanel(api: widget.api, board: _board!),
+    );
+    if (saved == true && mounted) await _load();
+  }
+
   Future<void> _editStatuses() async {
     await showSidePanel<void>(
       context,
@@ -4461,6 +4471,13 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           onPressed: _editStatuses,
           child: const Text('Statuses…'),
         ),
+      if (_canEdit)
+        MenuItemButton(
+          key: const Key('tasks-board-settings'),
+          leadingIcon: const Icon(Icons.tune, size: 18),
+          onPressed: _editSettings,
+          child: const Text('Board settings…'),
+        ),
       // Assignee mode (Jose, 2026-11-09, monday's NW board).
       if (manage)
         CheckboxMenuButton(
@@ -5450,6 +5467,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         height: 30,
         child: PinnedRow(
           sideways: _sideways,
+          pinned: _pinnedCount,
           stretch: false,
           edge: theme.dividerColor,
           children: [
@@ -5526,6 +5544,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         height: 28,
         child: PinnedRow(
           sideways: _sideways,
+          pinned: _pinnedCount,
           edge: theme.dividerColor,
           children: [
             const SizedBox(width: 6),
@@ -5728,11 +5747,12 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           '${t['id']}',
           SizedBox(
             // A phone row is one 44 pt tap target (Mobile review 11-30).
-            height: _phoneTable ? 44 : 38,
+            height: _phoneTable ? 44 : rowHeightFor(_board),
             // The colour strip and the Task cell stay put when the row
             // scrolls sideways (QA 11-16, #26).
             child: PinnedRow(
               sideways: _sideways,
+              pinned: _pinnedCount,
               edge: theme.dividerColor,
               children: [
                 Container(
@@ -6017,7 +6037,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   /// included (Jose 11-17); see-through, so status colours still show.
   Widget _pickTint(BuildContext context, String id, Widget child) =>
       !_picked.contains(id)
-      ? child
+      ? _ruleTint(id, child)
       : Stack(
           children: [
             child,
@@ -6033,6 +6053,22 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             ),
           ],
         );
+
+  /// The colour strip and the name, plus the board's frozen columns
+  /// (rows 62/69); a phone keeps just the name, it has no room for more.
+  int get _pinnedCount => _phoneTable ? 2 : 2 + frozenColumns(_board);
+
+  /// A colour rule's tint behind the row (rows 62/69, conditional colouring).
+  Widget _ruleTint(String id, Widget child) {
+    final t = _tasks.where((x) => x['id'] == id).firstOrNull;
+    final c = t == null ? null : ruleColour(_board, t);
+    if (c == null) return child;
+    return DecoratedBox(
+      key: ValueKey('task-rule-tint-$id'),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.22)),
+      child: child,
+    );
+  }
 
   /// [cells] in the board's saved column order (Jose 11-17: "reorder
   /// columns... ideally by dragging them"); the map's order is the default.
@@ -7398,21 +7434,47 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   }
 
   Widget _kanbanView(BuildContext context, {required bool narrow}) {
+    // Rows 62/69 (Monday's Kanban settings): columns by Status or by any
+    // label column, and empty columns hidden when the board says so.
+    final kanban = (boardSettings(_board)['kanban'] as Map?) ?? const {};
+    final by = boardColumns(
+      _board,
+    ).where((c) => c.id == kanban['by'] && c.options.isNotEmpty).firstOrNull;
+    final lanes = by == null
+        ? _statuses(_board)
+        : [
+            for (final o in by.options)
+              if (!o.retired)
+                (
+                  id: o.id,
+                  name: o.label,
+                  colour: o.colour,
+                  done: false,
+                  retired: false,
+                ),
+          ];
+    String? laneOf(_Json t) =>
+        by == null ? _statusOf(t) : (t['values'] as Map?)?[by.id]?.toString();
     final columns = [
-      for (final s in _statuses(_board))
-        _kanbanColumn(
-          context,
-          s,
-          narrow: narrow,
-          _tasks
-              .where(
-                (t) =>
-                    t['parent_task_id'] == null &&
-                    _statusOf(t) == s.id &&
-                    _matches(t),
-              )
-              .toList(),
-        ),
+      for (final s in lanes)
+        if (_tasks
+                .where(
+                  (t) =>
+                      t['parent_task_id'] == null &&
+                      laneOf(t) == s.id &&
+                      _matches(t),
+                )
+                .toList()
+            case final tasks
+            when tasks.isNotEmpty || kanban['hide_empty'] != true)
+          _kanbanColumn(
+            context,
+            s,
+            narrow: narrow,
+            tasks,
+            laneOf: laneOf,
+            onDrop: by == null ? null : (t, id) => _setValue(t, by.id, id),
+          ),
     ];
 
     // A card dragged onto another column takes that status (hands-on QA
@@ -7436,13 +7498,16 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     _Status status,
     List<_Json> tasks, {
     bool narrow = false,
+    String? Function(_Json)? laneOf,
+    void Function(_Json, String)? onDrop,
   }) {
     final theme = Theme.of(context);
     return DragTarget<String>(
       onWillAcceptWithDetails: (d) => _canEdit,
       onAcceptWithDetails: (d) {
         final t = _tasks.where((x) => x['id'] == d.data).firstOrNull;
-        if (t != null && _statusOf(t) != status.id) _setStatus(t, status.id);
+        if (t == null || (laneOf ?? _statusOf)(t) == status.id) return;
+        onDrop != null ? onDrop(t, status.id) : _setStatus(t, status.id);
       },
       builder: (context, hovering, _) => DecoratedBox(
         key: ValueKey('kanban-${status.id}'),
