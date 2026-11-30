@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import '../widgets/cell_tap.dart';
 import '../widgets/lazy_menu_anchor.dart';
 import '../widgets/people_search_list.dart';
@@ -74,6 +75,15 @@ class TaskBoardScreen extends StatefulWidget {
 
   /// Below this a phone: Monday's dense table with the name pinned (row 70).
   static const double phoneTableBelow = 600;
+
+  /// A phone, upright or on its side (Mobile review 11-30: sideways, 923
+  /// wide, drew the desktop layout): narrow, or a touch device whose short
+  /// side is a phone's.
+  static bool phone(BuildContext context, double width) =>
+      width < phoneTableBelow ||
+      (MediaQuery.sizeOf(context).shortestSide < phoneTableBelow &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS));
 
   @override
   State<TaskBoardScreen> createState() => _TaskBoardScreenState();
@@ -624,7 +634,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       store.writeItem(_lastKey, id, persist: true);
       // The phone home's "Recently visited" (row 70); a phone is where it shows.
       if (mounted &&
-          MediaQuery.sizeOf(context).width < TaskBoardScreen.phoneTableBelow) {
+          TaskBoardScreen.phone(context, MediaQuery.sizeOf(context).width)) {
         _visited(id);
       }
     }
@@ -3141,7 +3151,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         final cards = constraints.maxWidth < TaskBoardScreen.tableAbove;
         // Row 70 (Jose 11-27, "identical as Monday"): a phone gets Monday's
         // dense table, the name pinned and the columns sliding under it.
-        _phoneTable = constraints.maxWidth < TaskBoardScreen.phoneTableBelow;
+        _phoneTable = TaskBoardScreen.phone(context, constraints.maxWidth);
         _phoneWidth = constraints.maxWidth;
 
         // One page colour behind the picker, toolbar and table: the canvas
@@ -3935,7 +3945,12 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           TabHelpItems(
             module: 'tasks',
             // The server's name for the tab, never a literal.
-            label: widget.session.me?.modules?.where((m) => m.key == 'tasks').firstOrNull?.label ?? '',
+            label:
+                widget.session.me?.modules
+                    ?.where((m) => m.key == 'tasks')
+                    .firstOrNull
+                    ?.label ??
+                '',
             api: widget.api,
             session: widget.session,
             onPicked: () => Navigator.of(sheet).pop(),
@@ -4653,7 +4668,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             16,
             10,
             16,
-            _picked.isNotEmpty && !cards ? 96 : (_phoneTable ? 80 : 24),
+            _picked.isNotEmpty && !cards ? 96 : (_phoneTable ? 120 : 24),
           ),
           sliver: SliverMainAxisGroup(
             slivers: [
@@ -5664,7 +5679,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             context,
             '${t['id']}',
             SizedBox(
-              height: 38,
+              // A phone row is one 44 pt tap target (Mobile review 11-30).
+              height: _phoneTable ? 44 : 38,
               // The colour strip and the Task cell stay put when the row
               // scrolls sideways (QA 11-16, #26).
               child: PinnedRow(
@@ -5701,20 +5717,46 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                           ],
                           if (!sub && !_phoneTable)
                             SizedBox(width: 32, child: _rowMenu(t)),
-                          if (!sub) _subtaskToggle(t),
+                          if (!sub && !_phoneTable) _subtaskToggle(t),
                           Flexible(
                             // Jose 11-24: the name edits in the same card as
                             // every other cell, not in a field in the row.
-                            child: _nameCell(t, theme, sub: sub),
+                            // A phone gives the name the cell: a tap opens
+                            // the task, as on Monday (Mobile review 11-30).
+                            child: _phoneTable
+                                ? InkWell(
+                                    key: ValueKey('task-phone-open-${t['id']}'),
+                                    onTap: () => _openTask(t),
+                                    child: SizedBox(
+                                      height: 44,
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          taskTitle(t),
+                                          key: ValueKey('task-name-${t['id']}'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                fontWeight: sub
+                                                    ? FontWeight.w500
+                                                    : FontWeight.w600,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : _nameCell(t, theme, sub: sub),
                           ),
-                          IconButton(
-                            key: ValueKey('task-open-${t['id']}'),
-                            tooltip: 'Open',
-                            iconSize: 16,
-                            visualDensity: VisualDensity.compact,
-                            onPressed: () => _openTask(t),
-                            icon: const Icon(Icons.open_in_full),
-                          ),
+                          if (!_phoneTable)
+                            IconButton(
+                              key: ValueKey('task-open-${t['id']}'),
+                              tooltip: 'Open',
+                              iconSize: 16,
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => _openTask(t),
+                              icon: const Icon(Icons.open_in_full),
+                            ),
                           if (t['rolled_up_from'] case final Map from)
                             Padding(
                               padding: const EdgeInsets.only(left: 6),
@@ -6670,7 +6712,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     final (done, total) = _subtaskCount(t);
     if (total == 0) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    return Padding(
+    final chip = Padding(
       padding: const EdgeInsets.only(left: 8),
       child: Container(
         key: ValueKey('task-subtask-count-${t['id']}'),
@@ -6686,6 +6728,16 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           ),
         ),
       ),
+    );
+    if (!_phoneTable) return chip;
+    return InkWell(
+      key: ValueKey('task-subtask-count-tap-${t['id']}'),
+      onTap: () => setState(
+        () => _expanded.contains(t['id'])
+            ? _expanded.remove(t['id'])
+            : _expanded.add(t['id'] as String),
+      ),
+      child: SizedBox(height: 44, child: Center(child: chip)),
     );
   }
 
