@@ -7299,6 +7299,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       colourOf: _planColour,
       onOpen: _openTask,
       columnLabel: '${col['title']}',
+      // Row 79: the board's Workiz job column, when it has one.
+      labelOf: (t) {
+        final workiz = boardColumns(
+          _board,
+        ).where((c) => c.name.toLowerCase().contains('workiz')).firstOrNull;
+        final v = workiz == null ? null : (t['values'] as Map?)?[workiz.id];
+        return calendarLabel(taskTitle(t), v?.toString());
+      },
       daysOf: (t) {
         if (id == 'due') return [?planDay(t['due_on'])];
         final v = (t['values'] as Map?)?[id];
