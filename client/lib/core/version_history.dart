@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0674', date: '30 Nov 2026', items: [
+      'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
+    ]),
     VersionRelease(version: '0.0.0673', date: '30 Nov 2026', items: [
       'Reviews: replies now reach Google listings that Google moved to a new location ID, such as after a re-verification',
       'Leaderboard: no longer crashes when there is no earlier period to compare against',
