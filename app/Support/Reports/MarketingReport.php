@@ -22,7 +22,8 @@ use Illuminate\Support\Str;
  * net profit = profit - cost).
  *
  * Jobs and sales are Workiz's (the same counting as the period PDFs). Profit
- * is an ESTIMATE, Jose's choice of three: Workiz holds no job costs, so each
+ * is Workiz's own when its Sales report (SyncWorkizWebSales) has every done
+ * job of the source; otherwise ('profit_estimated') an ESTIMATE, Jose's choice of three: each
  * source's gross is multiplied by the branch's Airtable P&L margin for the
  * same dates, taken BEFORE marketing so the ad cost is not subtracted twice.
  * Ad cost arrives per branch and channel from the Google Ads module; until an
@@ -134,7 +135,9 @@ final class MarketingReport
                 ? $this->companyCost($branch, $source, $companies[$source], $paid[$source] ?? '', $from, $to, $created)
                 : ($ads[$paid[$source] ?? ''] ?? null);
             $cost = $channel['cost_minor'] ?? null;
-            $profit = $margin === null ? null : (int) round($gross * $margin);
+            // Workiz's own profit when its Sales report has every done job (A1 Leads 093aa450); else the estimate.
+            $workiz = $done > 0 ? ($f['closed'][$source]['profit'] ?? null) : null;
+            $profit = $workiz !== null ? (int) round($workiz * 100) : ($margin === null ? null : (int) round($gross * $margin));
             $lead = isset($companies[$source]) ? ($channel['leads'] ?? null) : ($leads[$source] ?? null);
 
             if (! $created && ! $done && $channel === null) {
@@ -160,6 +163,7 @@ final class MarketingReport
                 'done_jobs' => $done,
                 'gross_minor' => $gross,
                 'profit_minor' => $profit,
+                'profit_estimated' => $workiz === null && $profit !== null,
                 'net_profit_minor' => $profit === null ? null : $profit - ($cost ?? 0),
                 // Why there is no profit, said on the cell (Jose kept asking).
                 'profit_missing' => $noProfit,

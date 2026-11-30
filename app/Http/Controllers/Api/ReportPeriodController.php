@@ -79,9 +79,9 @@ class ReportPeriodController extends Controller
         $sheets = [
             'Key figures' => ['Branch', 'Jobs created', 'Close rate %', 'Done', 'Canceled', 'Canc %', 'Gross', 'Avg sale', 'Deposits'],
             'Created' => ['Branch', 'Source', 'Jobs', 'Done', 'Open', 'Canceled', 'Gross'],
-            'Closed' => ['Branch', 'Source', 'Done', 'Canceled', 'Gross'],
+            'Closed' => ['Branch', 'Source', 'Done', 'Canceled', 'Gross', 'Profit'],
             'Cancellations' => ['Branch', 'Reason', 'Canceled', 'Share %'],
-            'Technicians' => ['Branch', 'Technician', 'Done', 'Canceled', 'Tech-caused canc', 'Gross', 'Share of gross %', 'Deposits'],
+            'Technicians' => ['Branch', 'Technician', 'Done', 'Canceled', 'Tech-caused canc', 'Gross', 'Share of gross %', 'Deposits', 'Profit'],
         ];
         $pct = fn ($n, $of) => $of > 0 ? round($n / $of * 100, 1) : null;
         $rows = array_map(fn ($head) => [$head], $sheets);
@@ -99,14 +99,14 @@ class ReportPeriodController extends Controller
                 $rows['Created'][] = [$n, $s, $r['all'], $r['done'], $r['open'], $r['canceled'], round($r['gross'], 2)];
             }
             foreach ($f['closed'] as $s => $r) {
-                $rows['Closed'][] = [$n, $s, $r['done'], $r['canceled'], round($r['gross'], 2)];
+                $rows['Closed'][] = [$n, $s, $r['done'], $r['canceled'], round($r['gross'], 2), $r['profit'] === null ? null : round($r['profit'], 2)];
             }
             foreach ($f['reasons'] as $why => $count) {
                 $rows['Cancellations'][] = [$n, $why, $count, $pct($count, $canceled)];
             }
             foreach ($f['techs'] as $t) {
                 $rows['Technicians'][] = [$n, $t['name'], $t['done'], $t['canceled'], $t['tech_canceled'] ?? 0,
-                    round($t['gross'], 2), $pct($t['gross'], $gross), round($t['deposits'], 2)];
+                    round($t['gross'], 2), $pct($t['gross'], $gross), round($t['deposits'], 2), $t['profit'] === null ? null : round($t['profit'], 2)];
             }
         }
 
