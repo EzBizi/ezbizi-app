@@ -1272,6 +1272,23 @@ class ProjectBoardTest extends TestCase
         $this->assertSame([41.88, -87.63, 'Chicago', ['1 × Damper']], [$data[0]['latitude'], $data[0]['longitude'], $data[0]['city'], $data[0]['parts']]);
     }
 
+    /** Jose's PM flow, 2026-11-23: a deposit tag puts the job on the board, and Automations hears it once. */
+    public function test_a_job_joining_the_board_raises_joined_project_management_once(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        [$on, $off] = $this->inTenant($alpha['org'], fn () => [
+            $this->job($alpha['franchise'], 'J-1', 'Submitted', null, ['DEPOSIT RECEIVED']),
+            $this->job($alpha['franchise'], 'J-2', 'Submitted', null, ['FOLLOW UP']),
+        ]);
+        $this->artisan('ezbizi:project-board-client-messages')->assertSuccessful();
+        $this->artisan('ezbizi:project-board-client-messages')->assertSuccessful();
+
+        $fired = $this->inTenant($alpha['org'], fn () => \App\Models\AutomationEvent::query()
+            ->where('event_key', 'job.joined_project_board')->pluck('subject_id')->all());
+        $this->assertSame([$on], $fired, 'once, and only for the board job');
+        $this->assertNotContains($off, $fired);
+    }
+
     private function job(Franchise $franchise, string $number, string $status, ?string $at = null, array $tags = [], array $payload = []): string
     {
         $customer = Customer::create(['owning_franchise_id' => $franchise->id, 'number' => "C-{$number}", 'name' => 'Ann Smith']);
