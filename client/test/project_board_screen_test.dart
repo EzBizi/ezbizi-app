@@ -367,37 +367,34 @@ void main() {
     await sub('Stages');
     expect(session.me!.preferences['project_board.settings_tab'], 'stages');
     expect(find.byKey(const Key('project-board-warn-days')), findsNothing);
-    // Each sub-tab's rules in its own card (Jose, 2026-11-16).
-    for (final key in const [
-      'unscheduled',
-      'ready_to_schedule',
-      'scheduled',
-      'in_progress',
+    // Design 215: every stage listed with its rule in one line, the open
+    // one's rule beside it; each stage still its own box (Jose, 2026-11-16).
+    for (final (key, summary) in const [
+      ('unscheduled', 'Pending'),
+      ('ready_to_schedule', 'No status: lists nothing'),
     ]) {
-      final card = find.byKey(ValueKey('project-board-tab-card:$key'));
-      expect(card, findsOneWidget);
-      expect(
-        find.descendant(of: card, matching: find.byType(Card)),
-        findsOneWidget,
-      );
       expect(
         find.descendant(
-          of: card,
-          matching: find.byKey(ValueKey('project-board-statuses:$key')),
+          of: find.byKey(ValueKey('project-board-stage:$key')),
+          matching: find.textContaining(summary),
         ),
         findsOneWidget,
       );
     }
+    expect(
+      find.byKey(const ValueKey('project-board-tab-card:unscheduled')),
+      findsOneWidget,
+    );
     // Tag lists are compact pickers, not a wall of chips (Jose, 2026-11-10).
     expect(
       find.byKey(const Key('project-board-tab-tags:unscheduled-add')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const ValueKey('project-board-ready-needs:note')),
-      findsOneWidget,
-    );
-    // Statuses are the company's real ones, picked as chips.
+    // Nothing changed yet: Save waits.
+    final saveStages = find.byKey(const Key('project-board-save:stages'));
+    expect(tester.widget<FilledButton>(saveStages).onPressed, isNull);
+    // Statuses are the company's real ones, picked as chips; the stage's
+    // line in the list follows.
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('project-board-statuses:unscheduled')),
@@ -405,13 +402,31 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(
-      find.byKey(const Key('project-board-save:tabs:unscheduled')),
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('project-board-stage:unscheduled')),
+        matching: find.textContaining('Pending, On Hold'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Not saved yet'), findsOneWidget);
+    // Another stage opens in place of the first, its own rule and, for
+    // Ready to Schedule, what it needs before it moves on.
+    await tester.tap(
+      find.byKey(const ValueKey('project-board-stage:ready_to_schedule')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const Key('project-board-save:tabs:unscheduled')),
+    expect(
+      find.byKey(const ValueKey('project-board-tab-card:unscheduled')),
+      findsNothing,
     );
+    expect(
+      find.byKey(const ValueKey('project-board-ready-needs:note')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(saveStages);
+    await tester.pumpAndSettle();
+    await tester.tap(saveStages);
     await tester.pumpAndSettle();
 
     final tabs = requests.firstWhere(
@@ -423,6 +438,7 @@ void main() {
       'On Hold',
     ]);
     expect(find.text('Project Management settings saved.'), findsOneWidget);
+    expect(find.text('Not saved yet'), findsNothing);
     // Team: the technician roles, Technician + Local Manager by default, and
     // the repair teams.
     await sub('Team');

@@ -102,6 +102,10 @@ void main() {
       // reach tests red. No artefact exists; its notes shipped in 0.0.0446.
       604, // stopped in its box gate and folded into 0605 so it all ships in one go (Jose 11-19)
       603, // queued behind 0602's web deploy and folded into 0604 before it built
+      673, // pinned at 2eb386cc4 and stopped in its client gate (field_recorder
+      // temp-dir clash with 0674's precheck). No artefact; notes in 0.0.0675.
+      674, // pinned at e66beed0b and stopped in its box gate (instant automation
+      // delivery turned 14 tests red; reverted). No artefact; notes in 0.0.0675.
       595, // pinned at 94267603 and stopped in its client gate: the freeze
       // watchdog test's 0.3 s real-time margin failed on a loaded machine. No
       // artefact exists; its notes shipped in 0.0.0596.

@@ -27,10 +27,19 @@ Future<Map<String, dynamic>?> unlockSensitiveTask(
   BuildContext context, {
   required ApiClient api,
   required String taskId,
-}) => showSidePanel<Map<String, dynamic>>(
-  context,
-  builder: (_) => SensitiveUnlockPanel(api: api, taskId: taskId),
-);
+}) async {
+  // Row 75 (Jose 11-30): a role allowed to open without the authenticator
+  // unlocks with no code; everyone else is refused and asked for one.
+  final res = await api.post('/tasks/$taskId/unlock', const {});
+  if (res.ok && res.body['data'] is Map) {
+    return (res.body['data'] as Map).cast<String, dynamic>();
+  }
+  if (!context.mounted) return null;
+  return showSidePanel<Map<String, dynamic>>(
+    context,
+    builder: (_) => SensitiveUnlockPanel(api: api, taskId: taskId),
+  );
+}
 
 class SensitiveUnlockPanel extends StatefulWidget {
   const SensitiveUnlockPanel({

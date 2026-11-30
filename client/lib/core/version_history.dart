@@ -13,12 +13,29 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0674', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
+      'Project Management › Ready to Schedule: a job can have several appointments, each with its own time, repair team or technician and items; the client message lists them all',
       'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
+      'Project Management › Settings › Stages: redesigned so each stage and its rules are easier to read and change',
+      'Task Board: Calendar items show the Workiz job number (name · #job · person)',
+    ]),
+    VersionRelease(version: '0.0.0676', date: '30 Nov 2026', items: [
+      'Project Management: the Add a tag list offers every Workiz tag, including PROJECT, even when no job carries it yet',
+    ]),
+    VersionRelease(version: '0.0.0675', date: '30 Nov 2026', items: [
+      'Leads › Manage › Phone lines: each RingCentral account shows its last run, calls filed today, or "Rate-limited until HH:MM"; admins are alerted when an account files nothing for 2 business hours while others do',
+      'RingCentral: an account that is paused no longer stops the other accounts from being read',
+      'Task Board: updates show newest first with the write box on top; replies read oldest to newest',
+      'Task Board: long-press anywhere on a task to drag it',
+      'Task Board: a Refresh button, and the board re-reads right after your change so automation moves show at once',
+      'Task Board: missed-call tasks post "Missed call at <time> from <caller>" and tag the task owners; a repeat call adds an update instead of a new task',
+      'Task Board: a role can be allowed to open locked tasks without the authenticator (given to Lead Manager); every unlock is still audited',
+      'Task Board: updates brought over from Monday show their real author instead of "Somebody"',
+      'Task Board: copy and paste inside an open cell work again',
+      'Reviews: EzBizi never replaces a Google review reply that someone else already posted',
+      'Workiz: administrators get an alert when the Workiz web login expires, with how to sign in again',
       'Roles & permissions: inboxes, inspections, phone lines and invitable roles have a search box, Select all and an "N of M selected" count',
       'Roles & permissions: "Who has it" opens the full list of everyone holding the role, with search',
-    ]),
-    VersionRelease(version: '0.0.0673', date: '30 Nov 2026', items: [
       'Reviews: replies now reach Google listings that Google moved to a new location ID, such as after a re-verification',
       'Leaderboard: no longer crashes when there is no earlier period to compare against',
       'Leads: a call filed late, for example after a phone-system outage, no longer sends "not booked" or complaint alerts a day after the call',

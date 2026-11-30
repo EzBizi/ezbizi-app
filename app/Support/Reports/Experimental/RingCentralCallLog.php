@@ -407,9 +407,22 @@ final class RingCentralCallLog
      * commands kept EverDoors' account refused from 11-29 14:49Z to 11-30 06:08Z,
      * and its 46 calls in that time never reached Leads (desk sweep, 2026-11-30).
      */
+    /** Until when (H:i:s UTC) this account is cooling after a 429, read by Leads › Manage; null when it is not. */
+    public function coolingUntil(): ?string
+    {
+        $until = Cache::get(self::coolingKey($this->credentialsOrFail()['account']));
+
+        return is_string($until) ? $until : null;
+    }
+
+    private static function coolingKey(?string $account): string
+    {
+        return 'ringcentral-cooling:'.($account ?? 'env');
+    }
+
     private function heavy(callable $request): Response
     {
-        $key = 'ringcentral-cooling:'.($this->credentialsOrFail()['account'] ?? 'env');
+        $key = self::coolingKey($this->credentialsOrFail()['account']);
         if (is_string($until = Cache::get($key))) {
             throw new RuntimeException("RingCentral is limiting this account until {$until} UTC; not asked again before then.");
         }

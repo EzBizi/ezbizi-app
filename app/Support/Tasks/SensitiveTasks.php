@@ -121,6 +121,9 @@ final class SensitiveTasks
         if (self::machineReader($user)) {
             $this->refuse('Sensitive tasks cannot be opened with an API key.', 'machine_reader', 403);
         }
+        if (self::opensWithoutCode($user)) {
+            return $this->openFor($request, 'permission');
+        }
         $subject = $this->twoFactor->subjectFor($user);
         if (! $subject->hasTotp()) {
             $this->refuse('Set up an authenticator on your account first (My account › Security). '
@@ -134,9 +137,26 @@ final class SensitiveTasks
             $this->refuse('That code did not verify. If you just used it, wait for the next one.', 'authenticator_code_invalid');
         }
 
+        return $this->openFor($request, 'authenticator');
+    }
+
+    /**
+     * Jose 11-30 (row 75): a role ticked "Open locked items without the
+     * authenticator" unlocks with no code. Held only by the tick: Administrator,
+     * which holds every key by implication, does not get it that way.
+     */
+    public static function opensWithoutCode(?User $user): bool
+    {
+        return $user !== null && $user->hasPermission('tasks.open_locked')
+            && (! ($user->role?->isAdministrator() ?? false) || in_array('tasks.open_locked', $user->role->permissionKeys(), true));
+    }
+
+    private function openFor(Request $request, string $by): string
+    {
+        $user = $request->user();
         $until = now()->addSeconds(self::UNLOCK_SECONDS);
         Cache::put($this->key($request), $until->getTimestamp(), self::UNLOCK_SECONDS);
-        $this->audit->log('task.sensitive_unlocked', $user, metadata: ['until' => $until->toIso8601String()], actor: $user);
+        $this->audit->log('task.sensitive_unlocked', $user, metadata: ['until' => $until->toIso8601String(), 'by' => $by], actor: $user);
 
         return $until->toIso8601String();
     }

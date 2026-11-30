@@ -11,6 +11,8 @@ import 'package:ezbizi_client/screens/task_board_live.dart';
 import 'package:ezbizi_client/screens/task_board_plan_views.dart';
 import 'package:ezbizi_client/screens/task_board_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -113,6 +115,7 @@ void main() {
               ],
               'groups': [
                 {'id': 'g1', 'name': 'Open', 'colour': '#579BFC'},
+                {'id': 'g2', 'name': 'Done', 'colour': '#00C875'},
               ],
               'tasks': [for (var i = 0; i < count; i++) task(i)],
             },
@@ -192,6 +195,50 @@ void main() {
     expect(server.paths, contains('/task-boards/b1/changes'));
   });
 
+  testWidgets('row 76: a rule moving a task to another group shows on the '
+      'open board without a reload', (tester) async {
+    var next = quiet();
+    final server = fakeServer(3, () => next);
+    await open(tester, server.api);
+    double y(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+    expect(y('task-t1'), lessThan(y('task-t2')));
+
+    next = {
+      ...quiet(),
+      'cursor': '2026-11-16T10:00:10+00:00',
+      'tasks': [
+        {
+          ...task(1),
+          'group_id': 'g2',
+          'status': 'done',
+          'updated_at': '2026-11-16T10:00:05+00:00',
+        },
+      ],
+    };
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+
+    expect(y('task-t1'), greaterThan(y('task-t2')), reason: 'now in Done');
+    expect(server.paths.where((p) => p == '/task-boards/b1').length, 1);
+  });
+
+  testWidgets('row 76: Refresh reads the board again in place', (tester) async {
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    final button = find.byKey(const Key('list-toolbar-refresh')).hitTestable();
+    if (button.evaluate().isEmpty) {
+      // Folded into the board's ⋯ menu on a narrower toolbar.
+      await tester.tap(find.byKey(const Key('board-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tasks-more-refresh')));
+    } else {
+      await tester.tap(button);
+    }
+    await tester.pumpAndSettle();
+    expect(server.paths.where((p) => p == '/task-boards/b1').length, 2);
+    expect(find.byKey(const ValueKey('task-t0')), findsOneWidget);
+  });
+
   testWidgets('an open cell keeps what was typed when the value changes '
       'elsewhere, and says so', (tester) async {
     var next = quiet();
@@ -222,6 +269,53 @@ void main() {
     expect(tester.widget<TextField>(field).controller!.text, 'mine');
     expect(find.byKey(const Key('cell-changed-elsewhere')), findsOneWidget);
   });
+
+  testWidgets('Adeline 11-30: the open cell editor\'s own Copy and Paste '
+      'menu works on Windows', (tester) async {
+    String? clip = 'pasted';
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.getData') return {'text': clip};
+        if (call.method == 'Clipboard.hasStrings') return {'value': true};
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('task-t0')),
+        matching: find.byKey(const ValueKey('column-cell-edit-c1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField).last;
+    final c = tester.widget<TextField>(field).controller!;
+    c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+    await tester.tap(field, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, 'note 0');
+    expect(field, findsOneWidget, reason: 'the editor stays open');
+
+    await tester.tap(field, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(c.text, contains('pasted'));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('an overdue timeline pill wears the error colour', (
     tester,

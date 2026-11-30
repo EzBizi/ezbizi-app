@@ -15,6 +15,9 @@ return [
 
     // Automation events a person waits on (DeliverAutomationEvent::REALTIME): "realtime" once a worker listens there.
     'automations_realtime' => env('AUTOMATIONS_REALTIME_QUEUE', 'default'),
+    // Queue an event's rules on commit (Jose 11-30: "it should be instant"). Off in phpunit, where the sync
+    // queue would run every emit inline; InstantDeliveryTest switches it on.
+    'automations_instant' => (bool) env('AUTOMATIONS_INSTANT', true),
 
     'default' => env('QUEUE_CONNECTION', 'database'),
 
