@@ -24,7 +24,7 @@ class VersionHistory {
       'Leads: a call filed late, for example after a phone-system outage, no longer sends "not booked" or complaint alerts a day after the call',
       'RingCentral: when RingCentral asks us to slow down, EzBizi now pauses that account instead of retrying, so calls keep reaching Leads',
     ]),
-    VersionRelease(version: '0.0.0672', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0672', date: '30 Nov 2026', deployed: '2026-11-30 14:33', items: [
       'Windows: if a hidden web view of the app ends up on screen and blocks clicks, it is now moved out of the way automatically',
       'Task Board on phones: works with the phone on its side, tap a task name to open it, and rows are bigger',
     ]),
