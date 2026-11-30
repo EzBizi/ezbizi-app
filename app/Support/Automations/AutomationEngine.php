@@ -193,6 +193,18 @@ class AutomationEngine
         }));
     }
 
+    /** Why a lead is not a new customer's enquiry, or null when it is. */
+    public static function notAnEnquiry(\App\Models\Lead $lead): ?string
+    {
+        return match (true) {
+            in_array($lead->classification, [\App\Services\Leads\LeadInsights::SUPPORT, 'ARCHIVE'], true) => "Not an enquiry: sorted {$lead->classification}.",
+            in_array($lead->status, [\App\Models\Lead::STATUS_NOT_A_LEAD, \App\Models\Lead::STATUS_JOB_APPLICANT,
+                \App\Models\Lead::STATUS_BOOKED, \App\Models\Lead::STATUS_ARCHIVED], true) => "Not an enquiry: the lead is {$lead->status}.",
+            \App\Support\Leads\KnownCustomer::is($lead->phone) => 'Not an enquiry: the caller is already a customer.',
+            default => null,
+        };
+    }
+
     private function runOne(Automation $automation, AutomationVersion $version, AutomationEvent $event, $subject): bool
     {
         $run = AutomationRun::query()->where('event_id', $event->id)
@@ -225,6 +237,14 @@ class AutomationEngine
                     : array_key_exists('status_key', $after) && (string) $now->getAttribute('status') !== (string) $after['status_key'])) {
                 $this->record($automation, $version, $event, AutomationRun::SKIPPED, $started,
                     trace: [['reason' => 'The status changed again before this ran.']]);
+                return false;
+            }
+            // A "not booked" recovery text only for a genuine new enquiry (desk 11-30:
+            // 5 of 35 went to menu-only calls, a cancellation). Read at run time,
+            // when the lead has been sorted, not when the call was labelled.
+            if ($event->event_key === 'lead.call_not_booked' && $subject instanceof \App\Models\Lead
+                && ($why = self::notAnEnquiry($subject)) !== null) {
+                $this->record($automation, $version, $event, AutomationRun::SKIPPED, $started, trace: [['reason' => $why]]);
                 return false;
             }
             $run = AutomationRun::create([
