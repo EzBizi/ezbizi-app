@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keep on top pin</title>
+<style>
+:root{--bg:#f3f6f9;--ink:#16191c;--mut:#5b6670;--pri:#0b6e8a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11151a;--ink:#e8ecef;--mut:#9aa6b0;--pri:#4fb3cf}}
+:root[data-theme="dark"]{--bg:#11151a;--ink:#e8ecef;--mut:#9aa6b0;--pri:#4fb3cf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
+h1{font-size:18px;margin:0 0 4px}.lead{margin:0 0 18px;color:var(--mut);max-width:1000px}
+.opt{margin-bottom:34px}.opt>h2{font-size:15px;margin:0 0 2px}.opt>p{margin:0 0 10px;color:var(--mut);font-size:12.5px;max-width:1000px}
+.rec{color:var(--pri)}
+.kp{--cv:#0b0f14;--sf:#151b21;--tx:#e8ecef;--mt:#9aa6b0;--ln:#2c343d;--sel:#004c6b;--pr:#00aeef;--bad:#ff7b6b}
+.kp .win{max-width:1000px;border:1px solid var(--ln);border-radius:10px;overflow:hidden;background:var(--cv);color:var(--tx)}
+.kp .cap{display:flex;align-items:center;height:30px;background:#f3f3f3;color:#222;font-size:12px;padding-left:10px}
+.kp .cap.dk{background:var(--sf);color:var(--tx)}
+.kp .cap .sp{flex:1}.kp .cap span.c{width:44px;text-align:center;line-height:30px}
+.kp .bar{display:flex;align-items:center;gap:6px;padding:8px 14px;background:var(--cv);border-bottom:1px solid var(--ln)}
+.kp .logo{font-weight:800;color:var(--pr)}.kp .co{border:1px solid var(--ln);border-radius:8px;padding:3px 8px;font-size:12px}
+.kp .sp{flex:1}
+.kp .ic{width:30px;height:30px;border-radius:15px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;color:var(--mt)}
+.kp .ic.on{background:var(--sel);color:var(--tx)}
+.kp .clk{border:1px solid var(--bad);color:var(--bad);border-radius:8px;padding:3px 8px;font-size:12px}
+.kp .tip{position:relative}.kp .tip i{position:absolute;top:34px;left:50%;transform:translateX(-50%);background:#3a4450;color:#fff;font-style:normal;font-size:11px;padding:3px 8px;border-radius:4px;white-space:nowrap}
+.kp .body{height:110px;padding:14px;color:var(--mt)}
+.kp .menu{position:absolute;right:10px;top:40px;background:var(--sf);border:1px solid var(--ln);border-radius:10px;width:230px;padding:6px 0;font-size:12.5px}
+.kp .menu div{padding:7px 14px;display:flex;align-items:center;gap:8px}.kp .menu .sw{margin-left:auto;width:30px;height:16px;border-radius:8px;background:var(--pr)}
+</style></head><body>
+<h1>216 · Keep the window on top (desktop app)</h1>
+<p class="lead">Jovanni's suggestion 01a0ee83, approved 09-29: a pin next to the window's minimize button that keeps EzBizi above other windows, on Windows and macOS, remembered per computer. The window's own title bar (minimize, maximize, close) is drawn by Windows/macOS, so EzBizi can't add a button inside it without replacing the whole bar. Desktop app only: nothing changes on the web or phones, so no phone options are drawn.</p>
+
+<div class="opt kp"><h2 class="rec">1 · Pin in the app's top bar, at the right end (recommended)</h2>
+<p>The pin is the last icon before your avatar, as close to the window buttons as the app can draw. Lit while on. Tooltip "Keep on top", and "On top — click to stop" while on. Clocking in from the lock screen keeps your choice.</p>
+<div class="win"><div class="cap">EzBizi<span class="sp"></span><span class="c">—</span><span class="c">☐</span><span class="c">✕</span></div>
+<div class="bar"><span class="logo">EzBizi</span><span class="co">A-1 Chimney ⌃</span><span class="sp"></span><span class="clk">Clock Out</span><span class="ic">☏</span><span class="ic">☾</span><span class="ic">⌕</span><span class="ic">🔔</span><span class="ic on tip">📌<i>On top — click to stop</i></span><span class="ic">◉</span></div>
+<div class="body">…</div></div></div>
+
+<div class="opt kp"><h2>2 · EzBizi draws its own title bar, pin beside minimize</h2>
+<p>Literally next to minimize, as asked. Costs the native bar: snapping, double-click to maximize and the macOS traffic lights are redrawn by us, and the clock lock screen already swaps title-bar styles, so it is the riskiest.</p>
+<div class="win"><div class="cap dk">EzBizi<span class="sp"></span><span class="c" style="color:#00aeef">📌</span><span class="c">—</span><span class="c">☐</span><span class="c">✕</span></div>
+<div class="bar"><span class="logo">EzBizi</span><span class="co">A-1 Chimney ⌃</span><span class="sp"></span><span class="clk">Clock Out</span><span class="ic">☏</span><span class="ic">☾</span><span class="ic">⌕</span><span class="ic">🔔</span><span class="ic">◉</span></div>
+<div class="body">…</div></div></div>
+
+<div class="opt kp"><h2>3 · A switch in the avatar menu</h2>
+<p>Nothing new in the bar; "Keep on top" is a switch in your account menu. Two clicks each way, and you can't see at a glance that it is on.</p>
+<div class="win" style="position:relative"><div class="cap">EzBizi<span class="sp"></span><span class="c">—</span><span class="c">☐</span><span class="c">✕</span></div>
+<div class="bar"><span class="logo">EzBizi</span><span class="co">A-1 Chimney ⌃</span><span class="sp"></span><span class="clk">Clock Out</span><span class="ic">☏</span><span class="ic">☾</span><span class="ic">⌕</span><span class="ic">🔔</span><span class="ic on">◉</span></div>
+<div class="menu"><div>My account</div><div>📌 Keep on top<span class="sw"></span></div><div>Sign out</div></div>
+<div class="body">…</div></div></div>
+</body></html>

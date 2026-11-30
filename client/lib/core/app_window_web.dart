@@ -22,3 +22,11 @@ Future<void> open(String path) async {
 void watchFirst() {}
 
 Future<void> setTitle(String title) async {}
+
+bool get canPin => false;
+
+Future<bool> readPin() async => false;
+
+Future<void> savePin(bool on) async {}
+
+Future<void> applyPin(bool on) async {}
