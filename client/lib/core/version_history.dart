@@ -13,6 +13,14 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0675', date: '30 Nov 2026', items: [
+      'Task Board: long-press anywhere on a task to drag it',
+      'Task Board: a Refresh button, and the board re-reads right after your change so automation moves show at once',
+      'Task Board: missed-call tasks post "Missed call at <time> from <caller>" and tag the task owners; a repeat call adds an update instead of a new task',
+      'Task Board: a role can be allowed to open locked tasks without the authenticator (given to Lead Manager); every unlock is still audited',
+      'Task Board: updates brought over from Monday show their real author instead of "Somebody"',
+      'Task Board: copy and paste inside an open cell work again',
+    ]),
     VersionRelease(version: '0.0.0674', date: '30 Nov 2026', items: [
       'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
       'Roles & permissions: inboxes, inspections, phone lines and invitable roles have a search box, Select all and an "N of M selected" count',
