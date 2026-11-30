@@ -10,6 +10,7 @@ use App\Models\InspectionReport;
 use App\Models\Job;
 use App\Models\JobNote;
 use App\Models\JobPart;
+use App\Support\ProjectBoard\DoneGate;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\WorkizRecord;
@@ -1040,6 +1041,49 @@ class ProjectBoardController extends Controller
 
             return $when.(filled($a['crew'] ?? null) ? " ({$a['crew']})" : '').(filled($a['items'] ?? null) ? ": {$a['items']}" : '');
         })->all();
+    }
+
+    /**
+     * GET /api/v1/project-board/jobs/{job}/review: the PM's two sign-offs,
+     * the job's money for the financials step, and what still holds Done
+     * (Jose's PM flow, 2026-11-23).
+     */
+    public function review(Request $request, Job $job): JsonResponse
+    {
+        $this->editable($request, $job);
+
+        return response()->json(['data' => $this->reviewOf($job)]);
+    }
+
+    /** POST /api/v1/project-board/jobs/{job}/review {step: quality|financials, note?, undo?}: sign one off, or take it back. */
+    public function signOff(Request $request, Job $job): JsonResponse
+    {
+        $this->editable($request, $job);
+        $in = $request->validate(['step' => ['required', 'in:'.implode(',', array_keys(DoneGate::STEPS))],
+            'note' => ['nullable', 'string', 'max:2000'], 'undo' => ['nullable', 'boolean']]);
+        $review = (array) ($job->pm_review ?? []);
+        if ($in['undo'] ?? false) {
+            unset($review[$in['step']]);
+        } else {
+            $review[$in['step']] = ['at' => now()->toIso8601String(), 'by' => $request->user()->name, 'note' => $in['note'] ?? null];
+        }
+        $job->forceFill(['pm_review' => $review ?: null])->save();
+        app(AuditLogger::class)->log('job.pm_review_'.(($in['undo'] ?? false) ? 'undone' : 'signed'), $job, ['step' => $in['step']], actor: $request->user());
+
+        return response()->json(['data' => $this->reviewOf($job->fresh())]);
+    }
+
+    private function reviewOf(Job $job): array
+    {
+        $money = \App\Support\Jobs\JobMoney::of([$job->id])[$job->id] ?? ['total' => null, 'paid' => 0, 'due' => 0];
+        $parts = ProjectCosts::partsMinor($job);
+        $labor = ProjectCosts::laborMinor($job);
+
+        return ['id' => $job->id, 'review' => (object) ((array) ($job->pm_review ?? [])),
+            'money' => ['total_minor' => $money['total'], 'paid_minor' => $money['paid'], 'due_minor' => $money['due'],
+                'parts_minor' => $parts, 'labor_minor' => $labor,
+                'margin_minor' => $money['total'] === null ? null : (int) $money['total'] - (int) $parts - (int) $labor],
+            'missing' => DoneGate::missing($job)];
     }
 
     /** PATCH /api/v1/project-board/jobs/{job}/proposal: view or change the offered times. */

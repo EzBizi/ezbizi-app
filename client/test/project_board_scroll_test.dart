@@ -42,6 +42,28 @@ void main() {
     final api = ApiClient(
       client: MockClient((request) async {
         final path = request.url.path;
+        if (path.endsWith('/review')) {
+          if (request.method == 'POST') sent?.add(request);
+          final signed = request.method == 'POST';
+          return _json({
+            'data': {
+              'id': 'j-1-0',
+              'review': signed
+                  ? {
+                      'quality': {'by': 'Dana', 'at': '2026-11-30T10:00:00Z'},
+                    }
+                  : <String, dynamic>{},
+              'money': {
+                'total_minor': 250000,
+                'paid_minor': 100000,
+                'due_minor': 150000,
+              },
+              'missing': signed
+                  ? ['the financials review']
+                  : ['the quality review', 'the financials review'],
+            },
+          });
+        }
         if (request.method == 'PUT') {
           sent?.add(request);
           return _json({'data': <String, dynamic>{}});
@@ -217,7 +239,7 @@ void main() {
       final bar = find.descendant(of: table, matching: sidewaysBar());
       expect(bar, findsWidgets, reason: label);
       expect(tester.getRect(bar.first).bottom, lessThanOrEqualTo(900));
-      final hasAction = key == 'unscheduled' || key == 'ready_to_schedule';
+      final hasAction = key != 'scheduled' && key != 'complete';
       expect(
         find.descendant(of: table, matching: find.text('ACTION')),
         hasAction ? findsOneWidget : findsNothing,
@@ -277,6 +299,38 @@ void main() {
       ['2026-12-01 09:00 cap', '2026-12-03 13:00 crown'],
     );
   });
+
+  // Jose's PM flow, 2026-11-23: the PM signs off quality and financials before Done.
+  testWidgets(
+    'In Progress has a Review that signs off a step and says what still holds Done',
+    (tester) async {
+      final sent = <http.Request>[];
+      await app(tester, canEdit: true, sent: sent);
+      await tester.tap(tab('In Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('project-board-review:j-1-0')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Due \$1,500.00'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('project-board-review-sign-quality')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(jsonDecode(sent.single.body)['step'], 'quality');
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('project-board-review-missing')))
+            .data,
+        'Before Done: the financials review.',
+      );
+      expect(
+        find.byKey(const ValueKey('project-board-review-sign-quality')),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('a width is saved by column key, not position', (tester) async {
     final session = await app(tester);

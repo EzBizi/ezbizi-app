@@ -1104,6 +1104,8 @@ Route::prefix('v1')
         Route::patch('project-board/parts/{part}/reminder', [ProjectBoardController::class, 'partReminder']);
         Route::patch('project-board/jobs/{job}/proposal', [ProjectBoardController::class, 'updateProposal']);
         Route::put('project-board/jobs/{job}/appointments', [ProjectBoardController::class, 'appointments']);
+        Route::get('project-board/jobs/{job}/review', [ProjectBoardController::class, 'review']);
+        Route::post('project-board/jobs/{job}/review', [ProjectBoardController::class, 'signOff']);
         Route::post('project-board/jobs/{job}/ready', [ProjectBoardController::class, 'ready']);
         Route::get('project-board/options', [ProjectBoardController::class, 'options']);
 
