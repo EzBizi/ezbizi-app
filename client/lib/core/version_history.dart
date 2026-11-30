@@ -15,6 +15,8 @@ class VersionHistory {
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0674', date: '30 Nov 2026', items: [
       'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
+      'Roles & permissions: inboxes, inspections, phone lines and invitable roles have a search box, Select all and an "N of M selected" count',
+      'Roles & permissions: "Who has it" opens the full list of everyone holding the role, with search',
     ]),
     VersionRelease(version: '0.0.0673', date: '30 Nov 2026', items: [
       'Reviews: replies now reach Google listings that Google moved to a new location ID, such as after a re-verification',
