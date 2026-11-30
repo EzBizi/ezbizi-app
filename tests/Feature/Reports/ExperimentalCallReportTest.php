@@ -942,21 +942,31 @@ class ExperimentalCallReportTest extends TestCase
         Sleep::assertSleptTimes(2);
     }
 
-    /** A rate-limited page is waited for and asked again, not turned into an error. */
-    public function test_a_rate_limited_page_is_retried_after_the_wait(): void
+    /**
+     * A 429 leaves the account alone until its Retry-After ends: nobody asks
+     * meanwhile. Four commands asking three times each kept EverDoors' account
+     * refused for 15 hours (desk sweep, 2026-11-30).
+     */
+    public function test_a_rate_limited_account_is_not_asked_again_until_the_wait_ends(): void
     {
         $this->fakeToken();
-        Sleep::fake();
+        $asked = 0;
+        Http::fake(['*/call-log*' => function () use (&$asked) {
+            return ++$asked === 1
+                ? Http::response(['errorCode' => 'CMN-301'], 429, ['Retry-After' => '90'])
+                : Http::response(['records' => [$this->inbound(rang: [['Trey Brannan', 'Call connected']])], 'paging' => ['page' => 1]]);
+        }]);
+        $log = app(RingCentralCallLog::class);
+        $refused = fn () => rescue(fn () => $log->forDate('x', 'y'), fn (\Throwable $e) => $e->getMessage(), false);
 
-        Http::fake(['*/call-log*' => Http::sequence()
-            ->push(['errorCode' => 'CMN-301'], 429, ['Retry-After' => '7'])
-            ->push(['records' => [$this->inbound(rang: [['Trey Brannan', 'Call connected']])], 'paging' => ['page' => 1]]),
-        ]);
+        $this->assertStringContainsString('429', $refused());
+        $this->travel(89)->seconds();
+        $this->assertStringContainsString('not asked again', $refused());
+        $this->assertSame(1, $asked, 'nothing sent while it cools');
 
-        $calls = app(RingCentralCallLog::class)->forDate('x', 'y');
-
-        $this->assertSame(['Trey Brannan'], array_column($calls, 'answered_by'));
-        Sleep::assertSlept(fn ($duration) => $duration->totalSeconds === 7.0, 1);
+        $this->travel(2)->seconds();
+        $this->assertSame(['Trey Brannan'], array_column($log->forDate('x', 'y'), 'answered_by'));
+        $this->assertSame(2, $asked);
     }
 
     /**
