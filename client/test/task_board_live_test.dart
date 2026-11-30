@@ -8,6 +8,7 @@ import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/core/timestamps.dart';
 import 'package:ezbizi_client/screens/task_board_columns.dart';
 import 'package:ezbizi_client/screens/task_board_live.dart';
+import 'package:ezbizi_client/screens/task_board_pinned.dart';
 import 'package:ezbizi_client/screens/task_board_plan_views.dart';
 import 'package:ezbizi_client/screens/task_board_screen.dart';
 import 'package:flutter/material.dart';
@@ -51,8 +52,9 @@ void main() {
   /// A board of [count] tasks; [changes] is what the next changes read says.
   ({ApiClient api, List<String> paths}) fakeServer(
     int count,
-    Map<String, dynamic> Function() changes,
-  ) {
+    Map<String, dynamic> Function() changes, {
+    Map<String, dynamic>? settings,
+  }) {
     final paths = <String>[];
     final api = ApiClient(
       client: MockClient((request) async {
@@ -99,6 +101,18 @@ void main() {
               'cursor': '2026-11-16T10:00:00+00:00',
               'kind': 'company',
               'name': 'Big',
+              'settings':
+                  settings ??
+                  {
+                    'colour_rules': [
+                      {
+                        'column': 'c1',
+                        'op': 'is',
+                        'value': 'note 1',
+                        'colour': '#E2445C',
+                      },
+                    ],
+                  },
               'can_edit': true,
               'statuses': const [
                 {'key': 'not_started', 'label': 'Not started'},
@@ -111,6 +125,18 @@ void main() {
                   'type': 'text',
                   'position': 1,
                   'settings': null,
+                },
+                {
+                  'id': 'c2',
+                  'name': 'Area',
+                  'type': 'status',
+                  'position': 2,
+                  'settings': {
+                    'options': [
+                      {'id': 'o1', 'label': 'Ohio', 'colour': '#579BFC'},
+                      {'id': 'o2', 'label': 'Texas', 'colour': '#00C875'},
+                    ],
+                  },
                 },
               ],
               'groups': [
@@ -220,6 +246,55 @@ void main() {
 
     expect(y('task-t1'), greaterThan(y('task-t2')), reason: 'now in Done');
     expect(server.paths.where((p) => p == '/task-boards/b1').length, 1);
+  });
+
+  testWidgets('rows 62/69: a colour rule tints the rows that meet it', (
+    tester,
+  ) async {
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    expect(find.byKey(const ValueKey('task-rule-tint-t1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('task-rule-tint-t0')), findsNothing);
+  });
+
+  testWidgets('rows 62/69: frozen columns stay with the name', (tester) async {
+    final server = fakeServer(3, quiet, settings: {'frozen': 1});
+    await open(tester, server.api);
+    final rows = tester.widgetList<PinnedRow>(find.byType(PinnedRow));
+    expect(rows, isNotEmpty);
+    expect(rows.every((r) => r.pinned == 3), isTrue);
+  });
+
+  Future<void> kanban(WidgetTester tester, bool hideEmpty) async {
+    final server = fakeServer(
+      3,
+      quiet,
+      settings: {
+        'kanban': {'by': 'c2', 'hide_empty': hideEmpty},
+      },
+    );
+    await open(tester, server.api);
+    if (find.text('Kanban').evaluate().isEmpty) {
+      await tester.tap(find.byKey(const Key('tasks-view-picker')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Kanban').last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('rows 62/69: Kanban lanes are a label column\'s options', (
+    tester,
+  ) async {
+    await kanban(tester, false);
+    expect(find.byKey(const ValueKey('kanban-o1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kanban-o2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kanban-not_started')), findsNothing);
+  });
+
+  testWidgets('rows 62/69: Kanban hides empty lanes when set', (tester) async {
+    await kanban(tester, true);
+    expect(find.byKey(const ValueKey('kanban-o1')), findsNothing);
+    expect(find.byKey(const ValueKey('kanban-o2')), findsNothing);
   });
 
   testWidgets('row 76: Refresh reads the board again in place', (tester) async {
