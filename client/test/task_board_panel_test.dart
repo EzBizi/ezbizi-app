@@ -978,6 +978,49 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('row 70: on a phone updates are chat bubbles; wide, plain', (
+    tester,
+  ) async {
+    thread = [
+      {
+        'id': 'u1',
+        'parent_id': null,
+        'body': 'On my way',
+        'author': {'id': 'u-2', 'name': 'Shoval Ohayon'},
+        'created_at': '2026-11-20T10:00:00Z',
+        'likes': 0,
+        'seen': 0,
+        'attachments': const [],
+      },
+    ];
+    addTearDown(() => thread = const []);
+    await pump(tester, width: 390);
+    expect(find.byKey(const ValueKey('task-update-bubble-u1')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('row 70: a wide panel keeps the plain update card', (
+    tester,
+  ) async {
+    thread = [
+      {
+        'id': 'u1',
+        'parent_id': null,
+        'body': 'On my way',
+        'author': {'id': 'u-2', 'name': 'Shoval Ohayon'},
+        'created_at': '2026-11-20T10:00:00Z',
+        'likes': 0,
+        'seen': 0,
+        'attachments': const [],
+      },
+    ];
+    addTearDown(() => thread = const []);
+    await pump(tester);
+    expect(find.byKey(const ValueKey('task-update-body-u1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('task-update-bubble-u1')), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('Chaim 11-24: checklist lines tick, the bell follows, bold '
       'shows, and the composer has its tools', (tester) async {
     thread = [

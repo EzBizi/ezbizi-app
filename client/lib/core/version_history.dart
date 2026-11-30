@@ -13,6 +13,10 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+      'Task Board on phones: updates read as chat bubbles',
+      'Scheduling › Schedule board: click an empty technician slot to book a job into it, with the technician and time filled in',
+    ]),
     VersionRelease(version: '0.0.0677', date: '30 Nov 2026', items: [
       'Project Management: the Add a tag list offers every Workiz tag, including PROJECT, even when no job carries it yet',
       'Project Management › Ready to Schedule: a job can have several appointments, each with its own time, repair team or technician and items; the client message lists them all',
