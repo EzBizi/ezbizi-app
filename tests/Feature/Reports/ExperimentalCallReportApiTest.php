@@ -409,6 +409,27 @@ class ExperimentalCallReportApiTest extends TestCase
         $this->assertSame('ID3-and-then-some', $response->getContent());
     }
 
+    /** Desk audit 11-30: Performance counted Workiz's $0 copy of a finished job; Jobs › Overview does not. */
+    public function test_a_workiz_copy_of_a_job_is_not_a_second_job(): void
+    {
+        $tenant = $this->asRingCentralEnvOwner($this->provisionTenant('Alpha'));
+        $this->connected($tenant);
+        $nationwide = $this->inTenant($tenant['org'], fn () => WorkizJob::query()->value('connection_id'));
+        $this->inTenant($tenant['org'], fn () => WorkizJob::query()->create([
+            'franchise_id' => SocialConnection::query()->find($nationwide)->scope_id, 'connection_id' => $nationwide,
+            'remote_id' => 'COPY1', 'booked_at' => '2026-09-14 09:30:00', 'synced_at' => now(),
+            'payload' => ['Phone' => '2125551212', 'CreatedBy' => 'Trey Brannan', 'CreatedDate' => '2026-09-14 09:30:00',
+                'Status' => 'done pending approval', 'JobTotalPrice' => 0],
+        ]));
+
+        $body = $this->signedInAs($tenant['admin'])
+            ->getJson('/api/v1/reports/experimental/calls?day=2026-09-14&timezone=America/New_York')
+            ->assertOk()->json();
+
+        $this->assertSame(1, $body['totals']['jobs']);
+        $this->assertSame(1, collect($body['people'])->firstWhere('person', 'Trey Brannan')['jobs']);
+    }
+
     // ── jobs come from the synced copy (2026-10-06) ──────────────────
 
     /**

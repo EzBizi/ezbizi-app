@@ -148,7 +148,7 @@ final class PeriodReport
                 (string) array_sum(array_column($f['closed'], 'done')),
                 (string) array_sum(array_column($f['closed'], 'canceled')),
                 self::money(array_sum(array_column($f['closed'], 'gross'))),
-                self::money(array_sum(array_column($f['techs'], 'deposits'))),
+                $f['payments_read'] ? self::money(array_sum(array_column($f['techs'], 'deposits'))) : '—',
                 $pnl['income'] === null ? '—' : self::money($pnl['income']),
                 $pnl['net'] === null ? '—' : self::money($pnl['net']),
                 $pnl['income'] ? self::percent($pnl['net'] / $pnl['income']) : '—',
@@ -163,7 +163,7 @@ final class PeriodReport
         $office = app(AirtableSections::class)->hqExpenseCents((string) $organization->getKey(), substr($four[0], 0, 10), $to);
 
         $head = '<h2>Company summary</h2>'.self::table(
-            ['Company', 'Jobs created', 'Done', 'Canceled', 'Gross', 'Deposits', 'P&L income', 'Net', 'Margin'],
+            ['Company', 'Jobs created', 'Done', 'Closed as cancelled', 'Gross', 'Deposits', 'P&L income', 'Net', 'Margin'],
             $summary,
         ).'<h2>Technician sales</h2>'.($sales === [] ? '<p class="na">No jobs were done.</p>' : self::table(
             ['Company', 'Technician', 'Done', 'Gross', 'Profit', 'Avg sale'], $sales,
@@ -226,13 +226,13 @@ final class PeriodReport
         $canceled = array_sum(array_column($f['closed'], 'canceled'));
         $gross = array_sum(array_column($f['closed'], 'gross'));
         $kpis = '<h2>Key figures</h2>'.self::table(
-            ['Jobs created', 'Close rate', 'Done', 'Canceled', 'Canc%', 'Gross', 'Avg sale', 'Deposits', 'Net margin'],
+            ['Jobs created', 'Close rate', 'Done', 'Closed as cancelled', 'Canc%', 'Gross', 'Avg sale', 'Deposits', 'Net margin'],
             [[(string) $created['all'], e(self::share($created['done'], $created['all'])), (string) $done, (string) $canceled,
                 $cancel($canceled, $done + $canceled), e(self::money($gross)), $avg($gross, $done),
-                e(self::money(array_sum(array_column($f['techs'], 'deposits')))),
+                ($f['payments_read'] ?? true) ? e(self::money(array_sum(array_column($f['techs'], 'deposits')))) : '—',
                 $pnl['income'] ? e(self::percent($pnl['net'] / $pnl['income'])) : '—']],
             raw: true,
-        ).'<p class="na">Close rate: jobs created in the dates that are done. Canc%: of the jobs closed in the dates.</p>';
+        ).'<p class="na">Jobs created: booked in the dates, without duplicates. Close rate: of those, the ones now Done. Done, Closed as cancelled, Gross: closed in the dates, whenever booked. Canc%: of the jobs closed in the dates.</p>';
         $reasons = $f['reasons'] ?? [];
         $breakdown = '<h2>Cancellation breakdown</h2>'.($reasons === [] ? '<p class="na">No jobs were canceled.</p>' : self::table(
             ['Reason', 'Canceled', 'Share', 'Service area', 'Job #s'],
@@ -246,6 +246,15 @@ final class PeriodReport
         $profit = fn (?float $p, int $done) => $p === null ? ['—', '—'] : [e(self::money($p)), $done ? e(self::money($p / $done)) : '—'];
         $deposits = $f['deposits'] ?? [];
         $depositSum = fn ($k) => self::money(array_sum(array_column($deposits, $k)));
+        $open = $deposits === [] ? '<p class="na">No money was taken on a job still open.</p>' : self::table(
+            ['Technician', 'Jobs', 'Total', 'Collected', 'Remaining'],
+            [...array_map(fn ($d) => [$d['name'], (string) $d['jobs'], self::money($d['total']), self::money($d['collected']), self::money($d['remaining'])], $deposits),
+                ['Total', '', $depositSum('total'), $depositSum('collected'), $depositSum('remaining')]],
+        ).'<p class="na">Jobs not done or canceled that a payment came in for in these dates, at their price and amount due now; a job worked by two is split between them.</p>';
+        if (! ($f['payments_read'] ?? true)) {
+            // No Workiz payments ever read for the branch (Everdoors, 11-30): unavailable, never $0.
+            $open = '<p class="na">Unavailable: no Workiz payments are read for this branch yet, so Deposits show a dash.</p>';
+        }
 
         return $kpis.'<h2>Ad sources - created</h2>'
             .self::table(['Source', 'All', 'Done', 'Open', 'Canc', 'Canc%', 'Gross', 'Avg sale'], $sourceRows($f['created'], true), raw: true)
@@ -261,13 +270,9 @@ final class PeriodReport
                 $cancel($t['canceled'], $t['done'] + $t['canceled']),
                 (string) ($t['tech_canceled'] ?? 0),
                 e(self::money($t['gross'])), e($gross > 0 ? self::percent($t['gross'] / $gross) : '—'),
-                $avg($t['gross'], $t['done']), $profit($t['profit'], $t['done'])[0], e(self::money($t['deposits'])),
+                $avg($t['gross'], $t['done']), $profit($t['profit'], $t['done'])[0], ($f['payments_read'] ?? true) ? e(self::money($t['deposits'])) : '—',
             ], $f['techs']), raw: true)
-            .'<h2>Open deposits</h2>'.($deposits === [] ? '<p class="na">No money was taken on a job still open.</p>' : self::table(
-                ['Technician', 'Jobs', 'Total', 'Collected', 'Remaining'],
-                [...array_map(fn ($d) => [$d['name'], (string) $d['jobs'], self::money($d['total']), self::money($d['collected']), self::money($d['remaining'])], $deposits),
-                    ['Total', '', $depositSum('total'), $depositSum('collected'), $depositSum('remaining')]],
-            ).'<p class="na">Jobs not done or canceled that a payment came in for in these dates, at their price and amount due now; a job worked by two is split between them.</p>')
+            .'<h2>Open deposits</h2>'.$open
             .($branchId === null ? '' : '<h2>Repair teams</h2>'.$airtable->repairTeams($org, $branchId, $from, $to, $this->options['goals'] ?? [])
                 .'<h2>Refunds, disputes and returned checks</h2>'.$airtable->refunds($org, $branchId, $from, $to))
             .($branchId === null ? '' : $this->reviews($branchId, $from, $to))
@@ -483,7 +488,8 @@ final class PeriodReport
         usort($deposits, fn ($a, $b) => $b['remaining'] <=> $a['remaining']);
         ksort($cancels);
 
-        return ['created' => $created, 'closed' => $closed, 'techs' => $techs, 'reasons' => $reasons, 'cancels' => $cancels, 'deposits' => $deposits];
+        return ['created' => $created, 'closed' => $closed, 'techs' => $techs, 'reasons' => $reasons, 'cancels' => $cancels, 'deposits' => $deposits,
+            'payments_read' => ReportJobs::syncedAt((string) $branch->getKey(), 'payments') !== null];
     }
 
     /**

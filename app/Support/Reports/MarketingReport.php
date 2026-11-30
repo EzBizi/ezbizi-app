@@ -8,8 +8,8 @@ use App\Services\Ads\AdsCost;
 use App\Support\Reports\Texts\BranchName;
 use App\Support\Reports\Texts\PeriodReport;
 use App\Support\Settings\Lists\BusinessLists;
-use App\Support\Settings\OrgTimezone;
 use App\Support\Social\SocialProvider;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
  * Ad cost against what it brought in, per branch and Workiz job source (Jose,
  * 2026-10-12: clicks + cost, conversions + cost, jobs created per source,
  * leads to jobs, average cost per job, done jobs, gross sales, profit, and
- * net profit = profit - cost).
+ * net profit = profit - cost). Leads are the jobs booked without duplicates
+ * (Jose 11-30), as Jobs › Overview counts them.
  *
  * Jobs and sales are Workiz's (the same counting as the period PDFs). Profit
  * is Workiz's own when its Sales report (SyncWorkizWebSales) has every done
@@ -109,9 +110,26 @@ final class MarketingReport
      */
     public function forBranch(Franchise $branch, string $from, string $to): array
     {
-        return $this->withCost(fn ($b, $f, $t) => app(AdsCost::class)->forBranch($b, CarbonImmutable::parse($f), CarbonImmutable::parse($t)->endOfDay()))
+        return $this->withCost(fn ($b, $f, $t) => (app(AdsCost::class)->forBranch($b, CarbonImmutable::parse($f), CarbonImmutable::parse($t)->endOfDay()) ?? []) + self::metaCost($b, $f, $t))
             ->withAccountsCost(fn ($a, $f, $t) => app(AdsCost::class)->forAccounts($a, CarbonImmutable::parse($f), CarbonImmutable::parse($t)->endOfDay()))
             ->rows($branch, $from, $to);
+    }
+
+    /**
+     * Meta's spend on the branch's own campaigns (MetaSpend, as the Meta tab shows it), as the 'meta'
+     * channel (desk audit 11-30: never joined); [] with none, or outside a tenant.
+     *
+     * @return array<string, array{cost_minor: int, clicks: int, conversions: float}>
+     */
+    public static function metaCost(Franchise $branch, string $from, string $to): array
+    {
+        if (app(TenantContext::class)->get() === null) {
+            return [];
+        }
+        $rows = array_filter(MetaSpend::rows($from, $to), fn (array $r) => (string) $r['franchise_id'] === (string) $branch->getKey());
+
+        return $rows === [] ? [] : ['meta' => ['cost_minor' => array_sum(array_column($rows, 'spend_minor')),
+            'clicks' => array_sum(array_column($rows, 'clicks')), 'conversions' => (float) array_sum(array_column($rows, 'leads'))]];
     }
 
     /** @return list<array<string, mixed>> */
@@ -120,25 +138,34 @@ final class MarketingReport
         $f = $this->period->figures($branch, $from, $to);
         [$margin, $noProfit] = $this->margin($branch, $from, $to);
         $ads = $this->cost ? ($this->cost)($branch, $from, $to) : null;
-        $leads = $this->leads($branch, $from, $to);
 
         $paid = self::paid();
         $companies = self::companies();
         $sources = array_unique([...array_keys($f['created']), ...array_keys($f['closed']), ...array_keys($paid)]);
+        // A channel's cost goes to one source on a branch (Everdoors books its PPC as "Everdoors - PPC",
+        // desk audit 11-30): the listed source this branch books most, else the first listed, so two
+        // names on one channel never both carry it.
+        $owner = [];
+        foreach ($paid as $name => $paidBy) {
+            $booked = $f['created'][$name]['all'] ?? 0;
+            if ($paidBy !== '' && ! isset($companies[$name]) && (! isset($owner[$paidBy]) || $booked > $owner[$paidBy][1])) {
+                $owner[$paidBy] = [(string) $name, $booked];
+            }
+        }
         $rows = [];
 
         foreach ($sources as $source) {
             $created = $f['created'][$source]['all'] ?? 0;
             $done = $f['closed'][$source]['done'] ?? 0;
+            $bookedDone = $f['created'][$source]['done'] ?? 0;
             $gross = (int) round(($f['closed'][$source]['gross'] ?? 0) * 100);
             $channel = isset($companies[$source])
                 ? $this->companyCost($branch, $source, $companies[$source], $paid[$source] ?? '', $from, $to, $created)
-                : ($ads[$paid[$source] ?? ''] ?? null);
+                : (($owner[$paid[$source] ?? ''][0] ?? null) === $source ? ($ads[$paid[$source]] ?? null) : null);
             $cost = $channel['cost_minor'] ?? null;
             // Workiz's own profit when its Sales report has every done job (A1 Leads 093aa450); else the estimate.
             $workiz = $done > 0 ? ($f['closed'][$source]['profit'] ?? null) : null;
             $profit = $workiz !== null ? (int) round($workiz * 100) : ($margin === null ? null : (int) round($gross * $margin));
-            $lead = isset($companies[$source]) ? ($channel['leads'] ?? null) : ($leads[$source] ?? null);
 
             if (! $created && ! $done && $channel === null) {
                 continue;
@@ -154,10 +181,12 @@ final class MarketingReport
                 'cost_refused' => $channel === null ? 0 : count((isset($companies[$source]) ? $channel : $ads)['refused'] ?? []),
                 // A share of a sub company's account that names no branch: an estimate, said on the cell.
                 'cost_note' => $channel['note'] ?? null,
-                'leads' => $lead['leads'] ?? null,
-                // The jobs those leads became, so a total can use the column's formula.
-                'lead_jobs' => $lead['jobs'] ?? null,
-                'leads_to_jobs' => $lead === null || ! $lead['leads'] ? null : round($lead['jobs'] / $lead['leads'] * 100, 1),
+                // Leads are the jobs booked, without duplicates (Jose 11-30): the same count as Jobs'
+                // "Without duplicates" (ReportJobs::created), never a second one.
+                'leads' => $created,
+                // Those now Done, so a total can use the column's formula.
+                'lead_jobs' => $bookedDone,
+                'leads_to_jobs' => $created ? round($bookedDone / $created * 100, 1) : null,
                 'jobs_created' => $created,
                 'cost_per_job_minor' => $cost === null || ! $created ? null : intdiv($cost, $created),
                 'done_jobs' => $done,
@@ -176,12 +205,12 @@ final class MarketingReport
     }
 
     /**
-     * A sub company's own Google Ads accounts as one job source's cost and leads on this branch: the
+     * A sub company's own Google Ads accounts as one job source's cost on this branch: the
      * accounts whose name ends in one of the branch's codes (Settings › Lists, reports.locations:
      * "AngiSweep - CT" is Connecticut's), plus, for those that end in no branch's code (one
      * "Ace Home Care LLC"), this branch's share of the source's jobs created. Null with no account.
      *
-     * @return array{cost_minor: int, clicks: int, conversions: float, refused: list<array>, leads: ?array{leads: int, jobs: int}, note: ?string}|null
+     * @return array{cost_minor: int, clicks: int, conversions: float, refused: list<array>, note: ?string}|null
      */
     private function companyCost(Franchise $branch, string $source, string $company, string $channel, string $from, string $to, int $created): ?array
     {
@@ -210,11 +239,11 @@ final class MarketingReport
             ? $cost[$channel]
             : ['cost_minor' => $cost['lsa']['cost_minor'] + $cost['ppc']['cost_minor'], 'clicks' => $cost['lsa']['clicks'] + $cost['ppc']['clicks'],
                 'conversions' => $cost['lsa']['conversions'] + $cost['ppc']['conversions']];
-        $out = ['cost_minor' => 0, 'clicks' => 0, 'conversions' => 0.0, 'refused' => [], 'leads' => null, 'note' => null];
+        $out = ['cost_minor' => 0, 'clicks' => 0, 'conversions' => 0.0, 'refused' => [], 'note' => null];
         if ($here->isNotEmpty()) {
             $cost = ($this->accountsCost)($here, $from, $to);
             $out = ['cost_minor' => $pick($cost)['cost_minor'], 'clicks' => $pick($cost)['clicks'], 'conversions' => (float) $pick($cost)['conversions'],
-                'refused' => $cost['refused'] ?? [], 'leads' => $this->accountLeads($here, $from, $to), 'note' => null];
+                'refused' => $cost['refused'] ?? [], 'note' => null];
         }
 
         $all = $this->createdAll($branch, $from, $to)[$source] ?? 0;
@@ -265,21 +294,6 @@ final class MarketingReport
     }
 
     /**
-     * The Local Services leads of these accounts in the dates, and how many became jobs.
-     *
-     * @param  Collection<int, SocialConnection>  $accounts
-     * @return array{leads: int, jobs: int}|null
-     */
-    private function accountLeads(Collection $accounts, string $from, string $to): ?array
-    {
-        $r = DB::table('leads')->whereIn('connection_id', $accounts->modelKeys())->where('is_test', false)->where('source', 'local_services')
-            ->whereBetween('received_at', [$from.' 00:00:00', $to.' 23:59:59'])
-            ->selectRaw('count(*) leads, sum(job_id is not null) jobs')->first();
-
-        return $r === null || ! $r->leads ? null : ['leads' => (int) $r->leads, 'jobs' => (int) $r->jobs];
-    }
-
-    /**
      * (Net + marketing) / income from the branch's P&L: the margin before
      * marketing; or null and why, when the P&L has no complete figures for
      * the dates (its weeks run Monday to Sunday, so a part week has none).
@@ -297,40 +311,5 @@ final class MarketingReport
         $marketing = array_sum(array_map(fn ($w) => $w['categories']['Marketing']['total'] ?? 0, $pnl['weeks']));
 
         return [($pnl['net'] + $marketing) / $pnl['income'], null];
-    }
-
-    /**
-     * Leads received in the dates, by the Workiz source they become, through
-     * the ad account's branch; with how many were matched to a job.
-     *
-     * @return array<string, array{leads: int, jobs: int}>
-     */
-    private function leads(Franchise $branch, string $from, string $to): array
-    {
-        // Local Services leads arrive as the job source its channel pays for.
-        if (($source = self::sourceOf('lsa')) === null) {
-            return [];
-        }
-
-        $rows = DB::table('leads')
-            ->join('social_connections', 'social_connections.id', '=', 'leads.connection_id')
-            ->whereRaw(SocialConnection::BRANCH_SQL.' = ?', [$branch->getKey()])
-            ->where('leads.is_test', false)
-            ->where('leads.source', 'local_services')
-            // received_at is UTC; the days are the branch's (audit 2026-11-27).
-            ->whereBetween('leads.received_at', [
-                CarbonImmutable::parse($from, $zone = $branch->timezone ?: OrgTimezone::of())->startOfDay()->utc(),
-                CarbonImmutable::parse($to, $zone)->endOfDay()->utc(),
-            ])
-            ->groupBy('leads.source')
-            ->selectRaw('leads.source, count(*) leads, sum(leads.job_id is not null) jobs')
-            ->get();
-
-        $out = [];
-        foreach ($rows as $r) {
-            $out[$source] = ['leads' => (int) $r->leads, 'jobs' => (int) $r->jobs];
-        }
-
-        return $out;
     }
 }

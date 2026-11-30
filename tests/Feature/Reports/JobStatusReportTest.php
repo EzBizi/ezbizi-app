@@ -33,9 +33,15 @@ class JobStatusReportTest extends TestCase
             };
             $made = $job('Canceled', 'Client Requested Cancellation', '2026-11-10 16:00:00', ['number' => 'A-1']);
             // Imported from Workiz today, booked on the 9th: Created is the booking, not the import.
-            $imported = $job('Canceled', 'Estimate Declined', now()->toDateTimeString(), ['number' => 'B-1', 'job_source' => 'PPC']);
-            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $imported->id, 'remote_id' => 'W1', 'serial_id' => '6001',
-                'status' => 'Canceled', 'booked_at' => '2026-11-09 10:00:00', 'last_status_update' => '2026-11-09 18:00:00', 'payload' => [], 'synced_at' => now()]);
+            // Desk audit 11-30: EzBizi's copy of a Workiz job has no source or technician; Workiz's are read, as Period reads them.
+            $imported = $job('Canceled', 'Estimate Declined', now()->toDateTimeString(), ['number' => 'B-1', 'job_source' => '']);
+            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $imported->id, 'remote_id' => 'W1', 'serial_id' => '6001', 'job_source' => 'PPC',
+                'status' => 'Canceled', 'booked_at' => '2026-11-09 10:00:00', 'last_status_update' => '2026-11-09 18:00:00',
+                'payload' => ['Team' => [['id' => 7, 'Name' => 'Dee']]], 'synced_at' => now()]);
+            // Workiz's $0 copy of a finished job: a duplicate, out of "every job created" as Jobs › Overview counts it.
+            $copy = $job('done pending approval', null, now()->toDateTimeString(), ['number' => 'C-1']);
+            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $copy->id, 'remote_id' => 'W2', 'serial_id' => '6002',
+                'status' => 'done pending approval', 'booked_at' => '2026-11-10 11:00:00', 'payload' => ['JobTotalPrice' => 0], 'synced_at' => now()]);
             $job('Done', null, '2026-11-10 17:00:00');
             $job('Canceled', 'Duplicate Job', '2026-11-01 16:00:00');
             $ron = SchedulingTechnician::create(['franchise_id' => $f->id, 'name' => 'Ron']);
@@ -52,11 +58,12 @@ class JobStatusReportTest extends TestCase
             [$b['created_at'], $b['since'], $b['workiz_number'], $b['reason'], $b['source']]);
         $this->assertSame([['Ron'], 'Ann Lee', '+12125550101'], [$all->json('data.rows.0.techs'), $all->json('data.rows.0.client'), $all->json('data.rows.0.phone')]);
         $this->assertSame(['Client Requested Cancellation' => 1, 'Estimate Declined' => 1], collect($all->json('data.reasons'))->pluck('count', 'value')->all());
-        $this->assertSame(['Ron' => 1, 'none' => 1], collect($all->json('data.techs'))->pluck('count', 'value')->all());
+        $this->assertSame(['Dee'], $all->json('data.rows.1.techs'));
+        $this->assertEquals(['Ron' => 1, 'Dee' => 1], collect($all->json('data.techs'))->pluck('count', 'value')->all());
 
         $get('&reason[]=Estimate%20Declined')->assertJsonPath('data.count', 1)->assertJsonPath('data.rows.0.number', 'B-1')->assertJsonPath('data.all', 2);
         $get('&tech[]=Ron')->assertJsonPath('data.count', 1)->assertJsonPath('data.rows.0.number', 'A-1');
-        $get('&tech[]=none')->assertJsonPath('data.rows.0.number', 'B-1');
+        $get('&tech[]=Dee')->assertJsonPath('data.count', 1)->assertJsonPath('data.rows.0.number', 'B-1');
         $get('&q=declined')->assertJsonPath('data.count', 1);
         $get('&source[]=PPC')->assertJsonPath('data.count', 1);
     }

@@ -27,7 +27,10 @@ ExecStart=/usr/bin/php8.4 /var/www/ezbizi-current/artisan ezbizi:transcribe-repo
 # The AI steps (labels, speaker split) run beside this, in ezbizi-label.service,
 # so Whisper keeps its minutes and Grok's never wait for it (Jose, 2026-11-02).
 Nice=19
-CPUQuota=600%
+# Desk 11-30 (load 16 on 16 cores, the app laggy): idle disk, four cores, four threads.
+IOSchedulingClass=idle
+CPUQuota=400%
+Environment=OMP_NUM_THREADS=4
 TimeoutStartSec=900
 PrivateTmp=true
 NoNewPrivileges=true

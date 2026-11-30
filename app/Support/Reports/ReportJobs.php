@@ -135,8 +135,13 @@ final class ReportJobs
     {
         $q = DB::table($what === 'jobs' ? 'workiz_jobs' : 'workiz_records')->where('franchise_id', $branchId);
 
-        // 'sales': Workiz's Sales report, read through a signed-in web session that can expire.
-        return ($what === 'sales' ? $q->where('type', 'web_sale') : $q)->max('synced_at');
+        // 'sales': Workiz's Sales report, read through a signed-in web session that can expire;
+        // 'payments': its payments, which come the same way (Everdoors has none read, 11-30).
+        return (match ($what) {
+            'sales' => $q->where('type', 'web_sale'),
+            'payments' => $q->where('type', 'payment'),
+            default => $q,
+        })->max('synced_at');
     }
 
     /** The branches that have any job at all, for an organization's reports. @return list<string> */
@@ -184,6 +189,20 @@ final class ReportJobs
         $skip = self::tags('reports.tags_not_created');
 
         return $jobs->reject(fn ($job) => self::tagged(data_get($job, 'tags') ?? [], $skip) || self::copy($job))->values();
+    }
+
+    /**
+     * The names on a Workiz job's Team (its payload's Team, JSON or array), as Period credits
+     * them; [] for none. The Tech report and the Cancelled tab read it too (desk audit 11-30:
+     * EzBizi's own technician links missed Everdoors' techs).
+     *
+     * @return list<string>
+     */
+    public static function teamNames(mixed $team): array
+    {
+        $team = is_string($team) ? json_decode($team, true) : $team;
+
+        return array_values(array_unique(array_filter(array_map(fn ($t) => trim((string) (is_array($t) ? ($t['Name'] ?? '') : '')), (array) $team))));
     }
 
     /**

@@ -577,6 +577,8 @@ return [
     'whisper' => [
         'python' => env('WHISPER_PYTHON', '/opt/whisper/venv/bin/python'),
         'script' => base_path('deploy/whisper-transcribe.py'),
+        // One transcription at a time on the box; the script takes it unless told --locked.
+        'lock' => env('WHISPER_LOCK', '/opt/whisper/transcribe.lock'),
     ],
 
     // Web Management's bulk hours editor can write a listing's regularHours.

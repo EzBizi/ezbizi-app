@@ -7,16 +7,32 @@ leaves the box.
 
 distil-large-v3, int8, 4 threads: measured 9x faster than the call on this
 box's Xeon (a 6-minute call in 40 s). Usage: whisper-transcribe.py <audio file>
+
+A good neighbour (desk 11-30: load 16 on 16 cores, the app laggy): lowest CPU
+and disk priority, 4 threads, one transcription at a time on the box. People
+using the app come first; a backlog takes longer.
 """
+import fcntl
+import os
+import subprocess
 import sys
 
-from faster_whisper import WhisperModel
+os.environ.setdefault("OMP_NUM_THREADS", "4")
+os.nice(19 - os.nice(0))
+subprocess.run(["ionice", "-c3", "-p", str(os.getpid())], check=False)
+# One at a time: the lock is released when this process ends, however it ends.
+# --locked: the caller holds it already (Field, so its clock runs only once it does).
+if "--locked" not in sys.argv:
+    lock = open("/opt/whisper/transcribe.lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+
+from faster_whisper import WhisperModel  # noqa: E402 (after the thread cap)
 
 model = WhisperModel(
     "distil-large-v3",
     device="cpu",
     compute_type="int8",
-    cpu_threads=6,
+    cpu_threads=4,
     download_root="/opt/whisper/models",
     local_files_only=True,
 )
