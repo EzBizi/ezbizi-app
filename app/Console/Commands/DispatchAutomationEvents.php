@@ -50,7 +50,34 @@ class DispatchAutomationEvents extends Command
             ->get();
 
         foreach ($due as $event) {
-            self::queueNow($event, $lease);
+            // One record's events in the order they happened: while an earlier
+            // one for the same subject is still undelivered, this one waits,
+            // so parallel workers never run them out of order (desk, 11-18).
+            // A blocker must already be due (a rule delayed an hour must not
+            // hold a reply), and one stuck over 15 minutes stops blocking, said in the log.
+            $blocker = $event->subject_id === null ? null : AutomationEvent::withoutGlobalScopes()
+                ->where('subject_type', $event->subject_type)->where('subject_id', $event->subject_id)
+                ->whereNull('delivered_at')->whereNull('failed_at')
+                ->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '<=', now()))
+                ->where(fn ($q) => $q->where('occurred_at', '<', $event->occurred_at)
+                    ->orWhere(fn ($q) => $q->where('occurred_at', $event->occurred_at)->where('id', '<', $event->getKey())))
+                ->orderBy('occurred_at')->first(['id', 'occurred_at', 'available_at']);
+            if ($blocker !== null) {
+                if (($blocker->available_at ?? $blocker->occurred_at)->gt(now()->subMinutes(15))) {
+                    continue;
+                }
+                \Illuminate\Support\Facades\Log::warning("Automation event {$event->getKey()} sent past stuck earlier event {$blocker->getKey()} on the same record (due over 15 minutes).");
+            }
+            // Claimed before dispatch, so two overlapping sweeps cannot both
+            // queue the same event.
+            $claimed = AutomationEvent::withoutGlobalScopes()
+                ->whereKey($event->getKey())
+                ->where(fn ($q) => $q->whereNull('queued_at')->orWhere('queued_at', '<', $lease))
+                ->update(['queued_at' => now()]);
+
+            if ($claimed === 1) {
+                DeliverAutomationEvent::queueFor($event);
+            }
         }
 
         $this->info($due->isEmpty()
@@ -58,45 +85,5 @@ class DispatchAutomationEvents extends Command
             : "Queued {$due->count()} automation event(s).");
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Claim one due event and queue its delivery; false when it is blocked or
-     * already claimed. The sweep and EventEmitter's instant path (Jose 11-30:
-     * "it should be instant") share it, so an event is never queued twice.
-     */
-    public static function queueNow(AutomationEvent $event, ?\Illuminate\Support\Carbon $lease = null): bool
-    {
-        $lease ??= now()->subSeconds(1200);
-        // One record's events in the order they happened: while an earlier
-        // one for the same subject is still undelivered, this one waits,
-        // so parallel workers never run them out of order (desk, 11-18).
-        // A blocker must already be due (a rule delayed an hour must not
-        // hold a reply), and one stuck over 15 minutes stops blocking, said in the log.
-        $blocker = $event->subject_id === null ? null : AutomationEvent::withoutGlobalScopes()
-            ->where('subject_type', $event->subject_type)->where('subject_id', $event->subject_id)
-            ->whereNull('delivered_at')->whereNull('failed_at')
-            ->where(fn ($q) => $q->whereNull('available_at')->orWhere('available_at', '<=', now()))
-            ->where(fn ($q) => $q->where('occurred_at', '<', $event->occurred_at)
-                ->orWhere(fn ($q) => $q->where('occurred_at', $event->occurred_at)->where('id', '<', $event->getKey())))
-            ->orderBy('occurred_at')->first(['id', 'occurred_at', 'available_at']);
-        if ($blocker !== null) {
-            if (($blocker->available_at ?? $blocker->occurred_at)->gt(now()->subMinutes(15))) {
-                return false;
-            }
-            \Illuminate\Support\Facades\Log::warning("Automation event {$event->getKey()} sent past stuck earlier event {$blocker->getKey()} on the same record (due over 15 minutes).");
-        }
-        // Claimed before dispatch, so two overlapping sweeps cannot both
-        // queue the same event.
-        $claimed = AutomationEvent::withoutGlobalScopes()
-            ->whereKey($event->getKey())
-            ->where(fn ($q) => $q->whereNull('queued_at')->orWhere('queued_at', '<', $lease))
-            ->update(['queued_at' => now()]);
-
-        if ($claimed === 1) {
-            DeliverAutomationEvent::queueFor($event);
-        }
-
-        return $claimed === 1;
     }
 }
