@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0671', date: '30 Nov 2026', items: [
+      'EzChat: Delete my account is now in the You tab, above Sign out, with the same password and DELETE check as EzBizi',
+    ]),
     VersionRelease(version: '0.0.0670', date: '29 Nov 2026', deployed: '2026-11-29 16:47', items: [
       'Task Board: moving a task from a Monday board to a board Monday does not have now archives it on Monday',
     ]),
