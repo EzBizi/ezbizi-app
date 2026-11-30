@@ -21,7 +21,7 @@ class VersionHistory {
       'Task Board: Calendar items show the Workiz job number (name · #job · person)',
       'Project Management: a new Repair teams tab lists the open jobs of each repair team and contractor, with a field map in team colours; hover a pin for the job, customer, type, status, date, city and parts',
     ]),
-    VersionRelease(version: '0.0.0675', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0675', date: '30 Nov 2026', deployed: '2026-11-30 17:11', items: [
       'Leads › Manage › Phone lines: each RingCentral account shows its last run, calls filed today, or "Rate-limited until HH:MM"; admins are alerted when an account files nothing for 2 business hours while others do',
       'RingCentral: an account that is paused no longer stops the other accounts from being read',
       'Task Board: updates show newest first with the write box on top; replies read oldest to newest',
