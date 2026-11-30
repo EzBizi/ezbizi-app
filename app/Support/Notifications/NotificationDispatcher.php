@@ -622,6 +622,7 @@ class NotificationDispatcher
         'project_board.part_reminder' => 'A part reminder is due',
         // HR (Merav, 2026-11-19).
         'hr.onboarding_missing' => 'Unfinished onboardings at my branch',
+        'hr.task_overdue' => 'Overdue onboarding and offboarding tasks given to me',
         // Monday's notification settings, full parity (Jose, 2026-11-25).
         'task.update.owner' => 'Wrote an update on an item I own',
         'task.update.subscribed' => "Wrote an update on an item I'm subscribed to",
@@ -651,7 +652,7 @@ class NotificationDispatcher
         'Admin' => ['user.invite_pending'],
         'Task activity' => ['task.status', 'task.due', 'task.reminder', 'task.stale', 'task.digest', 'task.moved', 'task.file', 'task.created'],
         'Project Management' => ['project_board.part_late', 'project_board.part_reminder'],
-        'HR' => ['hr.onboarding_missing'],
+        'HR' => ['hr.onboarding_missing', 'hr.task_overdue'],
     ];
 
     /** Plain-text mail to each opted-in person; one failure never stops the rest. */

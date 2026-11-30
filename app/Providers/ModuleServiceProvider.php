@@ -760,6 +760,40 @@ class ModuleServiceProvider extends ServiceProvider
                             .'the paperwork is finished. This is the one a payroll or IT handover '
                             .'should hang off, rather than the account being created.',
                     ),
+                    // Onboarding and offboarding task lists (BambooHR review #1, 2026-11-30).
+                    new TriggerDefinition(
+                        key: 'hr_task.assigned',
+                        subjects: [\App\Models\HrTask::class],
+                        label: 'HR task assigned',
+                        description: 'An onboarding or offboarding step was given to somebody. It carries '
+                            .'the step, who it is about, who must do it and when it is due.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr_task.overdue',
+                        subjects: [\App\Models\HrTask::class],
+                        label: 'HR task overdue',
+                        description: 'An onboarding or offboarding step passed its due date without '
+                            .'being ticked. Raised once per due date by the daily check.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr_task.completed',
+                        subjects: [\App\Models\HrTask::class],
+                        label: 'HR task completed',
+                        description: 'Somebody ticked an onboarding or offboarding step as done.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'onboarding.tasks_complete',
+                        subjects: [\App\Models\User::class],
+                        label: 'Onboarding tasks all done',
+                        description: 'The last open step of a new hire\'s onboarding list was ticked.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'offboarding.tasks_complete',
+                        subjects: [\App\Models\User::class],
+                        label: 'Offboarding tasks all done',
+                        description: 'The last open step of a leaver\'s offboarding list was ticked: '
+                            .'keys, cards and equipment are back.',
+                    ),
                     new TriggerDefinition(
                         key: 'onboarding.amended',
                         // What the event is about (builder audit, 2026-10-22).

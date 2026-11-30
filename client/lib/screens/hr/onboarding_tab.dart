@@ -21,6 +21,7 @@ import '../../widgets/refused.dart';
 import '../../widgets/search_picker.dart';
 import '../../widgets/side_panel.dart';
 import '../../widgets/tag.dart';
+import 'hr_tasks_card.dart';
 import 'onboarding_form.dart';
 
 /// Who is joining, and how far they have got (EZBIZI-HR-PLAN.md, "Onboarding").
@@ -128,13 +129,9 @@ class _OnboardingTabState extends State<OnboardingTab> {
     _open = widget.link?.id;
     _load();
     // A new hire filling in their papers: page one re-read as they go.
-    _live = LiveChanges.of(widget.api).subscribe(
-      {'hr_invitations'},
-      (_) {
-        if (_page == 1 && !_fetching) return _load(quiet: true);
-      },
-      active: LiveChanges.visible(this),
-    );
+    _live = LiveChanges.of(widget.api).subscribe({'hr_invitations'}, (_) {
+      if (_page == 1 && !_fetching) return _load(quiet: true);
+    }, active: LiveChanges.visible(this));
   }
 
   LiveSubscription? _live;
@@ -273,11 +270,37 @@ class _OnboardingTabState extends State<OnboardingTab> {
                     'one pins the contract version it started with, so '
                     'publishing a new version does not change a form somebody '
                     'is halfway through.',
-          action: FilledButton.icon(
-            key: const ValueKey('tour-hr-onboarding-start'),
-            onPressed: _cannotStart == null ? _start : null,
-            icon: const Icon(Icons.how_to_reg_outlined, size: 18),
-            label: const Text('Start an onboarding'),
+          action: Wrap(
+            spacing: 8,
+            children: [
+              // Onboarding and offboarding task lists (BambooHR review #1).
+              OutlinedButton.icon(
+                key: const ValueKey('hr-task-lists'),
+                onPressed: () => showSidePanel<void>(
+                  context,
+                  builder: (_) => SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: HrTaskListsEditor(
+                      api: widget.api,
+                      canEdit:
+                          widget.session.me?.refusal(
+                            'hr.edit',
+                            'change task lists',
+                          ) ==
+                          null,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.checklist, size: 18),
+                label: const Text('Task lists'),
+              ),
+              FilledButton.icon(
+                key: const ValueKey('tour-hr-onboarding-start'),
+                onPressed: _cannotStart == null ? _start : null,
+                icon: const Icon(Icons.how_to_reg_outlined, size: 18),
+                label: const Text('Start an onboarding'),
+              ),
+            ],
           ),
         ),
         if (_cannotStart != null)
@@ -407,12 +430,12 @@ class _OnboardingTabState extends State<OnboardingTab> {
         key: const ValueKey('tour-hr-onboarding-search'),
         hint: 'Search by name or email',
         onChanged: (value) {
-            _searchDelay?.cancel();
-            _searchDelay = Timer(const Duration(milliseconds: 300), () {
-              _search = value.trim();
-              _load();
-            });
-          },
+          _searchDelay?.cancel();
+          _searchDelay = Timer(const Duration(milliseconds: 300), () {
+            _search = value.trim();
+            _load();
+          });
+        },
       ),
     ),
   );
