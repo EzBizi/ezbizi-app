@@ -263,7 +263,7 @@ class _JobStatusReportState extends State<JobStatusReport> {
     return [
       OverviewFigure(
         key: const ValueKey('cancelled-count'),
-        label: 'Cancelled',
+        label: 'Created in dates, cancelled now',
         value: formatCount(count),
         help: 'Jobs created in these dates that are cancelled now.',
       ),
@@ -273,8 +273,9 @@ class _JobStatusReportState extends State<JobStatusReport> {
         value: created == 0 ? '—' : '${(all * 100 / created).round()}%',
         note: '${formatCount(all)} of ${formatCount(created)}',
         help:
-            'Every cancelled job against every job created in these dates; '
-            'the filters do not change it.',
+            'Every cancelled job against every job created in these dates, '
+            'without duplicates as Jobs › Overview counts them; the filters '
+            'do not change it.',
       ),
       OverviewFigure(label: 'Value', value: value),
     ];

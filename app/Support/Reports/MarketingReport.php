@@ -9,6 +9,7 @@ use App\Support\Reports\Texts\BranchName;
 use App\Support\Reports\Texts\PeriodReport;
 use App\Support\Settings\Lists\BusinessLists;
 use App\Support\Social\SocialProvider;
+use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -109,9 +110,26 @@ final class MarketingReport
      */
     public function forBranch(Franchise $branch, string $from, string $to): array
     {
-        return $this->withCost(fn ($b, $f, $t) => app(AdsCost::class)->forBranch($b, CarbonImmutable::parse($f), CarbonImmutable::parse($t)->endOfDay()))
+        return $this->withCost(fn ($b, $f, $t) => (app(AdsCost::class)->forBranch($b, CarbonImmutable::parse($f), CarbonImmutable::parse($t)->endOfDay()) ?? []) + self::metaCost($b, $f, $t))
             ->withAccountsCost(fn ($a, $f, $t) => app(AdsCost::class)->forAccounts($a, CarbonImmutable::parse($f), CarbonImmutable::parse($t)->endOfDay()))
             ->rows($branch, $from, $to);
+    }
+
+    /**
+     * Meta's spend on the branch's own campaigns (MetaSpend, as the Meta tab shows it), as the 'meta'
+     * channel (desk audit 11-30: never joined); [] with none, or outside a tenant.
+     *
+     * @return array<string, array{cost_minor: int, clicks: int, conversions: float}>
+     */
+    public static function metaCost(Franchise $branch, string $from, string $to): array
+    {
+        if (app(TenantContext::class)->get() === null) {
+            return [];
+        }
+        $rows = array_filter(MetaSpend::rows($from, $to), fn (array $r) => (string) $r['franchise_id'] === (string) $branch->getKey());
+
+        return $rows === [] ? [] : ['meta' => ['cost_minor' => array_sum(array_column($rows, 'spend_minor')),
+            'clicks' => array_sum(array_column($rows, 'clicks')), 'conversions' => (float) array_sum(array_column($rows, 'leads'))]];
     }
 
     /** @return list<array<string, mixed>> */
@@ -124,6 +142,16 @@ final class MarketingReport
         $paid = self::paid();
         $companies = self::companies();
         $sources = array_unique([...array_keys($f['created']), ...array_keys($f['closed']), ...array_keys($paid)]);
+        // A channel's cost goes to one source on a branch (Everdoors books its PPC as "Everdoors - PPC",
+        // desk audit 11-30): the listed source this branch books most, else the first listed, so two
+        // names on one channel never both carry it.
+        $owner = [];
+        foreach ($paid as $name => $paidBy) {
+            $booked = $f['created'][$name]['all'] ?? 0;
+            if ($paidBy !== '' && ! isset($companies[$name]) && (! isset($owner[$paidBy]) || $booked > $owner[$paidBy][1])) {
+                $owner[$paidBy] = [(string) $name, $booked];
+            }
+        }
         $rows = [];
 
         foreach ($sources as $source) {
@@ -133,7 +161,7 @@ final class MarketingReport
             $gross = (int) round(($f['closed'][$source]['gross'] ?? 0) * 100);
             $channel = isset($companies[$source])
                 ? $this->companyCost($branch, $source, $companies[$source], $paid[$source] ?? '', $from, $to, $created)
-                : ($ads[$paid[$source] ?? ''] ?? null);
+                : (($owner[$paid[$source] ?? ''][0] ?? null) === $source ? ($ads[$paid[$source]] ?? null) : null);
             $cost = $channel['cost_minor'] ?? null;
             // Workiz's own profit when its Sales report has every done job (A1 Leads 093aa450); else the estimate.
             $workiz = $done > 0 ? ($f['closed'][$source]['profit'] ?? null) : null;

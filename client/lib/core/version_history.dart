@@ -13,6 +13,12 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0679', date: '30 Nov 2026', items: [
+      'Reports › Technicians: credits the Workiz team on each job, so every technician shows instead of Unassigned; a shared job is split between its techs',
+      'Reports › Cancelled: shows each job source and team, leaves duplicates out, and says it counts jobs created in the dates that are cancelled now',
+      'Reports: Performance counts jobs without duplicates like Jobs does; Marketing puts each channel cost on the source the branch books, and adds Meta spend',
+      'Reports › Period: Closed as cancelled, a note on what each figure counts, and deposits show Unavailable instead of 0 where Workiz payments are not read',
+    ]),
     VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
       'Reports › Marketing: Sales now says it counts jobs done, and Leads shows the jobs booked without duplicates, the same count as Jobs',
       'Reports › Jobs: the gross is now Booked value, with a new Booked, not cancelled figure; a job booked online shows Booked online and its booking time',

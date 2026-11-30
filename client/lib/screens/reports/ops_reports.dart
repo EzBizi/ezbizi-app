@@ -979,13 +979,20 @@ final techsSpec = OpsSpec(
           (a, r) => a + (((r as Map)['revenue_minor'] as num?) ?? 0),
         ),
       ),
-      help: 'A job with two technicians counts on both rows, and here.',
+      help:
+          'Workiz totals of the done jobs scheduled in these dates. A job '
+          'two technicians share is split between them, as Period splits it.',
     ),
   ],
   columns: [
     const GridColumn('Technician', pinned: true),
     const GridColumn('Jobs', numeric: true, main: true),
-    const GridColumn('Revenue', numeric: true, main: true),
+    const GridColumn(
+      'Revenue',
+      numeric: true,
+      main: true,
+      help: "This technician's share of their done jobs' Workiz totals.",
+    ),
     const GridColumn('Complaints', numeric: true),
     const GridColumn(
       'Redo',
