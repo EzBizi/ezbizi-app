@@ -93,6 +93,11 @@ void main() {
             'data': {'rev': 'r', 'typing': <String, Object>{}},
           });
         }
+        if (p.endsWith('/me/deletion')) {
+          return _json({
+            'data': {'may_delete': true},
+          });
+        }
         if (p.endsWith('/chat/calls')) {
           return _json({
             'data': [
@@ -140,7 +145,23 @@ void main() {
     expect(find.byKey(const ValueKey('ezchat-you')), findsOneWidget);
     expect(find.byKey(const ValueKey('ezchat-you-photo')), findsOneWidget);
     expect(find.byKey(const ValueKey('ezchat-blocked')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ezchat-sign-out')), findsOneWidget);
+    // App Review 5.1.1(v), desk 11-30: Delete my account, above Sign out.
+    await tester.pump();
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('ezchat-sign-out')),
+      find.byKey(const ValueKey('ezchat-you')),
+      const Offset(0, -200),
+    );
+    expect(find.byKey(const ValueKey('ezchat-delete-account')), findsOneWidget);
+    final delete = find.widgetWithText(OutlinedButton, 'Delete my account');
+    expect(tester.widget<OutlinedButton>(delete).onPressed, isNotNull);
+    expect(
+      tester.getTopLeft(delete).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('ezchat-sign-out'))).dy,
+      ),
+      reason: 'above Sign out',
+    );
     await tester.pumpWidget(const SizedBox());
   });
 

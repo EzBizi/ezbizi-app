@@ -20,7 +20,8 @@ final class ChatToken
     /** Paths a chat token may call; anything else is refused. */
     private const ALLOWED = [
         'api/*/chat', 'api/*/chat/*',
-        'api/*/me', 'api/*/me/preferences',
+        // me/deletion + DELETE me: EzChat's "Delete my account" (App Review 5.1.1(v)).
+        'api/*/me', 'api/*/me/preferences', 'api/*/me/deletion',
         'api/*/auth/*',
         'api/*/notifications/devices',
         'api/*/users/*/avatar',

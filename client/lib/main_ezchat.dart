@@ -25,6 +25,7 @@ import 'screens/phone/chat/chat_calls_list.dart';
 import 'screens/phone/chat/chat_tab.dart';
 import 'screens/phone/chat/chat_thread.dart';
 import 'screens/update_required_screen.dart';
+import 'widgets/delete_account_card.dart';
 import 'widgets/user_avatar.dart';
 
 Future<void> main() async {
@@ -393,6 +394,14 @@ class _You extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showBlockedContacts(context, session.api),
           ),
+        ),
+        const SizedBox(height: 12),
+        // Delete my account, above Sign out (App Review 5.1.1(v), 11-30):
+        // EzBizi's own card, so the password, DELETE and sole-admin rules match.
+        DeleteAccountCard(
+          key: const ValueKey('ezchat-delete-account'),
+          api: session.api,
+          session: session,
         ),
         const SizedBox(height: 12),
         Card(
