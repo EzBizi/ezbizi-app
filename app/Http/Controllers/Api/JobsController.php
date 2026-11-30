@@ -567,11 +567,13 @@ class JobsController extends Controller
         // onto `completed`, which is the way out of the state.
         if (isset($input['status']) && $input['status'] !== $job->status) {
             $this->assertStatusAllowed($input['status'], $job->franchise);
-            // A Project job completes only with its Parts and Labor costs in (Jose with Shoval, 2026-11-23).
+            // Done only when every step is met (Jose with Shoval, 2026-11-23): a
+            // Project job's Parts and Labor costs; a board job's parts in and the
+            // PM's quality and financials sign-off.
             if ($job->franchise && \App\Support\Jobs\EarnedStatuses::isEarned($input['status'], $job->franchise)
-                && ($missing = \App\Support\Jobs\ProjectCosts::missing($job)) !== []) {
+                && ($missing = \App\Support\ProjectBoard\DoneGate::missing($job)) !== []) {
                 throw ValidationException::withMessages([
-                    'status' => 'A Project job needs its '.implode(' and ', $missing).' before it is complete. Add them in Project Management.',
+                    'status' => 'This job needs '.\Illuminate\Support\Arr::join($missing, ', ', ' and ').' before it is complete. Do them in Project Management.',
                 ]);
             }
         }
