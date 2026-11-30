@@ -7948,6 +7948,32 @@ class _TaskPanelState extends State<_TaskPanel> {
   /// One update as Monday's card (Chaim 11-24): its words (long ones folded
   /// to six lines, Read more), Like, Reply and the seen count; its replies
   /// under it, each with the same card, and a reply box when Reply is open.
+  /// Row 70 (Monday's phone app): on a phone an update is a chat bubble,
+  /// your own in the primary tint. Wider screens keep the plain card.
+  Widget _bubble(BuildContext context, _Json u, Widget child) {
+    if (MediaQuery.sizeOf(context).width >= TaskBoardScreen.phoneTableBelow) {
+      return child;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final mine = u['can_edit'] == true;
+    return Container(
+      key: ValueKey('task-update-bubble-${u['id']}'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: mine
+            ? scheme.primaryContainer.withValues(alpha: 0.6)
+            : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(mine ? 14 : 4),
+          topRight: const Radius.circular(14),
+          bottomLeft: const Radius.circular(14),
+          bottomRight: const Radius.circular(14),
+        ),
+      ),
+      child: child,
+    );
+  }
+
   Widget _updateCard(BuildContext context, _Json u) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(
@@ -7976,42 +8002,46 @@ class _TaskPanelState extends State<_TaskPanel> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text:
-                            '${(u['author'] as Map?)?['name'] ?? 'Monday user'}  ',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(
-                        text: formatStamp(
-                          u['created_at'],
-                          '',
-                          formats: widget.formats,
+            child: _bubble(
+              context,
+              u,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text:
+                              '${(u['author'] as Map?)?['name'] ?? 'Monday user'}  ',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        style: muted,
-                      ),
-                      if (u['edited_at'] != null)
-                        TextSpan(text: '  · Edited', style: muted),
+                        TextSpan(
+                          text: formatStamp(
+                            u['created_at'],
+                            '',
+                            formats: widget.formats,
+                          ),
+                          style: muted,
+                        ),
+                        if (u['edited_at'] != null)
+                          TextSpan(text: '  · Edited', style: muted),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  // Selectable, to copy as is (Merav via Jose 11-19).
+                  if ('${u['body'] ?? ''}'.isNotEmpty)
+                    _clamped(u, _withChecklist(context, u)),
+                  TaskAttachments(
+                    api: widget.api,
+                    attachments: [
+                      for (final a in (u['attachments'] as List? ?? const []))
+                        if (a is Map) Map<String, dynamic>.from(a),
                     ],
                   ),
-                ),
-                const SizedBox(height: 2),
-                // Selectable, to copy as is (Merav via Jose 11-19).
-                if ('${u['body'] ?? ''}'.isNotEmpty)
-                  _clamped(u, _withChecklist(context, u)),
-                TaskAttachments(
-                  api: widget.api,
-                  attachments: [
-                    for (final a in (u['attachments'] as List? ?? const []))
-                      if (a is Map) Map<String, dynamic>.from(a),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (u['can_edit'] == true || u['can_delete'] == true)
