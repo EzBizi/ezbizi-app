@@ -1289,6 +1289,40 @@ class ProjectBoardTest extends TestCase
         $this->assertNotContains($off, $fired);
     }
 
+    /**
+     * Jose's PM flow, 2026-11-23: photos taken while a board job is In
+     * Progress become its before/after portfolio; a pair reaches the website
+     * only after the privacy check, and a relabel takes it off.
+     */
+    public function test_in_progress_photos_make_a_before_after_pair_that_goes_on_the_website_only_after_the_privacy_check(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $alpha = $this->provisionTenant('Alpha');
+        $id = $this->inTenant($alpha['org'], fn () => $this->job($alpha['franchise'], 'J-1', 'In Progress', null, ['DEPOSIT RECEIVED']));
+        $api = $this->signedInAs($alpha['admin']);
+        $upload = fn (string $name) => $api->post('/api/v1/attachments', ['attachable_type' => 'jobs', 'attachable_id' => $id,
+            'file' => \Illuminate\Http\UploadedFile::fake()->image($name)], ['Accept' => 'application/json'])->assertCreated();
+
+        $before = $upload('one.jpg')->assertJsonPath('data.label', 'before')->json('data.id');
+        $after = $upload('two.jpg')->assertJsonPath('data.label', 'after')->json('data.id');
+        $api->getJson("/api/v1/jobs/{$id}/portfolio")->assertOk()
+            ->assertJsonPath('data.0.before_id', $before)->assertJsonPath('data.0.after_id', $after)->assertJsonPath('data.0.approved_at', null);
+
+        $api->postJson("/api/v1/jobs/{$id}/photos/{$after}/web", [])->assertUnprocessable();
+        $api->postJson("/api/v1/jobs/{$id}/photos/{$before}/web", ['privacy_checked' => true])->assertUnprocessable();
+        $api->postJson("/api/v1/jobs/{$id}/photos/{$after}/web", ['privacy_checked' => true])->assertOk();
+        $this->assertNotNull($api->getJson("/api/v1/jobs/{$id}/portfolio")->json('data.0.approved_at'));
+
+        // Relabelled as a Before: off the website, and no pair left.
+        $api->patchJson("/api/v1/jobs/{$id}/photos/{$after}", ['label' => 'before'])->assertOk()->assertJsonPath('data.web_approved_at', null);
+        $this->assertSame([], $api->getJson("/api/v1/jobs/{$id}/portfolio")->json('data'));
+
+        // Off the board or not In Progress: no label.
+        $other = $this->inTenant($alpha['org'], fn () => $this->job($alpha['franchise'], 'J-2', 'In Progress', null, []));
+        $api->post('/api/v1/attachments', ['attachable_type' => 'jobs', 'attachable_id' => $other,
+            'file' => \Illuminate\Http\UploadedFile::fake()->image('x.jpg')], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.label', null);
+    }
+
     private function job(Franchise $franchise, string $number, string $status, ?string $at = null, array $tags = [], array $payload = []): string
     {
         $customer = Customer::create(['owning_franchise_id' => $franchise->id, 'number' => "C-{$number}", 'name' => 'Ann Smith']);

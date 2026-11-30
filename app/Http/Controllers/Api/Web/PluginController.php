@@ -106,6 +106,33 @@ class PluginController extends Controller
                 }
             }
 
+            // Board jobs' own pairs, approved the same way (Jose's PM flow, 2026-11-23).
+            $jobs = Attachment::query()->where('attachable_type', (new \App\Models\Job)->getMorphClass())
+                ->whereNotNull('web_approved_at')->orderByDesc('web_approved_at')->get();
+            foreach ($jobs as $after) {
+                if (count($rows) >= $limit) {
+                    break;
+                }
+                $job = \App\Models\Job::with(['franchise', 'customer'])->find($after->attachable_id);
+                if ($job === null || ($site->company_id !== null && $job->franchise?->company_id !== $site->company_id)) {
+                    continue;
+                }
+                $pair = collect(\App\Support\ProjectBoard\JobPortfolio::pairs($job))->first(fn (array $p) => $p['after']->id === $after->id);
+                if ($pair === null) {
+                    continue;
+                }
+                $rows[] = [
+                    'id' => $after->id,
+                    'label' => $pair['label'],
+                    'service' => $job->job_type ?: 'Job',
+                    'city' => $job->customer?->city,
+                    'state' => $job->customer?->state,
+                    'approved_at' => $after->web_approved_at,
+                    'before' => $this->webPhoto($pair['before'], 'Before: '.$pair['label']),
+                    'after' => $this->webPhoto($after, 'After: '.$pair['label']),
+                ];
+            }
+
             return response()->json(['data' => $rows]);
         });
     }
