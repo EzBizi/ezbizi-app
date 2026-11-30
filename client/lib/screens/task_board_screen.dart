@@ -9060,24 +9060,6 @@ class _TaskPanelState extends State<_TaskPanel> {
                   ),
           if (_thread == 'activity') _activityList(muted),
           if (_thread == 'updates') ...[
-            if (updates.isEmpty)
-              Text('Nothing written here yet.', style: muted),
-            for (final u in updates.where((x) => x['parent_id'] == null)) ...[
-              _updateCard(context, u),
-              _updateFooter(context, u),
-              for (final r in updates.where((x) => x['parent_id'] == u['id']))
-                Padding(
-                  padding: const EdgeInsets.only(left: 36),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _updateCard(context, r),
-                      _updateFooter(context, r, reply: true),
-                    ],
-                  ),
-                ),
-              if (_replyTo == u['id']) _replyBox(context, u),
-            ],
             if (_canEdit) ...[
               const SizedBox(height: 4),
               MentionField(
@@ -9159,6 +9141,33 @@ class _TaskPanelState extends State<_TaskPanel> {
                 ],
               ),
             ],
+            const SizedBox(height: 12),
+            if (updates.isEmpty)
+              Text('Nothing written here yet.', style: muted),
+            // Brian 11-30 (row 78), as Monday: newest update first, the
+            // composer above them; replies oldest first under their update.
+            for (final u in _byTime(
+              updates.where((x) => x['parent_id'] == null),
+              newestFirst: true,
+            )) ...[
+              _updateCard(context, u),
+              _updateFooter(context, u),
+              for (final r in _byTime(
+                updates.where((x) => x['parent_id'] == u['id']),
+                newestFirst: false,
+              ))
+                Padding(
+                  padding: const EdgeInsets.only(left: 36),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _updateCard(context, r),
+                      _updateFooter(context, r, reply: true),
+                    ],
+                  ),
+                ),
+              if (_replyTo == u['id']) _replyBox(context, u),
+            ],
           ],
           if (!widget.updatesOnly) ...[
             // Who made it is a field above; the footer keeps when.
@@ -9176,6 +9185,22 @@ class _TaskPanelState extends State<_TaskPanel> {
       ],
     );
   }
+}
+
+/// [updates] by when they were written; ties keep their order.
+List<Map<String, dynamic>> _byTime(
+  Iterable<dynamic> updates, {
+  required bool newestFirst,
+}) {
+  final list = updates.cast<Map<String, dynamic>>().toList();
+  int at(Map<String, dynamic> u) =>
+      DateTime.tryParse('${u['created_at'] ?? ''}')?.millisecondsSinceEpoch ??
+      0;
+  mergeSort(
+    list,
+    compare: (a, b) => newestFirst ? at(b) - at(a) : at(a) - at(b),
+  );
+  return list;
 }
 
 /// A column heading's sort arrow: shown while sorted, and faintly on hover
