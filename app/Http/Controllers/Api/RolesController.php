@@ -94,14 +94,25 @@ class RolesController extends Controller
         // Who holds each role, for the faces on the redesigned role cards (UI
         // queue 111). One query for every role, grouped here, for the reason
         // above. Every holder rather than only active ones, so the names are
-        // drawn from the same set `user_count` counts; capped at eight because
-        // the card draws a row of faces, and the count says how many more.
+        // drawn from the same set `user_count` counts. Every holder, not the
+        // first eight: "Who has it" expands to the full list (Jose, 2026-11-30:
+        // "you should be able to see the list as well of said people"), with
+        // whether each is active and where they are placed.
         $holders = User::query()
             ->whereIn('role_id', $roles->modelKeys())
+            ->with(['assignments.assignedCompany:id,name', 'assignments.assignedFranchise:id,name'])
             ->orderBy('name')
-            ->get(['id', 'name', 'role_id'])
+            ->get(['id', 'name', 'role_id', 'is_active'])
             ->groupBy('role_id')
-            ->map(fn ($users) => $users->take(8)->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()->all());
+            ->map(fn ($users) => $users->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'is_active' => (bool) $u->is_active,
+                'assigned' => $u->assignments->map(fn ($a) => [
+                    'company' => $a->assignedCompany?->name,
+                    'branch' => $a->assignedFranchise?->name,
+                ])->filter(fn ($a) => $a['company'] !== null || $a['branch'] !== null)->values()->all(),
+            ])->values()->all());
 
         // People per role given at least one inbox by name: a role that holds
         // none still has people reading mail (Jose, 2026-11-10, Lucas).
