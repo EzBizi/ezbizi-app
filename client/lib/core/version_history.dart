@@ -16,6 +16,7 @@ class VersionHistory {
     VersionRelease(version: '0.0.0673', date: '30 Nov 2026', items: [
       'Reviews: replies now reach Google listings that Google moved to a new location ID, such as after a re-verification',
       'Leaderboard: no longer crashes when there is no earlier period to compare against',
+      'Leads: a call filed late, for example after a phone-system outage, no longer sends "not booked" or complaint alerts a day after the call',
       'RingCentral: when RingCentral asks us to slow down, EzBizi now pauses that account instead of retrying, so calls keep reaching Leads',
     ]),
     VersionRelease(version: '0.0.0672', date: '30 Nov 2026', items: [
