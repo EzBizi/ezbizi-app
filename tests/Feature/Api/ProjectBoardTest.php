@@ -1191,6 +1191,31 @@ class ProjectBoardTest extends TestCase
         $this->assertSame(2, $sends());
     }
 
+    /**
+     * Jose + Shoval, 2026-11-23: several appointments per job, each with its
+     * own crew and items, earliest first; the client's text lists them all.
+     */
+    public function test_a_job_takes_several_appointments_and_the_client_text_lists_them_all(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $id = $this->inTenant($alpha['org'], fn () => $this->job($alpha['franchise'], 'J-1', 'Submitted', null, ['DEPOSIT RECEIVED']));
+        $api = $this->signedInAs($alpha['admin']);
+
+        $api->putJson("/api/v1/project-board/jobs/{$id}/appointments", ['appointments' => [
+            ['starts_at' => '2026-12-03 13:00', 'crew' => 'KENNI REPAIR TEAM', 'items' => 'crown'],
+            ['starts_at' => '2026-12-01 09:00', 'crew' => 'Ann', 'items' => 'cap'],
+        ]])->assertOk()->assertJsonPath('data.appointments.0.starts_at', '2026-12-01 09:00');
+        $api->putJson("/api/v1/project-board/jobs/{$id}/appointments", ['appointments' => [['starts_at' => 'tomorrow']]])
+            ->assertStatus(422);
+
+        $text = $this->inTenant($alpha['org'], fn () => app(\App\Support\ProjectBoard\ClientMessages::class)
+            ->fill(Job::query()->find($id), 'Booked: {date}'));
+        $this->assertSame('Booked: Tue, Dec 1 at 9:00 AM (Ann): cap; Thu, Dec 3 at 1:00 PM (KENNI REPAIR TEAM): crown', $text);
+
+        $api->putJson("/api/v1/project-board/jobs/{$id}/appointments", ['appointments' => []])->assertOk();
+        $this->assertSame([], $api->getJson('/api/v1/project-board/jobs?tab=unscheduled')->json('data.0.appointments'));
+    }
+
     private function job(Franchise $franchise, string $number, string $status, ?string $at = null, array $tags = [], array $payload = []): string
     {
         $customer = Customer::create(['owning_franchise_id' => $franchise->id, 'number' => "C-{$number}", 'name' => 'Ann Smith']);

@@ -199,7 +199,10 @@ final class ClientMessages
             '{work_order}' => ProjectBoardController::workOrderLink($job),
             '{client_first}' => trim(strtok((string) $job->customer?->name, ' ') ?: 'there'),
             '{company}' => (string) ($job->franchise?->company?->name ?? $job->franchise?->name ?? ''),
-            '{date}' => $job->scheduled_for?->format('l, F j \a\t g:i A') ?? '',
+            // Several appointments: every one, in order (Jose + Shoval, 2026-11-23).
+            '{date}' => count($visits = ProjectBoardController::appointmentLines($job)) > 1
+                ? implode('; ', $visits) : ($job->scheduled_for?->format('l, F j \a\t g:i A') ?? ($visits[0] ?? '')),
+            '{appointments}' => implode("\n", $visits),
             '{link}' => self::timelineLink($job),
         ]);
     }
