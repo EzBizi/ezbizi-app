@@ -75,7 +75,9 @@ class ProjectBoardTest extends TestCase
         // The Settings pickers offer the company's real statuses and tags.
         $options = $this->signedInAs($alpha['admin'])->getJson('/api/v1/project-board/options')->assertOk()->json('data');
         $this->assertSame('Pending', $options['statuses'][0]);
-        $this->assertEqualsCanonicalizing(['WAITING PARTS', 'DEPOSIT'], $options['tags']);
+        $this->assertEqualsCanonicalizing(['WAITING PARTS', 'DEPOSIT'], array_slice($options['tags'], 0, 2));
+        // PROJECT is offered though no job carries it yet (Jose, 2026-11-30), once.
+        $this->assertSame(1, count(array_filter($options['tags'], fn ($t) => strtoupper($t) === 'PROJECT')));
 
         // The dashboard glance counts what the board counts, and nothing of Beta's.
         $data = app(ProjectBoardGlance::class)

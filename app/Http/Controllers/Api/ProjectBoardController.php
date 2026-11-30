@@ -503,8 +503,14 @@ class ProjectBoardController extends Controller
             'statuses' => $jobs()->whereNotNull('status')->where('status', '!=', '')
                 ->groupBy('status')->orderByRaw('COUNT(*) DESC')->pluck('status')->values(),
             // ponytail: reads every tagged job's tags; a tags table if this gets slow.
+            // Used tags first, then every tag the Workiz accounts define (PROJECT always),
+            // so a tag no job carries yet can still be picked (Jose, 2026-11-30).
             'tags' => $tags = $jobs()->whereNotNull('tags')->pluck('tags')->flatten()
-                ->map(fn ($t) => trim((string) $t))->filter()->countBy()->sortDesc()->keys()->values(),
+                ->map(fn ($t) => trim((string) $t))->filter()->countBy()->sortDesc()->keys()
+                ->concat(collect(ViewScope::forUser($user)->switchedOnFranchiseIds())
+                    ->flatMap(fn (string $f) => array_column(app(WorkizTagColours::class)->definitions($f), 'name')))
+                ->push(ProjectCosts::TAG)
+                ->unique(fn ($t) => mb_strtoupper(trim((string) $t)))->values(),
             // In their Workiz colours, read from an account inside the view.
             // For a repair team's "user" (Jose, 2026-11-10).
             'repair_colours' => WorkizTags::COLORS,
