@@ -945,6 +945,23 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
+  'project_board/Repair teams': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'repair-teams-list',
+        title: 'Teams',
+        body:
+            'Each repair team and contractor with its open jobs. Tap a team to show only its jobs.',
+      ),
+      TourStep(
+        anchor: 'repair-teams-map',
+        title: 'Field map',
+        body:
+            'Where those jobs are, in the colour of its team. Hover a pin for the job, its type, date and parts.',
+      ),
+    ],
+  ),
   'project_board/Unscheduled': Tour(
     version: 1,
     steps: [
