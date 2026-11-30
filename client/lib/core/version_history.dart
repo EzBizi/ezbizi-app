@@ -15,6 +15,8 @@ class VersionHistory {
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0673', date: '30 Nov 2026', items: [
       'Reviews: replies now reach Google listings that Google moved to a new location ID, such as after a re-verification',
+      'Leaderboard: no longer crashes when there is no earlier period to compare against',
+      'RingCentral: when RingCentral asks us to slow down, EzBizi now pauses that account instead of retrying, so calls keep reaching Leads',
     ]),
     VersionRelease(version: '0.0.0672', date: '30 Nov 2026', items: [
       'Windows: if a hidden web view of the app ends up on screen and blocks clicks, it is now moved out of the way automatically',
