@@ -1089,6 +1089,7 @@ Route::prefix('v1')
         Route::get('project-board/jobs', [ProjectBoardController::class, 'jobs']);
         Route::patch('project-board/jobs/{job}/repair-team', [ProjectBoardController::class, 'repairTeam']);
         Route::get('project-board/repair-teams', [ProjectBoardController::class, 'repairTeamList']);
+        Route::get('project-board/repair-teams/jobs', [ProjectBoardController::class, 'repairTeamJobs']);
         Route::post('project-board/repair-teams', [ProjectBoardController::class, 'repairTeams']);
         Route::put('project-board/jobs/{job}/parts', [ProjectBoardController::class, 'parts']);
         Route::patch('project-board/jobs/{job}/cost', [ProjectBoardController::class, 'cost']);

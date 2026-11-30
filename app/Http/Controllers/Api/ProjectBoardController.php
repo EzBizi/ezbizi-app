@@ -582,6 +582,37 @@ class ProjectBoardController extends Controller
     }
 
     /**
+     * GET /api/v1/project-board/repair-teams/jobs: each repair team's or
+     * contractor's open jobs in view, with where they are, for the Repair
+     * teams tab's list and field map (Jose + Shoval, 2026-11-23). A job's
+     * team is its repair tag, as the board reads it.
+     */
+    public function repairTeamJobs(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('project_board.view') && $user->hasPermission('jobs.view'),
+            Response::HTTP_FORBIDDEN, 'Project Management is not in your role.');
+        $jobs = Job::query()->whereIn('franchise_id', ViewScope::forUser($user)->franchiseIds())
+            ->where(fn ($q) => $q->where('tags', 'like', '%REPAIR%TEAM%')->orWhere('tags', 'like', '%CONTRACTOR%'))
+            ->whereNotIn(DB::raw('LOWER(status)'), ['done', 'completed', 'complete', 'canceled', 'cancelled'])
+            ->with(['customer:id,name', 'workizJob:id,job_id,city,latitude,longitude', 'franchise:id,name'])
+            ->limit(1000)->get();
+        $parts = JobPart::query()->whereIn('job_id', $jobs->pluck('id'))->orderBy('position')->get()->groupBy('job_id');
+
+        $data = $jobs->flatMap(fn (Job $j) => collect((array) $j->tags)->filter(fn ($t) => self::isRepairTeam((string) $t))
+            ->map(fn ($t) => [
+                'team' => trim((string) $t), 'id' => $j->id, 'number' => $j->number, 'customer' => $j->customer?->name,
+                'job_type' => $j->job_type, 'status' => $j->status, 'franchise' => $j->franchise?->name,
+                'city' => $j->workizJob?->city, 'scheduled_for' => $j->scheduled_for?->format('Y-m-d H:i'),
+                'latitude' => $j->workizJob?->latitude === null ? null : (float) $j->workizJob->latitude,
+                'longitude' => $j->workizJob?->longitude === null ? null : (float) $j->workizJob->longitude,
+                'parts' => collect($parts[$j->id] ?? [])->map(fn (JobPart $p) => trim($p->quantity.' × '.$p->item))->values()->all(),
+            ]))->sortBy([['team', 'asc'], ['scheduled_for', 'asc']])->values();
+
+        return response()->json(['data' => $data]);
+    }
+
+    /**
      * GET /api/v1/project-board/repair-teams: the list the Settings card
      * shows (Jose, 2026-11-16: "it should already show the existing repair
      * team - contractors"), in each tag's Workiz colour. Reads only: nothing
