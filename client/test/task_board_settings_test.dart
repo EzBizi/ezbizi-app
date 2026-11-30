@@ -1,5 +1,11 @@
 import 'package:ezbizi_client/screens/task_board_settings.dart';
+import 'dart:convert';
+
+import 'package:ezbizi_client/core/api_client.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 /// Rows 62/69 (Monday's gap review): conditional colouring and item height.
 void main() {
@@ -76,4 +82,52 @@ void main() {
     expect(rowHeightFor(board(const [])), 38);
     expect(rowHeightFor(board(const [], height: 'tall')), 52);
   });
+
+  testWidgets(
+    'the panel draws with the house pickers and saves every setting',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Object? sent;
+      final api = ApiClient(
+        client: MockClient((r) async {
+          sent = jsonDecode(r.body);
+          return http.Response(
+            '{"data":{}}',
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }),
+      );
+      final b = {
+        'id': 'b1',
+        ...board([
+          {
+            'column': 'status',
+            'op': 'is',
+            'value': 'stuck',
+            'colour': '#E2445C',
+          },
+        ], height: 'tall'),
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BoardSettingsPanel(api: api, board: b),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('board-settings-frozen')), findsOneWidget);
+      expect(find.byKey(const Key('board-settings-rule-0')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('board-settings-save')));
+      await tester.pumpAndSettle();
+      final settings = (sent as Map)['settings'] as Map;
+      expect(settings['row_height'], 'tall');
+      expect(settings['frozen'], 0);
+      expect((settings['kanban'] as Map)['by'], isNull);
+      expect((settings['colour_rules'] as List).single['colour'], '#E2445C');
+    },
+  );
 }
