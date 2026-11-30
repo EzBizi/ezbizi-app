@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Reports\ReportJobs;
 use App\Support\Reports\ReportView;
 use App\Support\Settings\Lists\BusinessLists;
 use App\Support\Tenancy\TenantContext;
@@ -108,7 +109,8 @@ class TechnicianReportController extends Controller
             }
             if ($kind === 'report') {
                 $row += [
-                    'revenue_minor' => (int) $mine->sum('total_minor'),
+                    // A job two technicians share is split between them, as Period splits it.
+                    'revenue_minor' => (int) round($mine->sum(fn (object $j) => $j->total_minor / max(1, count($j->techs)))),
                     'complaints' => $mine->sum(fn (object $j) => $complaints[$j->id] ?? 0),
                     'redo' => $redo === [] ? null : $mine->filter(fn (object $j) => in_array(mb_strtolower(trim((string) $j->job_type)), $redo, true))->count(),
                 ];
@@ -141,7 +143,8 @@ class TechnicianReportController extends Controller
             ->get(['j.id', 'j.number', 'j.franchise_id', 'j.job_type', 'j.amount_minor', 'j.scheduled_for as native_start', 'w.scheduled_for as workiz_start', 'w.closed_at',
                 'w.serial_id', 'c.name as client', DB::raw("coalesce(json_unquote(json_extract(w.payload, '$.Phone')), c.phone) as phone"),
                 'w.remote_id as workiz_remote', DB::raw("json_length(json_extract(w.payload, '$.Attachments')) as workiz_photos"),
-                DB::raw("cast(coalesce(json_unquote(json_extract(w.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as workiz_total")]);
+                DB::raw("cast(coalesce(json_unquote(json_extract(w.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as workiz_total"),
+                DB::raw("json_extract(w.payload, '$.Team') as team")]);
         $ids = $jobs->pluck('id')->all();
         $techs = DB::table('job_technicians as jt')->join('scheduling_technicians as t', 't.id', '=', 'jt.technician_id')->whereIn('jt.job_id', $ids)
             ->get(['jt.job_id', 't.name'])->groupBy('job_id')->map(fn ($r) => $r->pluck('name')->unique()->values()->all());
@@ -157,7 +160,8 @@ class TechnicianReportController extends Controller
             $j->zone = $j->workiz_start !== null ? $j->workiz_zone : 'UTC';
             $j->start = $j->workiz_start ?? $j->native_start;
             $j->day = $j->start === null ? null : CarbonImmutable::parse($j->start, $j->zone)->setTimezone($zone)->toDateString();
-            $j->techs = $techs[$j->id] ?? [];
+            // Workiz's Team, as Period reads it; EzBizi's own links for a job with no Workiz copy.
+            $j->techs = ReportJobs::teamNames($j->team) ?: ($techs[$j->id] ?? []);
             // Only Workiz's single read carries a job's files; a copy that only
             // a list read touched has no Attachments: its photos are unknown, not none.
             $j->photos = $j->workiz_remote !== null && $j->workiz_photos === null ? null : (int) $j->workiz_photos + (int) ($photos[$j->id] ?? 0);

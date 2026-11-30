@@ -40,6 +40,19 @@ class SourceFromDialedTest extends TestCase
         $this->assertNull(SourceFromDialed::sourceFor($rules, '+12125550000', null));
     }
 
+    /** Jose 11-30: EverDoors' lines name EverDoors' sources; a row naming a company is only for its jobs, and first. */
+    public function test_a_row_naming_a_company_applies_only_to_its_jobs_and_first(): void
+    {
+        $rules = [['key' => 'a', 'value' => ['line' => '7325550103', 'source' => 'PPC']],
+            ['key' => 'b', 'value' => ['line' => '7325550104', 'source' => 'Everdoors - GBP', 'company' => 'Everdoors']],
+            ['key' => 'c', 'value' => ['line' => '7325550103', 'source' => 'Everdoors - PPC', 'company' => 'everdoors ']]];
+
+        $this->assertSame(['a'], array_column(SourceFromDialed::rulesFor($rules, 'A-1 Chimney'), 'key'));
+        $this->assertSame(['b', 'c', 'a'], array_column(SourceFromDialed::rulesFor($rules, 'Everdoors'), 'key'));
+        $this->assertSame('Everdoors - PPC', SourceFromDialed::sourceFor(SourceFromDialed::rulesFor($rules, 'Everdoors'), '+17325550103', null));
+        $this->assertNull(SourceFromDialed::sourceFor(SourceFromDialed::rulesFor($rules, 'A-1 Chimney'), '+17325550104', null));
+    }
+
     public function test_a_job_from_a_listed_line_gets_its_source_in_workiz_and_ezbizi_going_forward_only(): void
     {
         $t = $this->provisionTenant('Alpha');
@@ -208,5 +221,18 @@ class SourceFromDialedTest extends TestCase
         $this->artisan('ezbizi:jobs-source-from-dialed')->assertSuccessful();
 
         $this->assertSame(['J01=PPC'], $written);
+
+        // Booked before the rule was made: left alone, until Jose asks for a backfill from a day.
+        $this->inTenant($t['org'], function () use ($f) {
+            WorkizJob::query()->create(['franchise_id' => $f->id, 'remote_id' => 'J02', 'serial_id' => '600002', 'job_source' => 'LS Ads',
+                'status' => 'Submitted', 'booked_at' => now()->subDays(3)->toDateTimeString(), 'payload' => ['Phone' => '(212) 555-0101', 'v2' => ['id' => 'JOB-J02']], 'synced_at' => now()]);
+            DB::table('workiz_calls')->insert(['id' => (string) Str::uuid(), 'organization_id' => $f->organization_id, 'franchise_id' => $f->id,
+                'remote_id' => 'CAL-J02', 'direction' => 'inbound', 'from_number' => '+12125550101', 'to_number' => '+17325550103',
+                'job_remote_id' => 'JOB-J02', 'called_at' => now()->subDays(3)->toDateTimeString(), 'synced_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        });
+        $this->artisan('ezbizi:jobs-source-from-dialed', ['--hours' => 200])->assertSuccessful();
+        $this->assertNotContains('J02=PPC', $written);
+        $this->artisan('ezbizi:jobs-source-from-dialed', ['--since' => now()->subDays(4)->toDateString()])->assertSuccessful();
+        $this->assertContains('J02=PPC', $written);
     }
 }

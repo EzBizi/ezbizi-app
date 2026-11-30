@@ -74,6 +74,11 @@ class TechnicianReportTest extends TestCase
             $eve = SchedulingTechnician::create(['franchise_id' => $quiet->id, 'name' => 'Eve']);
             $job('7', 'Done', 'Chimney Sweep', null, [$eve], ['start' => '2026-11-10 11:00:00', 'closed' => '2026-11-10 12:00:00',
                 'phone' => '2125550107', 'photos' => 3, 'total' => 100], ['franchise_id' => $quiet->id]);
+            // Desk audit 11-30: Workiz's Team is who did it, as Period reads it, not EzBizi's own link (Everdoors' techs were "Unassigned").
+            $team = $job('8', 'Done', 'Chimney Sweep', null, [$ron]);
+            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $team->id, 'remote_id' => 'W8', 'serial_id' => '908', 'status' => 'Done',
+                'booked_at' => '2026-11-01 09:00:00', 'scheduled_for' => '2026-11-10 17:00:00', 'closed_at' => '2026-11-10 18:00:00',
+                'payload' => ['JobTotalPrice' => 80, 'Team' => [['id' => 7, 'Name' => 'Dee']]], 'synced_at' => now()]);
             // Not counted: before the dates, and not done.
             $job('4', 'Done', 'Chimney Sweep', '2026-11-01 15:00:00', [$ron]);
             $job('5', 'Canceled', 'Chimney Sweep', '2026-11-10 15:00:00', [$ron]);
@@ -87,8 +92,10 @@ class TechnicianReportTest extends TestCase
         $this->assertSame(['tech' => 'Eve', 'jobs' => 1, 'eta_missed' => null, 'close_missed' => 0, 'inspection_missed' => null, 'photos_missed' => 0], $checks['Eve']);
 
         $report = collect($as->getJson('/api/v1/reports/technicians'.$dates)->assertOk()->json('data.rows'))->keyBy('tech');
-        $this->assertSame([60000, 1, 0], [$report['Ron']['revenue_minor'], $report['Ron']['complaints'], $report['Ron']['redo']]);
-        $this->assertSame([29000, 1, 1], [$report['Sam']['revenue_minor'], $report['Sam']['complaints'], $report['Sam']['redo']]);
+        // The job Ron and Sam shared ($200) is split between them, as Period splits it.
+        $this->assertSame([50000, 1, 0], [$report['Ron']['revenue_minor'], $report['Ron']['complaints'], $report['Ron']['redo']]);
+        $this->assertSame([19000, 1, 1], [$report['Sam']['revenue_minor'], $report['Sam']['complaints'], $report['Sam']['redo']]);
+        $this->assertSame([1, 8000], [$report['Dee']['jobs'], $report['Dee']['revenue_minor']]);
 
         // The jobs behind one cell.
         $this->assertSame(['2'], collect($as->getJson('/api/v1/reports/tech-checks'.$dates.'&tech=Ron&check=eta')->assertOk()->json('data.rows'))->pluck('number')->all());
