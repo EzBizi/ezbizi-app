@@ -13,6 +13,10 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0676', date: '30 Nov 2026', items: [
+      'Leads › Manage › Phone lines: each RingCentral account shows its last run, calls filed today, or "Rate-limited until HH:MM"; admins are alerted when an account files nothing for 2 business hours while others do',
+      'RingCentral: an account that is paused no longer stops the other accounts from being read',
+    ]),
     VersionRelease(version: '0.0.0675', date: '30 Nov 2026', items: [
       'Task Board: long-press anywhere on a task to drag it',
       'Task Board: a Refresh button, and the board re-reads right after your change so automation moves show at once',
@@ -21,13 +25,9 @@ class VersionHistory {
       'Task Board: updates brought over from Monday show their real author instead of "Somebody"',
       'Task Board: copy and paste inside an open cell work again',
       'Reviews: EzBizi never replaces a Google review reply that someone else already posted',
-    ]),
-    VersionRelease(version: '0.0.0674', date: '30 Nov 2026', items: [
-      'Automations: rules triggered by something happening (a status change, a new lead, a call) now run within seconds instead of at the next minute',
+      'Workiz: administrators get an alert when the Workiz web login expires, with how to sign in again',
       'Roles & permissions: inboxes, inspections, phone lines and invitable roles have a search box, Select all and an "N of M selected" count',
       'Roles & permissions: "Who has it" opens the full list of everyone holding the role, with search',
-    ]),
-    VersionRelease(version: '0.0.0673', date: '30 Nov 2026', items: [
       'Reviews: replies now reach Google listings that Google moved to a new location ID, such as after a re-verification',
       'Leaderboard: no longer crashes when there is no earlier period to compare against',
       'Leads: a call filed late, for example after a phone-system outage, no longer sends "not booked" or complaint alerts a day after the call',
