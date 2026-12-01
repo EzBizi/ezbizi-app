@@ -370,6 +370,7 @@ class StaffSuggestionsTest extends TestCase
         $this->assertFalse($popups[0]['update']);
         $this->assertTrue($popups[1]['update']);
         $this->assertSame('EzBizi', $popups[1]['sender']);
+        $this->assertSame('Going in soon.', $popups[0]['note'], 'the whole note, to copy');
     }
 
     public function test_denying_clears_the_progress(): void

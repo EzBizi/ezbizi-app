@@ -5,6 +5,7 @@ import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/core/timestamps.dart';
 import 'package:ezbizi_client/widgets/alert_popup.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -137,6 +138,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Storm coming in.'), findsOneWidget);
   });
+
+  // Bar 01a23351, "make it so u can copy the text from the pop ups": the
+  // words are selectable, and Copy takes all of them: an alert's whole
+  // message, and a suggestion's whole note that the 250-character title cut.
+  testWidgets('a pop-up copies everything it says', (tester) async {
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final server = _Server();
+    final popups = await _pump(tester, server);
+    final note = 'Register at https://dashboard.stripe.com/register with the '
+        'office email, then ${'add the bank details. ' * 12}Done.';
+
+    popups.show(_context(tester), [
+      {
+        ..._alert('a-1', 'Your suggestion was approved: Stripe. Register at…'),
+        'sender': 'EzBizi',
+        'suggestion_id': 's-1',
+        'note': note,
+      },
+      {
+        ..._alert('a-2', 'Call the bank…'),
+        'message': 'Call the bank before noon and ask for Ana.',
+      },
+    ], formats: DisplayFormats.fallback);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SelectionArea), findsOneWidget);
+    expect(find.byKey(const Key('alert-popup-note')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('alert-copy')));
+    await tester.pump();
+    expect(copied.single, endsWith(note));
+    expect(copied.single, startsWith('Your suggestion was approved: Stripe.'));
+
+    await tester.tap(find.byKey(const Key('alert-dismiss')));
+    await tester.pumpAndSettle();
+    // The alert's whole message, not its cut title.
+    expect(find.text('Call the bank before noon and ask for Ana.'), findsOne);
+    expect(find.byKey(const Key('alert-popup-note')), findsNothing);
+    await tester.tap(find.byKey(const Key('alert-copy')));
+    await tester.pump();
+    expect(copied.last, 'Call the bank before noon and ask for Ana.');
+  });
+
 }
 
 Map<String, dynamic> _alert(String id, String message) => {
