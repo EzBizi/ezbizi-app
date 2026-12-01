@@ -61,6 +61,17 @@ class HrTask extends Model implements HoldsPersonalData
         ];
     }
 
+    /** `[]` drops a step about them; on someone else's step only their name as assignee or finisher is blanked. */
+    public function personalDataToErase(Model $subject): array
+    {
+        if ($this->user_id === $subject->getKey()) {
+            return [];
+        }
+
+        return array_values(array_filter(['assignee_user_id', 'completed_by_user_id'],
+            fn ($c) => $this->{$c} === $subject->getKey()));
+    }
+
     public static function personalDataAbout(Model $subject): ?Builder
     {
         return $subject instanceof User
