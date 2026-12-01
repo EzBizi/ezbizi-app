@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
+      'When EzBizi opens a complaint, the job it is about gets the Complaint tag, in EzBizi and Workiz',
       'Human Resources: a person record now opens with a photo band and a Vitals column (contact, hire date and time with the company, manager, team), with every section as a card',
       'Human Resources: new My Info tab where everyone sees their own record and keeps their emergency contacts and photo up to date',
       'Human Resources: new Org chart under People, a top-down tree with search, branch filter, zoom and who owns what. It replaces the Company tab',
