@@ -13,7 +13,7 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0689', date: '1 Dec 2026', items: [
+    VersionRelease(version: '0.0.0689', date: '1 Dec 2026', deployed: '2026-12-01 22:01', items: [
       'EzChat: a voice note no longer grays the chat; one bad message shows Could not show this message; EzChat now reports its errors',
       'Pop-ups: select any text, or press Copy to copy all of it, including the full approval note of a suggestion',
       'AI Assistance › Ask EzBizi (Merav, Eve and administrators): ask how EzBizi works, attach pictures, and get answers that point to the screen they are about. Make this a suggestion turns a conversation into a suggestion, and its progress stays beside the chat',
