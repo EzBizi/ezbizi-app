@@ -122,6 +122,16 @@ final class RingCentralLeadCalls
         }
 
         $times = array_map(fn ($c) => CarbonImmutable::parse((string) $c['started_at']), $calls);
+        // A leg of the same caller's call that somebody answered, within a
+        // minute either side; every read covers 3 hours, so both legs are in it (desk 12-01).
+        foreach ($calls as $i => $c) {
+            foreach ($calls as $j => $o) {
+                if ($i !== $j && ! self::outbound($o) && self::ten(self::customerNumber($o)) === self::ten(self::customerNumber($c))
+                    && ((int) ($o['talk_seconds'] ?? 0) > 0 || ($o['answered_by'] ?? null) !== null) && abs($times[$i]->diffInSeconds($times[$j])) <= 60) {
+                    $calls[$i]['answered_leg'] = true;
+                }
+            }
+        }
         $ls = $this->lsCalls(min($times), max($times));
         $have = LeadConversation::query()
             ->whereIn('remote_id', array_map(fn ($c) => 'rc_'.$c['id'], $calls))
@@ -336,7 +346,8 @@ final class RingCentralLeadCalls
             return;
         }
         \Illuminate\Support\Facades\Cache::forget($key);
-        RingCentralLeadCalls::firstMissedThisHour($lead) && $this->events->emitAfterCommit('lead.missed_call', $lead, ['after' => self::missed($lead, self::line($call, $lineNames), $at)]);
+        // file() marks a caller's answered leg within a minute either side (desk 12-01).
+        empty($call['answered_leg']) && RingCentralLeadCalls::firstMissedThisHour($lead) && $this->events->emitAfterCommit('lead.missed_call', $lead, ['after' => self::missed($lead, self::line($call, $lineNames), $at)]);
     }
 
     /**

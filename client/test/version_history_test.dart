@@ -74,6 +74,7 @@ void main() {
     final numbers = [for (final v in versions) int.parse(v.split('.').last)]
       ..sort();
     const neverBuilt = <int>{
+      685, // precheck failed on the Fleet tour's retired General steps; folded into 0686
       609, // stopped before its precheck finished and folded into 0.0.0610
       // (one release running, one waiting). Its note shipped in 0.0.0610.
       492, // pinned at 44a9eada and stopped in its backend gate: pto.allow_negative
