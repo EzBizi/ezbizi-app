@@ -87,7 +87,7 @@ const Map<String, Tour> adminTours = {
       ),
     ],
   ),
-  'monitoring/Activity': Tour(
+  'monitoring/Activity/Team activity': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -97,7 +97,7 @@ const Map<String, Tour> adminTours = {
       ),
     ],
   ),
-  'monitoring/API activity': Tour(
+  'monitoring/Activity/API activity': Tour(
     version: 1,
     steps: [
       TourStep(
