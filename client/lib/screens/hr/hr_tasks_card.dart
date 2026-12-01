@@ -369,9 +369,23 @@ class HrMyTasksCard extends StatefulWidget {
 
 class _HrMyTasksCardState extends State<HrMyTasksCard> {
   List<Map<String, dynamic>>? _tasks;
+
+  /// Change requests waiting on my approval (spec #6/#7). A reader who
+  /// approves nothing gets none (or a refusal, treated as none).
+  List<Map<String, dynamic>> _approvals = const [];
   String? _error;
   bool _busy = false;
   String _query = '';
+
+  /// The approval whose Deny is open, and its reason.
+  String? _denying;
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -380,26 +394,171 @@ class _HrMyTasksCardState extends State<HrMyTasksCard> {
   }
 
   Future<void> _load() async {
-    final r = await widget.api.get('/hr/tasks/mine');
+    final results = await Future.wait([
+      widget.api.get('/hr/tasks/mine'),
+      widget.api.get('/hr/approvals/mine'),
+    ]);
     if (!mounted) return;
+    final r = results[0];
+    final a = results[1];
     setState(() {
       _busy = false;
+      _denying = null;
       _tasks = r.ok ? _list(r.data) : const [];
+      _approvals = a.ok ? _list(a.data) : const [];
       _error = r.ok ? null : r.message;
     });
+  }
+
+  Future<void> _decide(Map<String, dynamic> c, bool approve) async {
+    setState(() => _busy = true);
+    final r = approve
+        ? await widget.api.post('/hr/approvals/${c['id']}/approve', const {})
+        : await widget.api.post('/hr/approvals/${c['id']}/deny', {
+            'reason': _reason.text.trim(),
+          });
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() {
+        _busy = false;
+        _error = r.message;
+      });
+      return;
+    }
+    _reason.clear();
+    await _load();
+  }
+
+  /// "Old → new", one line, from the request's current and value.
+  static String _change(Map<String, dynamic> c) {
+    String flat(Object? v) => v is Map
+        ? [
+            for (final e in v.values)
+              if (e != null && '$e'.trim().isNotEmpty) '$e',
+          ].join(', ')
+        : '${v ?? ''}';
+    final now = flat(c['current']);
+    final next = flat(c['value']);
+    return now.isEmpty ? next : '$now → $next';
+  }
+
+  Widget _approvalRow(BuildContext context, Map<String, dynamic> c) {
+    final theme = Theme.of(context);
+    final id = '${c['id']}';
+    final denying = _denying == id;
+    return Container(
+      key: ValueKey('hr-approval-$id'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Tag('Change'),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '${c['person'] ?? ''}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      TextSpan(text: ' · ${c['summary'] ?? ''}'),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton.filledTonal(
+                key: ValueKey('hr-approve-$id'),
+                tooltip: 'Approve',
+                onPressed: _busy ? null : () => _decide(c, true),
+                icon: const Icon(Icons.check),
+              ),
+              const SizedBox(width: 4),
+              IconButton.outlined(
+                key: ValueKey('hr-deny-$id'),
+                tooltip: 'Deny',
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _denying = denying ? null : id),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
+          if (_change(c).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_change(c), style: theme.textTheme.bodySmall),
+            ),
+          if ((c['note'] as String?)?.isNotEmpty ?? false)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '"${c['note']}"',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            ),
+          if (denying) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: ValueKey('hr-deny-reason-$id'),
+                    controller: _reason,
+                    decoration: const InputDecoration(
+                      labelText: 'Why not? (they will see this)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: ValueKey('hr-deny-send-$id'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: theme.colorScheme.error,
+                  ),
+                  onPressed: _busy ? null : () => _decide(c, false),
+                  child: const Text('Deny'),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tasks = _tasks;
-    // Nothing given to me and nothing wrong: no card at all.
-    if (tasks == null || (tasks.isEmpty && _error == null)) {
+    // Nothing waiting and nothing wrong: no card at all.
+    if (tasks == null ||
+        (tasks.isEmpty && _approvals.isEmpty && _error == null)) {
       return const SizedBox.shrink();
     }
     final shown = [
       for (final t in tasks)
         if (_matches(t, _query)) t,
     ];
+    final approvals = [
+      for (final c in _approvals)
+        if (_query.isEmpty ||
+            '${c['person']} ${c['summary']}'.toLowerCase().contains(
+              _query.toLowerCase(),
+            ))
+          c,
+    ];
+    final count = tasks.length + _approvals.length;
     return Card(
       key: const ValueKey('hr-my-tasks'),
       child: Padding(
@@ -408,14 +567,14 @@ class _HrMyTasksCardState extends State<HrMyTasksCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Waiting on me · ${tasks.length}',
+              'Waiting on me · $count',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
               ErrorNote(_error!),
             ],
-            if (tasks.length > 1) ...[
+            if (count > 1) ...[
               const SizedBox(height: 8),
               ListSearch(
                 key: const ValueKey('hr-my-tasks-search'),
@@ -423,6 +582,8 @@ class _HrMyTasksCardState extends State<HrMyTasksCard> {
                 onChanged: (v) => setState(() => _query = v.trim()),
               ),
             ],
+            // Approvals first: somebody else is waiting on them.
+            for (final c in approvals) _approvalRow(context, c),
             for (final t in shown)
               _taskRow(
                 context,
