@@ -1,7 +1,10 @@
 import '../widgets/module_page_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../core/api_client.dart';
+import '../core/deep_links.dart';
+import '../core/module_screens.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/async_body.dart';
@@ -107,10 +110,28 @@ class _InventoryScreenState extends State<InventoryScreen> {
   /// `_tab` indexes THIS list, so a role without Stock opens on whatever it
   /// does hold rather than on a pane it may not see — the default falls out of
   /// the filtering instead of being a second rule that can disagree with it.
-  List<(String, String, IconData, Widget Function(bool))> get _tabs => [
-    for (final tab in _declaredTabs)
-      if (_mayOpen(tab.$1)) tab,
-  ];
+  List<(String, String, IconData, Widget Function(bool))> get _tabs {
+    // Modules drawn inside Inventory (Fleet, Jose 2026-12-01), each behind its
+    // OWN grant: a role holding Fleet and not Inventory sees that chip alone.
+    // Placed after Orders, as design 218 draws it.
+    final children = <(String, String, IconData, Widget Function(bool))>[
+      for (final module in widget.session.me?.reachableModules ?? const [])
+        if (module.parent == 'inventory')
+          if (moduleScreens[module.key] case final screen?)
+            (
+              module.key,
+              module.label,
+              screen.icon,
+              (bool _) => screen.build(widget.api, widget.session),
+            ),
+    ];
+    return [
+      for (final tab in _declaredTabs) ...[
+        if (_mayOpen(tab.$1)) tab,
+        if (tab.$1 == 'orders') ...children,
+      ],
+    ];
+  }
 
   /// An absent `/me` answers NO. "I do not know yet" draws nothing, never
   /// everything.
@@ -134,6 +155,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
       _tab = index;
       _shown.add(index);
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    DeepLinks.childTab.addListener(_takeChildTab);
+    _takeChildTab();
+  }
+
+  @override
+  void dispose() {
+    DeepLinks.childTab.removeListener(_takeChildTab);
+    super.dispose();
+  }
+
+  /// Opened by a child module's own key: land on that chip.
+  void _takeChildTab() {
+    final key = DeepLinks.childTab.value;
+    if (key == null) return;
+    final at = _tabs.indexWhere((t) => t.$1 == key);
+    if (at == -1) return;
+    DeepLinks.childTab.value = null;
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      _select(at);
+    } else {
+      _tab = at;
+      _shown.add(at);
+    }
   }
 
   void _select(int tab) => setState(() {

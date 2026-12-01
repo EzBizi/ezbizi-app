@@ -200,7 +200,7 @@ const Map<String, Tour> reportsTours = {
       ),
     ],
   ),
-  'reports/Marketing Reports': Tour(
+  'reports/All channels': Tour(
     version: 1,
     steps: [
       TourStep(

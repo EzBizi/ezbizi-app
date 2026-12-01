@@ -360,13 +360,13 @@ void main() {
     await _pumpScreenTab(tester, permissions: const ['training.view']);
 
     expect(find.text('Learn'), findsOneWidget);
-    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Progress'), findsNothing);
   });
 
-  testWidgets('a monitor sees the real Dashboard, not the Coming Soon placeholder', (tester) async {
+  testWidgets('a monitor sees the real Progress tab, not the Coming Soon placeholder', (tester) async {
     await _pumpScreenTab(tester, permissions: const ['training.view', 'training.monitor']);
 
-    await tester.tap(find.text('Dashboard'));
+    await tester.tap(find.text('Progress'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Coming'), findsNothing);

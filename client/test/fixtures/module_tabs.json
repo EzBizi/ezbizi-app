@@ -251,19 +251,24 @@
             }
         },
         "fleet_management": {
-            "label": "Fleet Management",
-            "parent": null,
+            "label": "Fleet",
+            "parent": "inventory",
             "tabs": [
-                "General",
-                "Vehicles"
+                "Vehicles",
+                "Assignments",
+                "Service"
             ],
             "grants": {
-                "General": [
-                    "fleet_management.general.view",
-                    "fleet_management.view"
-                ],
                 "Vehicles": [
                     "fleet_management.vehicles.view",
+                    "fleet_management.view"
+                ],
+                "Assignments": [
+                    "fleet_management.assignments.view",
+                    "fleet_management.view"
+                ],
+                "Service": [
+                    "fleet_management.service.view",
                     "fleet_management.view"
                 ]
             }
@@ -275,7 +280,7 @@
         },
         "guidelines": {
             "label": "Guidelines",
-            "parent": null,
+            "parent": "training",
             "tabs": [
                 "Guidelines",
                 "Settings"
@@ -807,6 +812,14 @@
                 "Complete",
                 "Settings"
             ],
+            "within": {
+                "Unscheduled": "Board",
+                "Ready to Schedule": "Board",
+                "Scheduled": "Board",
+                "In Progress": "Board",
+                "Done Waiting Payment": "Board",
+                "Complete": "Board"
+            },
             "grants": {
                 "Dashboard": [
                     "jobs.view",
@@ -861,34 +874,40 @@
                 "Report Builder",
                 "Performance",
                 "Scoring",
-                "Marketing Reports",
+                "Tech report",
+                "AI checks",
+                "All channels",
                 "Meta",
                 "Thumbtack",
                 "Overview",
                 "Cancelled",
                 "Pending",
                 "Estimates",
-                "Tasks",
-                "Complaints",
                 "Dispatch",
+                "Tasks",
+                "Workspace",
+                "Complaints",
                 "Accounting weekly",
-                "Recruiting",
-                "Tech report",
-                "AI checks",
-                "Workspace"
+                "Recruiting"
             ],
             "within": {
+                "Performance": "Team",
+                "Scoring": "Team",
+                "Tech report": "Team",
+                "AI checks": "Team",
+                "All channels": "Marketing",
+                "Meta": "Marketing",
+                "Thumbtack": "Marketing",
                 "Overview": "Jobs",
                 "Cancelled": "Jobs",
                 "Pending": "Jobs",
                 "Estimates": "Jobs",
-                "Tasks": "Office",
-                "Complaints": "Office",
                 "Dispatch": "Office",
+                "Tasks": "Office",
+                "Workspace": "Office",
+                "Complaints": "Office",
                 "Accounting weekly": "Office",
-                "Recruiting": "Office",
-                "Tech report": "Technicians",
-                "AI checks": "Technicians"
+                "Recruiting": "Office"
             },
             "grants": {
                 "Reports": [
@@ -908,7 +927,15 @@
                     "reports.scoring.view",
                     "reports.view"
                 ],
-                "Marketing Reports": [
+                "Tech report": [
+                    "reports.techs.view",
+                    "reports.view"
+                ],
+                "AI checks": [
+                    "reports.tech_checks.view",
+                    "reports.view"
+                ],
+                "All channels": [
                     "profit_loss.view",
                     "reports.marketing.view",
                     "reports.view"
@@ -937,16 +964,20 @@
                     "reports.estimates.view",
                     "reports.view"
                 ],
+                "Dispatch": [
+                    "reports.dispatch.view",
+                    "reports.view"
+                ],
                 "Tasks": [
                     "reports.tasks.view",
                     "reports.view"
                 ],
+                "Workspace": [
+                    "reports.view",
+                    "reports.workspace.view"
+                ],
                 "Complaints": [
                     "reports.complaints.view",
-                    "reports.view"
-                ],
-                "Dispatch": [
-                    "reports.dispatch.view",
                     "reports.view"
                 ],
                 "Accounting weekly": [
@@ -956,18 +987,6 @@
                 "Recruiting": [
                     "reports.recruiting.view",
                     "reports.view"
-                ],
-                "Tech report": [
-                    "reports.techs.view",
-                    "reports.view"
-                ],
-                "AI checks": [
-                    "reports.tech_checks.view",
-                    "reports.view"
-                ],
-                "Workspace": [
-                    "reports.view",
-                    "reports.workspace.view"
                 ]
             }
         },
@@ -1053,18 +1072,25 @@
             "tabs": []
         },
         "training": {
-            "label": "Training",
+            "label": "Knowledge",
             "parent": null,
             "tabs": [
                 "Learn",
-                "Dashboard",
+                "Library",
+                "Progress",
                 "Settings"
             ],
             "grants": {
                 "Learn": [
                     "training.view"
                 ],
-                "Dashboard": [
+                "Library": [
+                    "ai_assistance.library.view",
+                    "ai_assistance.view",
+                    "training.library.view",
+                    "training.view"
+                ],
+                "Progress": [
                     "training.monitor",
                     "training.view"
                 ],
@@ -1223,11 +1249,12 @@
         "financials.settings.view",
         "financials.view",
         "fleet_management.assign",
+        "fleet_management.assignments.view",
         "fleet_management.create",
         "fleet_management.delete",
         "fleet_management.edit",
         "fleet_management.financials",
-        "fleet_management.general.view",
+        "fleet_management.service.view",
         "fleet_management.vehicles.view",
         "fleet_management.view",
         "franchises.create",
@@ -1428,6 +1455,7 @@
         "time_clock.lock_screen_skip",
         "time_clock.view",
         "training.assign",
+        "training.library.view",
         "training.manage",
         "training.monitor",
         "training.view",
