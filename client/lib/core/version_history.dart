@@ -25,6 +25,7 @@ class VersionHistory {
       'Reviews: the Location filter picks several locations at once, with search, Select all and Clear, and remembers your choice',
       'Reports: a zero-dollar job in done pending approval counts as a Workiz duplicate only when the same client has another job in the company. EverDoors Free Estimates now count as jobs created (November: 499 becomes 722); A-1 November: +12',
       'Reports › Jobs: Without duplicates can be turned off per company in Settings (off for EverDoors). Tapping it shows how it is counted: the sum, the rule, and each left-out job beside the job it copies',
+      'Monitoring › Files: send a file to the PC of someone. It lands on their Desktop or in the folder you are browsing and never overwrites anything; programs and scripts are refused, and they get a notice saying who sent it. Needs the new Send files to desktops permission',
       'Monitoring is grouped into Devices, Cameras and Activity; the old Map tab is now Floor plan under Devices. The Field Map is now called Live map',
       'Payroll is now one tab, in Work Hours: Weekly run and People and rates. The HR Payroll table moved there',
       'Financials: Profit and Loss moved here from Reports, and Lead source results is now called Results',
