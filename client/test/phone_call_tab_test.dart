@@ -135,7 +135,7 @@ void main() {
       ],
     );
 
-    expect(find.textContaining('to Naples line'), findsOneWidget);
+    expect(find.textContaining('555-0142 (Naples line)'), findsOneWidget);
     expect(find.textContaining('(203) 555-0143'), findsOneWidget);
   });
 

@@ -602,10 +602,15 @@ class CallRow {
   /// (Bar, 12-01: which of our numbers the client called).
   final String? numberLabel;
   String? get ourLine {
-    final label = numberLabel?.trim() ?? '';
     final mine = inbound ? to : from;
-    if (label.isNotEmpty && label != mine) return label;
-    return mine.startsWith('+') ? formatPhoneNumber(mine) : null;
+    if (!mine.startsWith('+')) return null;
+    final number = formatPhoneNumber(mine);
+    // The number always (that is what was asked for); the line's name after
+    // it when it has one — on prod lines are often named for a person.
+    final label = numberLabel?.trim() ?? '';
+    final named = label.isNotEmpty && label != mine && label != number &&
+        !RegExp(r'^[\d\s()+-]+$').hasMatch(label);
+    return named ? '$number ($label)' : number;
   }
 
   /// What the caller pressed in the menu, and any extension they typed.
