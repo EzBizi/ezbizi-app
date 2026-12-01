@@ -2518,130 +2518,6 @@ class ModuleServiceProvider extends ServiceProvider
                 ],
             ),
 
-            /*
-             * Fleet Management — vehicles (owned or rented), keys, insurance,
-             * service, and money. The tab is one list with filters; ledgers hang
-             * off the vehicle rather than becoming destinations of their own.
-             *
-             * Extra actions beyond CRUD:
-             *   assign     — hand keys over / take them back
-             *   financials — see and change amounts and payments
-             *
-             * Service visits travel with `edit`. Amounts never travel with it.
-             *
-             * insurance_expiring / service_due stay unraised — no sweep in this
-             * plan. ModuleRegistryTest holds that claim to the source.
-             */
-            new ModuleDefinition(
-                key: 'fleet_management',
-                label: 'Fleet Management',
-                auditExemptBecause: 'NOT AUDITED. A create, edit or delete here leaves no '
-                    .'audit_events row, so there is no record of who changed what or when. '
-                    .'This states a defect, not a decision, and it is not permission to stay '
-                    .'this way — see TODO #35 for how to close it and delete this line.',
-                actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'assign', 'financials'],
-                // General is the module's dashboard (Mia, 2026-10-02), opened
-                // first; Vehicles is the register. Granted to every role that
-                // held Fleet by 2026_10_02_300000_grant_general_tabs.
-                tabs: [
-                    new TabDefinition('general', 'General'),
-                    new TabDefinition('vehicles', 'Vehicles'),
-                ],
-                actionLabels: [
-                    'assign' => 'Hand over vehicles and keys',
-                    'financials' => 'See vehicle costs (payments, insurance)',
-                ],
-                subject: new AutomationSubject(Vehicle::class, 'Vehicle'),
-                triggers: [
-                    new TriggerDefinition(
-                        key: 'vehicle.created',
-                        label: 'Vehicle added',
-                        description: 'A vehicle was added to the fleet.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.updated',
-                        label: 'Vehicle updated',
-                        description: 'Identity, franchise, odometer or next-due was saved. A '
-                            .'change of status, assignment, or a ledger does NOT raise this — '
-                            .'those have their own events.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.status_changed',
-                        label: 'Status changed',
-                        description: 'A vehicle moved from one status to another. It carries '
-                            .'the old status as well as the new one.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.assigned',
-                        label: 'Keys handed over',
-                        description: 'Somebody was given the keys to a vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.unassigned',
-                        label: 'Keys taken back',
-                        description: 'The open assignment ended and nobody holds the keys.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.ownership_started',
-                        label: 'Ownership period started',
-                        description: 'A new owned or rented period opened on the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.insurance_started',
-                        label: 'Insurance policy started',
-                        description: 'A new insurance policy period opened on the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.service_logged',
-                        label: 'Service logged',
-                        description: 'A service visit was saved against the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.payment_recorded',
-                        label: 'Payment recorded',
-                        description: 'A payment was recorded against the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.insurance_expiring',
-                        label: 'Insurance expiring',
-                        description: 'An open policy expires inside thirty days. No sweep '
-                            .'raises this yet.',
-                        isRaised: false,
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.service_due',
-                        label: 'Service due',
-                        description: 'Next-due date or mileage was crossed. No sweep raises '
-                            .'this yet.',
-                        isRaised: false,
-                    ),
-                ],
-                automationActions: [
-                    new ActionDefinition(
-                        key: 'vehicle.assign_to_user',
-                        label: 'Assign it to somebody',
-                        description: 'Hands the keys to a person who works in the vehicle’s '
-                            .'company.',
-                    ),
-                    new ActionDefinition(
-                        key: 'vehicle.unassign',
-                        label: 'Take the keys back',
-                        description: 'Ends the open assignment so nobody holds the keys.',
-                    ),
-                    new ActionDefinition(
-                        key: 'vehicle.change_status',
-                        label: 'Change the status',
-                        description: 'Moves a vehicle to a different status. Sold and returned '
-                            .'close the open ownership period, the same way a person saving would.',
-                    ),
-                    new ActionDefinition(
-                        key: 'vehicle.update_field',
-                        label: 'Update a field',
-                        description: 'Sets one non-money field on the vehicle that triggered '
-                            .'the rule: plate, colour, odometer, or next-due.',
-                    ),
-                ],
-            ),
 
             /*
              * Task Board (Jose, 2026-10-13, UI queue 80) — one board for every
@@ -3057,6 +2933,134 @@ class ModuleServiceProvider extends ServiceProvider
                         description: 'On-hand at a visible location is at or below the reorder '
                             .'point. No sweep raises this yet.',
                         isRaised: false,
+                    ),
+                ],
+            ),
+
+            /*
+             * Fleet Management — vehicles (owned or rented), keys, insurance,
+             * service, and money. The tab is one list with filters; ledgers hang
+             * off the vehicle rather than becoming destinations of their own.
+             *
+             * Extra actions beyond CRUD:
+             *   assign     — hand keys over / take them back
+             *   financials — see and change amounts and payments
+             *
+             * Service visits travel with `edit`. Amounts never travel with it.
+             *
+             * insurance_expiring / service_due stay unraised — no sweep in this
+             * plan. ModuleRegistryTest holds that claim to the source.
+             */
+            new ModuleDefinition(
+                key: 'fleet_management',
+                label: 'Fleet Management',
+                // Drawn as the Fleet chip inside Inventory (Jose, 2026-12-01).
+                // Declared after Inventory: the registry wants the parent first.
+                parent: 'inventory',
+                auditExemptBecause: 'NOT AUDITED. A create, edit or delete here leaves no '
+                    .'audit_events row, so there is no record of who changed what or when. '
+                    .'This states a defect, not a decision, and it is not permission to stay '
+                    .'this way — see TODO #35 for how to close it and delete this line.',
+                actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'assign', 'financials'],
+                // General is the module's dashboard (Mia, 2026-10-02), opened
+                // first; Vehicles is the register. Granted to every role that
+                // held Fleet by 2026_10_02_300000_grant_general_tabs.
+                tabs: [
+                    new TabDefinition('general', 'General'),
+                    new TabDefinition('vehicles', 'Vehicles'),
+                ],
+                actionLabels: [
+                    'assign' => 'Hand over vehicles and keys',
+                    'financials' => 'See vehicle costs (payments, insurance)',
+                ],
+                subject: new AutomationSubject(Vehicle::class, 'Vehicle'),
+                triggers: [
+                    new TriggerDefinition(
+                        key: 'vehicle.created',
+                        label: 'Vehicle added',
+                        description: 'A vehicle was added to the fleet.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.updated',
+                        label: 'Vehicle updated',
+                        description: 'Identity, franchise, odometer or next-due was saved. A '
+                            .'change of status, assignment, or a ledger does NOT raise this — '
+                            .'those have their own events.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.status_changed',
+                        label: 'Status changed',
+                        description: 'A vehicle moved from one status to another. It carries '
+                            .'the old status as well as the new one.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.assigned',
+                        label: 'Keys handed over',
+                        description: 'Somebody was given the keys to a vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.unassigned',
+                        label: 'Keys taken back',
+                        description: 'The open assignment ended and nobody holds the keys.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.ownership_started',
+                        label: 'Ownership period started',
+                        description: 'A new owned or rented period opened on the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.insurance_started',
+                        label: 'Insurance policy started',
+                        description: 'A new insurance policy period opened on the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.service_logged',
+                        label: 'Service logged',
+                        description: 'A service visit was saved against the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.payment_recorded',
+                        label: 'Payment recorded',
+                        description: 'A payment was recorded against the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.insurance_expiring',
+                        label: 'Insurance expiring',
+                        description: 'An open policy expires inside thirty days. No sweep '
+                            .'raises this yet.',
+                        isRaised: false,
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.service_due',
+                        label: 'Service due',
+                        description: 'Next-due date or mileage was crossed. No sweep raises '
+                            .'this yet.',
+                        isRaised: false,
+                    ),
+                ],
+                automationActions: [
+                    new ActionDefinition(
+                        key: 'vehicle.assign_to_user',
+                        label: 'Assign it to somebody',
+                        description: 'Hands the keys to a person who works in the vehicle’s '
+                            .'company.',
+                    ),
+                    new ActionDefinition(
+                        key: 'vehicle.unassign',
+                        label: 'Take the keys back',
+                        description: 'Ends the open assignment so nobody holds the keys.',
+                    ),
+                    new ActionDefinition(
+                        key: 'vehicle.change_status',
+                        label: 'Change the status',
+                        description: 'Moves a vehicle to a different status. Sold and returned '
+                            .'close the open ownership period, the same way a person saving would.',
+                    ),
+                    new ActionDefinition(
+                        key: 'vehicle.update_field',
+                        label: 'Update a field',
+                        description: 'Sets one non-money field on the vehicle that triggered '
+                            .'the rule: plate, colour, odometer, or next-due.',
                     ),
                 ],
             ),

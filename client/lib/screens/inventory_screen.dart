@@ -2,6 +2,7 @@ import '../widgets/module_page_header.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/module_screens.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
 import '../widgets/async_body.dart';
@@ -110,6 +111,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
   List<(String, String, IconData, Widget Function(bool))> get _tabs => [
     for (final tab in _declaredTabs)
       if (_mayOpen(tab.$1)) tab,
+    // Modules drawn inside Inventory (Fleet, Jose 2026-12-01), each behind its
+    // OWN grant: a role holding Fleet and not Inventory sees this chip alone.
+    for (final module in widget.session.me?.reachableModules ?? const [])
+      if (module.parent == 'inventory')
+        if (moduleScreens[module.key] case final screen?)
+          (
+            module.key,
+            module.label,
+            screen.icon,
+            (bool _) => screen.build(widget.api, widget.session),
+          ),
   ];
 
   /// An absent `/me` answers NO. "I do not know yet" draws nothing, never

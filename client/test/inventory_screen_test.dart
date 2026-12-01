@@ -276,6 +276,40 @@ void main() {
     expect(find.text('Zed Farcustomer'), findsOneWidget);
   });
 
+  testWidgets('a role with Fleet and no Inventory tab sees only the Fleet chip', (
+    tester,
+  ) async {
+    // Jose 2026-12-01: Fleet Management lives inside Inventory. Triplex's
+    // "Lead Accounting" holds fleet_management.view and no inventory.*.
+    await _pumpScreen(
+      tester,
+      permissions: const ['fleet_management.view'],
+      me: {
+        'modules': [
+          {
+            'key': 'inventory',
+            'label': 'Inventory',
+            'available': true,
+            'reachable': false,
+          },
+          {
+            'key': 'fleet_management',
+            'label': 'Fleet Management',
+            'parent': 'inventory',
+            'available': true,
+            'reachable': true,
+          },
+        ],
+      },
+      stayOnGeneral: true,
+    );
+
+    expect(find.text('Fleet Management'), findsWidgets);
+    expect(find.text('Stock'), findsNothing);
+    expect(find.text('Items'), findsNothing);
+    expect(find.text('No inventory tabs have been granted to your role.'), findsNothing);
+  });
+
   testWidgets('Receive posts and Stock qty updates', (tester) async {
     var received = 0;
     Map<String, dynamic>? posted;

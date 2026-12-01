@@ -252,7 +252,7 @@
         },
         "fleet_management": {
             "label": "Fleet Management",
-            "parent": null,
+            "parent": "inventory",
             "tabs": [
                 "General",
                 "Vehicles"

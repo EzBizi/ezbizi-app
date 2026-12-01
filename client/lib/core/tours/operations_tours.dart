@@ -122,7 +122,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Fleet Management ─────────────────────────────────────────────────
-  'fleet_management/Vehicles': Tour(
+  'inventory/Fleet Management/Vehicles': Tour(
     version: 1,
     steps: [
       TourStep(
