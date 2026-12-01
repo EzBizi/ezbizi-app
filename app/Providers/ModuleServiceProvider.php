@@ -799,6 +799,19 @@ class ModuleServiceProvider extends ServiceProvider
                             .'keys, cards and equipment are back.',
                     ),
                     new TriggerDefinition(
+                        key: 'hr_change.requested',
+                        subjects: [\App\Models\User::class],
+                        label: 'Change requested',
+                        description: 'Somebody asked to change their own address, legal name, bank account, '
+                            .'emergency contact or something else. Carries the kind and who must approve it.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr_change.decided',
+                        subjects: [\App\Models\User::class],
+                        label: 'Change approved or refused',
+                        description: 'A change somebody asked for was approved (and written on their record) or refused.',
+                    ),
+                    new TriggerDefinition(
                         key: 'person.employment_ending',
                         subjects: [\App\Models\User::class],
                         label: 'Employment ending',

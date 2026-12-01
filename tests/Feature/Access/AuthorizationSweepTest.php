@@ -138,6 +138,7 @@ class AuthorizationSweepTest extends TestCase
         'PATCH api/v1/task-board-folders/{folder} b' => 'status 200, body carries the record',
         // By design (desk ruling 2026-11-17)
         'POST api/v1/ai-assistance/whatsapp-groups/{group}/publish b' => 'status 422, body carries the record',
+        'POST api/v1/hr/approvals/{change}/deny b' => 'HR (hr.edit) decides change requests organization-wide; the reason is required, so 422',
         // By design (desk ruling 2026-11-17)
         'POST api/v1/inspections/{inspection_definition}/publish b' => 'status 200, body carries the record',
         // By design (desk ruling 2026-11-17)
@@ -219,7 +220,7 @@ class AuthorizationSweepTest extends TestCase
     ];
 
         /** Upper bound for INCONCLUSIVE outcomes; lower it when it falls. */
-    private const INCONCLUSIVE_CEILING = 26; // measured 2026-11-17 (25); 26 on 2026-11-20: PATCH financials/markets/maps/{map} (QuickBooks) 422s on the minimal body
+    private const INCONCLUSIVE_CEILING = 27; // measured 2026-11-17 (25); 26 on 2026-11-20: PATCH financials/markets/maps/{map} (QuickBooks) 422s on the minimal body; 27 on 2026-12-01: POST hr/approvals/{change}/approve 422s because the builder writes hr_change_requests.value unencrypted (deny, same gate, proves it as (b))
 
     private array $tableToModel = [];
 

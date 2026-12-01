@@ -34,6 +34,9 @@ class HrMyInfoTest extends TestCase
         $this->assertSame($boss->id, $data['manager']['id']);
         $this->assertSame([['id' => $mine->id, 'name' => $mine->name]], $data['direct_reports']);
         $this->assertTrue($data['can_edit']['emergency_contacts']);
+        // PATCH hr/me is me/profile under My Info's name.
+        $this->signedInAs($me)->patchJson('/api/v1/hr/me', ['phone' => '5550111'])->assertOk();
+        $this->assertSame('5550111', $this->inTenant($t['org'], fn () => \App\Models\User::find($me->id)->phone));
 
         // Without HR grants somebody else's record stays shut.
         $this->signedInAs($me)->getJson("/api/v1/hr/people/{$boss->id}")->assertForbidden();
