@@ -112,6 +112,7 @@ Last updated: 2026-11-19 10:05 ET (desk)
 | 86 | **Option to hide "Without duplicates" + show how it is calculated** (Jose 12-01, Reports › Jobs on EverDoors: "Can we add an option to hide the without duplicates, loke for example we dont need it for everdoors"). Per-company setting, default on; EverDoors set OFF on prod after deploy  Also (Jose: "I also want to have it show how this number is calculated"): click opens the rule, the arithmetic and the duplicate groups (kept vs dropped, why) | Reports | ROUTED | 12-01 |
 | 87 | **Payment processor comparison: Clover, Helcim, Finix, Stripe** (Jose 12-01: "See what is best for us"). Update the 11-06 research; scored table + one recommendation; research only | Money | ROUTED | 12-01 |
 | 88 | **Suggestions 2.0: chat tab** (Jose 12-01: "a more advanced version of the Suggestion System that sort of works like we do here. With an interface and active chat where you can ask questions etc ... new tab for merav and eve and administrators only"). AI/Grok builds the backend and takes over Suggestions; UI-UX does the A/B renders first | AI/Grok + UI-UX | ROUTED | 12-01 |
+| 89 | **URGENT: right side of the app swallows clicks** (Bar suggestion 01a232af 12-01, "Fix it ASAP"): Staff bot input and Suggestions form not clickable on the right; looks like an invisible overlay app-wide. Find the hit-testing layer, fix, add a guard across main screens; own cut | UI-UX | ROUTED | 12-01 |
 
 ## Other asks from Jose (not Task Board, kept here so nothing is lost)
 
