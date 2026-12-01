@@ -51,6 +51,8 @@ class JobsReportController extends Controller
             'area' => ['nullable', 'string', 'max:191'],
             'q' => ['nullable', 'string', 'max:100'],
             'offset' => ['nullable', 'integer', 'min:0'],
+            // The left-out jobs, grouped, for the Without duplicates breakdown (Jose 12-01).
+            'breakdown' => ['nullable', 'boolean'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:5000'],
         ]);
         abort_if(CarbonImmutable::parse($q['from'])->diffInDays(CarbonImmutable::parse($q['to'])) > 92, 422, 'Choose a range of three months or less.');
@@ -68,7 +70,7 @@ class JobsReportController extends Controller
             ->orderByDesc('j.booked_at')
             ->get([
                 'e.id as ezbizi_id', 'e.number as ezbizi_number', 'j.remote_id as workiz_id', 'j.serial_id as workiz_number', 'j.v2_id', 'j.franchise_id',
-                'j.booked_at as created_at', 'j.created_at as mirrored_at', 'f.name as branch', 'f.timezone', 'j.service_area', 'j.job_type', 'j.status', 'j.created_by',
+                'j.booked_at as created_at', 'j.created_at as mirrored_at', 'f.name as branch', 'f.timezone', 'j.service_area', 'j.job_type', 'j.status', 'j.created_by', 'j.client_id',
                 DB::raw("coalesce(nullif(trim(json_unquote(json_extract(ec.payload, '$.company_name'))), ''), j.job_source) as source"),
                 DB::raw("trim(concat_ws(' ', json_unquote(json_extract(j.payload, '$.FirstName')), json_unquote(json_extract(j.payload, '$.LastName')))) as client"),
                 DB::raw("json_unquote(json_extract(j.payload, '$.Phone')) as phone"),
@@ -142,6 +144,8 @@ class JobsReportController extends Controller
             'rows' => $shown->slice((int) ($q['offset'] ?? 0), (int) ($q['limit'] ?? 200))->values(),
             'count' => $shown->count(),
             'unique' => $shown->whereNull('duplicate')->count(),
+            // Per company, Settings (Jose 12-01): false hides the Without duplicates box.
+            'show_unique' => ReportView::showUnique(),
             'duplicates' => ['tagged' => $shown->where('duplicate', 'tagged')->count(), 'copies' => $shown->where('duplicate', 'copy')->count()],
             'total' => round($shown->sum('total'), 2),
             // A cancelled job's total counted in a gross misleads (Jose 11-30): the same, without them.
@@ -151,7 +155,55 @@ class JobsReportController extends Controller
             'dialed' => $counted('dialed')->map(fn (array $d) => $d + ['name' => $d['value'] === 'online' ? 'Booked online' : ($names[$d['value']] ?? null)]),
             // False when the phone system could not be read: no number is then "none".
             'calls_read' => $read,
-        ]]);
+        ] + ($request->boolean('breakdown') ? ['breakdown' => [
+            'rule' => ReportJobs::rule(),
+            'groups' => self::groups($shown->whereNotNull('duplicate'), $jobs->keyBy('workiz_id')),
+        ]] : [])]);
+    }
+
+    /**
+     * How Without duplicates was counted (Jose 12-01: "show how this number is calculated"): each
+     * left-out job in a group, a copy beside the job it copies (kept: the same client's job in the
+     * branch, not a copy, ending nearest when the copy was made), a tagged job alone.
+     *
+     * @param  Collection<int, array>  $dropped  rows whose duplicate is set
+     * @param  Collection<string, object>  $jobs  every job in the dates by Workiz id
+     * @return list<array{kind: string, jobs: list<array>}>
+     */
+    private static function groups(Collection $dropped, Collection $jobs): array
+    {
+        $copies = $dropped->where('duplicate', 'copy')->map(fn (array $r) => $jobs[$r['workiz_id']]);
+        $others = $copies->isEmpty() ? collect() : DB::table('workiz_jobs as o')
+            ->where('o.organization_id', app(TenantContext::class)->idOrFail())
+            ->whereIn('o.franchise_id', $copies->pluck('franchise_id')->unique()->all())
+            ->whereIn('o.client_id', $copies->pluck('client_id')->filter()->unique()->all())
+            ->leftJoin('jobs as e', 'e.id', '=', 'o.job_id')
+            ->get(['e.id as ezbizi_id', 'e.number as ezbizi_number', 'o.remote_id as workiz_id', 'o.serial_id as workiz_number', 'o.booked_at as created_at',
+                'o.franchise_id', 'o.client_id', 'o.status',
+                DB::raw("trim(concat_ws(' ', json_unquote(json_extract(o.payload, '$.FirstName')), json_unquote(json_extract(o.payload, '$.LastName')))) as client"),
+                DB::raw("json_unquote(json_extract(o.payload, '$.Phone')) as phone"),
+                DB::raw("json_unquote(json_extract(o.payload, '$.JobEndDateTime')) as ends"),
+                DB::raw("cast(coalesce(json_unquote(json_extract(o.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as total")])
+            ->reject(fn (object $o) => ReportJobs::copy($o));
+        $job = fn (array|object $j, bool $kept) => [
+            'ezbizi_id' => data_get($j, 'ezbizi_id'), 'ezbizi_number' => data_get($j, 'ezbizi_number'),
+            'workiz_id' => data_get($j, 'workiz_id'), 'workiz_number' => data_get($j, 'workiz_number') === null ? null : (string) data_get($j, 'workiz_number'),
+            'client' => data_get($j, 'client') ?: null, 'phone' => data_get($j, 'phone') ?: null, 'created_at' => data_get($j, 'created_at'),
+            'status' => data_get($j, 'status'), 'total' => (float) data_get($j, 'total'), 'kept' => $kept,
+        ];
+        $groups = [];
+        foreach ($dropped as $row) {
+            $copy = $row['duplicate'] === 'copy' ? $jobs[$row['workiz_id']] : null;
+            $made = strtotime((string) $row['created_at']);
+            $original = $copy === null ? null : $others
+                ->filter(fn (object $o) => $o->franchise_id === $copy->franchise_id && $o->client_id !== null && (string) $o->client_id === (string) $copy->client_id)
+                ->sortBy(fn (object $o) => abs($made - strtotime((string) ($o->ends ?: $o->created_at))))->first();
+            $key = $original === null ? 'alone:'.$row['workiz_id'] : 'of:'.$original->workiz_id;
+            $groups[$key] ??= ['kind' => $row['duplicate'], 'jobs' => $original === null ? [] : [$job($original, true)]];
+            $groups[$key]['jobs'][] = $job($row, false);
+        }
+
+        return array_values($groups);
     }
 
     /**

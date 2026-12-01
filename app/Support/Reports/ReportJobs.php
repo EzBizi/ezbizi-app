@@ -3,6 +3,7 @@
 namespace App\Support\Reports;
 
 use App\Support\Settings\Lists\BusinessLists;
+use App\Support\Settings\Lists\ListRegistry;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -178,6 +179,23 @@ final class ReportJobs
         $total = data_get($job, 'total');
 
         return mb_strtolower(trim((string) data_get($job, 'status'))) === self::COPY_STATUS && is_numeric($total) && (float) $total == 0.0;
+    }
+
+    /**
+     * Why created() leaves a job out, in words, from the same list and status it reads (Jose 12-01:
+     * "show how this number is calculated"). Null for a kind nothing can match.
+     *
+     * @return array{tagged: ?string, copy: string}
+     */
+    public static function rule(): array
+    {
+        $tags = array_keys(self::tags('reports.tags_not_created'));
+        $list = app(ListRegistry::class)->get('reports.tags_not_created')?->label;
+
+        return [
+            'tagged' => $tags === [] ? null : 'Tagged '.implode(' or ', $tags).': Settings › Lists › '.$list.' leaves it out.',
+            'copy' => '$0 and status "'.self::COPY_STATUS.'": the copy Workiz makes of a job when it is finished. The job it copies is counted.',
+        ];
     }
 
     /**
