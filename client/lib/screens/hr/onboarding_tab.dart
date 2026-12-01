@@ -21,7 +21,6 @@ import '../../widgets/refused.dart';
 import '../../widgets/search_picker.dart';
 import '../../widgets/side_panel.dart';
 import '../../widgets/tag.dart';
-import 'hr_tasks_card.dart';
 import 'onboarding_form.dart';
 
 /// Who is joining, and how far they have got (EZBIZI-HR-PLAN.md, "Onboarding").
@@ -270,37 +269,13 @@ class _OnboardingTabState extends State<OnboardingTab> {
                     'one pins the contract version it started with, so '
                     'publishing a new version does not change a form somebody '
                     'is halfway through.',
-          action: Wrap(
-            spacing: 8,
-            children: [
-              // Onboarding and offboarding task lists (BambooHR review #1).
-              OutlinedButton.icon(
-                key: const ValueKey('hr-task-lists'),
-                onPressed: () => showSidePanel<void>(
-                  context,
-                  builder: (_) => SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
-                    child: HrTaskListsEditor(
-                      api: widget.api,
-                      canEdit:
-                          widget.session.me?.refusal(
-                            'hr.edit',
-                            'change task lists',
-                          ) ==
-                          null,
-                    ),
-                  ),
-                ),
-                icon: const Icon(Icons.checklist, size: 18),
-                label: const Text('Task lists'),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('tour-hr-onboarding-start'),
-                onPressed: _cannotStart == null ? _start : null,
-                icon: const Icon(Icons.how_to_reg_outlined, size: 18),
-                label: const Text('Start an onboarding'),
-              ),
-            ],
+          // Task lists moved to their own pill, Onboarding › Task lists
+          // (design 217).
+          action: FilledButton.icon(
+            key: const ValueKey('tour-hr-onboarding-start'),
+            onPressed: _cannotStart == null ? _start : null,
+            icon: const Icon(Icons.how_to_reg_outlined, size: 18),
+            label: const Text('Start an onboarding'),
           ),
         ),
         if (_cannotStart != null)

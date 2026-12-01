@@ -74,6 +74,8 @@ trait FakesMonday
                 'views' => $boards[$id]['views'] ?? [], 'board_folder_id' => $boards[$id]['folder'] ?? null,
                 'owners' => $boards[$id]['owners'] ?? [], 'subscribers' => $boards[$id]['subscribers'] ?? [],
             ], array_values(array_filter(array_map('strval', $vars['b']), fn ($id) => isset($boards[$id]))))],
+            str_contains($query, 'state:active) { id name type board_kind }') => ['boards' => ($vars['p'] ?? 1) > 1 ? [] : array_map(
+                fn ($id) => ['id' => (string) $id, 'name' => $boards[$id]['name'], 'type' => 'board'], array_keys($boards))],
             str_contains($query, '{ id columns') => ['boards' => array_map(fn ($id) => ['id' => $id, 'columns' => $this->monday['subitem_columns'] ?? []], array_map('strval', $vars['b']))],
             default => [],
         };

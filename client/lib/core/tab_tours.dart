@@ -1159,7 +1159,7 @@ const Map<String, Tour> tabTours = {
         anchor: 'tour-hr-tabs',
         title: 'Human Resources',
         body:
-            'Dashboard, Records, Contracts, Invitations and Onboarding, as '
+            'Dashboard, People, Hiring, Onboarding, Contracts and Payroll, as '
             'your role allows.',
       ),
       TourStep(

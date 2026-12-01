@@ -1223,6 +1223,9 @@ Route::prefix('v1')
         // drivers before {vehicle} so the literal path is not captured as an id
         Route::get('vehicles/drivers', [VehicleAssignmentsController::class, 'drivers']);
         // Fleet's General tab. Before `vehicles/{vehicle}`, same reason as drivers.
+        // Whole-fleet lists for Inventory › Fleet (design 218).
+        Route::get('fleet/assignments', [\App\Http\Controllers\Api\FleetListsController::class, 'assignments']);
+        Route::get('fleet/service', [\App\Http\Controllers\Api\FleetListsController::class, 'service']);
         Route::get('vehicles/summary', [FleetSummaryController::class, 'index'])
             ->middleware('permission:fleet_management.general.view');
         Route::post('vehicles/{vehicle}/assignments', [VehicleAssignmentsController::class, 'store']);

@@ -657,8 +657,10 @@ final class RingCentralCallLog
     {
         $server = $this->server();
 
-        $response = Http::withToken($this->token())
-            ->get($server.'/restapi/v1.0/account/~/recording/'.rawurlencode($id).'/content');
+        // Heavy, as the call log: a 429 cools the account rather than being asked 16 times in a second (health sweep 12-01).
+        $token = $this->token();
+        $response = $this->heavy(fn () => Http::withToken($token)
+            ->get($server.'/restapi/v1.0/account/~/recording/'.rawurlencode($id).'/content'));
 
         /*
          * 403 here is ONE thing and it is worth saying by name: the app has

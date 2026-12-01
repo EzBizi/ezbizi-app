@@ -20,21 +20,24 @@ class MondayUnmirrored extends Command
 {
     protected $signature = 'ezbizi:monday-unmirrored';
 
-    protected $description = 'Report active Monday boards that have no Task Board mirror';
+    protected $description = 'Import active Monday boards that have no Task Board mirror';
 
     public function handle(TenantContext $tenant): int
     {
         $missing = [];
+        $ids = [];
+        $kinds = [];
         foreach (SocialConnection::query()->withoutGlobalScopes()->where('provider', SocialProvider::Monday->value)
             ->where('status', SocialConnection::STATUS_CONNECTED)->get() as $connection) {
             $api = MondayClient::for($connection);
             $there = [];
             for ($page = 1; ; $page++) {
-                $boards = $api->query('query($p:Int!){ boards(limit:100, page:$p, state:active) { id name type } }', ['p' => $page])['boards'] ?? [];
+                $boards = $api->query('query($p:Int!){ boards(limit:100, page:$p, state:active) { id name type board_kind } }', ['p' => $page])['boards'] ?? [];
                 foreach ($boards as $b) {
                     // Subitem boards are part of their parent's mirror.
                     if (($b['type'] ?? 'board') === 'board') {
                         $there[(string) $b['id']] = (string) $b['name'];
+                        $kinds[(string) $b['id']] = (string) ($b['board_kind'] ?? 'public');
                     }
                 }
                 if (count($boards) < 100) {
@@ -46,6 +49,7 @@ class MondayUnmirrored extends Command
                     ->map(fn ($r) => substr((string) $r, 7))->flip()->all());
             foreach (array_diff_key($there, $here) as $id => $name) {
                 $missing[] = "{$name} ({$id})";
+                $ids[$id] = $connection->id;
             }
         }
 
@@ -54,9 +58,33 @@ class MondayUnmirrored extends Command
 
             return self::SUCCESS;
         }
-        $this->error('Not mirrored: '.implode(', ', $missing));
-        report(new \RuntimeException('Monday boards with no Task Board mirror: '.implode(', ', $missing)));
+        // Desk 12-01 (Jose added to 11 boards, none imported): a new board is imported, not just reported,
+        // as a private custom board with Monday's owners and subscribers; webhooks follow.
+        $map = storage_path('app/monday-unmirrored-'.now()->format('YmdHis').'.json');
+        file_put_contents($map, json_encode(array_map(fn ($id) => self::target($kinds[$id] ?? 'public', $there[$id] ?? ''), array_combine(array_keys($ids), array_keys($ids)))));
+        $code = $this->call('ezbizi:monday-import-boards', ['--map' => $map]);
+        @unlink($map);
+        $this->call('ezbizi:monday-webhooks');
+        if ($code !== self::SUCCESS) {
+            report(new \RuntimeException('Monday boards not imported: '.implode(', ', $missing)));
+        }
 
-        return self::FAILURE;
+        return $code;
+    }
+
+    /**
+     * Desk 12-01 (Jose: "link the boards to their owners"): private on Monday is private here, and a
+     * " - CT" style suffix puts the board on that A-1 Chimney branch.
+     */
+    public static function target(string $kind, string $name): array
+    {
+        $branches = ['CT' => 'Connecticut', 'DMV' => 'DMV', 'NJ' => 'New Jersey', 'TX' => 'Texas', 'IL' => 'Illinois',
+            'OH' => 'Ohio', 'GA' => 'Georgia', 'NY' => 'New York', 'MA' => 'Massachusetts'];
+        $t = ['target' => 'custom', 'visibility' => $kind === 'private' ? 'private' : 'main'];
+        if (preg_match('/[ -](CT|DMV|NJ|TX|IL|OH|GA|NY|MA)$/', trim($name), $m)) {
+            $t['scope'] = ['company' => 'A-1 Chimney', 'franchise' => $branches[$m[1]]];
+        }
+
+        return $t;
     }
 }
