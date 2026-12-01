@@ -237,14 +237,16 @@ void main() {
       // fixture does not grant are ABSENT, and the one it does is present.
       await _pumpScreen(tester, devices: [_agentDevice, _webDevice]);
 
-      expect(find.text('PC Specs'), findsOneWidget,
+      // Design 218: PC Specs is the only pane of Devices this fixture holds,
+      // so the strip shows the group and no pills.
+      expect(find.text('Devices'), findsOneWidget,
           reason: 'Control: the strip is drawn, so the absences below are '
               'the filter and not an empty strip.');
       for (final ungranted in [
         'General',
         'Map',
-        'Camera Monitoring',
-        'Desktop Monitoring',
+        'Cameras',
+        'Desktop',
       ]) {
         expect(find.text(ungranted), findsNothing,
             reason: '$ungranted is not granted by this fixture.');
@@ -273,14 +275,22 @@ void main() {
         ],
       );
 
-      expect(find.byType(TabBarLike), findsOneWidget,
+      // Design 218: the groups (Devices, Cameras) on one strip, the open
+      // group's panes as pills on a second. Both are the shared strip.
+      expect(find.byType(TabBarLike), findsNWidgets(2),
           reason: 'The shared strip, not a Monitoring-only one.');
 
       // Built lazily off-screen or not, a scroll row lays every child out on
       // the same line, so their vertical centres agree. A Wrap would put the
       // later ones on a second run, lower down.
+      final groupY = tester.getCenter(find.text('Devices')).dy;
+      expect(
+        tester.getCenter(find.text('Cameras', skipOffstage: false)).dy,
+        closeTo(groupY, 0.5),
+        reason: 'Cameras wrapped onto another row.',
+      );
       final firstY = tester.getCenter(find.text('General')).dy;
-      for (final label in ['Map', 'PC Specs', 'Camera Monitoring', 'Desktop Monitoring']) {
+      for (final label in ['Floor plan', 'PC Specs', 'Desktop']) {
         expect(tester.getCenter(find.text(label, skipOffstage: false)).dy,
             closeTo(firstY, 0.5),
             reason: '$label wrapped onto another row.');
@@ -347,14 +357,14 @@ void main() {
         ],
       );
 
-      expect(find.text('Camera Monitoring'), findsOneWidget);
+      expect(find.text('Cameras'), findsOneWidget);
       // Desktop, General and Map are not granted by this fixture, so they are
       // not on the strip at all.
-      expect(find.text('Desktop Monitoring'), findsNothing);
+      expect(find.text('Desktop'), findsNothing);
       expect(find.text('General'), findsNothing);
-      expect(find.text('Map'), findsNothing);
+      expect(find.text('Floor plan'), findsNothing);
 
-      await tester.tap(find.text('Camera Monitoring'));
+      await tester.tap(find.text('Cameras'));
       await tester.pumpAndSettle();
 
       expect(

@@ -47,7 +47,8 @@ class MonitoringTabsTest extends TestCase
         $tabs = $this->tabs();
 
         $this->assertSame(
-            ['general', 'map', 'specs', 'files', 'cameras', 'desktop', 'activity', 'api_activity', 'lighting'],
+            // Three groups since design 218: Devices, Cameras, Activity.
+            ['general', 'map', 'specs', 'files', 'desktop', 'cameras', 'lighting', 'activity', 'api_activity'],
             array_keys($tabs),
             'The declared order is the order MonitoringScreen draws the chips.'
         );
