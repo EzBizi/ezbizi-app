@@ -210,9 +210,25 @@ final class HrOverview
     }
 
     /** The expiry questions on contracts (ExpiringCertifications' rule): lapsed, or due within 60 days. */
-    private function certifications(array $places, string $today): Collection
+    /** GET hr/expiring (UI spec 2026-12-01 §3): what this viewer may see expiring within $days. */
+    public function expiring(User $viewer, int $days): Collection
     {
-        $until = Carbon::parse($today)->addDays((int) app(SettingsResolver::class)->get('hr.alerts.expiring_days', app(TenantContext::class)->get()))->toDateString();
+        return $this->certifications($this->placesInView($viewer), now()->toDateString(), $days);
+    }
+
+    /** The whole organization, for the reminder sweep (no viewer). */
+    public function expiringEverywhere(string $organizationId, int $days): Collection
+    {
+        return $this->certifications([
+            'organization' => $organizationId,
+            'companies' => \App\Models\Company::query()->pluck('id')->all(),
+            'franchises' => \App\Models\Franchise::query()->pluck('id')->all(),
+        ], now()->toDateString(), $days);
+    }
+
+    private function certifications(array $places, string $today, ?int $days = null): Collection
+    {
+        $until = Carbon::parse($today)->addDays($days ?? (int) app(SettingsResolver::class)->get('hr.alerts.expiring_days', app(TenantContext::class)->get()))->toDateString();
         $rows = collect();
 
         $onboardings = Onboarding::query()->with(['contractVersion', 'user:id,name'])

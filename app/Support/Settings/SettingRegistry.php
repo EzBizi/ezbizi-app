@@ -2253,6 +2253,13 @@ class SettingRegistry
                 help: 'The HR dashboard lists certifications that expire within this many days.',
             ),
             new SettingDefinition(
+                key: 'hr.alerts.expiry_reminder_days', label: 'Expiry reminders (days before)',
+                type: SettingDefinition::TYPE_JSON, default: [60, 30, 14, 7, 1, 0],
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION],
+                help: 'On each of these days before a certification, licence or other dated document expires, '
+                    .'the automation trigger "Document expiring" fires with days_before set, so a rule can remind.',
+            ),
+            new SettingDefinition(
                 key: 'hr.alerts.quiet_days', label: 'Invitation counts as stalled after (days)',
                 type: SettingDefinition::TYPE_INT, default: 3,
                 allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION],
