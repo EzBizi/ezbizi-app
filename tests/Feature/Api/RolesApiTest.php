@@ -209,7 +209,10 @@ class RolesApiTest extends TestCase
         //            endpoint asks for `manage`; the screen drew neither without it.
         //   memberships  the Dashboard counts the members list, which is
         //            `memberships.members.view` on the server.
-        $argued = ['ai_assistance', 'company', 'estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'work_hours'];
+        //   training  Knowledge's Library tab reads AI Assistance's library
+        //            (design 218, 2026-12-01).
+        // company retired into HR › People › Org chart (design 219).
+        $argued = ['ai_assistance', 'estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'training', 'work_hours'];
 
         $declaring = [];
 

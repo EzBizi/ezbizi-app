@@ -134,7 +134,7 @@ class ApiKeysAndMcpTest extends TestCase
     public function test_mcp_calls_meet_the_owners_permissions(): void
     {
         $t = $this->provisionTenant();
-        $can = $this->keyFor($this->userWithRole($t, 'Fleet', ['fleet_management.general.view', 'api_keys.view']));
+        $can = $this->keyFor($this->userWithRole($t, 'Fleet', ['fleet_management.vehicles.view', 'api_keys.view']));
         $cannot = $this->keyFor($this->userWithRole($t, 'Nothing', ['api_keys.view']));
 
         $this->assertFalse($this->callApi($can, ['method' => 'GET', 'path' => 'vehicles/summary'])['isError']);
