@@ -22,6 +22,7 @@ import '../../widgets/search_picker.dart';
 import '../../widgets/side_panel.dart';
 import '../../widgets/status_pill.dart';
 import '../../widgets/formatted_notes.dart';
+import '../../core/soft_keyboard.dart';
 
 /// Customer Experience › Complaints (Jose, 2026-10-20): every bad review, bad
 /// rating and complaint call, and how far each got. UI queue: option 1 (a
@@ -308,6 +309,18 @@ class _ComplaintsTabState extends State<ComplaintsTab> {
   }
 
   /// True when it saved, so a caller clears what was typed only then (audit 2026-11-27).
+  /// Staff pick the complaint's job; the Complaint tag moves with it (desk 12-01).
+  Future<void> _changeJob(Map<String, dynamic> row) async {
+    final job = await showSidePanel<Map<String, dynamic>>(
+      context,
+      builder: (context) => _ComplaintJobChooser(api: widget.api),
+    );
+    if (job == null || !mounted) return;
+    await _write(
+      widget.api.patch('/complaints/${row['id']}', {'job_id': job['id']}),
+    );
+  }
+
   Future<bool> _write(Future<ApiResponse> call) async {
     setState(() => _busy = true);
     final response = await call;
@@ -1320,6 +1333,42 @@ class _ComplaintsTabState extends State<ComplaintsTab> {
             style: theme.textTheme.bodyMedium,
           ),
 
+          if (row['source'] case {'type': 'review' || 'lead'}) ...[
+            _section(theme, 'Job'),
+            Text(
+              switch (row['job']) {
+                {'number': final n, 'title': final t, 'inferred': true} =>
+                  'Job linked: $n · $t, the latest job for this customer (auto)',
+                {'number': final n, 'title': final t} => 'Job linked: $n · $t',
+                _ => 'No job linked.',
+              },
+              key: const ValueKey('complaint-job'),
+              style: small,
+            ),
+            if (manage)
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    key: const ValueKey('complaint-job-change'),
+                    onPressed: _busy ? null : () => _changeJob(row),
+                    child: Text(row['job'] == null ? 'Link a job' : 'Change'),
+                  ),
+                  if (row['job'] != null)
+                    TextButton(
+                      key: const ValueKey('complaint-job-unlink'),
+                      onPressed: _busy
+                          ? null
+                          : () => _write(
+                              widget.api.patch('/complaints/${row['id']}', {
+                                'job_id': null,
+                              }),
+                            ),
+                      child: const Text('Unlink'),
+                    ),
+                ],
+              ),
+          ],
           _section(theme, 'Status'),
           if (manage)
             Align(
@@ -1675,4 +1724,61 @@ class _NewComplaintPanelState extends State<_NewComplaintPanel> {
       ),
     );
   }
+}
+
+/// Pick the complaint's job: searches /jobs as you type.
+class _ComplaintJobChooser extends StatefulWidget {
+  const _ComplaintJobChooser({required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<_ComplaintJobChooser> createState() => _ComplaintJobChooserState();
+}
+
+class _ComplaintJobChooserState extends State<_ComplaintJobChooser> {
+  List<Map<String, dynamic>> _rows = const [];
+  int _request = 0;
+
+  Future<void> _search(String q) async {
+    final request = ++_request;
+    final r = await widget.api.get('/jobs', {
+      'search': q.trim(),
+      'per_page': '30',
+    });
+    if (!mounted || request != _request) return;
+    setState(
+      () => _rows = [
+        for (final m
+            in ((r.ok ? r.data : null) as List? ?? const []).whereType<Map>())
+          Map<String, dynamic>.from(m),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => SidePanel(
+    key: const ValueKey('complaint-job-panel'),
+    title: 'Link a job',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListSearch(
+          key: const ValueKey('complaint-job-search'),
+          hint: 'Job number, customer or address',
+          onChanged: _search,
+          autofocus: autofocusOnOpen,
+        ),
+        const SizedBox(height: 8),
+        for (final j in _rows)
+          ListTile(
+            key: ValueKey('complaint-job-${j['id']}'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text('${j['number'] ?? ''} · ${j['title'] ?? ''}'),
+            onTap: () => Navigator.of(context).pop(j),
+          ),
+      ],
+    ),
+  );
 }

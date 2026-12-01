@@ -36,7 +36,7 @@ final class ComplaintJobMatch
         if ($job === null) {
             return;
         }
-        $subject->forceFill(['job_id' => $job] + ($subject instanceof Lead ? ['job_matched_by' => 'complaint'] : []))->save();
+        $subject->forceFill(['job_id' => $job, 'job_matched_by' => 'complaint'])->save();
     }
 
     /** @return list<string> */
