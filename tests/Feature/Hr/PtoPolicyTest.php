@@ -114,15 +114,22 @@ class PtoPolicyTest extends TestCase
         $this->assertSame(2, $answer['upcoming_earned'][0]['days']);
         // Carryover off: last year's 24 earned less 5 used expired at the reset.
         $this->assertSame(19.0, $answer['expired']);
-        $this->assertSame([['on' => '2026-04-01', 'expired' => 19.0, 'carried' => 0.0]], $answer['resets']);
+        $this->assertSame([['on' => '2026-04-01', 'expired' => 19.0, 'carried' => 0.0, 'used' => 5.0]], $answer['resets']);
 
         // With carryover, last year's 24 earned less 5 used comes along.
         $this->set($t, ['pto.carry_over' => true]);
         $answer = $this->inTenant($t['org'], fn () => $this->policy()->for($t['admin']));
         $this->assertSame(19.0, $answer['carried']);
         $this->assertSame(0.0, $answer['expired']);
-        $this->assertSame([['on' => '2026-04-01', 'expired' => 0.0, 'carried' => 19.0]], $answer['resets']);
+        $this->assertSame([['on' => '2026-04-01', 'expired' => 0.0, 'carried' => 19.0, 'used' => 5.0]], $answer['resets']);
         $this->assertSame(31.0, $answer['left']);
+
+        // Eve, 2026-12-01: a day recorded now for last year comes off what
+        // carried and shows as used at that reset, not as this year's Used.
+        $this->signedInAs($t['admin'])->postJson("/api/v1/hr/people/{$t['admin']->id}/details/pto-used",
+            ['days' => 2, 'used_on' => '2026-03-17'])->assertCreated();
+        $answer = $this->inTenant($t['org'], fn () => $this->policy()->for($t['admin']));
+        $this->assertSame([0.0, 17.0, 7.0], [$answer['used'], $answer['carried'], $answer['resets'][0]['used']]);
     }
 
     /** Used typed in is an audited adjustment, behind its own permission (Jose, 2026-10-21). */
@@ -431,8 +438,8 @@ class PtoPolicyTest extends TestCase
         $this->assertSame(14.0, $closed['carried']);
         $this->assertSame(14.0, $closed['total']);
         $this->assertSame([
-            ['on' => '2028-04-01', 'expired' => 0.0, 'carried' => 14.0],
-            ['on' => '2027-04-01', 'expired' => 0.0, 'carried' => 6.0],
+            ['on' => '2028-04-01', 'expired' => 0.0, 'carried' => 14.0, 'used' => 0.0],
+            ['on' => '2027-04-01', 'expired' => 0.0, 'carried' => 6.0, 'used' => 0.0],
         ], $closed['resets']);
     }
 

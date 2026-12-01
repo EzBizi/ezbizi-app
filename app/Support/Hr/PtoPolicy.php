@@ -277,8 +277,11 @@ class PtoPolicy
             $spent = (float) $usedRows->filter(fn ($r) => $r->used_on->gte($a) && $r->used_on->lt($b))->sum('days');
             $leftover = max(0.0, $earned + $carriedIn - $spent);
             $carriedIn = $carryOver ? $leftover : 0.0;
+            // What was used in that window, so days recorded late for a past
+            // window are visible somewhere (Eve, 2026-12-01: Trey's March days
+            // counted against the 11/3 carry and "Used" said 0).
             $resets[] = ['on' => $b->toDateString(), 'expired' => round($carryOver ? 0.0 : $leftover, 2),
-                'carried' => round($carriedIn, 2)];
+                'carried' => round($carriedIn, 2), 'used' => round($spent, 2)];
         }
         $carried = $carriedIn;
         $expired = (float) array_sum(array_column($resets, 'expired'));
