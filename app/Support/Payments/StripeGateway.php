@@ -124,6 +124,31 @@ class StripeGateway
     }
 
     /**
+     * Refund part or all of a PaymentIntent on the connected account, EzBizi's
+     * application fee back in proportion when the charge carried one (Stripe
+     * refuses `refund_application_fee` on a charge without one; sandbox
+     * 2026-12-01). Returns the charge as it stands after, whose running
+     * `amount_refunded` is what charge.refunded also carries.
+     *
+     * @return array{id: string, payment_intent: string, amount_refunded: int}
+     */
+    public function refund(string $accountId, string $paymentIntentId, int $cents, string $idempotencyKey): array
+    {
+        return $this->call(function () use ($accountId, $paymentIntentId, $cents, $idempotencyKey) {
+            $on = ['stripe_account' => $accountId];
+            $charged = $this->client()->paymentIntents->retrieve($paymentIntentId, ['expand' => ['latest_charge']], $on)->latest_charge;
+            $refund = $this->client()->refunds->create(array_filter([
+                'payment_intent' => $paymentIntentId, 'amount' => $cents,
+                // Read on the connected account the charge has no `application_fee`, only the amount.
+                'refund_application_fee' => (int) ($charged->application_fee_amount ?? 0) > 0 ?: null,
+            ]), $on + ['idempotency_key' => $idempotencyKey]);
+            $charge = $this->client()->charges->retrieve((string) $refund->charge, [], $on);
+
+            return ['id' => (string) $charge->id, 'payment_intent' => $paymentIntentId, 'amount_refunded' => (int) $charge->amount_refunded];
+        });
+    }
+
+    /**
      * Verify a webhook against every configured secret (platform and Connect
      * endpoints are signed separately) and return the event as an array.
      *

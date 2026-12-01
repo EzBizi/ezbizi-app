@@ -1441,6 +1441,7 @@ Route::prefix('v1')
             Route::patch('{invoice}', 'update');
             Route::post('{invoice}/approve', 'approve');
             Route::post('{invoice}/payments', 'pay');
+            Route::post('{invoice}/payments/{payment}/refund', 'refund');
             Route::post('{invoice}/void', 'void');
             Route::get('{invoice}/pdf', 'pdf');
         });
