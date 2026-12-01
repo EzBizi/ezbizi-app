@@ -350,7 +350,7 @@ final class MarketingReport
                 ->leftJoin('workiz_records as ec', fn ($on) => $on->on('ec.franchise_id', '=', 'j.franchise_id')
                     ->where('ec.type', 'external_company')->whereRaw("ec.remote_id = concat('EC-', j.external_company_id)"))
                 ->get([DB::raw("coalesce(nullif(trim(json_unquote(json_extract(ec.payload, '$.company_name'))), ''), j.job_source) as job_source"),
-                    DB::raw("coalesce(json_extract(j.payload, '$.Tags'), json_array()) as tags"), 'j.status',
+                    DB::raw("coalesce(json_extract(j.payload, '$.Tags'), json_array()) as tags"), 'j.status', 'j.franchise_id', 'j.client_id',
                     DB::raw("cast(coalesce(json_unquote(json_extract(j.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as total")])
         )->countBy(fn ($j) => trim((string) $j->job_source) ?: 'No source')->all();
     }

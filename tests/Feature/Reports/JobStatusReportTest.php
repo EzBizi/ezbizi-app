@@ -35,12 +35,12 @@ class JobStatusReportTest extends TestCase
             // Imported from Workiz today, booked on the 9th: Created is the booking, not the import.
             // Desk audit 11-30: EzBizi's copy of a Workiz job has no source or technician; Workiz's are read, as Period reads them.
             $imported = $job('Canceled', 'Estimate Declined', now()->toDateTimeString(), ['number' => 'B-1', 'job_source' => '']);
-            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $imported->id, 'remote_id' => 'W1', 'serial_id' => '6001', 'job_source' => 'PPC',
+            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $imported->id, 'remote_id' => 'W1', 'serial_id' => '6001', 'client_id' => 61, 'job_source' => 'PPC',
                 'status' => 'Canceled', 'booked_at' => '2026-11-09 10:00:00', 'last_status_update' => '2026-11-09 18:00:00',
                 'payload' => ['Team' => [['id' => 7, 'Name' => 'Dee']]], 'synced_at' => now()]);
-            // Workiz's $0 copy of a finished job: a duplicate, out of "every job created" as Jobs › Overview counts it.
+            // Workiz's $0 copy of a finished job (W1's client's): a duplicate, out of "every job created" as Jobs › Overview counts it.
             $copy = $job('done pending approval', null, now()->toDateTimeString(), ['number' => 'C-1']);
-            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $copy->id, 'remote_id' => 'W2', 'serial_id' => '6002',
+            WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $copy->id, 'remote_id' => 'W2', 'serial_id' => '6002', 'client_id' => 61,
                 'status' => 'done pending approval', 'booked_at' => '2026-11-10 11:00:00', 'payload' => ['JobTotalPrice' => 0], 'synced_at' => now()]);
             $job('Done', null, '2026-11-10 17:00:00');
             $job('Canceled', 'Duplicate Job', '2026-11-01 16:00:00');

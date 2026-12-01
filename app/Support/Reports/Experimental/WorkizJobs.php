@@ -242,10 +242,12 @@ final class WorkizJobs
 
         $jobs = [];
 
-        (clone $rows)->select(['id', 'connection_id', 'payload'])->lazyById(500)
+        (clone $rows)->select(['id', 'connection_id', 'franchise_id', 'client_id', 'payload'])->lazyById(500)
             ->each(function (WorkizJob $row) use (&$jobs, $connections) {
                 foreach ($this->shape([(array) $row->payload]) as $job) {
-                    $jobs[] = ['account' => (string) $connections[(string) $row->connection_id]->display_name] + $job;
+                    // The branch and client: ReportJobs::copies() knows a copy by the client's other job.
+                    $jobs[] = ['account' => (string) $connections[(string) $row->connection_id]->display_name,
+                        'franchise_id' => $row->franchise_id, 'client_id' => $row->client_id] + $job;
                 }
             });
 
