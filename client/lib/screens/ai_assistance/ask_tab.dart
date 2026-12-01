@@ -456,12 +456,15 @@ class _AskTabState extends State<AskTab> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: i == at ? FontWeight.w800 : null,
+                // Five labels share a 320px panel: shrink, never cut.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: i == at ? FontWeight.w800 : null,
+                    ),
                   ),
                 ),
               ],
@@ -997,7 +1000,8 @@ class _AskTabState extends State<AskTab> {
                   maxLines: 5,
                   maxLength: 2000,
                   decoration: const InputDecoration(
-                    hintText: 'Ask anything about EzBizi…',
+                    hintText: 'Ask anything…',
+                    hintMaxLines: 1,
                     border: OutlineInputBorder(),
                     counterText: '',
                     isDense: true,

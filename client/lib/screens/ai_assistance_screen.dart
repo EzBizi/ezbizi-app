@@ -63,18 +63,6 @@ class _AiAssistanceScreenState extends State<AiAssistanceScreen> {
           canEdit: _may('ai_assistance.manage'),
         ),
       ),
-    // Ask EzBizi (design 220 A, Jose 2026-12-01): questions about EzBizi
-    // that can become a suggestion. Its own grant (Grok's backend).
-    if (_may('ai_assistance.ask.view'))
-      (
-        'ask',
-        'Ask EzBizi',
-        Icons.question_answer_outlined,
-        () => AskTab(
-          api: widget.api,
-          formats: widget.session.me?.display ?? DisplayFormats.fallback,
-        ),
-      ),
     if (_may('ai_assistance.library.view'))
       (
         'library',
@@ -129,6 +117,18 @@ class _AiAssistanceScreenState extends State<AiAssistanceScreen> {
         'Staff bot',
         Icons.smart_toy_outlined,
         () => StaffBotTab(api: widget.api),
+      ),
+    // Ask EzBizi (design 220 A, Jose 2026-12-01): questions about EzBizi
+    // that can become a suggestion. Its own grant (Grok's backend).
+    if (_may('ai_assistance.ask.view'))
+      (
+        'ask',
+        'Ask EzBizi',
+        Icons.question_answer_outlined,
+        () => AskTab(
+          api: widget.api,
+          formats: widget.session.me?.display ?? DisplayFormats.fallback,
+        ),
       ),
     if (_may('ai_assistance.settings.view'))
       (
