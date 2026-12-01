@@ -110,21 +110,28 @@ class _InventoryScreenState extends State<InventoryScreen> {
   /// `_tab` indexes THIS list, so a role without Stock opens on whatever it
   /// does hold rather than on a pane it may not see — the default falls out of
   /// the filtering instead of being a second rule that can disagree with it.
-  List<(String, String, IconData, Widget Function(bool))> get _tabs => [
-    for (final tab in _declaredTabs)
-      if (_mayOpen(tab.$1)) tab,
+  List<(String, String, IconData, Widget Function(bool))> get _tabs {
     // Modules drawn inside Inventory (Fleet, Jose 2026-12-01), each behind its
-    // OWN grant: a role holding Fleet and not Inventory sees this chip alone.
-    for (final module in widget.session.me?.reachableModules ?? const [])
-      if (module.parent == 'inventory')
-        if (moduleScreens[module.key] case final screen?)
-          (
-            module.key,
-            module.label,
-            screen.icon,
-            (bool _) => screen.build(widget.api, widget.session),
-          ),
-  ];
+    // OWN grant: a role holding Fleet and not Inventory sees that chip alone.
+    // Placed after Orders, as design 218 draws it.
+    final children = <(String, String, IconData, Widget Function(bool))>[
+      for (final module in widget.session.me?.reachableModules ?? const [])
+        if (module.parent == 'inventory')
+          if (moduleScreens[module.key] case final screen?)
+            (
+              module.key,
+              module.label,
+              screen.icon,
+              (bool _) => screen.build(widget.api, widget.session),
+            ),
+    ];
+    return [
+      for (final tab in _declaredTabs) ...[
+        if (_mayOpen(tab.$1)) tab,
+        if (tab.$1 == 'orders') ...children,
+      ],
+    ];
+  }
 
   /// An absent `/me` answers NO. "I do not know yet" draws nothing, never
   /// everything.

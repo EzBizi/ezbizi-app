@@ -324,7 +324,7 @@ void main() {
             },
             {
               'key': 'fleet_management',
-              'label': 'Fleet Management',
+              'label': 'Fleet',
               'parent': 'inventory',
               'available': true,
               'reachable': true,
@@ -334,7 +334,7 @@ void main() {
         stayOnGeneral: true,
       );
 
-      expect(find.text('Fleet Management'), findsWidgets);
+      expect(find.text('Fleet'), findsWidgets);
       expect(find.text('Stock'), findsNothing);
       expect(find.text('Items'), findsNothing);
       expect(
@@ -366,7 +366,7 @@ void main() {
           },
           {
             'key': 'fleet_management',
-            'label': 'Fleet Management',
+            'label': 'Fleet',
             'parent': 'inventory',
             'available': true,
             'reachable': true,
@@ -377,7 +377,7 @@ void main() {
     );
 
     final strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
-    expect(strip.labels[strip.selected].$1, 'Fleet Management');
+    expect(strip.labels[strip.selected].$1, 'Fleet');
     expect(DeepLinks.childTab.value, isNull);
   });
 

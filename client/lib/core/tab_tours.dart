@@ -744,8 +744,8 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  // Inside Inventory since 2026-12-01: Inventory › Fleet Management.
-  'inventory/Fleet Management': Tour(
+  // Inside Inventory since 2026-12-01: Inventory › Fleet.
+  'inventory/Fleet': Tour(
     version: 1,
     steps: [
       TourStep(

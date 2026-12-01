@@ -2957,7 +2957,7 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'fleet_management',
-                label: 'Fleet Management',
+                label: 'Fleet',
                 // Drawn as the Fleet chip inside Inventory (Jose, 2026-12-01).
                 // Declared after Inventory: the registry wants the parent first.
                 parent: 'inventory',
@@ -2970,8 +2970,12 @@ class ModuleServiceProvider extends ServiceProvider
                 // first; Vehicles is the register. Granted to every role that
                 // held Fleet by 2026_10_02_300000_grant_general_tabs.
                 tabs: [
-                    new TabDefinition('general', 'General'),
+                    // Inventory › Fleet (Jose approved design 218, 2026-12-02):
+                    // Vehicles · Assignments · Service. Fleet's own General
+                    // tab retired (one dashboard: Inventory › General).
                     new TabDefinition('vehicles', 'Vehicles'),
+                    new TabDefinition('assignments', 'Assignments'),
+                    new TabDefinition('service', 'Service'),
                 ],
                 actionLabels: [
                     'assign' => 'Hand over vehicles and keys',

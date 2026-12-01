@@ -22,7 +22,7 @@ class FleetModuleTest extends TestCase
         $module = app(ModuleRegistry::class)->get(self::MODULE);
 
         $this->assertNotNull($module);
-        $this->assertSame('Fleet Management', $module->label);
+        $this->assertSame('Fleet', $module->label);
         $this->assertSame(
             [
                 'fleet_management.view',
@@ -31,8 +31,9 @@ class FleetModuleTest extends TestCase
                 'fleet_management.delete',
                 'fleet_management.assign',
                 'fleet_management.financials',
-                'fleet_management.general.view',
                 'fleet_management.vehicles.view',
+                'fleet_management.assignments.view',
+                'fleet_management.service.view',
             ],
             $module->permissionKeys(),
         );
