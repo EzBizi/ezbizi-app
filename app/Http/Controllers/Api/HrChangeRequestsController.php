@@ -96,7 +96,10 @@ class HrChangeRequestsController extends Controller
         } catch (DecryptException) {
             throw ValidationException::withMessages(['value' => 'This request can no longer be read. Ask them to send it again.']);
         }
-        validator(['value' => $value], self::rules($change->kind))->validate();
+        // Only the kinds approve writes are checked again; the rest are a record for HR to act on.
+        if (in_array($change->kind, ['address', 'legal_name', 'emergency_contact'], true)) {
+            validator(['value' => $value], self::rules($change->kind))->validate();
+        }
 
         DB::transaction(function () use ($change, $me) {
             $this->apply($change);
