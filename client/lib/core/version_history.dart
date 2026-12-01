@@ -18,7 +18,7 @@ class VersionHistory {
       'Human Resources is grouped by stage: People, Hiring, Onboarding, Contracts, Payroll. A person opens on an Overview with what needs doing, onboarding task lists have their own tab, and the Tasks section on a record shows again',
       'Reports › Report Builder: long module names wrap inside the field list instead of running off its edge',
     ]),
-    VersionRelease(version: '0.0.0683', date: '1 Dec 2026', items: [
+    VersionRelease(version: '0.0.0683', date: '1 Dec 2026', deployed: '2026-12-01 13:56', items: [
       'Leads: a branch view shows only that branch leads; leads with no branch show in the company view',
       'Reports › Dispatch and Thumbtack: counts follow the same rule, so they match the Leads dashboard',
       'HR: onboarding and offboarding task lists per company, by role and branch, assigned to the person, their manager or a role with due dates from the start or end date; My tasks on the HR Dashboard',
