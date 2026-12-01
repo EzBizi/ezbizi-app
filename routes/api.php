@@ -1224,10 +1224,12 @@ Route::prefix('v1')
         Route::get('vehicles/drivers', [VehicleAssignmentsController::class, 'drivers']);
         // Fleet's General tab. Before `vehicles/{vehicle}`, same reason as drivers.
         // Whole-fleet lists for Inventory › Fleet (design 218).
-        Route::get('fleet/assignments', [\App\Http\Controllers\Api\FleetListsController::class, 'assignments']);
-        Route::get('fleet/service', [\App\Http\Controllers\Api\FleetListsController::class, 'service']);
+        Route::get('fleet/assignments', [\App\Http\Controllers\Api\FleetListsController::class, 'assignments'])
+            ->middleware('permission:fleet_management.assignments.view');
+        Route::get('fleet/service', [\App\Http\Controllers\Api\FleetListsController::class, 'service'])
+            ->middleware('permission:fleet_management.service.view');
         Route::get('vehicles/summary', [FleetSummaryController::class, 'index'])
-            ->middleware('permission:fleet_management.general.view');
+            ->middleware('permission:fleet_management.vehicles.view');
         Route::post('vehicles/{vehicle}/assignments', [VehicleAssignmentsController::class, 'store']);
         Route::post('vehicles/{vehicle}/unassign', [VehicleAssignmentsController::class, 'unassign']);
         Route::post('vehicles/{vehicle}/ownership', [VehicleOwnershipController::class, 'store']);

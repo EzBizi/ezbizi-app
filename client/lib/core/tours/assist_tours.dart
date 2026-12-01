@@ -8,7 +8,7 @@ import '../tab_tours.dart';
 /// `module/Tab`. A Settings tab drawn by the shared SettingsScreen has one
 /// step: that screen's rows carry no fixed keys.
 const Map<String, Tour> assistTours = {
-  'guidelines/Guidelines': Tour(
+  'training/Guidelines/Guidelines': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -18,7 +18,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'guidelines/Settings': Tour(
+  'training/Guidelines/Settings': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -342,7 +342,20 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'training/Dashboard': Tour(
+  // Knowledge › Library (design 218): the AI Assistance library, as pills.
+  'training/Library': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'knowledge-library-pills',
+        title: 'The library',
+        body:
+            'Articles, manuals, parts and answers: what the AI assistant reads '
+            'from, for you to read too.',
+      ),
+    ],
+  ),
+  'training/Progress': Tour(
     version: 2,
     steps: [
       TourStep(

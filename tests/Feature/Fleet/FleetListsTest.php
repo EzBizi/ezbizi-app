@@ -80,7 +80,7 @@ class FleetListsTest extends TestCase
         $done = $this->signedInAs($t['admin'])->getJson('/api/v1/fleet/service?status=done')->json('data');
         $this->assertSame([$old->id], array_column($done, 'id'));
 
-        $viewer = $this->userWithRole($t, 'Viewer', ['fleet_management.view', 'fleet_management.vehicles.view']);
+        $viewer = $this->userWithRole($t, 'Viewer', ['fleet_management.view', 'fleet_management.vehicles.view', 'fleet_management.service.view']);
         $plain = $this->signedInAs($viewer)->getJson('/api/v1/fleet/service')->assertOk()->json('data');
         $this->assertArrayNotHasKey('cost_cents', $plain[0], 'absent without financials, never 0');
     }
