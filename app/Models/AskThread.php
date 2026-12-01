@@ -43,8 +43,9 @@ class AskThread extends Model implements HoldsPersonalData
 
     public static function retention(): RetentionPolicy
     {
-        return RetentionPolicy::window(24, 'updated_at',
-            'A conversation untouched for two years has done its job; what came of it lives on as the Suggestion.');
+        // Kept like the Suggestion it becomes: the conversation is why it was asked.
+        return RetentionPolicy::forever('The conversation is the account of why a suggestion was made, '
+            .'kept as long as the suggestion is; the author can delete one that never became a suggestion.');
     }
 
     public static function personalDataHeld(): array
