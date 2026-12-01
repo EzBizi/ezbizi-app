@@ -17,6 +17,7 @@ class VersionHistory {
       'Human Resources: a person record now opens with a photo band and a Vitals column (contact, hire date and time with the company, manager, team), with every section as a card',
       'Human Resources: new My Info tab where everyone sees their own record and keeps their emergency contacts and photo up to date',
       'Human Resources: new Org chart under People, a top-down tree with search, branch filter, zoom and who owns what. It replaces the Company tab',
+      'Human Resources: staff can ask for a change to their address, legal name or emergency contacts, and HR approves or denies it',
       'Payroll is now one tab, in Work Hours: Weekly run and People and rates. The HR Payroll table moved there',
       'Financials: Profit and Loss moved here from Reports, and Lead source results is now called Results',
       'Inventory › Fleet: pick a branch on Assignments and Service, log a service from the list, and see the fleet on Inventory General',
