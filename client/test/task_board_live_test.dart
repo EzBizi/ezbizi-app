@@ -236,6 +236,34 @@ void main() {
     expect(server.paths, contains('/task-boards/b1/changes'));
   });
 
+  testWidgets('Jovanni 12-01: nothing changes under an open cell editor; '
+      'the change lands once it closes', (tester) async {
+    var next = quiet();
+    final server = fakeServer(3, () => next);
+    await open(tester, server.api);
+    next = {
+      ...quiet(),
+      'cursor': '2026-11-16T10:00:10+00:00',
+      'tasks': [
+        {
+          ...task(1, title: 'Renamed elsewhere'),
+          'updated_at': '2026-11-16T10:00:05+00:00',
+        },
+      ],
+    };
+    InlineCellEditor.editing.value = 1;
+    addTearDown(() => InlineCellEditor.editing.value = 0);
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed elsewhere'), findsNothing);
+    expect(server.paths, isNot(contains('/task-boards/b1/changes')));
+
+    InlineCellEditor.editing.value = 0;
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed elsewhere'), findsOneWidget);
+  });
+
   testWidgets('row 76: a rule moving a task to another group shows on the '
       'open board without a reload', (tester) async {
     var next = quiet();
@@ -351,8 +379,8 @@ void main() {
     expect(find.byKey(const ValueKey('task-t0')), findsOneWidget);
   });
 
-  testWidgets('an open cell keeps what was typed when the value changes '
-      'elsewhere, and says so', (tester) async {
+  testWidgets('an open cell keeps what was typed and its focus: live changes wait '
+      'until it closes', (tester) async {
     var next = quiet();
     final server = fakeServer(3, () => next);
     await open(tester, server.api);
@@ -378,8 +406,10 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     await tester.pump();
 
+    // Jovanni 12-01: held while the cell is open — typed text and focus stay.
     expect(tester.widget<TextField>(field).controller!.text, 'mine');
-    expect(find.byKey(const Key('cell-changed-elsewhere')), findsOneWidget);
+    expect(tester.widget<TextField>(field).focusNode?.hasFocus ?? true, isTrue);
+    expect(server.paths, isNot(contains('/task-boards/b1/changes')));
   });
 
   testWidgets('Adeline 11-30: the open cell editor\'s own Copy and Paste '

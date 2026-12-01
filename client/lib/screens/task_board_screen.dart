@@ -484,6 +484,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     }
     // A tab out of view (an Offstage shell) has its tickers off: no reads.
     if (!TickerMode.valuesOf(context).enabled) return;
+    // Jovanni 12-01 ("the page constantly refreshes" while updating rows): a
+    // busy board changed under an open cell editor every tick. Nothing is read
+    // while one is open; the cursor stays, so the next tick after it closes
+    // brings everything.
+    if (InlineCellEditor.editing.value > 0) return;
     _catching = true;
     try {
       final res = await widget.api.get('/task-boards/${board['id']}/changes', {
