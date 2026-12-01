@@ -36,6 +36,12 @@ final class MondayOutbox
     /** @var array<string, bool> organization id => has a live Monday connection */
     private array $connected = [];
 
+    /** True while the import or the sync writes what Monday already has. */
+    public static function suppressing(): bool
+    {
+        return self::$suppressed > 0;
+    }
+
     /** Run $fn with recording off: the import and the sync write what Monday already has. */
     public static function suppress(callable $fn): mixed
     {

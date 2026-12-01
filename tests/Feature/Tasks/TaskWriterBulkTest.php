@@ -40,9 +40,15 @@ class TaskWriterBulkTest extends TestCase
             $board = app(TaskBoards::class)->ensureFor($t['franchise']);
             $board->groups()->update(['position' => DB::raw('position + 10')]);
             $info = $board->groups()->create(['organization_id' => $t['org']->id, 'name' => 'Company Info', 'position' => 0]);
-            $task = app(TaskWriter::class)->create($board, ['title' => 'Carliner Henley', 'group_id' => $info->id], null);
+            $task = app(TaskWriter::class)->create($board, ['title' => 'Carliner Henley', 'group_id' => $info->id], \App\Models\User::query()->first());
             $this->assertSame('Open Tasks', $task->fresh()->group->name);
             $other = $board->groups()->where('name', '!=', 'Company Info')->where('name', '!=', 'Open Tasks')->first();
+            $info->update(['name' => 'Company Files']);
+            $this->assertSame('Open Tasks', app(TaskWriter::class)->create($board, ['title' => 'y', 'group_id' => $info->id], \App\Models\User::query()->first())->fresh()->group->name, 'any first group, by position');
+            $info->update(['position' => 99]);
+            $open = $board->groups()->where('name', 'Open Tasks')->first();
+            $board->groups()->where('id', '!=', $open->id)->update(['position' => DB::raw('position + 200')]);
+            $this->assertSame($open->id, app(TaskWriter::class)->create($board, ['title' => 'z', 'group_id' => $open->id], \App\Models\User::query()->first())->group_id, 'Open Tasks first is kept');
             if ($other) {
                 $this->assertSame($other->id, app(TaskWriter::class)->create($board, ['title' => 'x', 'group_id' => $other->id], null)->group_id, 'other groups honoured');
             }

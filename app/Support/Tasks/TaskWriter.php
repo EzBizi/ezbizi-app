@@ -60,11 +60,12 @@ class TaskWriter
      * (assignee_user_id); assignee_user_id alone still works.
      * `values` may be keyed by column id or by column name (any case).
      */
-    private function isCompanyInfo(TaskBoard $board, string $groupId): bool
+    private function isFirstGroup(TaskBoard $board, string $groupId): bool
     {
         $first = TaskGroup::query()->where('board_id', $board->id)->whereNull('archived_at')->orderBy('position')->first();
 
-        return $first !== null && $first->id === $groupId && mb_strtolower(trim((string) $first->name)) === 'company info';
+        // Jose's rule is the FIRST group, whatever it is called; Open Tasks first is the work group itself.
+        return $first !== null && $first->id === $groupId && mb_strtolower(trim((string) $first->name)) !== 'open tasks';
     }
 
     public function create(TaskBoard $board, array $input, ?User $actor, ?string $automationId = null): Task
@@ -83,9 +84,9 @@ class TaskWriter
             $groupId = $this->groupIdFrom($board, $input);
             $groupId = match (true) {
                 $parent !== null => $parent->group_id,
-                // Desk 12-01 (Carliner Henley, IL): a person naming the board's first group "Company Info"
-                // (its add line, a picker) gets Open Tasks; that group holds the board's notes, never work.
-                $groupId !== null && $automationId === null && $this->isCompanyInfo($board, $groupId) => $this->openTasks($board)->id,
+                // Desk 12-01 (Carliner Henley, IL): a person naming the board's first group (its add line, a
+                // picker) gets Open Tasks, unless that first group is Open Tasks.
+                $groupId !== null && $automationId === null && $actor !== null && ! \App\Support\Tasks\Monday\MondayOutbox::suppressing() && $this->isFirstGroup($board, $groupId) => $this->openTasks($board)->id,
                 $groupId !== null => $this->groupOn($board, $groupId)->id,
                 // No group named: "Open Tasks", made at the end where missing. Never the board's first
                 // group, which on a Monday-mirrored board is "Company Info" (desk 11-19: 33 flags filed there).
