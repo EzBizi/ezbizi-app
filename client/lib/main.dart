@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'core/file_received_notice.dart';
 import 'core/address.dart';
 import 'core/app_window.dart';
 import 'core/api_client.dart';
@@ -854,6 +855,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _liveView = LiveViewService(widget.api);
       _remoteControl = RemoteControlService(widget.api);
       _fileAccess = FileAccessService(widget.api);
+      installFileReceivedNotice();
     }
 
     _reminder = ShiftReminderController(

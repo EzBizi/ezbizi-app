@@ -1359,6 +1359,7 @@
         "monitoring.cameras.manage",
         "monitoring.cameras.view",
         "monitoring.control",
+        "monitoring.files.send",
         "monitoring.files.view",
         "monitoring.general.view",
         "monitoring.lighting.manage",
