@@ -3536,6 +3536,17 @@ class ModuleServiceProvider extends ServiceProvider
                             .'solved. It carries the status before and after.',
                     ),
                 ],
+                automationActions: [
+                    // Jose, 2026-12-01.
+                    new ActionDefinition(
+                        key: 'complaint.tag_job',
+                        label: 'Tag the job the complaint is about',
+                        description: 'Adds a tag (Complaint by default) to the job named by the review or '
+                            .'lead, in EzBizi and then on its Workiz copy. A job that already has it is left alone; '
+                            .'with no job linked, a note on the complaint says so.',
+                        executionType: 'complaint.tag_job',
+                    ),
+                ],
             ),
 
             /*
