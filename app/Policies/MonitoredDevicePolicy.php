@@ -56,6 +56,18 @@ class MonitoredDevicePolicy
             : Refusal::permission('access files on this device');
     }
 
+    /**
+     * Put a file on the device (Jose, 2026-12-01: "we should be able to send
+     * over files"). Its own grant: writing to somebody's disk is a bigger
+     * authority than reading it, so files.view alone never buys it.
+     */
+    public function sendFiles(User $user): Response
+    {
+        return $user->hasPermission('monitoring.files.send')
+            ? Response::allow()
+            : Refusal::permission('send files to this device');
+    }
+
     /** Change the RGB lighting on devices (2026-10-26). */
     public function lighting(User $user): Response
     {

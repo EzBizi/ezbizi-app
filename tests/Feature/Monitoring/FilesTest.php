@@ -8,11 +8,11 @@ use App\Models\Franchise;
 use App\Models\MonitoredDevice;
 use App\Models\PlatformStaff;
 use App\Models\PlatformStaffLink;
+use App\Support\Monitoring\ScreenMonitoringExemption;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use PragmaRX\Google2FA\Google2FA;
-use App\Support\Monitoring\ScreenMonitoringExemption;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
 
@@ -421,6 +421,78 @@ class FilesTest extends TestCase
             ->getJson($url.'/'.$requestId)
             ->assertOk()
             ->assertJson(['data' => ['status' => 'ready', 'size' => 9000000, 'offset' => 4194304]]);
+    }
+
+    // ── Send a file (Jose, 2026-12-01: "we should be able to send over files") ──
+
+    public function test_a_sent_file_reaches_the_agent_with_its_sender_and_the_result_comes_back(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $this->beat($alpha['admin']);
+        $device = $this->deviceFor($alpha['admin']);
+        $manager = $this->userWithRole($alpha, 'Sender', ['monitoring.files.view', 'monitoring.files.send']);
+        $this->unlockFiles($manager);
+
+        // '' is the Desktop; the empty-string trap (b54f38a5) must not 422 it.
+        $id = $this->signedInAs($manager)->postJson('/api/v1/monitoring/devices/'.$device->id.'/files', [
+            'op' => 'upload', 'path' => '', 'name' => 'Welcome.pdf', 'content_base64' => base64_encode('pdf bytes'),
+        ])->assertOk()->json('data.request_id');
+
+        $queued = $this->signedInAs($alpha['admin'])
+            ->getJson('/api/v1/monitoring/file-requests?device_key=dk-1')->assertOk()->json('requests.0');
+        $this->assertSame(['upload', '', 'Welcome.pdf', 'Sender'], [$queued['op'], $queued['path'], $queued['name'], $queued['sender']]);
+        $this->assertSame('pdf bytes', base64_decode($queued['content_base64']));
+
+        $this->signedInAs($alpha['admin'])->postJson('/api/v1/monitoring/file-requests/'.$id, [
+            'device_key' => 'dk-1', 'status' => 'ready', 'op' => 'upload', 'saved_path' => 'C:\Users\bar\Desktop\Welcome (2).pdf',
+        ])->assertNoContent();
+        $this->signedInAs($manager)->getJson('/api/v1/monitoring/devices/'.$device->id.'/files/'.$id)
+            ->assertOk()->assertJson(['data' => ['status' => 'ready', 'op' => 'upload', 'saved_path' => 'C:\Users\bar\Desktop\Welcome (2).pdf']]);
+
+        $audit = AuditEvent::withoutGlobalScopes()->where('action', 'monitoring.files.sent')->sole();
+        $this->assertSame($manager->getKey(), $audit->actor_id);
+        $this->assertSame($device->id, $audit->target_id);
+        $this->assertSame(['Welcome.pdf', 9, 'Desktop'], [$audit->metadata['name'], $audit->metadata['bytes'], $audit->metadata['destination']]);
+    }
+
+    public function test_sending_needs_its_own_grant_and_the_unlock(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $this->beat($alpha['admin']);
+        $device = $this->deviceFor($alpha['admin']);
+        $url = '/api/v1/monitoring/devices/'.$device->id.'/files';
+        $body = ['op' => 'upload', 'path' => '', 'name' => 'a.txt', 'content_base64' => base64_encode('x')];
+
+        $viewer = $this->userWithRole($alpha, 'Viewer', ['monitoring.files.view']);
+        $this->unlockFiles($viewer);
+        $this->signedInAs($viewer)->postJson($url, $body)->assertForbidden();
+        $this->signedInAs($viewer)->postJson($url, ['op' => 'list', 'path' => ''])->assertOk(); // the control
+
+        $sender = $this->userWithRole($alpha, 'Sender', ['monitoring.files.view', 'monitoring.files.send']);
+        $this->signedInAs($sender)->postJson($url, $body)->assertForbidden()->assertJson(['code' => 'files_locked']);
+        $this->unlockFiles($sender);
+        $this->signedInAs($sender)->postJson($url, $body)->assertOk();
+    }
+
+    public function test_programs_scripts_and_path_names_are_refused(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $this->beat($alpha['admin']);
+        $device = $this->deviceFor($alpha['admin']);
+        $sender = $this->userWithRole($alpha, 'Sender', ['monitoring.files.view', 'monitoring.files.send']);
+        $this->unlockFiles($sender);
+        $url = '/api/v1/monitoring/devices/'.$device->id.'/files';
+        $send = fn (string $name) => $this->signedInAs($sender)->postJson($url, [
+            'op' => 'upload', 'path' => '', 'name' => $name, 'content_base64' => base64_encode('x'),
+        ]);
+
+        foreach (['setup.exe', 'run.BAT', 'x.ps1', 'a.vbs', 'b.js', 'c.scr', 'd.lnk', 'e.msi', 'f.cmd'] as $name) {
+            $send($name)->assertStatus(422);
+        }
+        foreach (['..\evil.pdf', 'sub/evil.pdf', 'C:evil.pdf', '..'] as $name) {
+            $send($name)->assertStatus(422);
+        }
+        $send('Contract.docx')->assertOk();
     }
 
     public function test_each_request_writes_an_audit_row_naming_the_path(): void

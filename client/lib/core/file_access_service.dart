@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 
@@ -75,6 +76,11 @@ class FileAccessService {
   /// One piece of a big download: under the server's 5 MB answer ceiling.
   static const int _chunkBytes = 4 * 1024 * 1024;
 
+  /// A file was SENT to this PC and saved: tell the person at it (Jose,
+  /// 2026-12-01, the desk's rule: a file must never appear silently). Wired
+  /// in main.dart to a toast with Open folder.
+  static void Function(String sender, String name, String savedPath)? onReceived;
+
   Timer? _timer;
   Duration _interval = const Duration(milliseconds: 1500);
   int _idleTicks = 0;
@@ -148,6 +154,24 @@ class FileAccessService {
           // This PC carries Explorer's Quick access alongside the drives.
           if (path.isEmpty) 'quick_links': await _reader.quickLinks(),
         };
+      } else if (op == 'upload') {
+        final name = request['name'] as String? ?? '';
+        final saved = await _reader.write(
+          path,
+          name,
+          base64Decode(request['content_base64'] as String? ?? ''),
+        );
+        answer = {
+          'device_key': deviceKey,
+          'status': 'ready',
+          'op': 'upload',
+          'saved_path': saved,
+        };
+        try {
+          onReceived?.call(request['sender'] as String? ?? 'Someone', name, saved);
+        } catch (_) {
+          // The notice failing must not lose the answer.
+        }
       } else {
         final offset = (request['offset'] as num?)?.toInt();
         final file = await _reader.read(

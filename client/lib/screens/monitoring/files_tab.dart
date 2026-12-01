@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../widgets/list_search.dart';
 import 'package:flutter/services.dart';
 
@@ -57,6 +58,8 @@ class FilesTab extends StatefulWidget {
     'not_found': 'This folder or file no longer exists.',
     'too_large': 'Over 2 GB — too big to fetch from here.',
     'unreadable': 'This could not be read (it may be locked or in use).',
+    'refused_type': 'Programs and scripts cannot be sent to a desktop.',
+    'outside_profile': "Files can only be sent into the person's own folders.",
   };
 
   static const String emptyFolderNote = 'This folder is empty.';
@@ -97,6 +100,42 @@ class _FilesTabState extends State<FilesTab> {
   FileListing? _listing;
 
   final List<_Download> _downloads = [];
+
+  bool get _canSend =>
+      widget.session.me?.can('monitoring.files.send') ?? false;
+
+  /// Pick a file here and put it on [device]: in the folder being browsed,
+  /// or on the Desktop from This PC (Jose, 2026-12-01). The result, or the
+  /// reason it was refused, lands in the same tray as downloads.
+  Future<void> _send(Map<String, dynamic> device) async {
+    final picked = await Files.pickBytes();
+    if (picked == null || !mounted) return;
+    final folder = _trail.length <= 1 ? '' : _trail.last.path;
+    final item = _Download(picked.name, sent: true);
+    setState(() => _downloads.insert(0, item));
+    try {
+      final saved = await _browser.send(device['id'] as String, folder, picked.name, picked.bytes);
+      if (!mounted) return;
+      setState(() {
+        item.status = _DownloadStatus.ready;
+        item.savedAt = saved;
+      });
+      if (folder.isNotEmpty) unawaited(_open(folder)); // show it in the list
+    } on FileAccessException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        item.status = _DownloadStatus.error;
+        if (e.slug == 'locked') _locked = true;
+        item.error = e.slug.startsWith('refused:')
+            ? e.slug.substring('refused:'.length)
+            : e.slug == 'locked'
+            ? 'Files locked'
+            : e.slug == 'offline'
+            ? 'Device offline'
+            : (FilesTab.errorNotes[e.slug] ?? 'Could not send.');
+      });
+    }
+  }
 
   /// The drives, kept from the roots' listing for Quick access.
   List<FileEntry> _roots = const [];
@@ -771,6 +810,16 @@ class _FilesTabState extends State<FilesTab> {
             ),
           ),
           if (!narrow) ...[const SizedBox(width: 8), _searchField()],
+          if (_canSend) ...[
+            const SizedBox(width: 8),
+            // Into the folder on screen; from This PC, onto the Desktop.
+            OutlinedButton.icon(
+              key: const Key('files-send'),
+              onPressed: () => _send(device),
+              icon: const Icon(Icons.upload_file_outlined, size: 18),
+              label: Text(_trail.length <= 1 ? 'Send to Desktop' : 'Send a file here'),
+            ),
+          ],
           if (count != null && !_browsing && _browseError == null) ...[
             const SizedBox(width: 12),
             Text(
@@ -1423,7 +1472,16 @@ class _FilesTabState extends State<FilesTab> {
         children: [
           Icon(icon, size: 16, color: color),
           const SizedBox(width: 8),
-          Expanded(child: Text(d.name, overflow: TextOverflow.ellipsis)),
+          Expanded(
+            child: Text(
+              d.sent && d.savedAt != null
+                  ? 'Sent ${d.name} · saved at ${d.savedAt}'
+                  : d.sent
+                  ? 'Sending ${d.name}'
+                  : d.name,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           if (d.status == _DownloadStatus.downloading && d.percent != null)
             Text('${d.percent}%', style: theme.textTheme.bodySmall),
           if (d.status == _DownloadStatus.error && d.error != null)
@@ -1470,9 +1528,13 @@ class _FilesTabState extends State<FilesTab> {
 enum _DownloadStatus { downloading, ready, error }
 
 class _Download {
-  _Download(this.name);
+  _Download(this.name, {this.sent = false});
 
   final String name;
+
+  /// A file SENT to the device, not fetched from it; [savedAt] is where.
+  final bool sent;
+  String? savedAt;
   _DownloadStatus status = _DownloadStatus.downloading;
   String? error;
   int? percent;
