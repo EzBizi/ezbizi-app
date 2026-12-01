@@ -74,8 +74,9 @@ class JobStatusReportController extends Controller
                 DB::raw("coalesce(nullif(trim(json_unquote(json_extract(ec.payload, '$.company_name'))), ''), nullif(trim(w.job_source), ''), j.job_source) as job_source"),
                 DB::raw("json_extract(w.payload, '$.Team') as team")])
             ->filter($inDates)->values();
-        // Jobs created, without duplicates, as Jobs › Overview counts them (ReportJobs::created).
-        $all = $cancelled ? ReportJobs::created((clone $base)->get(['w.booked_at', 'j.created_at', DB::raw('coalesce(w.status, j.status) as status'),
+        // Jobs created, without duplicates, as Jobs › Overview counts them (ReportJobs::created): Workiz's.
+        // An EzBizi job with no Workiz copy is not one of them (desk re-audit 12-01: 50 at A-1 since 11-02).
+        $all = $cancelled ? ReportJobs::created((clone $base)->whereNotNull('w.id')->get(['w.booked_at', 'j.created_at', DB::raw('coalesce(w.status, j.status) as status'),
             DB::raw("json_extract(w.payload, '$.Tags') as tags"), DB::raw("cast(json_unquote(json_extract(w.payload, '$.JobTotalPrice')) as decimal(12,2)) as total")])
             ->filter($inDates))->count() : null;
 
