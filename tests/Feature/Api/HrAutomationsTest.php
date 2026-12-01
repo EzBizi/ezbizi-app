@@ -644,6 +644,11 @@ class HrAutomationsTest extends TestCase
         $admin->postJson("/api/v1/hr/people/{$person->id}/tasks", ['kind' => 'onboarding', 'name' => 'Late', 'due_on' => now()->subDay()->toDateString()])->assertCreated();
         $this->artisan('ezbizi:hr-tasks-overdue')->assertSuccessful();
 
+        // Change requests (UI spec 12-01 s7): asked, then decided by HR.
+        $change = $this->as($person)->postJson('/api/v1/me/hr-changes', ['kind' => 'other', 'value' => ['text' => 'New shirt size']])->assertCreated()->json('data.id');
+        $this->as($alpha['admin'])->postJson("/api/v1/hr/approvals/{$change}/approve")->assertOk();
+        $admin = $this->as($alpha['admin']);
+
         // End employment (BambooHR review #2).
         $admin->postJson("/api/v1/hr/people/{$person->id}/end-employment", ['last_day' => today()->toDateString(), 'type' => 'resigned'])->assertOk();
 

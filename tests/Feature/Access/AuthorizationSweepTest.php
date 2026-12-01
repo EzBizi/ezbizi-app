@@ -138,6 +138,8 @@ class AuthorizationSweepTest extends TestCase
         'PATCH api/v1/task-board-folders/{folder} b' => 'status 200, body carries the record',
         // By design (desk ruling 2026-11-17)
         'POST api/v1/ai-assistance/whatsapp-groups/{group}/publish b' => 'status 422, body carries the record',
+        'POST api/v1/hr/approvals/{change}/approve b' => 'HR (hr.edit) decides change requests organization-wide',
+        'POST api/v1/hr/approvals/{change}/deny b' => 'HR (hr.edit) decides change requests organization-wide; the reason is required, so 422',
         // By design (desk ruling 2026-11-17)
         'POST api/v1/inspections/{inspection_definition}/publish b' => 'status 200, body carries the record',
         // By design (desk ruling 2026-11-17)
@@ -731,7 +733,10 @@ class AuthorizationSweepTest extends TestCase
             $type === 'time' => '09:00:00',
             in_array($type, ['blob', 'longblob', 'mediumblob', 'binary', 'varbinary'], true) => '',
             $type === 'char' && str_contains($full, '36') => (string) Str::uuid7(),
-            in_array($cast, ['array', 'json', 'collection', 'object', 'encrypted:array'], true) => '[]',
+            // Encrypted casts are written the way the app writes them, so the action can read them.
+            in_array($cast, ['encrypted:array', 'encrypted:json', 'encrypted:collection', 'encrypted:object'], true) => \Illuminate\Support\Facades\Crypt::encryptString('[]'),
+            $cast === 'encrypted' => \Illuminate\Support\Facades\Crypt::encryptString(self::MARKER),
+            in_array($cast, ['array', 'json', 'collection', 'object'], true) => '[]',
             default => Str::limit(self::MARKER.Str::lower(Str::random(6)), max(1, (int) (preg_match('/\((\d+)\)/', $full, $m) ? $m[1] : 255)), ''),
         };
     }
