@@ -13,7 +13,51 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0679', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
+      'Human Resources: a person record now opens with a photo band and a Vitals column (contact, hire date and time with the company, manager, team), with every section as a card',
+      'Human Resources: new My Info tab where everyone sees their own record and keeps their emergency contacts and photo up to date',
+      'Human Resources: new Org chart under People, a top-down tree with search, branch filter, zoom and who owns what. It replaces the Company tab',
+      'HR › My Info: Request a change. Address, legal name, emergency contact or anything else goes to your manager or HR for approval, and your requests show where each one stands. Approvers approve or deny it, with a reason, from Waiting on me on the HR dashboard',
+      'Reviews: the Location filter picks several locations at once, with search, Select all and Clear, and remembers your choice',
+      'Reports › Jobs: Without duplicates can be turned off per company in Settings (off for EverDoors). Tapping it shows how it is counted: the sum, the rule, and each left-out job beside the job it copies',
+      'Monitoring is grouped into Devices, Cameras and Activity; the old Map tab is now Floor plan under Devices. The Field Map is now called Live map',
+      'Payroll is now one tab, in Work Hours: Weekly run and People and rates. The HR Payroll table moved there',
+      'Financials: Profit and Loss moved here from Reports, and Lead source results is now called Results',
+      'Inventory › Fleet: pick a branch on Assignments and Service, log a service from the list, and see the fleet on Inventory General',
+    ]),
+    VersionRelease(version: '0.0.0687', date: '1 Dec 2026', items: [
+      'Desktop: with zoom below 100%, the right and bottom of the window take clicks again',
+    ]),
+    VersionRelease(version: '0.0.0686', date: '1 Dec 2026', items: [
+      'Training is now Knowledge: courses, Guidelines and the AI library (articles, manuals, parts and answers) in one place. Guidelines moved inside it, and the Dashboard tab is now called Progress',
+      'Fleet Management is now Inventory › Fleet, with Vehicles, Assignments and Service',
+      'Human Resources: End employment from a person record, with the type, reason, rehire eligibility and a comment; access stops the day after the last day',
+      'Marketing › Social: each published account on a post has its own View on link to the live post; when there is no link yet, the post says why',
+      'Leads: a call the phone system records in two parts, one missed and one answered a few seconds apart, no longer counts as a missed call',
+      'Project Management: the six stages are now pills under one Board tab, beside Dashboard, Inbox, Repair teams and Settings',
+      'Reports is now six groups: Reports, Report Builder, Team (Performance, Scoring, Tech report, AI checks), Marketing (All channels, Meta, Thumbtack, Google Ads), Jobs and Office',
+    ]),
+    VersionRelease(version: '0.0.0684', date: '1 Dec 2026', deployed: '2026-12-01 15:16', items: [
+      'Reports › Technician checks: a call or text up to 3 hours after the start now counts as giving the customer an ETA (a new rule setting)',
+      'Human Resources is grouped by stage: People, Hiring, Onboarding, Contracts, Payroll. A person opens on an Overview with what needs doing, onboarding task lists have their own tab, and the Tasks section on a record shows again',
+      'Reports › Report Builder: long module names wrap inside the field list instead of running off its edge',
+    ]),
+    VersionRelease(version: '0.0.0683', date: '1 Dec 2026', deployed: '2026-12-01 13:56', items: [
+      'Leads: a branch view shows only that branch leads; leads with no branch show in the company view',
+      'Reports › Dispatch and Thumbtack: counts follow the same rule, so they match the Leads dashboard',
+      'HR: onboarding and offboarding task lists per company, by role and branch, assigned to the person, their manager or a role with due dates from the start or end date; My tasks on the HR Dashboard',
+      'Reports › Meta: each campaign can be given its branch, and more campaigns find their branch on their own',
+      'Facebook Ads: administrators get an alert when ads stop syncing for 2 days while campaigns are running',
+      'Reports › Performance, Scoring and Leaderboard: calls from every RingCentral account, a branch view shows only its own lines, and a day that cannot be read says so instead of failing',
+      'Reports: profit only from a finished Workiz sale that matches the job total; unmatched ad accounts show on an Unassigned ad cost row; costs round once',
+    ]),
+    VersionRelease(version: '0.0.0680', date: '30 Nov 2026', deployed: '2026-11-30 23:45', items: [
+      'Leads: a RingCentral copy of a Google call now hands its texts and replies to the Google lead, so replies are never lost on a duplicate',
+      'Leads: call transcripts reach the lead again, newest first',
+      'Automations: texts from organization-wide rules now send from the company number of the customer, instead of failing',
+      'Automations: the after-a-call booking text skips callers who only heard the menu, wanted support, or are existing customers',
+    ]),
+    VersionRelease(version: '0.0.0679', date: '30 Nov 2026', deployed: '2026-11-30 22:25', items: [
       'Leads: a call counts as missed only once RingCentral has finished recording it, so an answered call never sends a missed-call text or alert',
       'Email: unread messages stand out in dark mode too, with a lighter row, bold text and a coloured bar',
       'Templates: placeholders like {company} show in colour wherever you write a message (Automations, Client texts, Leads replies, Re-Scheduling, Promotions, signatures, contracts); a misspelt one shows amber',
@@ -23,7 +67,7 @@ class VersionHistory {
       'Reports: Performance counts jobs without duplicates like Jobs does; Marketing puts each channel cost on the source the branch books, and adds Meta spend',
       'Reports › Period: Closed as cancelled, a note on what each figure counts, and deposits show Unavailable instead of 0 where Workiz payments are not read',
     ]),
-    VersionRelease(version: '0.0.0678', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0678', date: '30 Nov 2026', deployed: '2026-11-30 21:18', items: [
       'Reports › Marketing: Sales now says it counts jobs done, and Leads shows the jobs booked without duplicates, the same count as Jobs',
       'Reports › Jobs: the gross is now Booked value, with a new Booked, not cancelled figure; a job booked online shows Booked online and its booking time',
       'Reports and job sources: the number a customer dialed is now read from every RingCentral account',

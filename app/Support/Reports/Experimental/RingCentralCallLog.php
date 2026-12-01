@@ -303,9 +303,15 @@ final class RingCentralCallLog
      * outbound ones. Transcription, labels and the missed-call alert stay on
      * customers calling in.
      *
+     * $unread, when given, makes a day that cannot be read (the account cooling
+     * after a 429) a day left out and named there, not a throw: a report shows
+     * the days it has (desk re-audit 12-01: three readers at once cooled A-1's
+     * account and Performance answered 500). The commands leave it out and stop.
+     *
+     * @param  list<string>|null  $unread  days (Y-m-d) not read
      * @return list<array<string, mixed>>
      */
-    public function forPeriod(CarbonImmutable $start, CarbonImmutable $end, bool $outbound = false): array
+    public function forPeriod(CarbonImmutable $start, CarbonImmutable $end, bool $outbound = false, ?array &$unread = null): array
     {
         $calls = [];
         // A day is kept once it ended three hours ago: RingCentral's log takes
@@ -316,12 +322,20 @@ final class RingCentralCallLog
         for ($day = $start->startOfDay(); $day <= $end; $day = $day->addDay()) {
             $fetch = fn () => $this->forDate($day->toIso8601String(), $day->endOfDay()->toIso8601String());
 
-            // Today is live, but shared for a minute: every open fetched it
-            // afresh, and a burst of opens met RingCentral's 429s, whose waits
-            // outran nginx's 120s (504s, 2026-11-03).
-            $calls = [...$calls, ...($day < $settled
-                ? $this->storedDay($this->dayKeyFor($day), $fetch)
-                : Cache::remember($this->dayKeyFor($day).':live', 60, $fetch))];
+            try {
+                // Today is live, but shared for a minute: every open fetched it
+                // afresh, and a burst of opens met RingCentral's 429s, whose waits
+                // outran nginx's 120s (504s, 2026-11-03).
+                $calls = [...$calls, ...($day < $settled
+                    ? $this->storedDay($this->dayKeyFor($day), $fetch)
+                    : Cache::remember($this->dayKeyFor($day).':live', 60, $fetch))];
+            } catch (Throwable $e) {
+                if ($unread === null) {
+                    throw $e;
+                }
+                report($e);
+                $unread[] = $day->toDateString();
+            }
         }
 
         // Newest first across the days: each day comes newest first, but the
@@ -329,6 +343,49 @@ final class RingCentralCallLog
         usort($calls, fn (array $a, array $b) => strcmp((string) ($b['started_at'] ?? ''), (string) ($a['started_at'] ?? '')));
 
         return $outbound ? $calls : array_values(array_filter($calls, fn (array $call) => $call['direction'] === 'Inbound'));
+    }
+
+    /**
+     * The reports' calls: every account the reader can see ($connection: that one
+     * alone), newest first, and the days an account could not be read (desk
+     * re-audit 12-01: Performance read only the first account, A-1's, and left
+     * out EverDoors' 414 calls in the organization view).
+     *
+     * In a one-branch view, only the calls on that branch's lines: a line is
+     * filed under the place Leads › Phone lines gives it (leads.line_numbers),
+     * else its account's own place. NJ read A-1's 2,655 calls against its 200 jobs.
+     * $everyLine: every line of those accounts (a technician's ETA call from any).
+     *
+     * @return array{0: list<array<string, mixed>>, 1: list<string>}
+     */
+    public function inView(CarbonImmutable $start, CarbonImmutable $end, bool $outbound = false, ?string $connection = null, bool $everyLine = false): array
+    {
+        $branch = $everyLine ? null : ReportView::branch();
+        $tenant = app(TenantContext::class)->get();
+        $filed = $branch === null || $tenant === null ? [] : (array) app(SettingsResolver::class)->get('leads.line_numbers', $tenant);
+        $calls = [];
+        $unread = [];
+        try {
+            foreach ($connection !== null ? [$connection] : $this->accounts() as $account) {
+                $this->only($account);
+                if (! $this->configured()) {
+                    continue;
+                }
+                $own = $account === null ? null : SocialConnection::query()->withoutGlobalScopes()->find($account);
+                $own = $own?->scope_type === SocialConnection::SCOPE_FRANCHISE ? 'franchise:'.$own->scope_id : null;
+                foreach ($this->forPeriod($start, $end, $outbound, $unread) as $call) {
+                    $line = (string) ($call['direction'] === 'Inbound' ? ($call['to_number'] ?? '') : ($call['from'] ?? ''));
+                    if ($branch === null || ($filed[$line] ?? $own) === 'franchise:'.$branch) {
+                        $calls[] = $call;
+                    }
+                }
+            }
+        } finally {
+            $this->only(null);
+        }
+        usort($calls, fn (array $a, array $b) => strcmp((string) ($b['started_at'] ?? ''), (string) ($a['started_at'] ?? '')));
+
+        return [$calls, array_values(array_unique($unread))];
     }
 
     /**
@@ -600,8 +657,10 @@ final class RingCentralCallLog
     {
         $server = $this->server();
 
-        $response = Http::withToken($this->token())
-            ->get($server.'/restapi/v1.0/account/~/recording/'.rawurlencode($id).'/content');
+        // Heavy, as the call log: a 429 cools the account rather than being asked 16 times in a second (health sweep 12-01).
+        $token = $this->token();
+        $response = $this->heavy(fn () => Http::withToken($token)
+            ->get($server.'/restapi/v1.0/account/~/recording/'.rawurlencode($id).'/content'));
 
         /*
          * 403 here is ONE thing and it is worth saying by name: the app has

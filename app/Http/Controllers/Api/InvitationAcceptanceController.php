@@ -487,6 +487,9 @@ class InvitationAcceptanceController extends Controller
             'accepted_user_id' => $user->getKey(),
         ]], actor: $user);
 
+        // Their company's onboarding task list lands on them (BambooHR review #1).
+        app(\App\Support\Hr\HrTaskLists::class)->start($user, 'onboarding');
+
         // Monday's "Signed up after I invited them" (Jose, 2026-11-25).
         if ($invitation->invitedBy !== null) {
             app(\App\Support\Notifications\NotificationDispatcher::class)->dispatch(

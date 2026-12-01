@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/dashboard_panels.dart';
 import '../../core/session.dart';
+import '../../core/timestamps.dart';
 import '../../widgets/async_body.dart';
 import '../../widgets/dashboard_card.dart';
 import '../../widgets/dashboard_chart.dart';
 import 'hr_overview.dart';
+import 'hr_tasks_card.dart';
 
 /// Human Resources at a glance — the same one box the main dashboard draws.
 ///
@@ -233,6 +235,12 @@ class _DashboardTabState extends State<DashboardTab> {
           MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
         ),
         children: [
+          // Waiting on me (design 217): onboarding and offboarding steps given to
+          // me; approvals join it when they ship.
+          HrMyTasksCard(
+            api: widget.api,
+            formats: widget.session.me?.display ?? DisplayFormats.fallback,
+          ),
           // "At a glance" was here, directly beneath a lit-up "Dashboard" tab
           // chip — the same fact stated twice. The module's name is in the
           // shell header above; the chip says which pane. Refresh stays, on

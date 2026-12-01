@@ -115,7 +115,11 @@ final class InvoicePaymentsController extends Controller
             try {
                 $session = $this->stripe->createCheckoutSession($account->stripe_account_id, [
                     'mode' => 'payment',
-                    'payment_method_types' => ['card', 'us_bank_account'],
+                    // API 2026-09-30.endive refuses `payment_method_types`, and
+                    // Managed Payments (Stripe as seller, needs tax codes) is on
+                    // by default; both measured in the sandbox 2026-12-01.
+                    'allowed_payment_method_types' => ['card', 'us_bank_account'],
+                    'managed_payments' => ['enabled' => false],
                     'line_items' => [['quantity' => 1, 'price_data' => [
                         'currency' => strtolower((string) ($found->currency ?: 'usd')),
                         'unit_amount' => $due,

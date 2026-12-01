@@ -175,6 +175,13 @@ class ScoringReportController extends Controller
         // Training calls are nobody's work: out of the score, the checks and the count.
         $training = array_flip($performance->trainingCalls($from, $to));
         $rows = $rows->reject(fn ($r) => isset($training[$r->call_id]))->values();
+        // A company or branch view scores only its own calls: its phone accounts, and in a branch
+        // its own lines, as Performance reads them (desk re-audit 12-01: A-1 and EverDoors listed
+        // the same 27 people).
+        if (ReportView::franchiseIds() !== null) {
+            $inView = array_flip(array_filter(array_column($performance->report($from, $to)['calls'], 'id')));
+            $rows = $rows->filter(fn ($r) => isset($inView[$r->call_id]))->values();
+        }
         // A stored name as Performance shows it today: a pair added since the
         // call was transcribed applies to it too, with nothing rewritten.
         $names = PersonNames::forTenant();
@@ -273,6 +280,8 @@ class ScoringReportController extends Controller
             // Its jobs are read from these, the reader's ticked ones only, so
             // the page can say which are left out (UI-UX, 2026-10-30).
             'workiz_accounts' => app(WorkizJobs::class)->allAccounts(),
+            // The days the phones could not be read: their conversion is left out (desk re-audit 12-01).
+            'calls_unread' => $performance->report($from, $to)['calls_unread'] ?? [],
         ]]);
     }
 }

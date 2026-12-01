@@ -9,7 +9,7 @@ import '../tab_tours.dart';
 /// strip, is `jobs/Estimates`.
 const Map<String, Tour> operationsTours = {
   // ── Field ────────────────────────────────────────────────────────────
-  'field/Map': Tour(
+  'field/Live map': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -122,7 +122,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Fleet Management ─────────────────────────────────────────────────
-  'fleet_management/Vehicles': Tour(
+  'inventory/Fleet/Vehicles': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -164,9 +164,43 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
+  'inventory/Fleet/Assignments': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'fleet-assignments-search',
+        title: 'Who has which van',
+        body:
+            'Every hand-over across the fleet. Search a van, plate or driver; '
+            'Current shows who holds the keys now.',
+      ),
+      TourStep(
+        anchor: 'fleet-assignments-list',
+        title: 'Open the van',
+        body: 'Click a row to open that vehicle in Vehicles.',
+      ),
+    ],
+  ),
+  'inventory/Fleet/Service': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'fleet-service-search',
+        title: 'Service across the fleet',
+        body:
+            'Every visit logged. It opens on what is overdue or due in the '
+            'next 30 days.',
+      ),
+      TourStep(
+        anchor: 'fleet-service-list',
+        title: 'Open the van',
+        body: 'Click a row to open that vehicle, where a visit is logged.',
+      ),
+    ],
+  ),
 
   // ── Human Resources › Records ────────────────────────────────────────
-  'hr/Records': Tour(
+  'hr/People/Directory': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -210,7 +244,95 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'hr/Records/Personal': Tour(
+  // HR › Dashboard: My Info is the first tab since design 218.
+  'hr/Dashboard': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-period',
+        title: 'The period',
+        body: 'Day, week, month, quarter or year.',
+      ),
+      TourStep(
+        anchor: 'hr-right-now',
+        title: 'Right now',
+        body:
+            'Who is on the clock, who is away today, and what is due for '
+            'retaking.',
+      ),
+      TourStep(
+        anchor: 'hr-by-month',
+        title: 'Joined and left',
+        body: 'People who joined and left, month by month over the last year.',
+      ),
+    ],
+  ),
+  // HR › My Info (design 218): your own record.
+  'hr/My Info': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-record-header',
+        title: 'Your record',
+        body:
+            'Everything HR keeps about you. Your emergency contacts are yours '
+            'to keep up to date; ask HR to change anything else.',
+      ),
+      TourStep(
+        anchor: 'hr-vitals',
+        title: 'Vitals',
+        body: 'How to reach you, when you started and who you report to.',
+      ),
+    ],
+  ),
+  // HR › People › Org chart (design 219 option A): Company › Ownership's
+  // replacement.
+  'hr/People/Org chart': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-org-chart',
+        title: 'Who reports to whom',
+        body:
+            'Everyone under the person they report to. Tap a team line to '
+            'fold it; tap a card for their Vitals. Zoom, or Fit to see all.',
+      ),
+      TourStep(
+        anchor: 'tour-hr-org-owners',
+        title: 'Who owns what',
+        body: 'The person answerable for each step of the work and each area.',
+      ),
+    ],
+  ),
+  'hr/People/Directory/Overview': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-record-header',
+        title: 'Who this is',
+        body:
+            'Their role, where they work, Call, and the next step for them. '
+            'The bar beneath says where they are: onboarding, active, '
+            'leaving or gone.',
+      ),
+      TourStep(
+        anchor: 'hr-overview-todo',
+        title: 'What needs doing',
+        body:
+            'Missing details, certifications running out, and their open '
+            'onboarding or offboarding steps. Click one to go to it.',
+      ),
+      TourStep(
+        anchor: 'hr-vitals',
+        title: 'Vitals',
+        body:
+            'How to reach them, when they started and for how long, their '
+            'stage, who they report to and who reports to them.',
+      ),
+      _recordSections,
+    ],
+  ),
+  'hr/People/Directory/Personal': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -231,18 +353,7 @@ const Map<String, Tour> operationsTours = {
         body: 'Type it, or pick it on the calendar.',
       ),
       TourStep(
-        anchor: 'tour-hr-record-header',
-        title: 'Who this is',
-        body: 'Their role, where they work, and whether they are active.',
-      ),
-      _recordSections,
-    ],
-  ),
-  'hr/Records/Emergency contacts': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'tour-hr-record-section',
+        anchor: 'record-part-contacts',
         title: 'Emergency contacts',
         body: 'Who to call for them: a name, how they are related, a phone.',
       ),
@@ -255,15 +366,15 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Employment': Tour(
+  'hr/People/Directory/Job & pay': Tour(
     version: 1,
     steps: [
       TourStep(
         anchor: 'tour-hr-record-section',
-        title: 'Employment',
+        title: 'Job & pay',
         body:
-            'Their role, whether they are active, when they started and '
-            'where they work.',
+            'Their role, whether they are active, when they started, where '
+            'they work, their pay and their schedule.',
       ),
       TourStep(
         anchor: 'tour-hr-record-role',
@@ -291,14 +402,8 @@ const Map<String, Tour> operationsTours = {
             'Everything beneath it comes with it. Moving them replaces where '
             'they were.',
       ),
-      _recordSections,
-    ],
-  ),
-  'hr/Records/Pay': Tour(
-    version: 1,
-    steps: [
       TourStep(
-        anchor: 'tour-hr-record-section',
+        anchor: 'record-part-pay',
         title: 'Pay',
         body:
             'Their pay rates. A raise is a new rate from a new date; the old '
@@ -309,15 +414,9 @@ const Map<String, Tour> operationsTours = {
         title: 'Add a pay rate',
         body: 'Hourly or salary, the amount, per what, and from when.',
       ),
-      _recordSections,
-    ],
-  ),
-  'hr/Records/Work': Tour(
-    version: 1,
-    steps: [
       TourStep(
-        anchor: 'tour-hr-record-section',
-        title: 'Work',
+        anchor: 'record-part-work',
+        title: 'Work schedule',
         body:
             'Their work schedule, and whether the lock screen applies to them.',
       ),
@@ -336,7 +435,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Equipment': Tour(
+  'hr/People/Directory/Equipment': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -356,7 +455,25 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Onboarding': Tour(
+  'hr/People/Directory/Documents': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-record-section',
+        title: 'Documents',
+        body:
+            'Their certifications and licences, with when each runs out. '
+            'Amber is running out soon, red has run out.',
+      ),
+      TourStep(
+        anchor: 'tour-hr-record-add',
+        title: 'Add one',
+        body: 'Its name, who issued it, its number and its dates.',
+      ),
+      _recordSections,
+    ],
+  ),
+  'hr/People/Directory/Onboarding': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -366,10 +483,17 @@ const Map<String, Tour> operationsTours = {
             'What they filled in and signed, one row per onboarding. Click one '
             'to read it in full.',
       ),
+      TourStep(
+        anchor: 'hr-person-tasks',
+        title: 'Steps',
+        body:
+            'Their onboarding and offboarding steps. Start copies a list onto '
+            'them; tick a step when it is done.',
+      ),
       _recordSections,
     ],
   ),
-  'hr/Records/Time off': Tour(
+  'hr/People/Directory/Time off': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -382,11 +506,11 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Training': Tour(
+  'hr/People/Directory/Performance': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'tour-hr-record-section',
+        anchor: 'record-part-training',
         title: 'Training',
         body: 'What they have been assigned, started and passed.',
       ),
@@ -398,7 +522,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Notes': Tour(
+  'hr/People/Directory/Notes': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -414,7 +538,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Access': Tour(
+  'hr/People/Directory/Access': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -428,8 +552,8 @@ const Map<String, Tour> operationsTours = {
     ],
   ),
   // An onboarding read from a record, on a narrow screen.
-  'hr/Records/Form': _onboardingForm,
-  'hr/Records/Contract': _onboardingContract,
+  'hr/People/Directory/Form': _onboardingForm,
+  'hr/People/Directory/Contract': _onboardingContract,
 
   // ── Human Resources › Contracts ──────────────────────────────────────
   'hr/Contracts': Tour(
@@ -472,7 +596,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Human Resources › Invitations ────────────────────────────────────
-  'hr/Invitations': Tour(
+  'hr/Hiring/Invitations': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -503,7 +627,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Human Resources › Onboarding ─────────────────────────────────────
-  'hr/Onboarding': Tour(
+  'hr/Onboarding/Joining': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -538,11 +662,31 @@ const Map<String, Tour> operationsTours = {
       _onboardingPaper,
     ],
   ),
-  'hr/Onboarding/Form': _onboardingForm,
-  'hr/Onboarding/Contract': _onboardingContract,
+  'hr/Onboarding/Joining/Form': _onboardingForm,
+  'hr/Onboarding/Joining/Contract': _onboardingContract,
+  // Onboarding and offboarding task lists (BambooHR #1; design 217).
+  'hr/Onboarding/Task lists': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-task-lists',
+        title: 'Task lists',
+        body:
+            'The steps copied onto a new hire when they accept their '
+            'invitation, or onto anyone with Start list on their record.',
+      ),
+      TourStep(
+        anchor: 'tour-hr-task-lists-add',
+        title: 'Add a step',
+        body:
+            'Name it, say who does it and when it is due, counted in days '
+            'from the start date or the last day.',
+      ),
+    ],
+  ),
 
   // ── Human Resources › Payroll ────────────────────────────────────────
-  'hr/Recruiting': Tour(
+  'hr/Hiring/Candidates': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -561,7 +705,7 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'hr/Payroll': Tour(
+  'work_hours/Payroll/People & rates': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -924,7 +1068,7 @@ const Map<String, Tour> operationsTours = {
         anchor: 'project-board-tabs',
         title: 'Sub-tabs',
         body:
-            'Dashboard first: what waits for parts, what is late, and your reminders. Then a tab per job stage.',
+            'Dashboard first: what waits for parts, what is late, and your reminders. Then the Board, with a pill per job stage.',
       ),
       TourStep(
         anchor: 'project-board-dashboard',
@@ -962,12 +1106,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Unscheduled': Tour(
+  'project_board/Board/Unscheduled': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Unscheduled: jobs waiting, with no date yet. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -984,12 +1128,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Ready to Schedule': Tour(
+  'project_board/Board/Ready to Schedule': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Ready to Schedule: jobs ready to book. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1006,12 +1150,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Scheduled': Tour(
+  'project_board/Board/Scheduled': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Scheduled: jobs waiting, with a date. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1028,12 +1172,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/In Progress': Tour(
+  'project_board/Board/In Progress': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'In Progress: jobs under way. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1050,12 +1194,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Done Waiting Payment': Tour(
+  'project_board/Board/Done Waiting Payment': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Done Waiting Payment: work done, money still to come. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1072,12 +1216,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Complete': Tour(
+  'project_board/Board/Complete': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Complete: finished jobs. Which statuses each sub-tab lists is in Settings.',
       ),

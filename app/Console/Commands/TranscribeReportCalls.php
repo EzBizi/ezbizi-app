@@ -125,7 +125,16 @@ class TranscribeReportCalls extends Command
 
                 $calls->only($call['account']);
                 $redo = CallReportTranscript::query()->where('call_id', $call['id'])->exists();
-                [$source, $words] = ($redo ? null : $this->fromLead($call)) ?? $this->fromWhisper($call, $calls, $whisper);
+                $lead = $redo ? null : $this->fromLead($call);
+                // RingCentral is limiting the account: its recordings wait for the next run, not "failed" for good
+                // (12-01 00:57Z: one 429, then 16 calls marked failed in a second and never transcribed).
+                if ($lead === null && $calls->coolingUntil() !== null) {
+                    continue;
+                }
+                [$source, $words] = $lead ?? $this->fromWhisper($call, $calls, $whisper);
+                if ($source === 'failed' && $calls->coolingUntil() !== null) {
+                    continue;
+                }
 
                 if ($redo && $source === 'failed') {
                     continue; // keep the short words rather than none

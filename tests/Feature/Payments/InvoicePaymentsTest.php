@@ -85,6 +85,9 @@ class InvoicePaymentsTest extends TestCase
         $this->assertSame($invoice->id, $session['params']['metadata']['invoice_id']);
         $this->assertStringStartsWith("invoice:{$invoice->id}:12500:", $session['idempotencyKey']);
         $this->assertArrayNotHasKey('application_fee_amount', $session['params']['payment_intent_data']);
+        $this->assertSame(['card', 'us_bank_account'], $session['params']['allowed_payment_method_types']);
+        $this->assertArrayNotHasKey('payment_method_types', $session['params']);
+        $this->assertSame(['enabled' => false], $session['params']['managed_payments']);
 
         // Unsigned is refused; the text carries the link.
         $this->get('/api/v1/invoices/pay/'.$invoice->id)->assertForbidden();

@@ -102,12 +102,14 @@ class PeriodReportTest extends TestCase
             $done = fn (string $source, string $who, float $price) => $this->job($f, ['job_source' => $source, 'status' => 'Done',
                 'booked_at' => '2026-09-21 09:00:00', 'last_status_update' => '2026-09-22 10:00:00',
                 'payload' => ['Team' => [['id' => 'USR-'.$who, 'Name' => $who]], 'JobTotalPrice' => $price]]);
-            $sale = fn (string $ref, float $profit) => WorkizRecord::query()->create(['franchise_id' => $f->id, 'type' => 'web_sale',
-                'remote_id' => 'WS-'.$ref, 'starts_at' => '2026-09-22 10:00:00', 'payload' => ['job_uuid' => $ref, 'profit' => $profit], 'synced_at' => now()]);
-            $sale($done('PPC', 'Cy', 500), 300);
-            $sale($done('PPC', 'Cy', 100), 80);
-            $done('GMB', 'Cy', 200);
-            $sale($done('GMB', 'Dee', 900), 850);
+            $sale = fn (string $ref, float $profit, float $total, string $status = 'Done') => WorkizRecord::query()->create(['franchise_id' => $f->id,
+                'type' => 'web_sale', 'remote_id' => 'WS-'.$ref, 'starts_at' => '2026-09-22 10:00:00',
+                'payload' => ['job_uuid' => $ref, 'profit' => $profit, 'status' => $status, 'total_price' => (string) $total], 'synced_at' => now()]);
+            $sale($done('PPC', 'Cy', 500), 300, 500);
+            $sale($done('PPC', 'Cy', 100), 80, 100);
+            // The Sales row read before the job was finished: In progress, another total (IL 400594440).
+            $sale($done('GMB', 'Cy', 200), 190, 350, 'In progress');
+            $sale($done('GMB', 'Dee', 900), 850, 900);
 
             // Money in on a job not done yet; and an overpaid done job, which is no open balance.
             $this->job($f, ['status' => 'Submitted', 'booked_at' => '2026-09-21 09:00:00',
@@ -131,7 +133,7 @@ class PeriodReportTest extends TestCase
 
         $html = $this->inTenant($t['org'], fn () => app(PeriodReport::class)->html($f, '2026-09-21', '2026-09-27'));
 
-        // Profit is Workiz's, per job: PPC's two jobs; GMB has a done job with no Sales row, so a dash.
+        // Profit is Workiz's, per job: PPC's two jobs; GMB has a done job whose Sales row is out of date, so a dash.
         $this->assertStringContainsString($this->row('PPC', '2', '0', '0.0%', '$600.00', '$300.00', '$380.00', '$190.00'), $html);
         $this->assertStringContainsString($this->row('GMB', '2', '0', '0.0%', '$1,100.00', '$550.00', '—', '—'), $html);
         $this->assertStringContainsString('<td>Dee</td><td>1</td><td>0</td><td>0.0%</td><td>0</td><td>$900.00</td><td>52.9%</td><td>$900.00</td><td>$850.00</td>', $html);
@@ -199,6 +201,12 @@ class PeriodReportTest extends TestCase
         $this->assertStringContainsString($this->row('Ann', '1', '0', '0.0%', '0', '$400.00', '100.0%', '$400.00', '—', '—'), $html);
         $this->assertStringContainsString('Unavailable: no Workiz payments are read for this branch yet', $html);
         $this->assertStringNotContainsString('No money was taken on a job still open', $html);
+
+        // The preview and Excel leave it blank too (desk re-audit 12-01: they said 0).
+        $sheets = $this->signedInAs($t['admin'])->getJson("/api/v1/reports/period?franchise_id={$f->id}&from=2026-09-21&to=2026-09-27&format=json")
+            ->assertOk()->json('data.sheets');
+        $this->assertNull($sheets['Key figures'][1][8]);
+        $this->assertSame(['Ann', null], [$sheets['Technicians'][1][1], $sheets['Technicians'][1][7]]);
     }
 
     /** 2026-10-16: one table stood for the branch until a date, another from it. */

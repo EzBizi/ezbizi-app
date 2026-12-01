@@ -631,6 +631,27 @@ class HrAutomationsTest extends TestCase
             ->deleteJson('/api/v1/hr/invitations/'.$withdrawn->json('data.id'))
             ->assertOk();
 
+        // Onboarding and offboarding task lists (BambooHR review #1).
+        $person = $this->inTenant($alpha['org'], fn () => User::where('email', 'newstarter@example.test')->firstOrFail());
+        $admin = $this->as($alpha['admin']);
+        foreach (['onboarding', 'offboarding'] as $kind) {
+            $admin->postJson('/api/v1/hr/task-templates', ['kind' => $kind, 'name' => 'Keys', 'assignee_type' => 'user', 'assignee_user_id' => $alpha['admin']->id])->assertCreated();
+            $admin->postJson("/api/v1/hr/people/{$person->id}/tasks/start", ['kind' => $kind])->assertCreated();
+        }
+        foreach ($admin->getJson("/api/v1/hr/people/{$person->id}/tasks")->json('data') as $task) {
+            $admin->patchJson("/api/v1/hr/tasks/{$task['id']}", ['done' => true])->assertOk();
+        }
+        $admin->postJson("/api/v1/hr/people/{$person->id}/tasks", ['kind' => 'onboarding', 'name' => 'Late', 'due_on' => now()->subDay()->toDateString()])->assertCreated();
+        $this->artisan('ezbizi:hr-tasks-overdue')->assertSuccessful();
+
+        // Change requests (UI spec 12-01 s7): asked, then decided by HR.
+        $change = $this->as($person)->postJson('/api/v1/me/hr-changes', ['kind' => 'other', 'value' => ['text' => 'New shirt size']])->assertCreated()->json('data.id');
+        $this->as($alpha['admin'])->postJson("/api/v1/hr/approvals/{$change}/approve")->assertOk();
+        $admin = $this->as($alpha['admin']);
+
+        // End employment (BambooHR review #2).
+        $admin->postJson("/api/v1/hr/people/{$person->id}/end-employment", ['last_day' => today()->toDateString(), 'type' => 'resigned'])->assertOk();
+
         return $alpha;
     }
 

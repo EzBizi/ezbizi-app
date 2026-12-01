@@ -513,9 +513,13 @@ class _ReportBuilderState extends State<ReportBuilder> {
               children: [
                 Icon(open ? Icons.expand_more : Icons.chevron_right, size: 18),
                 const SizedBox(width: 4),
-                Text(
-                  resource['label'] as String? ?? key,
-                  style: theme.textTheme.titleSmall,
+                // Expanded: a long module name wraps inside the panel
+                // instead of running past its edge (Jose 12-01).
+                Expanded(
+                  child: Text(
+                    resource['label'] as String? ?? key,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
               ],
             ),

@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
+import 'package:ezbizi_client/core/branch_options.dart';
+import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/screens/reports/meta_ads_report.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +76,12 @@ void main() {
             api: api,
             canEdit: true,
             now: () => DateTime(2026, 10, 14),
+            branches: const [
+              BranchOption(
+                branch: FranchiseSummary(id: 'f1', name: 'New Jersey'),
+                label: 'A-1 Chimney · New Jersey',
+              ),
+            ],
           ),
         ),
       ),
@@ -120,6 +128,13 @@ void main() {
       put.single,
       '/api/v1/reports/meta/campaigns/c1 {"service_group_id":"g1"}',
     );
+
+    // An unassigned campaign is put in a branch, named with its company.
+    await tester.tap(find.byKey(const ValueKey('meta-branch-c1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A-1 Chimney · New Jersey').last);
+    await tester.pumpAndSettle();
+    expect(put.last, '/api/v1/reports/meta/campaigns/c1 {"franchise_id":"f1"}');
   });
 
   testWidgets('without Build there is no campaign editor', (tester) async {

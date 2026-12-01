@@ -222,6 +222,28 @@ final class TikTokPublisher implements SocialPublisher
      *
      * @return array<string, mixed>
      */
+    /**
+     * The public video's address, from the post id TikTok's status gives once
+     * PUBLISH_COMPLETE (`publicaly_available_post_id`, TikTok's spelling) and
+     * the account's handle. Null without either: no address is guessed.
+     */
+    public static function videoUrl(SocialConnection $connection, ?string $postId): ?string
+    {
+        $handle = ltrim(trim((string) $connection->handle), '@');
+
+        return $postId !== null && $postId !== '' && $handle !== ''
+            ? 'https://www.tiktok.com/@'.rawurlencode($handle).'/video/'.rawurlencode($postId)
+            : null;
+    }
+
+    /** The first public post id in a status answer, or null. */
+    public static function postIdFrom(array $status): ?string
+    {
+        $id = ((array) ($status['publicaly_available_post_id'] ?? []))[0] ?? null;
+
+        return is_scalar($id) && (string) $id !== '' ? (string) $id : null;
+    }
+
     public function status(SocialConnection $connection, string $publishId): array
     {
         return (array) ($this->call($this->token($connection), '/post/publish/status/fetch/', [

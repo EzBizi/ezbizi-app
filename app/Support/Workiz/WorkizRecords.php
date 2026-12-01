@@ -158,14 +158,29 @@ final class WorkizRecords
             ]);
         }
 
-        DB::table('workiz_records as r')
+        self::linkJobs(DB::table('workiz_records as r')
             ->join('workiz_jobs as j', fn ($join) => $join->on('j.franchise_id', '=', 'r.franchise_id')->on('j.v2_id', '=', 'r.job_remote_id'))
             ->where('r.franchise_id', $connection->scope_id)
             ->whereNull('r.job_id')
-            ->whereNotNull('j.job_id')
-            ->update(['r.job_id' => DB::raw('`j`.`job_id`')]);
+            ->whereNotNull('j.job_id'));
 
         return count($rows);
+    }
+
+    /**
+     * Point each record at its EzBizi job: the pairs are READ, then written by
+     * id. An UPDATE ... JOIN locked workiz_jobs rows the job sync was writing,
+     * and MySQL killed it as a deadlock three times on 11-30/12-01.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $pairs  workiz_records as r joined to workiz_jobs as j
+     */
+    public static function linkJobs(\Illuminate\Database\Query\Builder $pairs): void
+    {
+        $pairs->pluck('j.job_id', 'r.id')->chunk(500, true)->each(function ($chunk) {
+            foreach ($chunk->groupBy(fn ($job) => $job, true) as $job => $ids) {
+                DB::table('workiz_records')->whereIn('id', $ids->keys()->all())->whereNull('job_id')->update(['job_id' => $job]);
+            }
+        });
     }
 
     /**

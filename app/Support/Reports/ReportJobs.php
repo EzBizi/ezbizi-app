@@ -3,6 +3,7 @@
 namespace App\Support\Reports;
 
 use App\Support\Settings\Lists\BusinessLists;
+use App\Support\Settings\Lists\ListRegistry;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -64,21 +65,26 @@ final class ReportJobs
 
     /**
      * Workiz's own profit per job (its Sales report, SyncWorkizWebSales), keyed by the job's
-     * UUID, jobs()'s ref. A job it has no row for is missing, never 0.
+     * UUID, jobs()'s ref. A job it has no row for is missing, never 0; so is one whose row
+     * is out of date: not Done, or another total than the job's (desk re-audit 12-01: IL
+     * 400594440, Done at $6,959.03, read its "In progress" row of $10,334.06, profit $9,658).
      *
-     * @param  list<string>  $refs
+     * @param  array<string, float|string>  $totals  ref => the job's total
      * @return array<string, float>
      */
-    public static function profits(string $branchId, array $refs): array
+    public static function profits(string $branchId, array $totals): array
     {
-        if ($refs === []) {
+        if ($totals === []) {
             return [];
         }
-        $uuid = DB::raw("json_unquote(json_extract(payload, '$.job_uuid'))");
+        $field = fn (string $key) => DB::raw("json_unquote(json_extract(payload, '$.{$key}')) as {$key}");
 
-        return DB::table('workiz_records')->where('franchise_id', $branchId)->where('type', 'web_sale')->whereIn($uuid, $refs)
-            ->get([DB::raw("json_unquote(json_extract(payload, '$.job_uuid')) as ref"), DB::raw("json_unquote(json_extract(payload, '$.profit')) as profit")])
-            ->filter(fn ($r) => is_numeric($r->profit))->mapWithKeys(fn ($r) => [$r->ref => (float) $r->profit])->all();
+        return DB::table('workiz_records')->where('franchise_id', $branchId)->where('type', 'web_sale')
+            ->whereIn(DB::raw("json_unquote(json_extract(payload, '$.job_uuid'))"), array_map('strval', array_keys($totals)))
+            ->get([$field('job_uuid'), $field('profit'), $field('status'), $field('total_price')])
+            ->filter(fn ($r) => is_numeric($r->profit) && in_array(mb_strtolower(trim((string) $r->status)), ['done', 'paid'], true)
+                && is_numeric($r->total_price) && abs((float) $r->total_price - (float) $totals[$r->job_uuid]) < 0.01)
+            ->mapWithKeys(fn ($r) => [$r->job_uuid => (float) $r->profit])->all();
     }
 
     /** Jobs still open that a payment came in for between two wall-clock stamps (a deposit): price, amount due, team. */
@@ -173,6 +179,23 @@ final class ReportJobs
         $total = data_get($job, 'total');
 
         return mb_strtolower(trim((string) data_get($job, 'status'))) === self::COPY_STATUS && is_numeric($total) && (float) $total == 0.0;
+    }
+
+    /**
+     * Why created() leaves a job out, in words, from the same list and status it reads (Jose 12-01:
+     * "show how this number is calculated"). Null for a kind nothing can match.
+     *
+     * @return array{tagged: ?string, copy: string}
+     */
+    public static function rule(): array
+    {
+        $tags = array_keys(self::tags('reports.tags_not_created'));
+        $list = app(ListRegistry::class)->get('reports.tags_not_created')?->label;
+
+        return [
+            'tagged' => $tags === [] ? null : 'Tagged '.implode(' or ', $tags).': Settings › Lists › '.$list.' leaves it out.',
+            'copy' => '$0 and status "'.self::COPY_STATUS.'": the copy Workiz makes of a job when it is finished. The job it copies is counted.',
+        ];
     }
 
     /**

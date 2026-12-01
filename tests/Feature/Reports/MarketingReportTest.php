@@ -97,6 +97,9 @@ class MarketingReportTest extends TestCase
             ->withCost(fn () => ['ppc' => ['cost_minor' => 12300, 'clicks' => 9, 'conversions' => 1]])
             ->rows(Franchise::query()->find($f->id), '2026-09-21', '2026-09-27')))->keyBy('source');
 
+        // Neither booked: the first listed carries it, and the row says it has no jobs (desk re-audit 12-01).
+        $this->assertSame([12300, 0], [$rows()['PPC (no matching jobs)']['cost_minor'], $rows()['PPC (no matching jobs)']['leads']]);
+
         $this->inTenant($t['org'], fn () => $this->job($f, ['job_source' => 'Everdoors - PPC', 'status' => 'Submitted', 'booked_at' => '2026-09-22 09:00:00']));
         $by = $rows();
         $this->assertSame(12300, $by['Everdoors - PPC']['cost_minor']);
@@ -151,7 +154,7 @@ class MarketingReportTest extends TestCase
             ->rows(Franchise::query()->find($f->id), '2026-09-21', '2026-09-27'));
         $by = collect($rows)->keyBy('source');
 
-        $this->assertSame(12300, $by['Google Search']['cost_minor']);
+        $this->assertSame(12300, $by['Google Search (no matching jobs)']['cost_minor']);
         $this->assertFalse($by->has('PPC'));
     }
 
@@ -209,6 +212,44 @@ class MarketingReportTest extends TestCase
         $this->assertStringContainsString('75% of Angi Home Care LLC', $angi['cost_note']);
         // The other company's Connecticut shares the name, not the source: CT's account is counted once.
         $this->assertNull(collect($report($elsewhere))->keyBy('source')->get('Angi Sweep')['cost_minor'] ?? null);
+    }
+
+    /**
+     * Desk re-audit 12-01: Premier - MA ends in MA, and no Massachusetts branch books Premier, so its
+     * cost was in no row. It is the company's "Unassigned ad cost", so the total is the Google Ads tab's.
+     */
+    public function test_a_sub_company_account_no_branch_takes_is_unassigned_ad_cost(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $as = $this->signedInAs($t['admin']);
+        $as->postJson('/api/v1/settings/lists/reports.paid_sources/items', ['value' => ['source' => 'Premier Garage Door Repair', 'channel' => '', 'company' => 'Premier']])->assertSuccessful();
+        $as->postJson('/api/v1/settings/lists/reports.locations/items', ['value' => ['branch' => 'Connecticut', 'code' => 'CT']])->assertSuccessful();
+        $as->postJson('/api/v1/settings/lists/reports.locations/items', ['value' => ['branch' => 'Massachusetts', 'code' => 'MA']])->assertSuccessful();
+        $this->extraFranchise($t, 'Massachusetts');   // books no Premier
+        $this->inTenant($t['org'], function () use ($t, $f) {
+            $f->update(['name' => 'Connecticut']);
+            $premier = Company::create(['organization_id' => $t['org']->id, 'name' => 'Premier']);
+            foreach (['Premier - CT', 'Premier - MA'] as $i => $name) {
+                $c = new SocialConnection;
+                $c->forceFill(['organization_id' => $t['org']->id, 'scope_type' => SocialConnection::SCOPE_COMPANY, 'scope_id' => $premier->id,
+                    'provider' => SocialProvider::GoogleAds->value, 'remote_id' => '20000000'.$i, 'display_name' => $name, 'is_manager' => false]);
+                $c->connect(['refresh_token' => 'r']);
+                $c->save();
+            }
+            $this->job($f, ['job_source' => 'Premier Garage Door Repair', 'status' => 'Submitted', 'booked_at' => '2026-09-22 09:00:00']);
+        });
+
+        $spend = ['Premier - CT' => 900, 'Premier - MA' => 10034];
+        $report = $this->inTenant($t['org'], fn () => app(MarketingReport::class)->withCost(fn () => null)
+            ->withAccountsCost(fn ($accounts) => ['lsa' => ['cost_minor' => $accounts->sum(fn ($a) => $spend[$a->display_name]), 'clicks' => 3, 'conversions' => 0.0],
+                'ppc' => ['cost_minor' => 0, 'clicks' => 0, 'conversions' => 0.0], 'accounts' => $accounts->count(), 'refused' => []]));
+        $branch = $this->inTenant($t['org'], fn () => Franchise::query()->find($f->id));
+
+        $this->assertSame(900, collect($this->inTenant($t['org'], fn () => $report->rows($branch, '2026-09-21', '2026-09-27')))->keyBy('source')['Premier Garage Door Repair']['cost_minor']);
+        $left = $this->inTenant($t['org'], fn () => $report->unassigned([$branch], '2026-09-21', '2026-09-27'));
+        $this->assertSame([['Premier', 'Unassigned ad cost', 10034, 0]], array_map(fn ($r) => [$r['branch'], $r['source'], $r['cost_minor'], $r['leads']], $left));
+        $this->assertStringContainsString('Premier - MA', $left[0]['cost_note']);
     }
 
     public function test_it_needs_the_profit_and_loss_permission(): void

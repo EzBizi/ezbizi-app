@@ -98,31 +98,6 @@
             "parent": null,
             "tabs": []
         },
-        "company": {
-            "label": "Company",
-            "parent": null,
-            "tabs": [
-                "Ownership",
-                "Processes",
-                "KPIs"
-            ],
-            "grants": {
-                "Ownership": [
-                    "company.ownership.view",
-                    "company.view"
-                ],
-                "Processes": [
-                    "company.processes.view",
-                    "company.view"
-                ],
-                "KPIs": [
-                    "company.kpis.view",
-                    "company.view",
-                    "reports.experimental.view",
-                    "reports.view"
-                ]
-            }
-        },
         "customer_experience": {
             "label": "Customer Experience",
             "parent": null,
@@ -184,7 +159,7 @@
             "parent": null,
             "tabs": [
                 "Dashboard",
-                "Map",
+                "Live map",
                 "Route",
                 "Recordings",
                 "Settings"
@@ -194,7 +169,7 @@
                     "field.dashboard.view",
                     "field.view"
                 ],
-                "Map": [
+                "Live map": [
                     "field.map.view",
                     "field.view"
                 ],
@@ -213,7 +188,7 @@
             }
         },
         "financial_results": {
-            "label": "Lead source results",
+            "label": "Results",
             "parent": "financials",
             "tabs": []
         },
@@ -251,19 +226,24 @@
             }
         },
         "fleet_management": {
-            "label": "Fleet Management",
-            "parent": null,
+            "label": "Fleet",
+            "parent": "inventory",
             "tabs": [
-                "General",
-                "Vehicles"
+                "Vehicles",
+                "Assignments",
+                "Service"
             ],
             "grants": {
-                "General": [
-                    "fleet_management.general.view",
-                    "fleet_management.view"
-                ],
                 "Vehicles": [
                     "fleet_management.vehicles.view",
+                    "fleet_management.view"
+                ],
+                "Assignments": [
+                    "fleet_management.assignments.view",
+                    "fleet_management.view"
+                ],
+                "Service": [
+                    "fleet_management.service.view",
                     "fleet_management.view"
                 ]
             }
@@ -275,7 +255,7 @@
         },
         "guidelines": {
             "label": "Guidelines",
-            "parent": null,
+            "parent": "training",
             "tabs": [
                 "Guidelines",
                 "Settings"
@@ -296,41 +276,59 @@
             "label": "Human Resources",
             "parent": null,
             "tabs": [
+                "My Info",
                 "Dashboard",
-                "Records",
-                "Contracts",
+                "Directory",
+                "Org chart",
+                "Candidates",
                 "Invitations",
-                "Onboarding",
-                "Payroll",
-                "Recruiting"
+                "Joining",
+                "Task lists",
+                "Contracts"
             ],
+            "within": {
+                "Directory": "People",
+                "Org chart": "People",
+                "Candidates": "Hiring",
+                "Invitations": "Hiring",
+                "Joining": "Onboarding",
+                "Task lists": "Onboarding"
+            },
             "grants": {
+                "My Info": [
+                    "hr.my_info.view",
+                    "hr.view"
+                ],
                 "Dashboard": [
                     "hr.dashboard.view",
                     "hr.view"
                 ],
-                "Records": [
+                "Directory": [
                     "hr.records.view",
                     "hr.view"
                 ],
-                "Contracts": [
-                    "hr.contracts.view",
+                "Org chart": [
+                    "hr.org_chart.view",
+                    "hr.view"
+                ],
+                "Candidates": [
+                    "hr.recruiting.view",
                     "hr.view"
                 ],
                 "Invitations": [
                     "hr.invitations.view",
                     "hr.view"
                 ],
-                "Onboarding": [
+                "Joining": [
                     "hr.onboarding.view",
                     "hr.view"
                 ],
-                "Payroll": [
-                    "hr.payroll.view",
+                "Task lists": [
+                    "hr.task_lists.view",
                     "hr.view"
                 ],
-                "Recruiting": [
-                    "hr.recruiting.view",
+                "Contracts": [
+                    "hr.contracts.view",
                     "hr.view"
                 ]
             }
@@ -640,21 +638,32 @@
             "parent": null,
             "tabs": [
                 "General",
-                "Map",
+                "Floor plan",
                 "PC Specs",
                 "Files",
-                "Camera Monitoring",
-                "Desktop Monitoring",
-                "Activity",
-                "API activity",
-                "Lighting"
+                "Desktop",
+                "Live view",
+                "Lighting",
+                "Team activity",
+                "API activity"
             ],
+            "within": {
+                "General": "Devices",
+                "Floor plan": "Devices",
+                "PC Specs": "Devices",
+                "Files": "Devices",
+                "Desktop": "Devices",
+                "Live view": "Cameras",
+                "Lighting": "Cameras",
+                "Team activity": "Activity",
+                "API activity": "Activity"
+            },
             "grants": {
                 "General": [
                     "monitoring.general.view",
                     "monitoring.view"
                 ],
-                "Map": [
+                "Floor plan": [
                     "monitoring.map.view",
                     "monitoring.view"
                 ],
@@ -665,23 +674,23 @@
                     "monitoring.files.view",
                     "monitoring.view"
                 ],
-                "Camera Monitoring": [
-                    "monitoring.cameras.view",
-                    "monitoring.view"
-                ],
-                "Desktop Monitoring": [
+                "Desktop": [
                     "monitoring.screenshots.view",
                     "monitoring.view"
                 ],
-                "Activity": [
-                    "monitoring.activity.view"
-                ],
-                "API activity": [
-                    "monitoring.api_activity.view"
+                "Live view": [
+                    "monitoring.cameras.view",
+                    "monitoring.view"
                 ],
                 "Lighting": [
                     "monitoring.lighting.manage",
                     "monitoring.view"
+                ],
+                "Team activity": [
+                    "monitoring.activity.view"
+                ],
+                "API activity": [
+                    "monitoring.api_activity.view"
                 ]
             }
         },
@@ -778,7 +787,7 @@
         },
         "profit_loss": {
             "label": "Profit & Loss",
-            "parent": "reports",
+            "parent": "financials",
             "tabs": []
         },
         "project_board": {
@@ -796,6 +805,14 @@
                 "Complete",
                 "Settings"
             ],
+            "within": {
+                "Unscheduled": "Board",
+                "Ready to Schedule": "Board",
+                "Scheduled": "Board",
+                "In Progress": "Board",
+                "Done Waiting Payment": "Board",
+                "Complete": "Board"
+            },
             "grants": {
                 "Dashboard": [
                     "jobs.view",
@@ -850,34 +867,40 @@
                 "Report Builder",
                 "Performance",
                 "Scoring",
-                "Marketing Reports",
+                "Tech report",
+                "AI checks",
+                "All channels",
                 "Meta",
                 "Thumbtack",
                 "Overview",
                 "Cancelled",
                 "Pending",
                 "Estimates",
-                "Tasks",
-                "Complaints",
                 "Dispatch",
+                "Tasks",
+                "Workspace",
+                "Complaints",
                 "Accounting weekly",
-                "Recruiting",
-                "Tech report",
-                "AI checks",
-                "Workspace"
+                "Recruiting"
             ],
             "within": {
+                "Performance": "Team",
+                "Scoring": "Team",
+                "Tech report": "Team",
+                "AI checks": "Team",
+                "All channels": "Marketing",
+                "Meta": "Marketing",
+                "Thumbtack": "Marketing",
                 "Overview": "Jobs",
                 "Cancelled": "Jobs",
                 "Pending": "Jobs",
                 "Estimates": "Jobs",
-                "Tasks": "Office",
-                "Complaints": "Office",
                 "Dispatch": "Office",
+                "Tasks": "Office",
+                "Workspace": "Office",
+                "Complaints": "Office",
                 "Accounting weekly": "Office",
-                "Recruiting": "Office",
-                "Tech report": "Technicians",
-                "AI checks": "Technicians"
+                "Recruiting": "Office"
             },
             "grants": {
                 "Reports": [
@@ -897,7 +920,15 @@
                     "reports.scoring.view",
                     "reports.view"
                 ],
-                "Marketing Reports": [
+                "Tech report": [
+                    "reports.techs.view",
+                    "reports.view"
+                ],
+                "AI checks": [
+                    "reports.tech_checks.view",
+                    "reports.view"
+                ],
+                "All channels": [
                     "profit_loss.view",
                     "reports.marketing.view",
                     "reports.view"
@@ -926,16 +957,20 @@
                     "reports.estimates.view",
                     "reports.view"
                 ],
+                "Dispatch": [
+                    "reports.dispatch.view",
+                    "reports.view"
+                ],
                 "Tasks": [
                     "reports.tasks.view",
                     "reports.view"
                 ],
+                "Workspace": [
+                    "reports.view",
+                    "reports.workspace.view"
+                ],
                 "Complaints": [
                     "reports.complaints.view",
-                    "reports.view"
-                ],
-                "Dispatch": [
-                    "reports.dispatch.view",
                     "reports.view"
                 ],
                 "Accounting weekly": [
@@ -945,18 +980,6 @@
                 "Recruiting": [
                     "reports.recruiting.view",
                     "reports.view"
-                ],
-                "Tech report": [
-                    "reports.techs.view",
-                    "reports.view"
-                ],
-                "AI checks": [
-                    "reports.tech_checks.view",
-                    "reports.view"
-                ],
-                "Workspace": [
-                    "reports.view",
-                    "reports.workspace.view"
                 ]
             }
         },
@@ -1042,18 +1065,25 @@
             "tabs": []
         },
         "training": {
-            "label": "Training",
+            "label": "Knowledge",
             "parent": null,
             "tabs": [
                 "Learn",
-                "Dashboard",
+                "Library",
+                "Progress",
                 "Settings"
             ],
             "grants": {
                 "Learn": [
                     "training.view"
                 ],
-                "Dashboard": [
+                "Library": [
+                    "ai_assistance.library.view",
+                    "ai_assistance.view",
+                    "training.library.view",
+                    "training.view"
+                ],
+                "Progress": [
                     "training.monitor",
                     "training.view"
                 ],
@@ -1094,9 +1124,14 @@
                 "Paid Time Off",
                 "Reports",
                 "Daily approval",
-                "Payroll",
+                "Weekly run",
+                "People & rates",
                 "Settings"
             ],
+            "within": {
+                "Weekly run": "Payroll",
+                "People & rates": "Payroll"
+            },
             "grants": {
                 "General": [
                     "work_hours.general.view",
@@ -1114,10 +1149,16 @@
                     "work_hours.approval.view",
                     "work_hours.view"
                 ],
-                "Payroll": [
+                "Weekly run": [
                     "work_hours.all",
                     "work_hours.general.view",
                     "work_hours.payroll",
+                    "work_hours.view"
+                ],
+                "People & rates": [
+                    "hr.payroll.view",
+                    "hr.view",
+                    "work_hours.people_rates.view",
                     "work_hours.view"
                 ],
                 "Settings": [
@@ -1158,11 +1199,6 @@
         "companies.delete",
         "companies.edit",
         "companies.view",
-        "company.edit",
-        "company.kpis.view",
-        "company.ownership.view",
-        "company.processes.view",
-        "company.view",
         "customer_experience.complaints.manage",
         "customer_experience.complaints.view",
         "customer_experience.view",
@@ -1212,11 +1248,12 @@
         "financials.settings.view",
         "financials.view",
         "fleet_management.assign",
+        "fleet_management.assignments.view",
         "fleet_management.create",
         "fleet_management.delete",
         "fleet_management.edit",
         "fleet_management.financials",
-        "fleet_management.general.view",
+        "fleet_management.service.view",
         "fleet_management.vehicles.view",
         "fleet_management.view",
         "franchises.create",
@@ -1233,13 +1270,16 @@
         "hr.delete",
         "hr.edit",
         "hr.invitations.view",
+        "hr.my_info.view",
         "hr.onboarding.view",
+        "hr.org_chart.view",
         "hr.pay.edit",
         "hr.pay.view",
         "hr.payroll.view",
         "hr.records.view",
         "hr.recruiting.view",
         "hr.security.reset",
+        "hr.task_lists.view",
         "hr.view",
         "inspection.archive",
         "inspection.builder.view",
@@ -1416,6 +1456,7 @@
         "time_clock.lock_screen_skip",
         "time_clock.view",
         "training.assign",
+        "training.library.view",
         "training.manage",
         "training.monitor",
         "training.view",
@@ -1434,6 +1475,7 @@
         "work_hours.manage",
         "work_hours.own_schedule",
         "work_hours.payroll",
+        "work_hours.people_rates.view",
         "work_hours.pto.edit",
         "work_hours.pto.request",
         "work_hours.pto.view",

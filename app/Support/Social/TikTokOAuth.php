@@ -75,6 +75,8 @@ final class TikTokOAuth implements SocialOAuth
             'response_type' => 'code',
             'scope'         => implode(',', self::SCOPES),
             'state'         => $state,
+            // Always the permission screen, on Connect and Reconnect alike.
+            'disable_auto_auth' => 1,
         ]);
     }
 

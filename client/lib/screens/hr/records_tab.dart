@@ -20,6 +20,8 @@ import '../../core/timestamps.dart';
 import '../../core/ui_strings.dart';
 import '../../widgets/address_fields.dart';
 import '../../widgets/async_body.dart';
+import '../../widgets/copy_button.dart';
+import '../phone/call_tab.dart';
 import '../../widgets/calendar_day_field.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/load_more.dart';
@@ -32,6 +34,8 @@ import '../../widgets/tag.dart';
 import '../../widgets/user_avatar.dart';
 import '../../widgets/work_schedule_panel.dart';
 import 'onboarding_form.dart';
+import 'hr_tasks_card.dart';
+import 'request_change_pane.dart';
 import 'training_card.dart';
 
 /// The people (HR plan, "Records") — everybody on the left, one person's whole
@@ -428,134 +432,136 @@ class _RecordsTabState extends State<RecordsTab> {
     // its side: they left the list -2 px) and are capped elsewhere.
     return HeaderAboveList(
       header: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          key: const ValueKey('tour-hr-records-search'),
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-          child: ListSearch(hint: 'Search people', onChanged: _typed),
-        ),
-        Padding(
-          key: const ValueKey('tour-hr-records-showing'),
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: Wrap(
-            spacing: 6,
-            children: [
-              for (final (value, label) in [
-                (_Showing.everyone, 'Everyone'),
-                (_Showing.active, 'Active'),
-                (_Showing.deactivated, 'Inactive'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: _showing == value,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) {
-                    setState(() => _showing = value);
-                    _load();
-                  },
-                ),
-            ],
-          ),
-        ),
-        if (_options.roles.isNotEmpty)
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Padding(
+            key: const ValueKey('tour-hr-records-search'),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: ListSearch(hint: 'Search people', onChanged: _typed),
+          ),
+          Padding(
+            key: const ValueKey('tour-hr-records-showing'),
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: SearchPickerField<String>(
-              key: RecordsTab.roleFilterKey,
-              value: _roleId ?? '',
-              label: 'Filter by role',
-              border: const OutlineInputBorder(),
-              options: [
-                const SearchOption(value: '', label: 'All roles'),
-                for (final role in _options.roles)
-                  SearchOption(value: role.id, label: role.name),
+            child: Wrap(
+              spacing: 6,
+              children: [
+                for (final (value, label) in [
+                  (_Showing.everyone, 'Everyone'),
+                  (_Showing.active, 'Active'),
+                  (_Showing.deactivated, 'Inactive'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _showing == value,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      setState(() => _showing = value);
+                      _load();
+                    },
+                  ),
               ],
-              onChanged: (value) {
-                setState(() => _roleId = (value ?? '').isEmpty ? null : value);
-                _load();
-              },
             ),
           ),
-        if (_places case final places when places.length > 1)
+          if (_options.roles.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: SearchPickerField<String>(
+                key: RecordsTab.roleFilterKey,
+                value: _roleId ?? '',
+                label: 'Filter by role',
+                border: const OutlineInputBorder(),
+                options: [
+                  const SearchOption(value: '', label: 'All roles'),
+                  for (final role in _options.roles)
+                    SearchOption(value: role.id, label: role.name),
+                ],
+                onChanged: (value) {
+                  setState(
+                    () => _roleId = (value ?? '').isEmpty ? null : value,
+                  );
+                  _load();
+                },
+              ),
+            ),
+          if (_places case final places when places.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: SearchPickerField<String>(
+                key: RecordsTab.placeFilterKey,
+                value: _place ?? '',
+                label: 'Filter by company',
+                border: const OutlineInputBorder(),
+                options: [
+                  const SearchOption(value: '', label: 'All companies'),
+                  ...places,
+                ],
+                onChanged: (value) {
+                  setState(() => _place = (value ?? '').isEmpty ? null : value);
+                  _load();
+                },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: SearchPickerField<String>(
-              key: RecordsTab.placeFilterKey,
-              value: _place ?? '',
-              label: 'Filter by company',
-              border: const OutlineInputBorder(),
-              options: [
-                const SearchOption(value: '', label: 'All companies'),
-                ...places,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (value, label) in const [
+                  ('start_date', 'No start date'),
+                  ('contract', 'No contract'),
+                ])
+                  FilterChip(
+                    label: Text(label),
+                    selected: _missing == value,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (on) {
+                      setState(() => _missing = on ? value : null);
+                      _load();
+                    },
+                  ),
               ],
-              onChanged: (value) {
-                setState(() => _place = (value ?? '').isEmpty ? null : value);
-                _load();
-              },
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final (value, label) in const [
-                ('start_date', 'No start date'),
-                ('contract', 'No contract'),
-              ])
-                FilterChip(
-                  label: Text(label),
-                  selected: _missing == value,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (on) {
-                    setState(() => _missing = on ? value : null);
-                    _load();
-                  },
-                ),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-      ],
+          const Divider(height: 1),
+        ],
       ),
       list: AsyncBody(
-            key: const ValueKey('tour-hr-records-list'),
-            loading: _loading,
-            error: _error,
-            onRetry: _load,
-            child: shown.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        _people.isEmpty && _search.isEmpty
-                            ? 'Nobody here yet. Invite somebody on the '
-                                  'Invitations tab and they appear the moment '
-                                  'they accept.'
-                            : 'Nobody matches.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: shown.length + (_page < _lastPage ? 1 : 0),
-                    itemBuilder: (context, i) => i == shown.length
-                        ? Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: LoadMore(
-                              shown: _people.length,
-                              total: _total,
-                              busy: _fetching,
-                              error: _pageError,
-                              onMore: () => _load(page: _page + 1),
-                            ),
-                          )
-                        : _row(context, shown[i]),
+        key: const ValueKey('tour-hr-records-list'),
+        loading: _loading,
+        error: _error,
+        onRetry: _load,
+        child: shown.isEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    _people.isEmpty && _search.isEmpty
+                        ? 'Nobody here yet. Invite somebody on the '
+                              'Invitations tab and they appear the moment '
+                              'they accept.'
+                        : 'Nobody matches.',
+                    textAlign: TextAlign.center,
                   ),
-          ),
+                ),
+              )
+            : ListView.builder(
+                itemCount: shown.length + (_page < _lastPage ? 1 : 0),
+                itemBuilder: (context, i) => i == shown.length
+                    ? Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: LoadMore(
+                          shown: _people.length,
+                          total: _total,
+                          busy: _fetching,
+                          error: _pageError,
+                          onMore: () => _load(page: _page + 1),
+                        ),
+                      )
+                    : _row(context, shown[i]),
+              ),
+      ),
     );
   }
 
@@ -744,19 +750,28 @@ bool _blank(Object? value) => (value?.toString() ?? '').trim().isEmpty;
 /// derives the live one each build (see `_active`), the shape hr_screen.dart's
 /// `_activeTab` set.
 List<(String, String, IconData)> _sectionsFor(Map<String, dynamic> person) => [
+  ('overview', 'Overview', Icons.dashboard_outlined),
   ('personal', 'Personal', Icons.badge_outlined),
-  ('contacts', 'Emergency contacts', Icons.contact_phone_outlined),
-  ('employment', 'Employment', Icons.work_outline),
-  if (person['pay_rates'] != null) ('pay', 'Pay', Icons.payments_outlined),
-  ('work', 'Work', Icons.schedule_outlined),
-  ('equipment', 'Equipment', Icons.handyman_outlined),
-  ('certifications', 'Certifications', Icons.workspace_premium_outlined),
-  ('onboarding', 'Onboarding', Icons.how_to_reg_outlined),
+  ('job', 'Job & pay', Icons.work_outline),
   ('timeoff', 'Time off', Icons.beach_access_outlined),
-  ('training', 'Training', Icons.school_outlined),
+  ('documents', 'Documents', Icons.folder_outlined),
+  ('onboarding', 'Onboarding', Icons.how_to_reg_outlined),
+  ('performance', 'Performance', Icons.school_outlined),
+  ('equipment', 'Equipment', Icons.handyman_outlined),
   ('notes', 'Notes', Icons.sticky_note_2_outlined),
   ('access', 'Access', Icons.lock_reset_outlined),
 ];
+
+/// Design 217: a section is one or more of the record's parts, each after
+/// its own heading (null: the section's own name says it). Pay is a part
+/// only for a reader the server sent pay to (`pay_rates` is null otherwise).
+const _sectionParts = <String, List<(String?, String)>>{
+  'personal': [(null, 'personal'), ('Emergency contacts', 'contacts')],
+  'job': [(null, 'employment'), ('Pay', 'pay'), ('Work schedule', 'work')],
+  'documents': [('Certifications', 'certifications')],
+  'onboarding': [(null, 'onboarding'), (null, 'tasks')],
+  'performance': [('Training', 'training')],
+};
 
 class _PersonRecord extends StatefulWidget {
   const _PersonRecord({
@@ -771,7 +786,13 @@ class _PersonRecord extends StatefulWidget {
     required this.onOpenOnboarding,
     this.onDeleted,
     this.onBack,
+    this.self = false,
   });
+
+  /// My Info (design 218, Jose 12-01): the signed-in person's own record,
+  /// read from /hr/me. No HR notes or Access; they edit their emergency
+  /// contacts, and everything else is HR's.
+  final bool self;
 
   final ApiClient api;
   final Session session;
@@ -796,13 +817,23 @@ class _PersonRecordState extends State<_PersonRecord> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic> _person = const {};
-  String _section = 'personal';
+  String _section = 'overview';
 
   /// Bumped on every reload, so a section's draft resets to what was saved
   /// rather than keeping the text somebody typed before the save.
   int _version = 0;
 
+  /// Everyone's reports-to (hr/ownership), for Vitals' manager and direct
+  /// reports. My Info has its own manager and reports in /hr/me instead.
+  List<Map<String, dynamic>> _org = const [];
+
   bool _busy = false;
+
+  /// The End employment pane is open in place of the section (UI spec §2).
+  bool _ending = false;
+
+  /// My Info's Request a change is open in place of the section.
+  bool _requesting = false;
 
   /// Somebody went into a box on this record since it was last read: a live
   /// re-read waits until they save (which reads it again) or change section.
@@ -812,6 +843,17 @@ class _PersonRecordState extends State<_PersonRecord> {
   void initState() {
     super.initState();
     _reload();
+    if (!widget.self) {
+      widget.api.get('/hr/ownership').then((r) {
+        if (!mounted || !r.ok || r.data is! Map) return;
+        setState(
+          () => _org = [
+            for (final p in ((r.data as Map)['people'] as List? ?? const []))
+              Map<String, dynamic>.from(p as Map),
+          ],
+        );
+      });
+    }
     // Live: this person changed elsewhere (HR, Work Hours, a sync) re-reads
     // in place, never over a draft.
     _live = LiveChanges.of(widget.api).subscribe({'people'}, (batch) {
@@ -831,7 +873,9 @@ class _PersonRecordState extends State<_PersonRecord> {
 
   /// [quiet]: a live re-read; a failure keeps the record on screen.
   Future<void> _reload({bool quiet = false}) async {
-    final response = await widget.api.get('/hr/people/${widget.personId}');
+    final response = await widget.api.get(
+      widget.self ? '/hr/me' : '/hr/people/${widget.personId}',
+    );
 
     if (!mounted) return;
     if (quiet && (!response.ok || _busy || _typing)) return;
@@ -851,8 +895,9 @@ class _PersonRecordState extends State<_PersonRecord> {
 
   /// What UserPolicy::update asks for. Asked here rather than left to the
   /// server so nobody fills in a form the server was always going to refuse.
-  String? get _noEdit =>
-      widget.session.me?.refusal('hr.edit', 'change somebody’s record');
+  String? get _noEdit => widget.self
+      ? 'HR keeps this part of your record. Ask them to change it.'
+      : widget.session.me?.refusal('hr.edit', 'change somebody’s record');
 
   /// Sends only what changed. True when it saved.
   Future<bool> _save(Map<String, dynamic> change) async {
@@ -957,43 +1002,240 @@ class _PersonRecordState extends State<_PersonRecord> {
                   ],
                 ),
               ),
-            Material(
-              color: Theme.of(context).colorScheme.surface,
-              child: TabBarLike(
-                level: TabLevel.secondary,
-                // Keyed so a test can name THIS strip. The HR screen draws its
-                // own module chips above it, and "Onboarding" is on both.
-                key: _RecordsTabState.sectionsKey,
-                labels: [for (final s in _shown) (s.$2, s.$3)],
-                missing: [for (final s in _shown) _emptyIn(s.$1)],
-                selected: _shown.indexWhere((s) => s.$1 == _active),
-                onSelected: (i) => setState(() {
-                  _section = _shown[i].$1;
-                  _typing = false;
-                }),
-              ),
-            ),
-            const Divider(height: 1),
             if (_busy) const LinearProgressIndicator(minHeight: 2),
           ],
         ),
         list: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              key: const ValueKey('tour-hr-record-section'),
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onFocusChange: (has) {
-                  if (has) _typing = true;
-                },
-                child: _body(context),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          // Vitals beside the section where there is room (design 218 R1);
+          // on a narrow record it is on Overview instead.
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final section = Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  key: const ValueKey('tour-hr-record-section'),
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onFocusChange: (has) {
+                      if (has) _typing = true;
+                    },
+                    child: _requesting
+                        ? RequestChangePane(
+                            api: widget.api,
+                            formats: widget.formats,
+                            onDone: (_) => setState(() => _requesting = false),
+                          )
+                        : _ending
+                        ? _EndEmploymentPane(
+                            api: widget.api,
+                            formats: widget.formats,
+                            person: _person,
+                            onDone: (saved) async {
+                              setState(() => _ending = false);
+                              if (saved) {
+                                await _reload();
+                                widget.onChanged();
+                              }
+                            },
+                          )
+                        : _body(context),
+                  ),
+                ),
+              );
+              if (box.maxWidth < 760) return section;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 270, child: _vitals(context)),
+                  const SizedBox(width: 20),
+                  Expanded(child: section),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// "3y 3m 29d" from the start date to today (BambooHR's tenure).
+  static String _tenure(DateTime from, DateTime now) {
+    var y = now.year - from.year;
+    var m = now.month - from.month;
+    var d = now.day - from.day;
+    if (d < 0) {
+      m--;
+      d += DateTime(now.year, now.month, 0).day;
+    }
+    if (m < 0) {
+      y--;
+      m += 12;
+    }
+    return '${y}y ${m}m ${d}d';
+  }
+
+  /// BambooHR's Vitals column (design 218): how to reach them, where they
+  /// stand, who they report to and who reports to them.
+  Widget _vitals(BuildContext context) {
+    final theme = Theme.of(context);
+    final started = DateTime.tryParse('${_person['started_on']}');
+    final hours = switch (_person['hours_type']) {
+      'full_time' => 'Full time',
+      'part_time' => 'Part time',
+      _ => '',
+    };
+    // My Info carries its own manager and reports; HR reads hr/ownership.
+    final Map<String, dynamic>? boss = widget.self
+        ? (_person['manager'] is Map
+              ? Map<String, dynamic>.from(_person['manager'] as Map)
+              : null)
+        : _org
+              .where(
+                (p) =>
+                    p['id'] ==
+                    (_person['reports_to_user_id'] ??
+                        _org
+                            .where((o) => o['id'] == widget.personId)
+                            .firstOrNull?['reports_to_user_id']),
+              )
+              .firstOrNull;
+    final reports = widget.self
+        ? [
+            for (final r in (_person['direct_reports'] as List? ?? const []))
+              if (r is Map) Map<String, dynamic>.from(r),
+          ]
+        : [
+            for (final p in _org)
+              if (p['reports_to_user_id'] == widget.personId) p,
+          ];
+    final label = theme.textTheme.labelSmall?.copyWith(
+      fontWeight: FontWeight.w700,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+
+    Widget fact(
+      IconData icon,
+      String title,
+      String value, {
+      bool copy = false,
+    }) => value.trim().isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: label),
+                      Text(value, style: theme.textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
+                if (copy) CopyButton(value, what: title.toLowerCase()),
+              ],
+            ),
+          );
+
+    Widget person(Map<String, dynamic> p) => ListTile(
+      key: ValueKey('vitals-person-${p['id']}'),
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      leading: UserAvatar(
+        api: widget.api,
+        userId: '${p['id']}',
+        name: '${p['name']}',
+        radius: 16,
+        hasAvatar: p['has_avatar'] == true,
+        version: '',
+      ),
+      title: Text('${p['name']}'),
+      subtitle: switch ((p['role'] as Map?)?['name']) {
+        final String role => Text(role),
+        _ => null,
+      },
+      onTap: widget.self
+          ? null
+          : () => DeepLinks.open(
+              DeepLink(module: 'hr', type: 'person', id: '${p['id']}'),
+            ),
+    );
+
+    return Card(
+      key: const ValueKey('hr-vitals'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Vitals',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
             ),
-          ),
+            const SizedBox(height: 6),
+            fact(
+              Icons.phone_iphone_outlined,
+              'Mobile',
+              formatPhoneNumber(_person['phone'] as String?),
+              copy: true,
+            ),
+            fact(
+              Icons.mail_outline,
+              'Email',
+              (_person['email'] as String?) ?? '',
+              copy: true,
+            ),
+            fact(Icons.schedule_outlined, 'Hours', hours),
+            fact(
+              Icons.event_outlined,
+              'Hired',
+              started == null
+                  ? ''
+                  : '${widget.formats.formatDate(started)} · '
+                        '${_tenure(started, DateTime.now())}',
+            ),
+            fact(Icons.flag_outlined, 'Stage', _stage),
+            fact(
+              Icons.place_outlined,
+              'Works at',
+              _RecordsTabState._where(_person),
+            ),
+            if (boss != null) ...[
+              const Divider(height: 20),
+              Text('Reports to', style: label),
+              person(boss),
+            ],
+            if (reports.isNotEmpty) ...[
+              const Divider(height: 20),
+              Text('Direct reports · ${reports.length}', style: label),
+              for (final r in reports) person(r),
+            ],
+            if (!widget.self &&
+                (widget.session.me?.permissions.contains(
+                      'hr.org_chart.view',
+                    ) ??
+                    false)) ...[
+              const Divider(height: 20),
+              TextButton.icon(
+                key: const ValueKey('hr-vitals-org-chart'),
+                onPressed: () => DeepLinks.open(
+                  const DeepLink(module: 'hr', type: 'tab', id: 'org_chart'),
+                ),
+                icon: const Icon(Icons.account_tree_outlined),
+                label: const Text('View in org chart'),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -1001,7 +1243,12 @@ class _PersonRecordState extends State<_PersonRecord> {
 
   /// The empty boxes in one section of the saved record, for its tab, so the
   /// number on the list can be found.
-  int _emptyIn(String section) => switch (section) {
+  int _emptyIn(String section) => [
+    for (final p in _sectionParts[section] ?? [(null, section)])
+      _emptyPart(p.$2),
+  ].fold(0, (a, b) => a + b);
+
+  int _emptyPart(String section) => switch (section) {
     'personal' => _personalBoxes.where((key) => _blank(_person[key])).length,
     'employment' => _blank(_person['started_on']) ? 1 : 0,
     // The lists that count when empty, by HrPeopleController::index's rule.
@@ -1020,6 +1267,7 @@ class _PersonRecordState extends State<_PersonRecord> {
     final changed = await showSidePanel<bool>(
       context,
       builder: (_) => _PhotoPanel(
+        self: widget.self,
         api: widget.api,
         personId: widget.personId,
         name: _person['name'] as String? ?? '',
@@ -1033,68 +1281,385 @@ class _PersonRecordState extends State<_PersonRecord> {
     }
   }
 
+  /// Where they are in their time here (design 217, the stage bar). Leaving
+  /// is a last day still ahead (End employment, BambooHR #2).
+  String get _stage => _person['is_active'] == false
+      ? 'Former'
+      : _person['ending'] != null
+      ? 'Leaving'
+      : ((_person['onboarding_missing'] as List?)?.isNotEmpty ?? false)
+      ? 'Onboarding'
+      : 'Active';
+
+  Future<void> _withdrawEnding() async {
+    final response = await widget.api.delete(
+      '/hr/people/${widget.personId}/end-employment',
+    );
+    if (!mounted) return;
+    if (!response.ok) return _snack(response.reason, isError: true);
+    await _reload();
+    widget.onChanged();
+  }
+
+  void _goTo(String section) => setState(() {
+    _section = section;
+    _typing = false;
+  });
+
+  /// Lead header A (Jose 2026-11-17, "this is how stuff should be all around
+  /// the app"): one identity row, then the stage said once as a bar.
+  /// Design 218 R1 (Jose 12-01, BambooHR's My Info): a band with the large
+  /// photo, the name, header A's one row of actions and the section tabs
+  /// inside it. The stage is said once, in Vitals.
   Widget _header(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ink = scheme.onPrimaryContainer;
     final roleName = (_person['role'] as Map<String, dynamic>?)?['name'];
-    final active = _person['is_active'] != false;
     final where = _RecordsTabState._where(_person);
+    final name = _person['name'] as String? ?? '';
+    final phone = (_person['phone'] as String?)?.trim() ?? '';
+    final stage = _stage;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
 
-    return Padding(
-      key: const ValueKey('tour-hr-record-header'),
-      padding: EdgeInsets.fromLTRB(widget.onBack == null ? 24 : 8, 16, 24, 12),
-      child: Row(
-        children: [
-          if (widget.onBack != null)
-            IconButton(
-              tooltip: 'All people',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: widget.onBack,
-            ),
-          // Their photo, which HR can set (design 186, Jose 2026-11-06).
-          Tooltip(
-            message: _noEdit == null ? 'Change photo' : '',
-            child: InkWell(
-              key: const ValueKey('hr-photo'),
-              customBorder: const CircleBorder(),
-              onTap: _noEdit == null ? _changePhoto : null,
+    final identity = Row(
+      children: [
+        if (widget.onBack != null)
+          IconButton(
+            tooltip: 'All people',
+            color: ink,
+            icon: const Icon(Icons.arrow_back),
+            onPressed: widget.onBack,
+          ),
+        // Their photo, which HR can set (design 186, Jose 2026-11-06).
+        Tooltip(
+          message: _noEdit == null || widget.self ? 'Change photo' : '',
+          child: InkWell(
+            key: const ValueKey('hr-photo'),
+            customBorder: const CircleBorder(),
+            onTap: _noEdit == null || widget.self ? _changePhoto : null,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: scheme.surface,
+              ),
               child: UserAvatar(
                 api: widget.api,
                 userId: widget.personId,
-                name: _person['name'] as String? ?? '',
-                radius: 24,
+                name: name,
+                radius: narrow ? 26 : 38,
                 hasAvatar: _person['has_avatar'] == true,
                 version: _person['avatar_version']?.toString() ?? '',
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+        const SizedBox(width: 16),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      style:
+                          (narrow
+                                  ? theme.textTheme.titleLarge
+                                  : theme.textTheme.headlineSmall)
+                              ?.copyWith(
+                                color: ink,
+                                fontWeight: FontWeight.w800,
+                              ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  CopyButton(name, what: 'name'),
+                ],
+              ),
+              Text(
+                [
+                  if (roleName is String) roleName else 'No role',
+                  if (where.isNotEmpty) where,
+                ].join(' · '),
+                style: theme.textTheme.bodyMedium?.copyWith(color: ink),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Tag(
+          stage,
+          key: const ValueKey('hr-record-stage'),
+          warn: stage != 'Active',
+        ),
+      ],
+    );
+
+    final big = FilledButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+    );
+    final bigOutline = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      foregroundColor: ink,
+      side: BorderSide(color: ink.withValues(alpha: 0.5)),
+    );
+    final actions = widget.self
+        // What they cannot edit themselves goes for approval (spec #7).
+        ? FilledButton.icon(
+            key: const ValueKey('hr-record-request-change'),
+            style: big,
+            onPressed: () => setState(() {
+              _requesting = true;
+              _typing = false;
+            }),
+            icon: const Icon(Icons.edit_note_outlined),
+            label: const Text('Request a change'),
+          )
+        : Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (phone.isNotEmpty && widget.session.me != null)
+                OutlinedButton.icon(
+                  key: const ValueKey('hr-record-call'),
+                  style: bigOutline,
+                  onPressed: () => showSidePanel<void>(
+                    context,
+                    builder: (_) => SidePanel(
+                      title: 'Call',
+                      subtitle: phone,
+                      scrollable: false,
+                      child: CallTab(
+                        api: widget.api,
+                        session: widget.session,
+                        initialNumber: phone,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.call_outlined),
+                  label: const Text('Call'),
+                ),
+              if (stage == 'Onboarding')
+                FilledButton.icon(
+                  key: const ValueKey('hr-record-primary'),
+                  style: big,
+                  onPressed: () => _goTo('onboarding'),
+                  icon: const Icon(Icons.how_to_reg_outlined),
+                  label: const Text('Finish onboarding'),
+                ),
+              if (stage == 'Active' && _noEdit == null)
+                FilledButton.icon(
+                  key: const ValueKey('hr-record-primary'),
+                  style: big,
+                  onPressed: () => setState(() => _ending = true),
+                  icon: const Icon(Icons.logout),
+                  label: const Text('End employment'),
+                ),
+              if (stage == 'Former' && _noEdit == null)
+                FilledButton.icon(
+                  key: const ValueKey('hr-record-primary'),
+                  style: big,
+                  onPressed: () => _save({'is_active': true}),
+                  icon: const Icon(Icons.person_add_alt),
+                  label: const Text('Rehire'),
+                ),
+              PopupMenuButton<String>(
+                key: const ValueKey('hr-record-more'),
+                tooltip: 'More',
+                iconColor: ink,
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (v) => switch (v) {
+                  'photo' => _changePhoto(),
+                  'end' => setState(() => _ending = true),
+                  'inactive' => _save({'is_active': false}),
+                  'withdraw' => _withdrawEnding(),
+                  _ => _goTo(v),
+                },
+                itemBuilder: (_) => [
+                  if (_noEdit == null)
+                    const PopupMenuItem(
+                      value: 'photo',
+                      child: Text('Change photo'),
+                    ),
+                  const PopupMenuItem(
+                    value: 'access',
+                    child: Text('Sign-in, password and access'),
+                  ),
+                  const PopupMenuItem(value: 'notes', child: Text('Notes')),
+                  if (_noEdit == null &&
+                      stage != 'Former' &&
+                      stage != 'Leaving')
+                    const PopupMenuItem(
+                      value: 'end',
+                      child: Text('End employment'),
+                    ),
+                  if (_noEdit == null && stage == 'Leaving')
+                    const PopupMenuItem(
+                      value: 'withdraw',
+                      child: Text('Withdraw the last day'),
+                    ),
+                  if (_noEdit == null && stage != 'Former')
+                    const PopupMenuItem(
+                      value: 'inactive',
+                      child: Text('Make inactive'),
+                    ),
+                ],
+              ),
+            ],
+          );
+
+    return Container(
+      key: const ValueKey('tour-hr-record-header'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [scheme.primaryContainer, scheme.secondaryContainer],
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(widget.onBack == null ? 24 : 8, 20, 24, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (narrow) ...[
+            identity,
+            const SizedBox(height: 12),
+            actions,
+          ] else
+            Row(
               children: [
-                Text(
-                  _person['name'] as String? ?? '',
-                  style: theme.textTheme.titleLarge,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  [
-                    if (roleName is String) roleName else 'No role',
-                    if (where.isNotEmpty) where,
-                  ].join(' · '),
-                  style: theme.textTheme.bodySmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                Expanded(child: identity),
+                const SizedBox(width: 16),
+                actions,
               ],
             ),
+          const SizedBox(height: 14),
+          TabBarLike(
+            level: TabLevel.secondary,
+            // Keyed so a test can name THIS strip. The HR screen draws its
+            // own module chips above it, and "Onboarding" is on both.
+            key: _RecordsTabState.sectionsKey,
+            labels: [for (final s in _shown) (s.$2, s.$3)],
+            missing: [for (final s in _shown) _emptyIn(s.$1)],
+            selected: _shown.indexWhere((s) => s.$1 == _active),
+            onSelected: (i) => setState(() {
+              _section = _shown[i].$1;
+              _typing = false;
+              _ending = false;
+              _requesting = false;
+            }),
           ),
-          Tag(active ? 'Active' : 'Inactive', warn: !active),
         ],
       ),
     );
   }
 
-  List<(String, String, IconData)> get _shown => _sectionsFor(_person);
+  /// What matters on the left, the facts on the right (Lead header A's
+  /// "What they asked" + facts grid).
+  Widget _overview(BuildContext context) {
+    final theme = Theme.of(context);
+    final missing = [
+      for (final m in (_person['onboarding_missing'] as List? ?? const []))
+        '$m',
+    ];
+    final warnDays = (_person['certification_warn_days'] as num?) ?? 60;
+    final today = DateTime.now();
+    final expiring = [
+      for (final c in _rows('certifications'))
+        if (DateTime.tryParse('${c['expires_on']}') case final at?)
+          if (at.difference(today).inDays <= warnDays) (c, at),
+    ];
+    final todo = Card(
+      key: const ValueKey('hr-overview-todo'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('What needs doing', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (missing.isNotEmpty)
+              _todoLine(
+                context,
+                const Tag('Missing', warn: true),
+                missing.join(', '),
+                () => _goTo('personal'),
+              ),
+            for (final (c, at) in expiring)
+              _todoLine(
+                context,
+                Tag(
+                  at.isBefore(today) ? 'Expired' : 'Expiring',
+                  warn: !at.isBefore(today),
+                  bad: at.isBefore(today),
+                ),
+                '${c['name'] ?? c['type'] ?? 'Certification'} · '
+                '${widget.formats.formatDate(at)}',
+                () => _goTo('documents'),
+              ),
+            HrOpenSteps(
+              key: ValueKey('open-steps-$_version'),
+              api: widget.api,
+              personId: widget.personId,
+              formats: widget.formats,
+              onOpen: () => _goTo('onboarding'),
+              nothingElse: missing.isEmpty && expiring.isEmpty,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        todo,
+        // Vitals sits beside the record when it is wide; here when not.
+        if (MediaQuery.sizeOf(context).width < 760) ...[
+          const SizedBox(height: 16),
+          _vitals(context),
+        ],
+        // The job and who to call, at a glance (design 218).
+        for (final key in const ['employment', 'contacts']) ...[
+          const SizedBox(height: 16),
+          _card(context, key, null, overview: true),
+        ],
+      ],
+    );
+  }
+
+  Widget _todoLine(
+    BuildContext context,
+    Widget tag,
+    String text,
+    VoidCallback onTap,
+  ) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          tag,
+          const SizedBox(width: 8),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    ),
+  );
+
+  List<(String, String, IconData)> get _shown => [
+    for (final s in _sectionsFor(_person))
+      if (!widget.self || !const {'notes', 'access'}.contains(s.$1)) s,
+  ];
 
   /// The section being shown, derived against the list drawn THIS build. A
   /// section that has gone — Pay, after a role change removed it — falls back
@@ -1110,7 +1675,109 @@ class _PersonRecordState extends State<_PersonRecord> {
       if (row is Map) Map<String, dynamic>.from(row),
   ];
 
-  Widget _body(BuildContext context) => switch (_active) {
+  Widget _body(BuildContext context) {
+    if (_active == 'overview') return _overview(context);
+    final parts = [
+      for (final p in _sectionParts[_active] ?? [(null, _active)])
+        if (p.$2 != 'pay' || _person['pay_rates'] != null) p,
+    ];
+    // Design 218 (Jose, BambooHR's My Info): each part is a titled card.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, (heading, key)) in parts.indexed) ...[
+          if (i > 0) const SizedBox(height: 16),
+          _card(context, key, heading),
+        ],
+      ],
+    );
+  }
+
+  /// One part of the record as a titled card: an icon, a bold title, the
+  /// part itself. Steps carry their own title.
+  Widget _card(
+    BuildContext context,
+    String key,
+    String? heading, {
+    bool overview = false,
+  }) {
+    final theme = Theme.of(context);
+    return Card(
+      key: overview ? ValueKey('overview-$key') : _partKey(key),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: MediaQuery.sizeOf(context).width < 600
+            ? const EdgeInsets.fromLTRB(12, 12, 12, 14)
+            : const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (key != 'tasks') ...[
+              Row(
+                children: [
+                  Icon(
+                    _partIcon(key),
+                    size: 20,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      heading ?? _partTitle(key),
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+            ],
+            _part(context, key),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _partTitle(String key) => switch (key) {
+    'personal' => 'Basic information',
+    'contacts' => 'Emergency contacts',
+    'employment' => 'Employment',
+    'onboarding' => 'Paperwork',
+    'timeoff' => 'Time off',
+    'equipment' => 'Equipment',
+    'notes' => 'HR notes',
+    'access' => 'Sign-in and access',
+    _ => key,
+  };
+
+  static IconData _partIcon(String key) => switch (key) {
+    'personal' => Icons.badge_outlined,
+    'contacts' => Icons.contact_phone_outlined,
+    'employment' => Icons.work_outline,
+    'pay' => Icons.payments_outlined,
+    'work' => Icons.schedule_outlined,
+    'certifications' => Icons.workspace_premium_outlined,
+    'onboarding' => Icons.how_to_reg_outlined,
+    'training' => Icons.school_outlined,
+    'timeoff' => Icons.beach_access_outlined,
+    'equipment' => Icons.handyman_outlined,
+    'notes' => Icons.sticky_note_2_outlined,
+    _ => Icons.lock_reset_outlined,
+  };
+
+  /// Literal keys, so a walkthrough can point at a heading.
+  static Key _partKey(String key) => switch (key) {
+    'contacts' => const ValueKey('record-part-contacts'),
+    'pay' => const ValueKey('record-part-pay'),
+    'work' => const ValueKey('record-part-work'),
+    'training' => const ValueKey('record-part-training'),
+    _ => ValueKey('record-part-$key'),
+  };
+
+  Widget _part(BuildContext context, String key) => switch (key) {
     'contacts' => _DetailList(
       key: ValueKey('contacts-$_version'),
       kind: _DetailKind.contacts,
@@ -1118,7 +1785,9 @@ class _PersonRecordState extends State<_PersonRecord> {
       personId: widget.personId,
       api: widget.api,
       formats: widget.formats,
-      refused: _noEdit,
+      // Theirs to keep on My Info (can_edit from /hr/me).
+      refused: widget.self ? null : _noEdit,
+      self: widget.self,
       onChanged: _reload,
     ),
     'pay' => _DetailList(
@@ -1214,6 +1883,13 @@ class _PersonRecordState extends State<_PersonRecord> {
       person: _person,
       formats: widget.formats,
       onOpen: widget.onOpenOnboarding,
+    ),
+    'tasks' => HrTasksCard(
+      key: ValueKey('tasks-$_version'),
+      api: widget.api,
+      personId: widget.personId,
+      refused: _noEdit,
+      formats: widget.formats,
     ),
     'timeoff' => _timeOff(context),
     'training' => TrainingCard(
@@ -2354,6 +3030,7 @@ class _PhotoPanel extends StatefulWidget {
     required this.name,
     required this.hasAvatar,
     required this.version,
+    this.self = false,
   });
 
   final ApiClient api;
@@ -2361,6 +3038,9 @@ class _PhotoPanel extends StatefulWidget {
   final String name;
   final bool hasAvatar;
   final String version;
+
+  /// My Info: their own photo, through /me/avatar.
+  final bool self;
 
   @override
   State<_PhotoPanel> createState() => _PhotoPanelState();
@@ -2371,7 +3051,8 @@ class _PhotoPanelState extends State<_PhotoPanel> {
   bool _busy = false;
   bool _confirmRemove = false;
 
-  String get _path => '/hr/people/${widget.personId}/avatar';
+  String get _path =>
+      widget.self ? '/me/avatar' : '/hr/people/${widget.personId}/avatar';
 
   /// Pick, crop to the circle, upload, as Your account does.
   Future<void> _upload() async {
@@ -2917,7 +3598,11 @@ class _DetailList extends StatefulWidget {
     required this.formats,
     required this.refused,
     required this.onChanged,
+    this.self = false,
   });
+
+  /// My Info: the rows live under /hr/me.
+  final bool self;
 
   final _DetailKind kind;
   final List<Map<String, dynamic>> rows;
@@ -2936,8 +3621,9 @@ class _DetailList extends StatefulWidget {
 class _DetailListState extends State<_DetailList> {
   bool _busy = false;
 
-  String get _base =>
-      '/hr/people/${widget.personId}/details/${widget.kind.path}';
+  String get _base => widget.self
+      ? '/hr/me/${widget.kind.path}'
+      : '/hr/people/${widget.personId}/details/${widget.kind.path}';
 
   Future<void> _write(Future<ApiResponse> Function() call) async {
     setState(() => _busy = true);
@@ -3420,6 +4106,218 @@ class _DeletePanelState extends State<_DeletePanel> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// End employment, in place of the section (UI spec 2026-12-01 §2).
+class _EndEmploymentPane extends StatefulWidget {
+  const _EndEmploymentPane({
+    required this.api,
+    required this.formats,
+    required this.person,
+    required this.onDone,
+  });
+
+  final ApiClient api;
+  final DisplayFormats formats;
+  final Map<String, dynamic> person;
+  final ValueChanged<bool> onDone;
+
+  @override
+  State<_EndEmploymentPane> createState() => _EndEmploymentPaneState();
+}
+
+class _EndEmploymentPaneState extends State<_EndEmploymentPane> {
+  late final _lastDay = TextEditingController(
+    text: DateTime.now().toIso8601String().substring(0, 10),
+  );
+  final _reason = TextEditingController();
+  final _note = TextEditingController();
+  String _type = 'resigned';
+  bool _rehire = true;
+  bool _offboarding = true;
+  String? _reassignTo;
+  List<SearchOption<String>> _people = const [];
+  bool _hasReports = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final me = widget.person['id'];
+    widget.api.get('/hr/people', {'status': 'active', 'per_page': '200'}).then((
+      r,
+    ) {
+      if (!mounted || !r.ok) return;
+      final rows = [
+        for (final p in (r.data as List? ?? const []))
+          if (p is Map) p,
+      ];
+      setState(() {
+        _hasReports = rows.any((p) => p['reports_to_user_id'] == me);
+        _people = [
+          for (final p in rows)
+            if (p['id'] != me)
+              SearchOption(value: '${p['id']}', label: '${p['name']}'),
+        ];
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _lastDay.dispose();
+    _reason.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final r = await widget.api
+        .post('/hr/people/${widget.person['id']}/end-employment', {
+          'last_day': _lastDay.text.trim(),
+          'type': _type,
+          if (_reason.text.trim().isNotEmpty) 'reason': _reason.text.trim(),
+          'rehire': _rehire,
+          'reassign_to': ?_reassignTo,
+          'start_offboarding': _offboarding,
+          if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+        });
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() {
+        _saving = false;
+        _error = r.reason;
+      });
+      return;
+    }
+    widget.onDone(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      key: const ValueKey('hr-end-employment'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => widget.onDone(false),
+            ),
+            Text('End employment', style: theme.textTheme.titleMedium),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_error != null) ...[ErrorNote(_error!), const SizedBox(height: 12)],
+        CalendarDayField(
+          key: const ValueKey('hr-end-last-day'),
+          controller: _lastDay,
+          formats: widget.formats,
+          label: 'Last day',
+          firstDate: DateTime(2000),
+          lastDate: DateTime.now().add(const Duration(days: 730)),
+        ),
+        const SizedBox(height: 16),
+        SegmentedButton<String>(
+          key: const ValueKey('hr-end-type'),
+          segments: const [
+            ButtonSegment(value: 'resigned', label: Text('Resigned')),
+            ButtonSegment(value: 'let_go', label: Text('Let go')),
+            ButtonSegment(
+              value: 'contract_ended',
+              label: Text('Contract ended'),
+            ),
+          ],
+          selected: {_type},
+          onSelectionChanged: (v) => setState(() => _type = v.first),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: const ValueKey('hr-end-reason'),
+          controller: _reason,
+          decoration: const InputDecoration(labelText: 'Reason'),
+        ),
+        SwitchListTile(
+          key: const ValueKey('hr-end-rehire'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Eligible to rehire'),
+          value: _rehire,
+          onChanged: (v) => setState(() => _rehire = v),
+        ),
+        if (_hasReports) ...[
+          SearchPickerField<String>(
+            key: const ValueKey('hr-end-reassign'),
+            label: 'Reassign their direct reports to',
+            value: _reassignTo,
+            options: _people,
+            onChanged: (v) => setState(() => _reassignTo = v),
+          ),
+          const SizedBox(height: 8),
+        ],
+        SwitchListTile(
+          key: const ValueKey('hr-end-offboarding'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Start the offboarding list'),
+          value: _offboarding,
+          onChanged: (v) => setState(() => _offboarding = v),
+        ),
+        TextField(
+          key: const ValueKey('hr-end-note'),
+          controller: _note,
+          minLines: 2,
+          maxLines: 5,
+          decoration: const InputDecoration(labelText: 'Note'),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Text('Not saved yet', style: theme.textTheme.bodySmall),
+            const Spacer(),
+            FilledButton(
+              key: const ValueKey('hr-end-save'),
+              onPressed: _saving ? null : _save,
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// HR › My Info (design 218, Jose 12-01): everyone's own record, the same
+/// band and Vitals as People. HR notes and Access are not shown; their
+/// emergency contacts are theirs to keep; everything else is HR's.
+class MyInfoTab extends StatelessWidget {
+  const MyInfoTab({super.key, required this.api, required this.session});
+
+  final ApiClient api;
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = session.me;
+    if (me == null) return const SizedBox.shrink();
+    return _PersonRecord(
+      api: api,
+      session: session,
+      personId: me.id,
+      options: AssignmentOptions.none,
+      cannotChangeRole: 'HR sets your role.',
+      formats: me.display,
+      onChanged: () {},
+      onOpenOnboarding: (_) {},
+      self: true,
     );
   }
 }

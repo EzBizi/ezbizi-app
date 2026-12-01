@@ -1223,8 +1223,13 @@ Route::prefix('v1')
         // drivers before {vehicle} so the literal path is not captured as an id
         Route::get('vehicles/drivers', [VehicleAssignmentsController::class, 'drivers']);
         // Fleet's General tab. Before `vehicles/{vehicle}`, same reason as drivers.
+        // Whole-fleet lists for Inventory › Fleet (design 218).
+        Route::get('fleet/assignments', [\App\Http\Controllers\Api\FleetListsController::class, 'assignments'])
+            ->middleware('permission:fleet_management.assignments.view');
+        Route::get('fleet/service', [\App\Http\Controllers\Api\FleetListsController::class, 'service'])
+            ->middleware('permission:fleet_management.service.view');
         Route::get('vehicles/summary', [FleetSummaryController::class, 'index'])
-            ->middleware('permission:fleet_management.general.view');
+            ->middleware('permission:fleet_management.vehicles.view');
         Route::post('vehicles/{vehicle}/assignments', [VehicleAssignmentsController::class, 'store']);
         Route::post('vehicles/{vehicle}/unassign', [VehicleAssignmentsController::class, 'unassign']);
         Route::post('vehicles/{vehicle}/ownership', [VehicleOwnershipController::class, 'store']);
@@ -2486,6 +2491,40 @@ Route::prefix('v1')
         // leans on: everybody may read their own paid time off, and `hr.view`
         // is what adds everybody else's. The controller makes that split —
         // see HrPeopleController::pto.
+        // Self-service change requests and the approvals inbox (UI spec 2026-12-01 §6-§7).
+        // Open to anybody signed in; the controller limits deciding to the manager or hr.edit.
+        Route::post('me/hr-changes', [\App\Http\Controllers\Api\HrChangeRequestsController::class, 'store']);
+        Route::get('me/hr-changes', [\App\Http\Controllers\Api\HrChangeRequestsController::class, 'mine']);
+        Route::get('hr/approvals/mine', [\App\Http\Controllers\Api\HrChangeRequestsController::class, 'approvals']);
+        Route::post('hr/approvals/{change}/approve', [\App\Http\Controllers\Api\HrChangeRequestsController::class, 'approve']);
+        Route::post('hr/approvals/{change}/deny', [\App\Http\Controllers\Api\HrChangeRequestsController::class, 'deny']);
+        // End employment (UI spec 2026-12-01 §2); the controller asks UserPolicy::update.
+        Route::post('hr/people/{user}/end-employment', [\App\Http\Controllers\Api\HrEndEmploymentController::class, 'store']);
+        Route::delete('hr/people/{user}/end-employment', [\App\Http\Controllers\Api\HrEndEmploymentController::class, 'destroy']);
+        // My Info (Jose 12-01): everybody's own record, no HR grant needed.
+        Route::get('hr/me', [HrPeopleController::class, 'me']);
+        // Aliases of me/profile and me/avatar for My Info (UI/UX 12-01): same controller, same audit.
+        Route::patch('hr/me', [\App\Http\Controllers\Api\ProfileController::class, 'update']);
+        Route::post('hr/me/avatar', [\App\Http\Controllers\Api\ProfileController::class, 'uploadAvatar']);
+        Route::delete('hr/me/avatar', [\App\Http\Controllers\Api\ProfileController::class, 'destroyAvatar']);
+        Route::post('hr/me/emergency-contacts', [HrPersonDetailsController::class, 'storeMine']);
+        Route::patch('hr/me/emergency-contacts/{id}', [HrPersonDetailsController::class, 'updateMine']);
+        Route::delete('hr/me/emergency-contacts/{id}', [HrPersonDetailsController::class, 'destroyMine']);
+        // Onboarding and offboarding task lists (BambooHR review #1, 2026-11-30).
+        // HrTasksController checks the grants: lists are hr.records.view/hr.edit,
+        // a person's tasks follow UserPolicy, and an assignee may tick their own.
+        Route::get('hr/task-templates', [\App\Http\Controllers\Api\HrTasksController::class, 'templates']);
+        Route::post('hr/task-templates', [\App\Http\Controllers\Api\HrTasksController::class, 'storeTemplate']);
+        Route::patch('hr/task-templates/{template}', [\App\Http\Controllers\Api\HrTasksController::class, 'updateTemplate']);
+        Route::delete('hr/task-templates/{template}', [\App\Http\Controllers\Api\HrTasksController::class, 'destroyTemplate']);
+        Route::get('hr/tasks/mine', [\App\Http\Controllers\Api\HrTasksController::class, 'mine']);
+        Route::patch('hr/tasks/{hrTask}', [\App\Http\Controllers\Api\HrTasksController::class, 'update']);
+        Route::delete('hr/tasks/{hrTask}', [\App\Http\Controllers\Api\HrTasksController::class, 'destroy']);
+        Route::middleware('permission:hr.records.view')->group(function () {
+            Route::get('hr/people/{user}/tasks', [\App\Http\Controllers\Api\HrTasksController::class, 'forPerson']);
+            Route::post('hr/people/{user}/tasks', [\App\Http\Controllers\Api\HrTasksController::class, 'store']);
+            Route::post('hr/people/{user}/tasks/start', [\App\Http\Controllers\Api\HrTasksController::class, 'start']);
+        });
         Route::get('hr/pto', [HrPeopleController::class, 'pto']);
         // The ownership chart (Jose, 2026-11-03, design 175). OwnershipController.
         Route::get('hr/ownership', [OwnershipController::class, 'index']);

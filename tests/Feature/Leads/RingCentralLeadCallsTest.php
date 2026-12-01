@@ -94,6 +94,37 @@ class RingCentralLeadCallsTest extends TestCase
         });
     }
 
+    /**
+     * Desk, 2026-11-30: 0 of 310 recorded calls got a transcript. The copy took
+     * the first 500 waiting rows, the same wordless 11-12..17 calls every run.
+     */
+    public function test_transcripts_reach_new_calls_past_500_older_calls_reports_has_no_words_for(): void
+    {
+        $t = $this->setUpTenant();
+
+        $this->inTenant($t['org'], function () use ($t) {
+            $calls = app(RingCentralLeadCalls::class);
+            // The old ones were filed first, so they come first in no order.
+            $calls->file([self::rc('seed', '+15550000010', now()->subDays(15)->toIso8601String())], self::LINES, $t['company']->id);
+            $seed = LeadConversation::query()->where('remote_id', 'rc_seed')->firstOrFail();
+            $rows = [];
+            for ($i = 0; $i < 500; $i++) {
+                $rows[] = ['id' => (string) \Illuminate\Support\Str::uuid7(), 'organization_id' => $t['org']->id, 'lead_id' => $seed->lead_id,
+                    'remote_id' => 'rc_old'.$i, 'channel' => 'PHONE_CALL', 'participant' => 'CONSUMER', 'recording_url' => 'ringcentral:o'.$i,
+                    'occurred_at' => now()->subDays(15), 'created_at' => now(), 'updated_at' => now()];
+            }
+            \Illuminate\Support\Facades\DB::table('lead_conversations')->insert($rows);
+            $this->travel(1)->seconds();
+            $calls->file([self::rc('znew', '+15550000009', now()->subMinutes(10)->toIso8601String())], self::LINES, $t['company']->id);
+            $new = LeadConversation::query()->where('remote_id', 'rc_znew')->firstOrFail();
+            $new->forceFill(['recording_url' => 'ringcentral:r1'])->save();
+            CallReportTranscript::create(['organization_id' => $t['org']->id, 'call_id' => 'znew', 'transcript' => 'Book me a sweep', 'source' => 'whisper']);
+
+            $this->assertSame(1, $calls->fillTranscripts());
+            $this->assertSame('Book me a sweep', $new->refresh()->transcript);
+        });
+    }
+
     public function test_a_call_google_reports_later_is_withdrawn_and_reports_transcript_is_reused(): void
     {
         $t = $this->setUpTenant();
@@ -122,7 +153,18 @@ class RingCentralLeadCallsTest extends TestCase
             LeadConversation::create(['organization_id' => $t['org']->id, 'lead_id' => $ls->id, 'remote_id' => 'rc_out7',
                 'channel' => 'PHONE_CALL', 'participant' => 'ADVERTISER', 'occurred_at' => now()->subHour()->addSeconds(90)]);
 
+            // Desk, 11-30: the missed-call text and the caller's reply sat on the
+            // RC copy; they move to Google's lead and the empty copy goes.
+            $copy = Lead::query()->where('remote_id', 'rc_7')->firstOrFail();
+            foreach (['tx7' => 'ADVERTISER', 'rx7' => 'CONSUMER'] as $id => $who) {
+                LeadConversation::create(['organization_id' => $t['org']->id, 'lead_id' => $copy->id, 'remote_id' => $id,
+                    'channel' => 'MESSAGE', 'participant' => $who, 'text' => $who === 'CONSUMER' ? 'STOP' : 'Sorry we missed your call',
+                    'occurred_at' => now()->subHour()->addSeconds(60)]);
+            }
+
             $this->assertSame(1, $calls->withdrawDuplicates(\Carbon\CarbonImmutable::now()->subDays(2)));
+            $this->assertSame(2, $ls->conversations()->whereIn('remote_id', ['tx7', 'rx7'])->count(), 'text and reply moved to the LS lead');
+            $this->assertNull(Lead::query()->find($copy->id), 'the empty copy is gone');
             $this->assertTrue($ls->conversations()->where('remote_id', 'rc_7b')->exists(), 'never matched to itself');
             $this->assertTrue($ls->conversations()->where('remote_id', 'rc_out7')->exists(), 'the callback stays');
             $this->assertSame(['15550000008'], Lead::query()->where('source', Lead::SOURCE_RINGCENTRAL)->pluck('phone_digits')->all());
@@ -468,6 +510,56 @@ class RingCentralLeadCallsTest extends TestCase
 
         $this->artisan('ezbizi:leads-ringcentral')->assertSuccessful();
         $this->assertSame(['+15550000041'], $texted(), 'never twice');
+    }
+
+    /**
+     * Desk 12-01, CLE - GMB: one call came as two RingCentral ids, a missed
+     * leg at 15:41:41 and a 259 s answered one 13 s later; the caller was
+     * reported missed. An answered leg a minute either side, in either order,
+     * means nobody missed them.
+     */
+    public function test_a_missed_leg_beside_an_answered_leg_of_the_same_caller_is_not_a_missed_call(): void
+    {
+        $t = $this->setUpTenant();
+        $this->inTenant($t['org'], function () use ($t) {
+            $rc = new \App\Models\SocialConnection;
+            $rc->forceFill(['organization_id' => $t['org']->id, 'scope_type' => 'company', 'scope_id' => $t['company']->id,
+                'provider' => 'ringcentral', 'remote_id' => '123', 'display_name' => 'RingCentral']);
+            $rc->connect(['refresh_token' => '-', 'server' => 'https://rc.test', 'client_id' => 'id', 'client_secret' => 's', 'jwt' => 'j']);
+            $rc->save();
+        });
+        $t0 = now()->subSeconds(100);
+        $call = fn (string $id, string $from, int $offset, bool $answered) => ['id' => $id, 'direction' => 'Inbound',
+            'startTime' => $t0->addSeconds($offset)->toIso8601String(), 'duration' => $answered ? 259 : 5,
+            'from' => ['phoneNumber' => $from], 'to' => ['phoneNumber' => '+17320000001'], 'result' => $answered ? 'Accepted' : 'Missed',
+            'legs' => [$answered ? ['legType' => 'PstnToSip', 'from' => ['name' => 'Jay'], 'result' => 'Call connected', 'duration' => 259]
+                : ['legType' => 'PstnToSip', 'result' => 'Missed', 'duration' => 5]]];
+        $records = [
+            $call('a-missed', '+15550000051', 0, false), $call('a-talk', '+15550000051', 13, true),   // missed first
+            $call('b-talk', '+15550000052', 0, true), $call('b-missed', '+15550000052', 13, false),   // answered first
+            $call('c-missed', '+15550000053', 0, false),                                              // really missed
+        ];
+        $listed = [['id' => 'a-talk'], ['id' => 'b-talk']];
+        \Illuminate\Support\Facades\Http::fake([
+            'rc.test/restapi/oauth/token' => \Illuminate\Support\Facades\Http::response(['access_token' => 't', 'expires_in' => 3600]),
+            'rc.test/restapi/v1.0/account/~/active-calls*' => function () use (&$listed) {
+                return \Illuminate\Support\Facades\Http::response(['records' => $listed]);
+            },
+            'rc.test/restapi/v1.0/account/~/phone-number*' => \Illuminate\Support\Facades\Http::response(['records' => [['phoneNumber' => '+17320000001', 'label' => 'CLE - GMB']]]),
+            'rc.test/restapi/v1.0/account/~/call-log*' => function () use (&$records) {
+                return \Illuminate\Support\Facades\Http::response(['records' => $records]);
+            },
+        ]);
+        $texted = fn () => $this->inTenant($t['org'], fn () => \App\Models\AutomationEvent::query()->where('event_key', 'lead.missed_call')
+            ->get()->map(fn ($e) => $e->payload['after']['phone'] ?? null)->all());
+
+        $this->artisan('ezbizi:leads-ringcentral')->assertSuccessful();
+        $this->travel(5)->minutes();
+        $listed = [];
+        $this->artisan('ezbizi:leads-ringcentral')->assertSuccessful();
+        $this->artisan('ezbizi:leads-ringcentral')->assertSuccessful();
+
+        $this->assertSame(['+15550000053'], $texted());
     }
 
     /** Desk audit, 2026-11-12: Triplex holds two RingCentral accounts; the second's calls were never read. */

@@ -58,12 +58,13 @@ void main() {
   ) async {
     await _pump(tester, _handler());
 
+    // Design 217: grouped by the stage of somebody's employment.
     expect(_chips(tester), [
       'Dashboard',
-      'Records',
-      'Contracts',
-      'Invitations',
+      'People',
+      'Hiring',
       'Onboarding',
+      'Contracts',
     ]);
 
     // It opens on tab zero now, and the rule that put it there has not changed:
@@ -81,18 +82,18 @@ void main() {
 
     expect(find.text('Start an onboarding'), findsOneWidget);
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     expect(find.text('Jose Silva'), findsOneWidget);
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
 
     // Jose is named on Invitations too now, as who sent them (the Invited by
     // column), so the Records list is what must have gone.
     expect(find.byType(RecordsTab), findsNothing);
     expect(find.text('b•••@example.com'), findsOneWidget);
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     expect(find.text('Jose Silva'), findsOneWidget);
   });
@@ -200,7 +201,7 @@ void main() {
       ),
     );
 
-    expect(_chips(tester), ['Records']);
+    expect(_chips(tester), ['People']);
     expect(
       find.text('No part of Human Resources has been opened to you yet.'),
       findsNothing,
@@ -236,7 +237,7 @@ void main() {
       );
 
       expect(find.text('Dashboard'), findsNothing);
-      expect(find.text('Records'), findsOneWidget);
+      expect(find.text('People'), findsOneWidget);
       expect(find.text('Contracts'), findsOneWidget);
 
       // Not merely "a tab is highlighted": the pane behind it has to have
@@ -299,7 +300,7 @@ void main() {
   ) async {
     await _pump(tester, _handler());
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Invite somebody'));
 
     expect(_inviteButton(tester).onPressed, isNull);
@@ -333,7 +334,7 @@ void main() {
 
     await _pump(tester, _handler(onInvite: (body) => sent = body));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Invite somebody'));
 
     await _type(tester, 'Email', 'nadia@example.com');
@@ -386,7 +387,7 @@ void main() {
     final queries = <Map<String, String>>[];
 
     await _pump(tester, _handler(onPeopleQuery: queries.add));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     expect(queries.last.containsKey('role_id'), isFalse);
 
     await _choose(tester, 'Filter by role', 'Technician');
@@ -402,7 +403,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler(), size: const Size(923, 300));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     expect(tester.takeException(), isNull);
     // Scrolled up, the filters go and the list is on screen.
     await tester.drag(find.text('No contract'), const Offset(0, -400));
@@ -417,7 +418,7 @@ void main() {
     final queries = <Map<String, String>>[];
 
     await _pump(tester, _handler(onPeopleQuery: queries.add));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     expect(queries.last.containsKey('company_id'), isFalse);
 
     await _choose(tester, 'Filter by company', 'Serenisima · Texas');
@@ -441,7 +442,7 @@ void main() {
     final queries = <Map<String, String>>[];
 
     await _pump(tester, _handler(onPeopleQuery: queries.add));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     expect(queries.last.containsKey('missing'), isFalse);
 
     await _choose(tester, 'Filter by role', 'Technician');
@@ -462,7 +463,7 @@ void main() {
     final queries = <Map<String, String>>[];
 
     await _pump(tester, _handler(onPeopleQuery: queries.add));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     expect(queries.last.containsKey('status'), isFalse);
 
     await _tap(tester, find.widgetWithText(ChoiceChip, 'Inactive'));
@@ -492,7 +493,7 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Invite somebody'));
     await _type(tester, 'Email', 'tommy@example.com');
     await _choose(tester, 'Role', 'Technician');
@@ -527,7 +528,7 @@ void main() {
   ) async {
     await _pump(tester, _handler());
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Invite somebody'));
 
     final scopes = _dropdown(tester, 'Where they are assigned');
@@ -568,7 +569,7 @@ void main() {
   ) async {
     await _pump(tester, _handler());
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Invite somebody'));
 
     final roles = _dropdown(tester, 'Role');
@@ -589,7 +590,7 @@ void main() {
 
     await _pump(tester, _handler(onResend: (path) => resent = path));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Resend'));
 
     expect(resent, '/api/v1/hr/invitations/i-1/resend');
@@ -625,7 +626,7 @@ void main() {
   ) async {
     await _pump(tester, _handler(createdState: 'something_from_the_future'));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Invite somebody'));
 
     await _type(tester, 'Email', 'nadia@example.com');
@@ -658,7 +659,7 @@ void main() {
       _handler(onResendBody: (path, body) => calls.add((path, body))),
     );
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Resend'));
     await _tap(tester, find.text('Re-invite at a different address'));
 
@@ -679,7 +680,7 @@ void main() {
   ) async {
     await _pump(tester, _handler(revokeStatus: 403));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     await _tap(tester, find.text('Revoke'));
 
     expect(find.textContaining('The link stops working'), findsOneWidget);
@@ -704,7 +705,7 @@ void main() {
   ) async {
     await _pump(tester, _handler(invitations: _completedOnly));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
 
     expect(find.text('Completed'), findsOneWidget);
     expect(find.text('Resend'), findsNothing);
@@ -715,7 +716,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler());
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     // The state this whole module exists to close: roles were definable and no
     // endpoint wrote users.role_id, so an organization stayed one person.
@@ -733,9 +734,9 @@ void main() {
     String? askedAbout;
 
     await _pump(tester, _handler(onTraining: (user) => askedAbout = user));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Training'));
+    await _tap(tester, _section('Performance'));
 
     // Their record, on its Training section: Training's card about the PERSON
     // — the counts strip at this width, the lapsed row, and the line saying
@@ -765,9 +766,9 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Employment'));
+    await _tap(tester, _section('Job & pay'));
     await _choose(tester, 'Role', 'Technician');
 
     expect(
@@ -795,9 +796,9 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Employment'));
+    await _tap(tester, _section('Job & pay'));
 
     expect(find.byKey(const ValueKey('hr-place:a-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('hr-place:a-3')), findsOneWidget);
@@ -827,7 +828,7 @@ void main() {
     final asked = <Map<String, String>>[];
     await _pump(tester, _handler(onInvitationsQuery: asked.add));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
     expect(
       find.descendant(
         of: find.byKey(const Key('invitations-tile-abandoned')),
@@ -847,9 +848,9 @@ void main() {
 
     await _pump(tester, _handler(onPatchPerson: (_, body) => patched = body));
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Employment'));
+    await _tap(tester, _section('Job & pay'));
     await _tap(
       tester,
       find.descendant(
@@ -870,6 +871,29 @@ void main() {
     await _tap(tester, find.widgetWithText(FilledButton, 'Make inactive'));
 
     expect(patched, {'is_active': false});
+  });
+
+  // UI spec 2026-12-01 §2: End employment is the Active header's one filled
+  // button and opens in place, not as a dialog or side panel.
+  testWidgets('end employment opens in place from the header and posts', (
+    tester,
+  ) async {
+    String? posted;
+    await _pump(tester, _handler(onPostPerson: (path) => posted = path));
+
+    await _tap(tester, _tab('People'));
+    await _openPerson(tester, 'Bea Okafor');
+    await _tap(tester, find.byKey(const ValueKey('hr-record-primary')));
+
+    expect(find.byKey(const ValueKey('hr-end-employment')), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Not saved yet'), findsOneWidget);
+
+    await _tap(tester, find.text('Let go'));
+    await _tap(tester, find.byKey(const ValueKey('hr-end-save')));
+
+    expect(posted, endsWith('/end-employment'));
+    expect(find.byKey(const ValueKey('hr-end-employment')), findsNothing);
   });
 
   /// The lost-phone path, from the person who is not locked out.
@@ -905,7 +929,7 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Access'));
     await _tap(tester, find.byKey(const Key('delete-permanently')));
@@ -945,7 +969,7 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Access'));
 
@@ -980,7 +1004,7 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Time off'));
 
@@ -1020,7 +1044,7 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Access'));
     await _tap(tester, find.text('Reset their authenticator'));
@@ -1063,7 +1087,7 @@ void main() {
       ),
     );
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Access'));
     await _tap(tester, find.text('Password reset link'));
@@ -1088,7 +1112,7 @@ void main() {
 
     await _pump(tester, _handler(onPostPerson: (path) => posted = path));
 
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Access'));
 
@@ -1124,7 +1148,7 @@ void main() {
       _handler(scopeOptions: {..._scopeOptions, 'roles': const []}),
     );
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
 
     expect(_inviteSomebody(tester).onPressed, isNull);
     expect(find.textContaining('no role you may hand out'), findsOneWidget);
@@ -1138,7 +1162,7 @@ void main() {
   ) async {
     await _pump(tester, _handler(scopeOptionsStatus: 403));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
 
     expect(_inviteSomebody(tester).onPressed, isNull);
     expect(
@@ -1159,9 +1183,9 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler(scopeOptionsStatus: 403));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Employment'));
+    await _tap(tester, _section('Job & pay'));
 
     // Said beside the control it is about, rather than once at the top of a
     // list where nobody connects it to a greyed field.
@@ -1193,7 +1217,7 @@ void main() {
     final asked = <String>[];
 
     await _pump(tester, _handler(onRecord: asked.add));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     expect(
       find.text('Choose somebody on the left to see their whole record.'),
@@ -1216,7 +1240,7 @@ void main() {
     Map<String, dynamic>? patched;
 
     await _pump(tester, _handler(onPatchPerson: (_, body) => patched = body));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
 
     // Save is off until something differs from what was saved.
@@ -1251,7 +1275,7 @@ void main() {
     Map<String, dynamic>? patched;
 
     await _pump(tester, _handler(onPatchPerson: (_, body) => patched = body));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
 
     String box(String label) => tester
@@ -1292,7 +1316,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler());
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
 
     expect(find.widgetWithText(TextField, 'Email'), findsNothing);
@@ -1305,7 +1329,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler());
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     // The server's count beside Bea; nothing at all beside a zero.
     expect(find.byTooltip('3 fields not filled in'), findsOneWidget);
@@ -1347,16 +1371,11 @@ void main() {
       isTrue,
     );
 
-    // Where the three are: two under Personal, the start date under
-    // Employment, so the number on the list can be found.
-    expect(
-      find.descendant(of: _section('Personal'), matching: find.text('2')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: _section('Employment'), matching: find.text('1')),
-      findsOneWidget,
-    );
+    // Where they are, so the number on the list can be found: two boxes and
+    // the empty emergency contacts under Personal; the start date and the
+    // empty schedule under Job & pay (design 217 folds those parts in).
+    expect(_count('Personal'), '3');
+    expect(_count('Job & pay'), '2');
 
     // Picking takes it out of amber there and then, from the three answers
     // Jose named (2026-11-06).
@@ -1389,15 +1408,12 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler(payRates: const []));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
 
-    for (final lit in ['Emergency contacts', 'Pay', 'Work']) {
-      expect(
-        find.descendant(of: _section(lit), matching: find.text('1')),
-        findsOneWidget,
-        reason: '$lit carries no count',
-      );
+    // Design 217: contacts count on Personal, pay and schedule on Job & pay.
+    for (final lit in ['Personal', 'Job & pay']) {
+      expect(_count(lit), isNotNull, reason: '$lit carries no count');
     }
     for (final quiet in ['Equipment', 'Notes']) {
       expect(
@@ -1407,10 +1423,20 @@ void main() {
       );
     }
 
-    for (final section in ['Emergency contacts', 'Pay', 'Work']) {
-      await _tap(tester, _section(section));
-      expect(find.text('Not filled in'), findsOneWidget, reason: section);
+    await _tap(tester, _section('Personal'));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('record-part-contacts')),
+        matching: find.text('Emergency contacts'),
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, _section('Job & pay'));
+    for (final part in ['record-part-pay', 'record-part-work']) {
+      expect(find.byKey(ValueKey(part)), findsOneWidget, reason: part);
     }
+    // Contacts, pay and the schedule each say "Not filled in" when empty.
+    expect(find.text('Not filled in'), findsWidgets);
   });
 
   /// Jose, 2026-09-29: "I want to be able to resize the sidebar here on human
@@ -1418,7 +1444,7 @@ void main() {
   testWidgets('the list resizes by its edge, within limits', (tester) async {
     final kept = <Map<String, dynamic>>[];
     await _pump(tester, _handler(onPreference: kept.add));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     final edge = find.byKey(const ValueKey('hr-list-edge'));
     double list() =>
@@ -1464,7 +1490,7 @@ void main() {
         },
       ),
     );
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     final edge = find.byKey(const ValueKey('hr-list-edge'));
     expect(
@@ -1480,7 +1506,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler());
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Onboarding'));
     await _tap(
@@ -1515,7 +1541,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler(), size: const Size(390, 900));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
 
     expect(find.text('Bea Okafor'), findsOneWidget);
     expect(
@@ -1544,7 +1570,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, _handler(), size: const Size(390, 700));
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
 
     expect(find.byTooltip('All people'), findsOneWidget);
@@ -1565,12 +1591,14 @@ void main() {
   /// not see it", and a tab that could only refuse is not drawn.
   testWidgets('pay is not a section without hr.pay.view', (tester) async {
     await _pump(tester, _handler());
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
 
-    expect(_section('Pay'), findsNothing);
-    // The control: the other three new sections ARE drawn for this reader.
-    expect(_section('Emergency contacts'), findsOneWidget);
+    await _tap(tester, _section('Job & pay'));
+    expect(find.byKey(const ValueKey('record-part-pay')), findsNothing);
+    // The control: the schedule beside it IS drawn for this reader.
+    expect(find.byKey(const ValueKey('record-part-work')), findsOneWidget);
+    expect(_section('Personal'), findsOneWidget);
     expect(_section('Equipment'), findsOneWidget);
     expect(_section('Notes'), findsOneWidget);
   });
@@ -1593,9 +1621,9 @@ void main() {
         ],
       ),
     );
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Pay'));
+    await _tap(tester, _section('Job & pay'));
 
     expect(find.text('27.50 an hour'), findsOneWidget);
     expect(find.text('Add pay rate'), findsNothing);
@@ -1613,17 +1641,19 @@ void main() {
         onDetail: (method, path, body) => writes.add((method, path, body)),
       ),
     );
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Emergency contacts'));
+    await _tap(tester, _section('Personal'));
     await _tap(tester, find.text('Add emergency contact'));
 
+    // Personal's own Phone box is above it now (design 217): the form's is
+    // the last one.
     await tester.enterText(
-      find.widgetWithText(TextField, 'Name'),
+      find.widgetWithText(TextField, 'Name').last,
       'Ana Okafor',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Phone'),
+      find.widgetWithText(TextField, 'Phone').last,
       '(203) 555-0101',
     );
     await tester.pump();
@@ -1665,7 +1695,7 @@ void main() {
         onDetail: (method, path, body) => writes.add((method, path, body)),
       ),
     );
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Equipment'));
 
@@ -1698,7 +1728,7 @@ void main() {
         ],
       ),
     );
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
     await _tap(tester, _section('Notes'));
 
@@ -1718,7 +1748,7 @@ void main() {
   ) async {
     await _pump(tester, _handler());
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
 
     expect(find.text('Revoked'), findsOneWidget);
     expect(find.textContaining('withdrawn'), findsOneWidget);
@@ -1737,7 +1767,7 @@ void main() {
   ) async {
     await _pump(tester, _handler(invitations: _revokedOnly));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
 
     expect(find.text('Revoked'), findsOneWidget);
     expect(find.text('Resend'), findsNothing);
@@ -1753,7 +1783,7 @@ void main() {
   testWidgets('an expired invitation can still be chased', (tester) async {
     await _pump(tester, _handler(invitations: _expiredOnly));
 
-    await _tap(tester, _tab('Invitations'));
+    await _tap(tester, _tab('Hiring'));
 
     expect(find.text('Abandoned'), findsOneWidget);
     expect(find.text('Resend'), findsOneWidget);
@@ -1802,9 +1832,9 @@ void main() {
         ],
       ),
     );
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Certifications'));
+    await _tap(tester, _section('Documents'));
 
     expect(find.text('CSIA Chimney Sweep'), findsOneWidget);
     expect(find.textContaining('CSIA · #9981 · expires'), findsOneWidget);
@@ -1816,10 +1846,294 @@ void main() {
 
   testWidgets('Certifications: none says so', (tester) async {
     await _pump(tester, _handler());
-    await _tap(tester, _tab('Records'));
+    await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
-    await _tap(tester, _section('Certifications'));
+    await _tap(tester, _section('Documents'));
     expect(find.text('No certifications recorded.'), findsOneWidget);
+  });
+
+  // ── Design 217 (2026-12-01): HR grouped by stage, the record on header A ──
+
+  testWidgets('groups with two panes draw them as pills under the bar', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _handler(
+        me: {
+          ..._me,
+          'permissions': [
+            ...(_me['permissions'] as List),
+            'hr.recruiting.view',
+            'hr.task_lists.view',
+          ],
+        },
+      ),
+    );
+    expect(find.byKey(HrScreen.subTabsKey), findsNothing);
+
+    await _tap(tester, _tab('Onboarding'));
+    expect(find.byKey(HrScreen.subTabsKey), findsOneWidget);
+    expect(_tab('Joining'), findsOneWidget);
+    await _tap(tester, _tab('Task lists'));
+    expect(find.text('No onboarding steps yet.'), findsOneWidget);
+
+    // Back to Onboarding after elsewhere reopens the pill they left on.
+    await _tap(tester, _tab('People'));
+    await _tap(tester, _tab('Onboarding'));
+    expect(find.text('No onboarding steps yet.'), findsOneWidget);
+  });
+
+  testWidgets('without Task lists, Onboarding is one pane and no pills', (
+    tester,
+  ) async {
+    await _pump(tester, _handler());
+    await _tap(tester, _tab('Onboarding'));
+    expect(find.byKey(HrScreen.subTabsKey), findsNothing);
+    expect(find.text('Start an onboarding'), findsOneWidget);
+  });
+
+  testWidgets('a task-list step is added in place, with who it is for', (
+    tester,
+  ) async {
+    final sent = <(String, Map<String, dynamic>)>[];
+    await _pump(
+      tester,
+      _handler(
+        me: {
+          ..._me,
+          'permissions': [
+            ...(_me['permissions'] as List),
+            'hr.task_lists.view',
+          ],
+        },
+        onTemplate: (m, b) => sent.add((m, b)),
+      ),
+    );
+    await _tap(tester, _tab('Onboarding'));
+    await _tap(tester, _tab('Task lists'));
+    await _tap(tester, find.text('Add a step'));
+
+    // In the pane, not a dialog: the module's bar is still there.
+    expect(find.byKey(const ValueKey('hr-template-form')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tour-hr-tabs')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-template-name')),
+      'Order a uniform',
+    );
+    await tester.enterText(find.byKey(const ValueKey('hr-template-days')), '3');
+    await tester.pump();
+    await _tap(tester, find.byKey(const ValueKey('hr-template-save')));
+
+    expect(sent, hasLength(1));
+    expect(sent.single.$1, 'POST');
+    expect(sent.single.$2, containsPair('name', 'Order a uniform'));
+    expect(sent.single.$2, containsPair('assignee_type', 'manager'));
+    // Three days AFTER the start date, the default direction.
+    expect(sent.single.$2, containsPair('due_offset_days', 3));
+    expect(sent.single.$2, containsPair('filter_franchise_id', null));
+  });
+
+  testWidgets('the record opens on Overview under a Leads-style header', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _handler(
+        tasks: const [
+          {
+            'id': 't-1',
+            'kind': 'onboarding',
+            'name': 'Order a uniform',
+            'assignee': {'id': 'u-1', 'name': 'Jose Silva'},
+            'due_on': '2026-12-03',
+            'overdue': false,
+            'done': false,
+          },
+        ],
+      ),
+    );
+    await _tap(tester, _tab('People'));
+    await _tap(tester, find.text('Bea Okafor').first);
+
+    // Design 218 R1: the band, Vitals beside the section, titled cards.
+    expect(find.byKey(const ValueKey('tour-hr-record-header')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hr-vitals')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hr-overview-todo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overview-employment')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overview-contacts')), findsOneWidget);
+    expect(find.textContaining('Order a uniform'), findsOneWidget);
+    // The section tabs are inside the band.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('tour-hr-record-header')),
+        matching: find.byKey(RecordsTab.sectionsKey),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('My Info is your own record, without HR notes or access', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    await _pump(
+      tester,
+      _handler(
+        me: {
+          ..._me,
+          'permissions': [...(_me['permissions'] as List), 'hr.my_info.view'],
+        },
+        onRecord: asked.add,
+      ),
+    );
+    await _tap(tester, _tab('My Info'));
+
+    // Read from /hr/me, not from anybody's record.
+    expect(asked, isEmpty);
+    expect(find.byKey(const ValueKey('hr-vitals')), findsOneWidget);
+    expect(_section('Notes'), findsNothing);
+    expect(_section('Access'), findsNothing);
+    expect(_section('Personal'), findsOneWidget);
+    // HR's actions are not theirs.
+    expect(find.byKey(const ValueKey('hr-record-primary')), findsNothing);
+    // Tenure, from the start date.
+    expect(find.textContaining(RegExp(r'\dy \d+m \d+d')), findsOneWidget);
+    // Who they report to.
+    expect(find.text('Jose Silva'), findsWidgets);
+  });
+
+  testWidgets("a person's steps draw inside the record's own scroll", (
+    tester,
+  ) async {
+    // Shipped in 0683 as a ListView inside the record's SingleChildScrollView:
+    // unbounded height, so the Tasks section could not lay out.
+    await _pump(
+      tester,
+      _handler(
+        me: {
+          ..._me,
+          'display': {'date_format': 'M/D/YYYY', 'time_format': '12h'},
+        },
+        tasks: const [
+          {
+            'id': 't-1',
+            'kind': 'offboarding',
+            'name': 'Collect the van keys',
+            'assignee': null,
+            'due_on': '2026-12-04',
+            'overdue': true,
+            'done': false,
+          },
+        ],
+      ),
+    );
+    await _tap(tester, _tab('People'));
+    await _openPerson(tester, 'Bea Okafor');
+    await _tap(tester, _section('Onboarding'));
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('hr-person-tasks')), findsOneWidget);
+    expect(find.text('Collect the van keys'), findsOneWidget);
+    expect(find.text('Overdue'), findsOneWidget);
+    // The reader's date format, not the wire's 2026-12-04.
+    expect(find.textContaining('due 12/4/2026'), findsOneWidget);
+
+    // Removing takes two taps.
+    await _tap(tester, find.byKey(const ValueKey('hr-task-remove-t-1')));
+    expect(find.text('Remove?'), findsOneWidget);
+  });
+
+  testWidgets('My Info sends what they cannot edit for approval', (
+    tester,
+  ) async {
+    final sent = <(String, String, Map<String, dynamic>?)>[];
+    await _pump(
+      tester,
+      _handler(
+        me: {
+          ..._me,
+          'permissions': [...(_me['permissions'] as List), 'hr.my_info.view'],
+        },
+        onChange: (m, p, b) => sent.add((m, p, b)),
+      ),
+    );
+    await _tap(tester, _tab('My Info'));
+    await _tap(tester, find.byKey(const ValueKey('hr-record-request-change')));
+    expect(find.byKey(const ValueKey('hr-request-change')), findsOneWidget);
+
+    // Address is the first kind; the street is required.
+    await _tap(tester, find.byKey(const ValueKey('hr-change-send')));
+    expect(find.text('Fill in Street.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-change-address_line1')),
+      '12 Palm Ave',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-change-city')),
+      'Stamford',
+    );
+    await _tap(tester, find.byKey(const ValueKey('hr-change-send')));
+
+    final post = sent.where((r) => r.$1 == 'POST').single;
+    expect(post.$3, {
+      'kind': 'address',
+      'value': {'address_line1': '12 Palm Ave', 'city': 'Stamford'},
+    });
+    expect(find.text('Sent to Jose Silva.'), findsOneWidget);
+  });
+
+  testWidgets('Waiting on me approves and denies change requests in place', (
+    tester,
+  ) async {
+    final sent = <(String, String, Map<String, dynamic>?)>[];
+    await _pump(
+      tester,
+      _handler(
+        approvals: const [
+          {
+            'id': 'c-1',
+            'kind': 'change',
+            'change_kind': 'address',
+            'person_id': 'u-2',
+            'person': 'Bea Okafor',
+            'summary': 'New address',
+            'value': {'address_line1': '12 Palm Ave'},
+            'current': {'address_line1': '41 Elm St'},
+            'note': null,
+          },
+          {
+            'id': 'c-2',
+            'kind': 'change',
+            'change_kind': 'legal_name',
+            'person_id': 'u-2',
+            'person': 'Bea Okafor',
+            'summary': 'New legal name',
+            'value': {'first_name': 'Beatrice', 'last_name': 'Okafor'},
+            'current': {'first_name': 'Bea', 'last_name': 'Okafor'},
+            'note': 'Married name next year',
+          },
+        ],
+        onChange: (m, p, b) => sent.add((m, p, b)),
+      ),
+    );
+
+    expect(find.text('Waiting on me · 2'), findsOneWidget);
+    expect(find.text('41 Elm St → 12 Palm Ave'), findsOneWidget);
+
+    await _tap(tester, find.byKey(const ValueKey('hr-approve-c-1')));
+    expect(sent.last.$2, endsWith('/hr/approvals/c-1/approve'));
+
+    await _tap(tester, find.byKey(const ValueKey('hr-deny-c-2')));
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-deny-reason-c-2')),
+      'Bring the certificate',
+    );
+    await _tap(tester, find.byKey(const ValueKey('hr-deny-send-c-2')));
+    expect(sent.last.$2, endsWith('/hr/approvals/c-2/deny'));
+    expect(sent.last.$3, {'reason': 'Bring the certificate'});
   });
 }
 
@@ -1860,8 +2174,13 @@ Future<void> _pump(
 /// behind it, so an unscoped `find.text` matches two things once it is open.
 Finder _tab(String label) => find.widgetWithText(ChoiceChip, label);
 
-Future<void> _openPerson(WidgetTester tester, String name) =>
-    _tap(tester, find.text(name).first);
+/// Opens on Overview since design 217; the tests read Personal from there.
+Future<void> _openPerson(WidgetTester tester, String name) async {
+  await _tap(tester, find.text(name).first);
+  if (_section('Personal').evaluate().isNotEmpty) {
+    await _tap(tester, _section('Personal'));
+  }
+}
 
 /// A section of the open record, found in the record's OWN strip by key —
 /// "Onboarding" is also a module chip, and a positional finder would re-aim
@@ -1870,6 +2189,19 @@ Finder _section(String label) => find.descendant(
   of: find.byKey(RecordsTab.sectionsKey),
   matching: find.widgetWithText(ChoiceChip, label),
 );
+
+/// The amber number on a record section's chip, or null when it has none.
+String? _count(String section) {
+  final digits = find.descendant(
+    of: _section(section),
+    matching: find.byWidgetPredicate(
+      (w) => w is Text && RegExp(r'^\d+$').hasMatch(w.data ?? ''),
+    ),
+  );
+  return digits.evaluate().isEmpty
+      ? null
+      : (digits.evaluate().first.widget as Text).data;
+}
 
 List<String> _chips(WidgetTester tester) => tester
     .widgetList<ChoiceChip>(
@@ -1963,9 +2295,66 @@ MockClientHandler _handler({
   void Function(Map<String, dynamic> body)? onDeletePerson,
   Map<String, Object?>? pto,
   List<Map<String, Object?>> ptoUsed = const [],
+  // Onboarding and offboarding steps (BambooHR #1, design 217).
+  List<Map<String, Object?>> tasks = const [],
+  List<Map<String, Object?>> templates = const [],
+  void Function(String method, Map<String, dynamic> body)? onTemplate,
+  // Change requests and approvals (spec #6/#7).
+  List<Map<String, Object?>> approvals = const [],
+  void Function(String method, String path, Map<String, dynamic>? body)?
+  onChange,
 }) {
   return (request) async {
     final path = request.url.path;
+
+    if (path.endsWith('/me/hr-changes')) {
+      final body = request.body.isEmpty
+          ? null
+          : jsonDecode(request.body) as Map<String, dynamic>;
+      onChange?.call(request.method, path, body);
+      if (request.method == 'POST') {
+        return _json({
+          'data': {
+            'id': 'c-9',
+            'kind': body?['kind'],
+            'summary': 'New address',
+            'status': 'pending',
+            'approver': {'id': 'u-1', 'name': 'Jose Silva'},
+          },
+        });
+      }
+      return _json({'data': const []});
+    }
+    if (path.endsWith('/hr/approvals/mine')) return _json({'data': approvals});
+    if (path.contains('/hr/approvals/')) {
+      onChange?.call(
+        request.method,
+        path,
+        request.body.isEmpty
+            ? null
+            : jsonDecode(request.body) as Map<String, dynamic>,
+      );
+      return _json({
+        'data': {'status': 'ok'},
+      });
+    }
+
+    if (path.endsWith('/tasks') && request.method == 'GET') {
+      return _json({'data': tasks});
+    }
+    if (path.endsWith('/hr/tasks/mine')) return _json({'data': tasks});
+    if (path.contains('/hr/task-templates')) {
+      if (request.method != 'GET') {
+        onTemplate?.call(
+          request.method,
+          request.body.isEmpty
+              ? const {}
+              : jsonDecode(request.body) as Map<String, dynamic>,
+        );
+        return _json({'data': {}});
+      }
+      return _json({'data': templates});
+    }
 
     // Permanent deletion (2026-10-20): the dry run, then the act.
     // The production payload's shape (0.0.0461 crashed on it): columns_erased
@@ -1996,7 +2385,9 @@ MockClientHandler _handler({
       return _json({'data': <String, dynamic>{}});
     }
 
-    if (path.endsWith('/me')) return _json({'data': me});
+    if (path.endsWith('/me') && !path.endsWith('/hr/me')) {
+      return _json({'data': me});
+    }
 
     // The tab this screen now opens on, so every test in this file pays for it.
     // Enough for it to draw; what the chip DOES is defended in
@@ -2092,6 +2483,20 @@ MockClientHandler _handler({
       onPlaces?.call(request.method, path, request.body);
       return _json({'data': _people[1]});
     }
+    // My Info (design 218): the signed-in person's own record.
+    if (request.method == 'GET' && path.endsWith('/hr/me')) {
+      return _json({
+        'data': {
+          ..._people[1],
+          'started_on': '2023-03-06',
+          'notes': null,
+          'emergency_contacts': const [],
+          'can_edit': const {'emergency_contacts': true, 'photo': true},
+          'manager': const {'id': 'u-1', 'name': 'Jose Silva'},
+          'direct_reports': const [],
+        },
+      });
+    }
     if (request.method == 'GET' &&
         RegExp(r'/hr/people/u-\d+$').hasMatch(path)) {
       final id = path.split('/').last;
@@ -2152,6 +2557,11 @@ MockClientHandler _handler({
             'note':
                 'Their authenticator is removed and they have been signed out everywhere.',
           },
+        });
+      }
+      if (path.endsWith('/end-employment')) {
+        return _json({
+          'data': {'ending': null, 'is_active': false},
         });
       }
       if (path.endsWith('/reset-link')) {
