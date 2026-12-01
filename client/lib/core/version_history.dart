@@ -17,7 +17,7 @@ class VersionHistory {
       'AI Assistance › Ask EzBizi (Merav, Eve and administrators): ask how EzBizi works, attach pictures, and get answers that point to the screen they are about. Make this a suggestion turns a conversation into a suggestion, and its progress stays beside the chat',
       'Work Hours › Time off: days taken before a PTO year reset now show as used before the reset, and each reset shows how many days it counted',
     ]),
-    VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
+    VersionRelease(version: '0.0.0688', date: '1 Dec 2026', deployed: '2026-12-01 20:34', items: [
       'Desktop: with zoom below 100%, the right and bottom of the window take clicks again',
       'Complaints: a complaint call, Bad Rating or review is linked to the latest job of that customer when it opens, so the job gets the Complaint tag',
       'Complaints: a job linked automatically says so, and staff can change or unlink it; the Complaint tag moves with it, in Workiz too',
