@@ -15,15 +15,17 @@ void main() {
   testWidgets('the Lighting tab shows only with monitoring.lighting.manage', (
     tester,
   ) async {
+    // Lighting is the Cameras group's pane since design 218: without the
+    // grant there is no Cameras group at all.
     await _pump(tester, permissions: ['monitoring.view'], screen: true);
-    expect(find.text('Lighting'), findsNothing);
+    expect(find.text('Cameras'), findsNothing);
 
     await _pump(
       tester,
       permissions: ['monitoring.view', 'monitoring.lighting.manage'],
       screen: true,
     );
-    expect(find.text('Lighting'), findsOneWidget);
+    expect(find.text('Cameras'), findsOneWidget);
   });
 
   testWidgets('bulk Apply to all in view posts no device_ids', (tester) async {
