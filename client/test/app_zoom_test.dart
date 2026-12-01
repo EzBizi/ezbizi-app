@@ -85,6 +85,38 @@ void main() {
     expect(tester.getRect(find.byKey(const Key('probe'))).width, 150);
   });
 
+  // Bar 01a232af: at 90% the right and bottom of the window took no clicks,
+  // because the scaled layer kept the window's size and refused hits past
+  // window x zoom. Every corner must take a tap at every level.
+  for (final zoom in AppZoom.steps) {
+    testWidgets('$zoom%: every corner of the window takes a tap', (
+      tester,
+    ) async {
+      final hits = <String>[];
+      Widget corner(String name) => TextButton(
+        key: Key(name),
+        onPressed: () => hits.add(name),
+        child: Text(name),
+      );
+      await pump(
+        tester,
+        Stack(
+          children: [
+            Align(alignment: Alignment.topLeft, child: corner('tl')),
+            Align(alignment: Alignment.topRight, child: corner('tr')),
+            Align(alignment: Alignment.bottomLeft, child: corner('bl')),
+            Align(alignment: Alignment.bottomRight, child: corner('br')),
+          ],
+        ),
+        zoom: zoom,
+      );
+      for (final name in ['tl', 'tr', 'bl', 'br']) {
+        await tester.tap(find.byKey(Key(name)));
+      }
+      expect(hits, ['tl', 'tr', 'bl', 'br']);
+    });
+  }
+
   testWidgets('Ctrl + steps up, Ctrl - down, Ctrl 0 resets; saved, with the '
       'toast', (tester) async {
     final session = await pump(tester, const SizedBox());
