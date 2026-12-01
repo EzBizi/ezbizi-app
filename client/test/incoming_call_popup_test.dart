@@ -250,6 +250,8 @@ void main() {
 
     expect(find.text('Marta Delgado'), findsNothing);
     expect(find.text('+1 (305) 555-0199'), findsOneWidget);
+    // The second lookup is still held: let ApiClient's timeout end it.
+    await tester.pump(ApiClient.requestTimeout);
   });
 }
 
