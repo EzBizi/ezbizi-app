@@ -151,6 +151,33 @@ class ComplaintsTest extends TestCase
     }
 
     /** Desk, 2026-10-20: a nameless caller is not "removed"; only a gone source is. */
+    /** Automations 12-01: the "Complaint" job tag needs the job; a call finds it by the customer's phone, a review by its customer. */
+    public function test_a_complaint_finds_the_customers_latest_job_before_it(): void
+    {
+        [$customer, $recent] = $this->inTenant($this->t['org'], function () {
+            $c = \App\Models\Customer::create(['owning_franchise_id' => $this->t['franchise']->id, 'number' => 'C-9', 'name' => 'Dana', 'phone' => '(414) 555-0101']);
+            $job = fn (string $n, $at) => \App\Models\Job::create(['franchise_id' => $this->t['franchise']->id, 'customer_id' => $c->id,
+                'number' => $n, 'title' => 'Sweep', 'status' => 'done', 'currency' => 'USD', 'scheduled_for' => $at]);
+            $job('J-old', now()->subDays(200));
+            $recent = $job('J-recent', now()->subDays(5));
+            $job('J-later', now()->addDays(20));
+
+            return [$c, $recent];
+        });
+        $caller = $this->inTenant($this->t['org'], fn () => Lead::create(['organization_id' => $this->t['org']->id,
+            'company_id' => $this->t['company']->id, 'franchise_id' => $this->t['franchise']->id, 'source' => 'phone',
+            'remote_id' => 'call-9', 'status' => 'NEW', 'received_at' => now(), 'phone' => '+14145550101']));
+        $review = $this->review(1, null, ['customer_id' => $customer->id]);
+        $this->event('lead.call_complaint', $caller);
+        $this->event('review.received', $review);
+
+        $this->intake();
+
+        $lead = Lead::withoutGlobalScopes()->find($caller->id);
+        $this->assertSame([$recent->id, 'complaint'], [$lead->job_id, $lead->job_matched_by]);
+        $this->assertSame($recent->id, Review::withoutGlobalScopes()->find($review->id)->job_id);
+    }
+
     public function test_a_nameless_caller_carries_the_number_and_only_a_gone_source_is_missing(): void
     {
         $caller = $this->inTenant($this->t['org'], fn () => Lead::create(['organization_id' => $this->t['org']->id,
