@@ -938,8 +938,10 @@ const Map<String, Tour> tabTours = {
     steps: [
       TourStep(
         anchor: 'tour-training-tabs',
-        title: 'Training',
-        body: 'Learn, then Dashboard and Settings, as your role allows.',
+        title: 'Knowledge',
+        body:
+            'Learn, Guidelines, Library, Progress and Settings, as your role '
+            'allows.',
       ),
       TourStep(
         anchor: 'learn-continue',
@@ -976,7 +978,7 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'guidelines': Tour(
+  'training/Guidelines': Tour(
     version: 1,
     steps: [
       TourStep(

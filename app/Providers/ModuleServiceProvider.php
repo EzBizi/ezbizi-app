@@ -1037,6 +1037,8 @@ class ModuleServiceProvider extends ServiceProvider
             new ModuleDefinition(
                 key: 'guidelines',
                 label: 'Guidelines',
+                // Drawn inside Knowledge (design 218, Jose 2026-12-01).
+                parent: 'training',
                 actions: ['view', 'manage'],
                 actionLabels: ['manage' => 'Create and edit guidelines'],
                 actionRequires: ['settings.view' => ['guidelines.manage']],
@@ -4160,7 +4162,9 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'training',
-                label: 'Training',
+                // Knowledge (design 218, Jose 2026-12-01): Training, Guidelines
+                // (a child module, drawn as a chip here) and the AI Library.
+                label: 'Knowledge',
                 /*
                  * The first module to declare this, and the worked example for
                  * the other nineteen.
@@ -4231,9 +4235,14 @@ class ModuleServiceProvider extends ServiceProvider
                  * a tab from `_tabs` when its permission is absent, and the keys
                  * it reads are unchanged by naming.
                  */
+                // The Library tab reads AI Assistance's library, so it needs
+                // that grant too; 2026_12_01_170000 gives it to every role
+                // that held it.
+                actionRequires: ['library.view' => ['ai_assistance.library.view']],
                 tabs: [
                     new TabDefinition('learn', 'Learn', action: 'view'),
-                    new TabDefinition('dashboard', 'Dashboard', action: 'monitor'),
+                    new TabDefinition('library', 'Library'),
+                    new TabDefinition('dashboard', 'Progress', action: 'monitor'),
                     new TabDefinition('settings', 'Settings', action: 'manage'),
                 ],
                 /*

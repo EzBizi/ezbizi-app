@@ -275,7 +275,7 @@
         },
         "guidelines": {
             "label": "Guidelines",
-            "parent": null,
+            "parent": "training",
             "tabs": [
                 "Guidelines",
                 "Settings"
@@ -1053,18 +1053,25 @@
             "tabs": []
         },
         "training": {
-            "label": "Training",
+            "label": "Knowledge",
             "parent": null,
             "tabs": [
                 "Learn",
-                "Dashboard",
+                "Library",
+                "Progress",
                 "Settings"
             ],
             "grants": {
                 "Learn": [
                     "training.view"
                 ],
-                "Dashboard": [
+                "Library": [
+                    "ai_assistance.library.view",
+                    "ai_assistance.view",
+                    "training.library.view",
+                    "training.view"
+                ],
+                "Progress": [
                     "training.monitor",
                     "training.view"
                 ],
@@ -1428,6 +1435,7 @@
         "time_clock.lock_screen_skip",
         "time_clock.view",
         "training.assign",
+        "training.library.view",
         "training.manage",
         "training.monitor",
         "training.view",
