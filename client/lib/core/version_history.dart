@@ -15,6 +15,7 @@ class VersionHistory {
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0684', date: '1 Dec 2026', items: [
       'Reports › Technician checks: a call or text up to 3 hours after the start now counts as giving the customer an ETA (a new rule setting)',
+      'Human Resources is grouped by stage: People, Hiring, Onboarding, Contracts, Payroll. A person opens on an Overview with what needs doing, onboarding task lists have their own tab, and the Tasks section on a record shows again',
       'Reports › Report Builder: long module names wrap inside the field list instead of running off its edge',
     ]),
     VersionRelease(version: '0.0.0683', date: '1 Dec 2026', items: [
