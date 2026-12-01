@@ -876,42 +876,6 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'company/Ownership': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'tour-company-tabs',
-        title: 'Company',
-        body: 'Who owns what, who owns each step, and the figures.',
-      ),
-      TourStep(
-        anchor: 'company-ownership-search',
-        title: 'Find a person',
-        body: 'People are drawn under who they report to. Set it from the row.',
-      ),
-    ],
-  ),
-  'company/Processes': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'company-steps',
-        title: 'Step owners',
-        body:
-            'Lead to review, with who owns each. Tap a step to set its owner.',
-      ),
-    ],
-  ),
-  'company/KPIs': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'company-kpi-search',
-        title: 'Figures',
-        body: 'Each person over the last 30 days, then the branch goals.',
-      ),
-    ],
-  ),
   'training': Tour(
     version: 1,
     steps: [

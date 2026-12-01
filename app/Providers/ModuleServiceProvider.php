@@ -622,13 +622,19 @@ class ModuleServiceProvider extends ServiceProvider
                  * nobody notices until they are locked out of their own work.
                  */
                 tabs: [
+                    // My Info (design 218, Jose 2026-12-01): everyone's own record.
+                    // Every role holds it (2026_12_01_190000).
+                    new TabDefinition('my_info', 'My Info'),
                     new TabDefinition('dashboard', 'Dashboard'),
                     // Work Hours and Paid time off moved to the `work_hours`
                     // module on 2026-09-24 (Jose: "separate it from human
                     // resources and make a new main tab called Work Hours").
                     // Design 217 (2026-12-01): grouped by the stage of
                     // somebody's employment, replacing Mia's 2026-10-02 order.
-                    new TabDefinition('records', 'People'),
+                    new TabDefinition('records', 'Directory', within: 'People'),
+                    // Who reports to whom (design 219 option A, Jose 2026-12-01),
+                    // Company › Ownership's replacement.
+                    new TabDefinition('org_chart', 'Org chart', within: 'People'),
                     // Recruiting (design 201; Shoval, 2026-11-20): applicants,
                     // interviews and spend. Held by no role until ticked;
                     // administrators hold it.
@@ -2655,27 +2661,10 @@ class ModuleServiceProvider extends ServiceProvider
                 ],
             ),
 
-            // Design 175 (Jose 2026-11-03, "as you recommend with everything"):
-            // who owns what, the main flow's step owners, and each branch's KPIs
-            // on one screen. It reads HR's ownership and Reports' figures and
-            // keeps nothing of its own; editing rides on hr.edit server-side.
-            new ModuleDefinition(
-                key: 'company',
-                label: 'Company',
-                actions: ['view', 'edit'],
-                actionLabels: ['edit' => 'Change ownership, processes and KPIs'],
-                // The processes and KPIs are saved on HR records.
-                // KPIs are the Performance report's numbers and goals, read from
-                // Reports (roles audit 2026-11-24).
-                actionRequires: ['edit' => ['hr.edit'], 'kpis.view' => ['reports.experimental.view']],
-                tabs: [
-                    new TabDefinition('ownership', 'Ownership'),
-                    new TabDefinition('processes', 'Processes'),
-                    new TabDefinition('kpis', 'KPIs'),
-                ],
-                automationExemptBecause: 'Company only reads what HR and Reports already record; '
-                    .'there is no event here that another module does not raise first.',
-            ),
+            // Company (design 175) retired 2026-12-01 (Jose: "get rid of the
+            // company tab as well"): its Ownership is HR › People › Org chart
+            // (design 219, option A). 2026_12_01_200000 gave hr.org_chart.view
+            // to its roles.
 
             // Trey, approved by Jose 2026-11-25: "a new Leaderboard Tab where it
             // will only the top 3 performers, and the person who is entering the

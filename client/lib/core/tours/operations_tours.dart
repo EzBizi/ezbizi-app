@@ -200,7 +200,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Human Resources › Records ────────────────────────────────────────
-  'hr/People': Tour(
+  'hr/People/Directory': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -244,7 +244,67 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'hr/People/Overview': Tour(
+  // HR › Dashboard: My Info is the first tab since design 218.
+  'hr/Dashboard': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-period',
+        title: 'The period',
+        body: 'Day, week, month, quarter or year.',
+      ),
+      TourStep(
+        anchor: 'hr-right-now',
+        title: 'Right now',
+        body:
+            'Who is on the clock, who is away today, and what is due for '
+            'retaking.',
+      ),
+      TourStep(
+        anchor: 'hr-by-month',
+        title: 'Joined and left',
+        body: 'People who joined and left, month by month over the last year.',
+      ),
+    ],
+  ),
+  // HR › My Info (design 218): your own record.
+  'hr/My Info': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-record-header',
+        title: 'Your record',
+        body:
+            'Everything HR keeps about you. Your emergency contacts are yours '
+            'to keep up to date; ask HR to change anything else.',
+      ),
+      TourStep(
+        anchor: 'hr-vitals',
+        title: 'Vitals',
+        body: 'How to reach you, when you started and who you report to.',
+      ),
+    ],
+  ),
+  // HR › People › Org chart (design 219 option A): Company › Ownership's
+  // replacement.
+  'hr/People/Org chart': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-org-chart',
+        title: 'Who reports to whom',
+        body:
+            'Everyone under the person they report to. Tap a team line to '
+            'fold it; tap a card for their Vitals. Zoom, or Fit to see all.',
+      ),
+      TourStep(
+        anchor: 'tour-hr-org-owners',
+        title: 'Who owns what',
+        body: 'The person answerable for each step of the work and each area.',
+      ),
+    ],
+  ),
+  'hr/People/Directory/Overview': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -263,14 +323,16 @@ const Map<String, Tour> operationsTours = {
             'onboarding or offboarding steps. Click one to go to it.',
       ),
       TourStep(
-        anchor: 'hr-overview-facts',
-        title: 'Facts',
-        body: 'When they started, their hours, phone and email to copy.',
+        anchor: 'hr-vitals',
+        title: 'Vitals',
+        body:
+            'How to reach them, when they started and for how long, their '
+            'stage, who they report to and who reports to them.',
       ),
       _recordSections,
     ],
   ),
-  'hr/People/Personal': Tour(
+  'hr/People/Directory/Personal': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -304,7 +366,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Job & pay': Tour(
+  'hr/People/Directory/Job & pay': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -373,7 +435,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Equipment': Tour(
+  'hr/People/Directory/Equipment': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -393,7 +455,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Documents': Tour(
+  'hr/People/Directory/Documents': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -411,7 +473,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Onboarding': Tour(
+  'hr/People/Directory/Onboarding': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -431,7 +493,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Time off': Tour(
+  'hr/People/Directory/Time off': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -444,7 +506,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Performance': Tour(
+  'hr/People/Directory/Performance': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -460,7 +522,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Notes': Tour(
+  'hr/People/Directory/Notes': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -476,7 +538,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/People/Access': Tour(
+  'hr/People/Directory/Access': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -490,8 +552,8 @@ const Map<String, Tour> operationsTours = {
     ],
   ),
   // An onboarding read from a record, on a narrow screen.
-  'hr/People/Form': _onboardingForm,
-  'hr/People/Contract': _onboardingContract,
+  'hr/People/Directory/Form': _onboardingForm,
+  'hr/People/Directory/Contract': _onboardingContract,
 
   // ── Human Resources › Contracts ──────────────────────────────────────
   'hr/Contracts': Tour(
