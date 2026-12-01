@@ -1210,17 +1210,17 @@ class _PersonRecordState extends State<_PersonRecord> {
               Text('Direct reports · ${reports.length}', style: label),
               for (final r in reports) person(r),
             ],
-            // The tree is Company › Ownership until the Org chart design is
-            // picked (design 218 follow-up).
             if (!widget.self &&
-                (widget.session.me?.reachableModules.any(
-                      (m) => m.key == 'company',
+                (widget.session.me?.permissions.contains(
+                      'hr.org_chart.view',
                     ) ??
                     false)) ...[
               const Divider(height: 20),
               TextButton.icon(
                 key: const ValueKey('hr-vitals-org-chart'),
-                onPressed: () => DeepLinks.openModule('company'),
+                onPressed: () => DeepLinks.open(
+                  const DeepLink(module: 'hr', type: 'tab', id: 'org_chart'),
+                ),
                 icon: const Icon(Icons.account_tree_outlined),
                 label: const Text('View in org chart'),
               ),

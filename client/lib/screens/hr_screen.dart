@@ -9,6 +9,7 @@ import '../widgets/tab_bar_like.dart';
 import 'hr/contracts_tab.dart';
 import 'hr/dashboard_tab.dart';
 import 'hr/hr_tasks_card.dart';
+import 'hr/org_chart_tab.dart';
 import 'hr/invitations_tab.dart';
 import 'hr/onboarding_tab.dart';
 import 'hr/payroll_tab.dart';
@@ -172,7 +173,7 @@ class _HrScreenState extends State<HrScreen> {
     // (work_hours_screen.dart).
     (
       'records',
-      'People',
+      'Directory',
       Icons.folder_shared_outlined,
       () => RecordsTab(
         api: widget.api,
@@ -180,6 +181,15 @@ class _HrScreenState extends State<HrScreen> {
         link: _recordsLink,
       ),
       'records',
+      'people',
+    ),
+    // Company › Ownership, retired into HR (design 219 option A).
+    (
+      'org_chart',
+      'Org chart',
+      Icons.account_tree_outlined,
+      () => OrgChartTab(api: widget.api, session: widget.session),
+      'org_chart',
       'people',
     ),
     // Design 201 (Shoval, 2026-11-20): applicants, interviews and spend.
