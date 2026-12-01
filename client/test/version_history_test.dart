@@ -102,6 +102,8 @@ void main() {
       // reach tests red. No artefact exists; its notes shipped in 0.0.0446.
       604, // stopped in its box gate and folded into 0605 so it all ships in one go (Jose 11-19)
       603, // queued behind 0602's web deploy and folded into 0604 before it built
+      682, // pinned at 4111735a2 and stopped in its box gate: the test database connection
+      // dropped (MySQL server has gone away, AutomationEngineTest). No artefact; notes in 0.0.0683.
       681, // pinned at cbe3ba08e and stopped in its precheck to take the LeadsGlanceTest
       // month-boundary fix (1 Dec). No artefact; notes in 0.0.0682.
       676, // pinned at 94541cdd7 and stopped in its client gate (file_access_service_test
