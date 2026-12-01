@@ -4,7 +4,7 @@ Every Task Board and Monday ask Jose has made since the fixes began on 2026-11-1
 
 Status: **DONE** (measured) · **WORKING** (owner on it) · **WAITING** (on a person or event) · **TODO** (not started)
 
-Last updated: 2026-11-19 10:05 ET (desk)
+Last updated: 2026-12-01 17:15 ET (desk)
 
 ## Standing rules (Jose's words; never ask again)
 
