@@ -115,6 +115,7 @@ Last updated: 2026-11-19 10:05 ET (desk)
 | 89 | **URGENT: right side of the app swallows clicks** (Bar suggestion 01a232af 12-01, "Fix it ASAP"; Jose: "overlay that covers the bottom and right side of the app on desktop", suspect keep-on-top 21dc30b56 / clock fullscreen restore): Staff bot input and Suggestions form not clickable on the right; looks like an invisible overlay app-wide. Find the hit-testing layer, fix, add a guard across main screens; own cut | UI-UX | ROUTED | 12-01 |
 | 90 | **Automation: complaint recognized → Complaint tag on the job in EzBizi and Workiz** (Jose 12-01: "when ezbizi recognizes a complaint to add the Complaint tag on ezbiiz and workiz for said job") | Automations (+CX, Workiz) | ROUTED | 12-01 |
 | 91 | **Task created in a first group again**: "Carliner Henley" on IL - Illinois / Company Info, by a person in EzBizi 12-01 17:58Z. Move it; make the add path unable to target the first group | Task Board | ROUTED | 12-01 |
+| 92 | **IL tech sees boards but no items** (Adnan Alvi suggestion 01a232d4, 12-01: "doesnt seem to see any items on the boards he has access to as if they were empty"). Find the tech, measure, fix, test | Task Board | ROUTED | 12-01 |
 
 ## Other asks from Jose (not Task Board, kept here so nothing is lost)
 
