@@ -941,7 +941,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // /organization above does not restore a chip inside Settings. The address
     // holds a destination; the strip inside one is not one.
     _rail = _Rail.modules;
-    _selected = widget.session.me?.module(id)?.parent ?? id;
+    final parent = widget.session.me?.module(id)?.parent;
+    // The parent selects the child's chip (an old /fleet_management link
+    // lands on Inventory's Fleet Management chip, not its first one).
+    if (parent != null) DeepLinks.childTab.value = id;
+    _selected = parent ?? id;
   }
 
   String _pathFor(_Rail rail, String? id) {

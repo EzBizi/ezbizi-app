@@ -1,7 +1,9 @@
 import '../widgets/module_page_header.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../core/api_client.dart';
+import '../core/deep_links.dart';
 import '../core/module_screens.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -146,6 +148,35 @@ class _InventoryScreenState extends State<InventoryScreen> {
       _tab = index;
       _shown.add(index);
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    DeepLinks.childTab.addListener(_takeChildTab);
+    _takeChildTab();
+  }
+
+  @override
+  void dispose() {
+    DeepLinks.childTab.removeListener(_takeChildTab);
+    super.dispose();
+  }
+
+  /// Opened by a child module's own key: land on that chip.
+  void _takeChildTab() {
+    final key = DeepLinks.childTab.value;
+    if (key == null) return;
+    final at = _tabs.indexWhere((t) => t.$1 == key);
+    if (at == -1) return;
+    DeepLinks.childTab.value = null;
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      _select(at);
+    } else {
+      _tab = at;
+      _shown.add(at);
+    }
   }
 
   void _select(int tab) => setState(() {

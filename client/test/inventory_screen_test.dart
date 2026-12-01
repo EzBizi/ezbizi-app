@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ezbizi_client/core/deep_links.dart';
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
@@ -73,7 +74,11 @@ void main() {
       if (money) 'value': {'currency': 'USD', 'amount_minor': 1234500},
     },
     'warnings': [
-      {'key': 'out_of_stock', 'count': 5, 'sentence': '5 items are out of stock.'},
+      {
+        'key': 'out_of_stock',
+        'count': 5,
+        'sentence': '5 items are out of stock.',
+      },
       {
         'key': 'below_reorder',
         'count': 1,
@@ -85,10 +90,30 @@ void main() {
       'period': 'month',
       'buckets': ['2026-08-30', '2026-09-06'],
       'lines': [
-        {'key': 'in', 'label': 'Received', 'internal': false, 'points': [4.0, 0.0]},
-        {'key': 'out', 'label': 'Issued and sold', 'internal': false, 'points': [0.0, 8.0]},
-        {'key': 'adjusted', 'label': 'Adjusted', 'internal': false, 'points': [0.0, -6.0]},
-        {'key': 'transferred', 'label': 'Transferred', 'internal': true, 'points': [0.0, 10.0]},
+        {
+          'key': 'in',
+          'label': 'Received',
+          'internal': false,
+          'points': [4.0, 0.0],
+        },
+        {
+          'key': 'out',
+          'label': 'Issued and sold',
+          'internal': false,
+          'points': [0.0, 8.0],
+        },
+        {
+          'key': 'adjusted',
+          'label': 'Adjusted',
+          'internal': false,
+          'points': [0.0, -6.0],
+        },
+        {
+          'key': 'transferred',
+          'label': 'Transferred',
+          'internal': true,
+          'points': [0.0, 10.0],
+        },
       ],
     },
   };
@@ -142,9 +167,9 @@ void main() {
     );
     expect(
       tile.color,
-      Theme.of(tester.element(find.byType(InventoryScreen)))
-          .colorScheme
-          .primaryContainer,
+      Theme.of(
+        tester.element(find.byType(InventoryScreen)),
+      ).colorScheme.primaryContainer,
     );
   });
 
@@ -211,7 +236,12 @@ void main() {
           for (final e in item.entries)
             if (e.key != 'company' && e.key != 'franchise') e.key: e.value,
         },
-        'location': {'id': id, 'name': name, 'kind': 'warehouse', 'status': 'active'},
+        'location': {
+          'id': id,
+          'name': name,
+          'kind': 'warehouse',
+          'status': 'active',
+        },
       };
 
       await _pumpScreen(
@@ -276,21 +306,63 @@ void main() {
     expect(find.text('Zed Farcustomer'), findsOneWidget);
   });
 
-  testWidgets('a role with Fleet and no Inventory tab sees only the Fleet chip', (
+  testWidgets(
+    'a role with Fleet and no Inventory tab sees only the Fleet chip',
+    (tester) async {
+      // Jose 2026-12-01: Fleet Management lives inside Inventory. Triplex's
+      // "Lead Accounting" holds fleet_management.view and no inventory.*.
+      await _pumpScreen(
+        tester,
+        permissions: const ['fleet_management.view'],
+        me: {
+          'modules': [
+            {
+              'key': 'inventory',
+              'label': 'Inventory',
+              'available': true,
+              'reachable': false,
+            },
+            {
+              'key': 'fleet_management',
+              'label': 'Fleet Management',
+              'parent': 'inventory',
+              'available': true,
+              'reachable': true,
+            },
+          ],
+        },
+        stayOnGeneral: true,
+      );
+
+      expect(find.text('Fleet Management'), findsWidgets);
+      expect(find.text('Stock'), findsNothing);
+      expect(find.text('Items'), findsNothing);
+      expect(
+        find.text('No inventory tabs have been granted to your role.'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('an old /fleet_management link lands on the Fleet chip', (
     tester,
   ) async {
-    // Jose 2026-12-01: Fleet Management lives inside Inventory. Triplex's
-    // "Lead Accounting" holds fleet_management.view and no inventory.*.
+    DeepLinks.childTab.value = 'fleet_management';
+    addTearDown(() => DeepLinks.childTab.value = null);
     await _pumpScreen(
       tester,
-      permissions: const ['fleet_management.view'],
+      permissions: const [
+        'inventory.view',
+        'inventory.stock.view',
+        'fleet_management.view',
+      ],
       me: {
         'modules': [
           {
             'key': 'inventory',
             'label': 'Inventory',
             'available': true,
-            'reachable': false,
+            'reachable': true,
           },
           {
             'key': 'fleet_management',
@@ -304,10 +376,9 @@ void main() {
       stayOnGeneral: true,
     );
 
-    expect(find.text('Fleet Management'), findsWidgets);
-    expect(find.text('Stock'), findsNothing);
-    expect(find.text('Items'), findsNothing);
-    expect(find.text('No inventory tabs have been granted to your role.'), findsNothing);
+    final strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
+    expect(strip.labels[strip.selected].$1, 'Fleet Management');
+    expect(DeepLinks.childTab.value, isNull);
   });
 
   testWidgets('Receive posts and Stock qty updates', (tester) async {
@@ -441,9 +512,7 @@ void main() {
   ) async {
     await _pumpScreen(
       tester,
-      stock: [
-        _balanceOf('10.000', lastCost: 1250),
-      ],
+      stock: [_balanceOf('10.000', lastCost: 1250)],
       orders: [
         {
           ..._openPo,
@@ -456,10 +525,7 @@ void main() {
         },
       ],
       items: [
-        {
-          ..._item,
-          'last_cost_minor': 1250,
-        },
+        {..._item, 'last_cost_minor': 1250},
       ],
     );
 
@@ -492,9 +558,7 @@ void main() {
         'inventory.orders.view',
         'inventory.locations.view',
       ],
-      stock: [
-        _balanceOf('10.000', lastCost: 1250),
-      ],
+      stock: [_balanceOf('10.000', lastCost: 1250)],
       orders: [
         {
           ..._openPo,
@@ -507,10 +571,7 @@ void main() {
         },
       ],
       items: [
-        {
-          ..._item,
-          'last_cost_minor': 1250,
-        },
+        {..._item, 'last_cost_minor': 1250},
       ],
     );
 
@@ -540,51 +601,50 @@ void main() {
     expect(find.text('Add item'), findsNothing);
   });
 
-  testWidgets(
-    'opening a later-page balance still shows qty in the pane',
-    (tester) async {
-      final itemIds = <String>[];
-      var unfiltered = 0;
+  testWidgets('opening a later-page balance still shows qty in the pane', (
+    tester,
+  ) async {
+    final itemIds = <String>[];
+    var unfiltered = 0;
 
-      await _pumpScreen(
-        tester,
-        onRequest: (request) {
-          if (!request.url.path.endsWith('/inventory/stock')) return null;
+    await _pumpScreen(
+      tester,
+      onRequest: (request) {
+        if (!request.url.path.endsWith('/inventory/stock')) return null;
 
-          final itemId = request.url.queryParameters['item_id'];
-          if (itemId != null && itemId.isNotEmpty) {
-            itemIds.add(itemId);
-            return _json({
-              'data': [_balanceOf('17.000')],
-              'meta': {'total': 1, 'last_page': 1},
-            });
-          }
-
-          unfiltered++;
-          if (unfiltered == 1) {
-            return _json({
-              'data': [_balanceOf('17.000')],
-              'meta': {'total': 1, 'last_page': 1},
-            });
-          }
-
-          // Later unfiltered GETs are page 1 of a larger index — this row
-          // would not be on it.
+        final itemId = request.url.queryParameters['item_id'];
+        if (itemId != null && itemId.isNotEmpty) {
+          itemIds.add(itemId);
           return _json({
-            'data': <Map<String, dynamic>>[],
-            'meta': {'total': 0, 'last_page': 1},
+            'data': [_balanceOf('17.000')],
+            'meta': {'total': 1, 'last_page': 1},
           });
-        },
-      );
+        }
 
-      await tester.tap(find.text('6 mil liner'));
-      await tester.pumpAndSettle();
+        unfiltered++;
+        if (unfiltered == 1) {
+          return _json({
+            'data': [_balanceOf('17.000')],
+            'meta': {'total': 1, 'last_page': 1},
+          });
+        }
 
-      expect(itemIds, contains('item-1'));
-      expect(find.textContaining('17 each'), findsWidgets);
-      expect(find.text('None on hand at a visible location.'), findsNothing);
-    },
-  );
+        // Later unfiltered GETs are page 1 of a larger index — this row
+        // would not be on it.
+        return _json({
+          'data': <Map<String, dynamic>>[],
+          'meta': {'total': 0, 'last_page': 1},
+        });
+      },
+    );
+
+    await tester.tap(find.text('6 mil liner'));
+    await tester.pumpAndSettle();
+
+    expect(itemIds, contains('item-1'));
+    expect(find.textContaining('17 each'), findsWidgets);
+    expect(find.text('None on hand at a visible location.'), findsNothing);
+  });
 
   testWidgets('a failed stock fetch in the pane is the request failed', (
     tester,
@@ -678,10 +738,7 @@ void main() {
     expect(find.text('New purchase order'), findsOneWidget);
     expect(find.text('New vendor'), findsOneWidget);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Qty ordered'),
-      '10',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Qty ordered'), '10');
     await tester.pump();
     await tester.tap(find.text('Save draft'));
     await tester.pumpAndSettle();
@@ -877,10 +934,7 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
     expect(find.text('New sale'), findsOneWidget);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Qty ordered'),
-      '5',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Qty ordered'), '5');
     await tester.pump();
     await tester.tap(find.text('Save draft'));
     await tester.pumpAndSettle();
@@ -924,10 +978,7 @@ void main() {
     expect(find.text('Counter sale'), findsWidgets);
 
     await tester.enterText(find.widgetWithText(TextField, 'Note'), 'Walk-in');
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Qty ordered'),
-      '1',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Qty ordered'), '1');
     await tester.pump();
     await tester.tap(find.text('Save draft'));
     await tester.pumpAndSettle();
@@ -983,23 +1034,30 @@ void main() {
     expect((posted!['lines'] as List).first['sale_line_id'], 'sol-1');
   });
 
-  testWidgets('Locations without the Stock tab does not claim what a place holds', (
-    tester,
-  ) async {
-    await _pumpScreen(
-      tester,
-      permissions: const ['inventory.view', 'inventory.locations.view'],
-      stock: [_balanceOf('4.000')],
-      locations: [_shop],
-    );
+  testWidgets(
+    'Locations without the Stock tab does not claim what a place holds',
+    (tester) async {
+      await _pumpScreen(
+        tester,
+        permissions: const ['inventory.view', 'inventory.locations.view'],
+        stock: [_balanceOf('4.000')],
+        locations: [_shop],
+      );
 
-    // Locations is this role's only chip. The server answers `holds: null`
-    // for a role that was never shown quantities (Inventory 8f2d23be).
-    final row = find.byKey(const Key('location-row-loc-1'));
-    expect(row, findsOneWidget);
-    expect(find.descendant(of: row, matching: find.text('—')), findsOneWidget);
-    expect(find.descendant(of: row, matching: find.textContaining('item')), findsNothing);
-  });
+      // Locations is this role's only chip. The server answers `holds: null`
+      // for a role that was never shown quantities (Inventory 8f2d23be).
+      final row = find.byKey(const Key('location-row-loc-1'));
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('—')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.textContaining('item')),
+        findsNothing,
+      );
+    },
+  );
 
   // UI queue 43, option 1's "An item open": what happened to the item.
   testWidgets('an open item lists its history, and a hidden end of a '
@@ -1039,7 +1097,9 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('movement-0')),
-        matching: find.textContaining('\u22121 each at Main shop, issued to job J-10482 · Marco Reyes'),
+        matching: find.textContaining(
+          '\u22121 each at Main shop, issued to job J-10482 · Marco Reyes',
+        ),
       ),
       findsOneWidget,
     );
@@ -1054,7 +1114,9 @@ void main() {
     );
   });
 
-  testWidgets('without the Stock tab an item has no history to show', (tester) async {
+  testWidgets('without the Stock tab an item has no history to show', (
+    tester,
+  ) async {
     await _pumpScreen(
       tester,
       permissions: const ['inventory.view', 'inventory.items.view'],
@@ -1077,7 +1139,9 @@ void main() {
 
   // ── UI queue 43 (Jose's 1 and 4): one row per item, places inside ──
 
-  testWidgets('Stock is one row per item, its places inside it', (tester) async {
+  testWidgets('Stock is one row per item, its places inside it', (
+    tester,
+  ) async {
     await _pumpScreen(
       tester,
       stock: [
@@ -1085,7 +1149,12 @@ void main() {
         {
           ..._balanceOf('6.000'),
           'id': 'bal-2',
-          'location': {'id': 'loc-2', 'name': 'Cage', 'kind': 'cage', 'status': 'active'},
+          'location': {
+            'id': 'loc-2',
+            'name': 'Cage',
+            'kind': 'cage',
+            'status': 'active',
+          },
         },
       ],
     );
@@ -1093,8 +1162,14 @@ void main() {
     // The item's total across both places, once.
     final row = find.byKey(const Key('stock-item-item-1'));
     expect(row, findsOneWidget);
-    expect(find.descendant(of: row, matching: find.text('10 each')), findsOneWidget);
-    expect(find.descendant(of: row, matching: find.textContaining('2 places')), findsOneWidget);
+    expect(
+      find.descendant(of: row, matching: find.text('10 each')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.textContaining('2 places')),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('stock-place-item-1-loc-2')), findsNothing);
 
     await tester.tap(find.byKey(const Key('stock-unfold-item-1')));
@@ -1103,13 +1178,17 @@ void main() {
     expect(cage, findsOneWidget);
 
     // Transfer on a place's own line opens the docked pane, not a dialog.
-    await tester.tap(find.descendant(of: cage, matching: find.text('Transfer')));
+    await tester.tap(
+      find.descendant(of: cage, matching: find.text('Transfer')),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('inventory-pane')), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
   });
 
-  testWidgets('the tiles filter Stock, and judge an item by its total', (tester) async {
+  testWidgets('the tiles filter Stock, and judge an item by its total', (
+    tester,
+  ) async {
     await _pumpScreen(
       tester,
       stock: [
@@ -1117,7 +1196,12 @@ void main() {
         {
           ..._balanceOf('0.000'),
           'id': 'bal-2',
-          'item': {..._item, 'id': 'item-2', 'name': 'Crown sealant', 'reorder_at': null},
+          'item': {
+            ..._item,
+            'id': 'item-2',
+            'name': 'Crown sealant',
+            'reorder_at': null,
+          },
         },
         {
           ..._balanceOf('40.000'),
@@ -1189,10 +1273,7 @@ void main() {
     // rather than that the item holds nothing. A "0" here is a fact invented
     // out of a refusal — the item really holds 4.
     expect(find.descendant(of: row, matching: find.text('—')), findsOneWidget);
-    expect(
-      find.descendant(of: row, matching: find.text('0')),
-      findsNothing,
-    );
+    expect(find.descendant(of: row, matching: find.text('0')), findsNothing);
   });
 
   // Analorena Ventoso, suggestion 0075: "the inventory layout update needs to
@@ -1259,9 +1340,11 @@ void main() {
       orders: [_openPo],
       onRequest: (request) {
         final path = request.url.path;
-        final kind = ['purchase-orders', 'sales', 'issues']
-            .where((k) => path.endsWith('/inventory/$k'))
-            .firstOrNull;
+        final kind = [
+          'purchase-orders',
+          'sales',
+          'issues',
+        ].where((k) => path.endsWith('/inventory/$k')).firstOrNull;
         if (kind == null) return null;
         asked[kind] = request.url.queryParameters;
         return _json({
@@ -1388,7 +1471,9 @@ void main() {
     expect(asked.length, before, reason: 'a dashed tile asks for nothing');
   });
 
-  testWidgets('Items, Orders and Locations are tables with their totals', (tester) async {
+  testWidgets('Items, Orders and Locations are tables with their totals', (
+    tester,
+  ) async {
     await _pumpScreen(
       tester,
       stock: [_balanceOf('4.000')],
@@ -1474,19 +1559,16 @@ const _shop = {
 };
 
 Map<String, dynamic> _balanceOf(String qty, {int? lastCost}) => {
-      'id': 'bal-1',
-      'qty_on_hand': qty,
-      'item': {
-        ..._item,
-        'last_cost_minor': ?lastCost,
-      },
-      'location': {
-        'id': 'loc-1',
-        'name': 'Main shop',
-        'kind': 'shop',
-        'status': 'active',
-      },
-    };
+  'id': 'bal-1',
+  'qty_on_hand': qty,
+  'item': {..._item, 'last_cost_minor': ?lastCost},
+  'location': {
+    'id': 'loc-1',
+    'name': 'Main shop',
+    'kind': 'shop',
+    'status': 'active',
+  },
+};
 
 final _balance = _balanceOf('4.000');
 
@@ -1703,11 +1785,15 @@ MockClientHandler _handler({
     if (path.endsWith('/inventory/stock/items')) {
       // A test that fails the stock read fails this one too.
       final answer = await self(
-        http.Request('GET', Uri.parse('http://localhost/api/v1/inventory/stock')),
+        http.Request(
+          'GET',
+          Uri.parse('http://localhost/api/v1/inventory/stock'),
+        ),
       );
       if (answer.statusCode != 200) return answer;
       final rows = [
-        for (final row in (jsonDecode(answer.body)['data'] as List? ?? const []))
+        for (final row
+            in (jsonDecode(answer.body)['data'] as List? ?? const []))
           Map<String, dynamic>.from(row as Map),
       ];
       final byItem = <String, List<Map<String, dynamic>>>{};
@@ -1737,7 +1823,10 @@ MockClientHandler _handler({
         for (final entry in itemOf.entries)
           () {
             final places = byItem[entry.key] ?? const [];
-            final total = places.fold(0.0, (t, r) => t + qtyOf(r['qty_on_hand']));
+            final total = places.fold(
+              0.0,
+              (t, r) => t + qtyOf(r['qty_on_hand']),
+            );
             final at = double.tryParse('${entry.value['reorder_at']}');
             return {
               // The server leaves the cost out without financials.
@@ -1798,10 +1887,7 @@ MockClientHandler _handler({
     if (request.method == 'POST' && path.endsWith('/inventory/vendors')) {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       return _json({
-        'data': {
-          'id': 'ven-new',
-          'name': body['name'],
-        },
+        'data': {'id': 'ven-new', 'name': body['name']},
       }, 201);
     }
 
@@ -1833,12 +1919,15 @@ MockClientHandler _handler({
           .fold(0.0, (t, r) => t + qtyOf(r['qty_on_hand']));
       return _json({
         'data': [
-          for (final item in items.isEmpty && stock.isNotEmpty
-              ? [stock.first['item'] as Map<String, dynamic>]
-              : items)
+          for (final item
+              in items.isEmpty && stock.isNotEmpty
+                  ? [stock.first['item'] as Map<String, dynamic>]
+                  : items)
             {
               ...item,
-              'on_hand': mayStock ? onHand(item['id']).toStringAsFixed(3) : null,
+              'on_hand': mayStock
+                  ? onHand(item['id']).toStringAsFixed(3)
+                  : null,
             },
         ],
         'meta': {'total': items.length, 'last_page': 1},
@@ -1869,9 +1958,8 @@ MockClientHandler _handler({
       final rows = mayStock ? await balances() : const <Map<String, dynamic>>[];
       return _json({
         'data': [
-          for (final location in locations.isEmpty && stock.isNotEmpty
-              ? [_shop]
-              : locations)
+          for (final location
+              in locations.isEmpty && stock.isNotEmpty ? [_shop] : locations)
             {
               ...location,
               'holds': mayStock
