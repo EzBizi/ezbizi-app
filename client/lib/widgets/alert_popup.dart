@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api_client.dart';
@@ -140,108 +141,145 @@ class _AlertCard extends StatelessWidget {
                   ),
                   side: BorderSide(color: caution.ink.withValues(alpha: 0.35)),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 12,
-                            backgroundColor: caution.fill,
-                            child: Icon(
-                              question == null
-                                  ? Icons.campaign_outlined
-                                  : Icons.help_outline,
-                              size: 15,
-                              color: caution.ink,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              [
-                                question == null ? 'Alert' : 'Question',
-                                if (alert['sender'] != null)
-                                  'from ${alert['sender']}',
-                              ].join(' '),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: caution.ink,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            [
-                              when,
-                              if (alerts.length > 1) '1 of ${alerts.length}',
-                            ].where((part) => part.isNotEmpty).join(' · '),
-                            key: const Key('alert-popup-when'),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        '${alert['title'] ?? ''}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      // A question is answered, or put off with Later, which
-                      // is Dismiss: the question stays open in the bell.
-                      if (question != null)
-                        QuestionAnswer(
-                          key: ValueKey('question-${alert['id']}'),
-                          api: popups.api,
-                          question: question,
-                          onAnswered: () => popups.answered('${alert['id']}'),
-                          later: TextButton(
-                            key: const Key('alert-later'),
-                            onPressed: () =>
-                                unawaited(popups.dismiss('${alert['id']}')),
-                            child: const Text('Later'),
-                          ),
-                        )
-                      else
-                        Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: 8,
-                          runSpacing: 8,
+                // Every word in it can be selected and copied (Bar 01a23351).
+                child: SelectionArea(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
                           children: [
-                            // Your suggestion was approved / is live (Jose,
-                            // 2026-11-17): open it, and update to see it.
-                            if (alert['suggestion_id'] case final String id
-                                when popups.onOpenSuggestion != null)
-                              TextButton(
-                                key: const Key('alert-open-suggestion'),
-                                onPressed: () {
-                                  unawaited(popups.dismiss('${alert['id']}'));
-                                  popups.onOpenSuggestion!(id);
-                                },
-                                child: const Text('Open it'),
+                            CircleAvatar(
+                              radius: 12,
+                              backgroundColor: caution.fill,
+                              child: Icon(
+                                question == null
+                                    ? Icons.campaign_outlined
+                                    : Icons.help_outline,
+                                size: 15,
+                                color: caution.ink,
                               ),
-                            if (alert['update'] == true)
-                              OutlinedButton(
-                                key: const Key('alert-update'),
-                                onPressed: () {
-                                  unawaited(popups.dismiss('${alert['id']}'));
-                                  unawaited(updateTheApp());
-                                },
-                                child: const Text('Update'),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                [
+                                  question == null ? 'Alert' : 'Question',
+                                  if (alert['sender'] != null)
+                                    'from ${alert['sender']}',
+                                ].join(' '),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: caution.ink,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
-                            FilledButton(
-                              key: const Key('alert-dismiss'),
-                              onPressed: () =>
-                                  unawaited(popups.dismiss('${alert['id']}')),
-                              child: const Text('Dismiss'),
+                            ),
+                            Text(
+                              [
+                                when,
+                                if (alerts.length > 1) '1 of ${alerts.length}',
+                              ].where((part) => part.isNotEmpty).join(' · '),
+                              key: const Key('alert-popup-when'),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                            IconButton(
+                              key: const Key('alert-copy'),
+                              tooltip: 'Copy the text',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.copy, size: 18),
+                              onPressed: () {
+                                unawaited(
+                                  Clipboard.setData(
+                                    ClipboardData(
+                                      text: [
+                                        _words(alert),
+                                        ?_note(alert),
+                                      ].join('\n\n'),
+                                    ),
+                                  ),
+                                );
+                                ScaffoldMessenger.maybeOf(
+                                  context,
+                                )?.showSnackBar(
+                                  const SnackBar(content: Text('Copied')),
+                                );
+                              },
                             ),
                           ],
                         ),
-                    ],
+                        const SizedBox(height: 10),
+                        // The whole of what was sent, not the title the bell
+                        // cut at 250, with Copy (Bar 01a23351).
+                        Text(
+                          _words(alert),
+                          key: const Key('alert-popup-words'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (_note(alert) case final String note) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            note,
+                            key: const Key('alert-popup-note'),
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        // A question is answered, or put off with Later, which
+                        // is Dismiss: the question stays open in the bell.
+                        if (question != null)
+                          QuestionAnswer(
+                            key: ValueKey('question-${alert['id']}'),
+                            api: popups.api,
+                            question: question,
+                            onAnswered: () => popups.answered('${alert['id']}'),
+                            later: TextButton(
+                              key: const Key('alert-later'),
+                              onPressed: () =>
+                                  unawaited(popups.dismiss('${alert['id']}')),
+                              child: const Text('Later'),
+                            ),
+                          )
+                        else
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              // Your suggestion was approved / is live (Jose,
+                              // 2026-11-17): open it, and update to see it.
+                              if (alert['suggestion_id'] case final String id
+                                  when popups.onOpenSuggestion != null)
+                                TextButton(
+                                  key: const Key('alert-open-suggestion'),
+                                  onPressed: () {
+                                    unawaited(popups.dismiss('${alert['id']}'));
+                                    popups.onOpenSuggestion!(id);
+                                  },
+                                  child: const Text('Open it'),
+                                ),
+                              if (alert['update'] == true)
+                                OutlinedButton(
+                                  key: const Key('alert-update'),
+                                  onPressed: () {
+                                    unawaited(popups.dismiss('${alert['id']}'));
+                                    unawaited(updateTheApp());
+                                  },
+                                  child: const Text('Update'),
+                                ),
+                              FilledButton(
+                                key: const Key('alert-dismiss'),
+                                onPressed: () =>
+                                    unawaited(popups.dismiss('${alert['id']}')),
+                                child: const Text('Dismiss'),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -251,6 +289,16 @@ class _AlertCard extends StatelessWidget {
       },
     );
   }
+}
+
+/// What the pop-up says: an alert's whole message, else its title.
+String _words(Map<String, dynamic> alert) =>
+    '${alert['message'] ?? alert['title'] ?? ''}'.trim();
+
+/// A suggestion's decision note, when the title did not carry all of it.
+String? _note(Map<String, dynamic> alert) {
+  final note = '${alert['note'] ?? ''}'.trim();
+  return note.isEmpty || _words(alert).contains(note) ? null : note;
 }
 
 /// The update the app already has, from a pop-up's Update: the web page
