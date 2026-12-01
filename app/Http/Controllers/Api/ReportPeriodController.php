@@ -92,9 +92,11 @@ class ReportPeriodController extends Controller
             $done = array_sum(array_column($f['closed'], 'done'));
             $canceled = array_sum(array_column($f['closed'], 'canceled'));
             $gross = array_sum(array_column($f['closed'], 'gross'));
+            // No Workiz payments read for the branch: deposits unknown (blank), as the PDF's dash, never 0 (desk re-audit 12-01).
+            $deposits = fn (float $sum) => ($f['payments_read'] ?? true) ? round($sum, 2) : null;
             $rows['Key figures'][] = [$n, $all, $pct(array_sum(array_column($f['created'], 'done')), $all), $done, $canceled,
                 $pct($canceled, $done + $canceled), round($gross, 2), $done > 0 ? round($gross / $done, 2) : null,
-                round(array_sum(array_column($f['techs'], 'deposits')), 2)];
+                $deposits(array_sum(array_column($f['techs'], 'deposits')))];
             foreach ($f['created'] as $s => $r) {
                 $rows['Created'][] = [$n, $s, $r['all'], $r['done'], $r['open'], $r['canceled'], round($r['gross'], 2)];
             }
@@ -106,7 +108,7 @@ class ReportPeriodController extends Controller
             }
             foreach ($f['techs'] as $t) {
                 $rows['Technicians'][] = [$n, $t['name'], $t['done'], $t['canceled'], $t['tech_canceled'] ?? 0,
-                    round($t['gross'], 2), $pct($t['gross'], $gross), round($t['deposits'], 2), $t['profit'] === null ? null : round($t['profit'], 2)];
+                    round($t['gross'], 2), $pct($t['gross'], $gross), $deposits($t['deposits']), $t['profit'] === null ? null : round($t['profit'], 2)];
             }
         }
 
