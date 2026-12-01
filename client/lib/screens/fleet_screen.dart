@@ -2,6 +2,7 @@ import '../widgets/module_page_header.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/deep_links.dart';
 import '../core/live_changes.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -81,6 +82,8 @@ class _FleetScreenState extends State<FleetScreen> {
   void initState() {
     super.initState();
     _load();
+    DeepLinks.fleetTarget.addListener(_takeTarget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeTarget());
     // A van assigned, serviced or insured elsewhere: page one re-read
     // quietly (scroll, filters and the open vehicle kept).
     _live = LiveChanges.of(widget.api).subscribe({'vehicles'}, (_) {
@@ -90,8 +93,32 @@ class _FleetScreenState extends State<FleetScreen> {
 
   LiveSubscription? _live;
 
+  /// The pills in the order build() draws them, for [_takeTarget].
+  List<String> _pillKeys = const [];
+
+  /// A figure on Inventory › General asked for a pill (and a filter).
+  void _takeTarget() {
+    final target = DeepLinks.fleetTarget.value;
+    if (target == null || !mounted) return;
+    final pill = target.split(':').first;
+    final at = _pillKeys.indexOf(pill);
+    if (at == -1) return;
+    DeepLinks.fleetTarget.value = null;
+    setState(() {
+      _tab = at;
+      if (target == 'vehicles:insurance_expiring') {
+        _search.clear();
+        _statuses.clear();
+        _owned = _rented = _unassigned = _dueSoon = _uninsured = false;
+        _insuranceExpiring = true;
+      }
+    });
+    if (target == 'vehicles:insurance_expiring') _load();
+  }
+
   @override
   void dispose() {
+    DeepLinks.fleetTarget.removeListener(_takeTarget);
     _live?.cancel();
     _search.dispose();
     super.dispose();
@@ -247,6 +274,12 @@ class _FleetScreenState extends State<FleetScreen> {
                 : null,
           ),
         ),
+    ];
+
+    _pillKeys = [
+      if (vehicles) 'vehicles',
+      if (assignments) 'assignments',
+      if (service) 'service',
     ];
 
     if (pills.isEmpty) {

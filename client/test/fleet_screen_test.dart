@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:ezbizi_client/core/deep_links.dart';
 import 'package:ezbizi_client/widgets/tab_bar_like.dart';
 
 /// Fleet is a register, not a placeholder: list, 25/75 add, no modal.
@@ -178,6 +179,50 @@ void main() {
     final strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
     expect(strip.labels[strip.selected].$1, 'Vehicles');
     expect(find.byKey(const Key('fleet-pane')), findsOneWidget);
+  });
+
+  testWidgets('a General figure lands on its pill, and expiring papers on '
+      'the filtered register', (tester) async {
+    DeepLinks.fleetTarget.value = 'service';
+    addTearDown(() => DeepLinks.fleetTarget.value = null);
+    final asked = <String>[];
+    await _pumpScreen(
+      tester,
+      permissions: const [
+        'fleet_management.view',
+        'fleet_management.vehicles.view',
+        'fleet_management.assignments.view',
+        'fleet_management.service.view',
+      ],
+      onRequest: (request) {
+        asked.add(request.url.toString());
+        if (request.url.path.contains('/fleet/')) {
+          return http.Response(
+            jsonEncode({
+              'data': <Object>[],
+              'meta': {'total': 0, 'last_page': 1},
+            }),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        return null;
+      },
+    );
+    var strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
+    expect(strip.labels[strip.selected].$1, 'Service');
+    expect(DeepLinks.fleetTarget.value, isNull);
+
+    DeepLinks.fleetTarget.value = 'vehicles:insurance_expiring';
+    await tester.pumpAndSettle();
+    strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
+    expect(strip.labels[strip.selected].$1, 'Vehicles');
+    expect(
+      asked.any(
+        (u) => u.contains('/vehicles?') && u.contains('insurance_expiring=1'),
+      ),
+      isTrue,
+    );
   });
 
   testWidgets('a granted Fleet tab is the register, not Coming soon', (
