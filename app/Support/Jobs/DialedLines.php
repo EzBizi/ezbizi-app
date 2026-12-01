@@ -87,10 +87,13 @@ class DialedLines
         }
 
         $log = [];
+        $unread = [];
         // A day further back: a branch's Workiz clock can run behind the organization's.
-        $read = $this->eachAccount(function () use (&$log, $from, $zone) {
-            $log = [...$log, ...$this->calls->forPeriod($from->setTimezone($zone)->subDays(self::CALL_DAYS + 1), CarbonImmutable::now($zone))];
-        });
+        // A day the account cannot be read (cooling after a 429) is left out, not the whole
+        // account: today's refusal left A-1's 1,133 jobs of the week with no line (desk 12-01).
+        $read = $this->eachAccount(function () use (&$log, &$unread, $from, $zone) {
+            $log = [...$log, ...$this->calls->forPeriod($from->setTimezone($zone)->subDays(self::CALL_DAYS + 1), CarbonImmutable::now($zone), false, $unread)];
+        }) && $unread === [];
         // Newest first across the accounts, as lastCallIn reads it.
         usort($log, fn (array $a, array $b) => strtotime((string) ($b['started_at'] ?? '')) <=> strtotime((string) ($a['started_at'] ?? '')));
 

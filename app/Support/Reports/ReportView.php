@@ -63,6 +63,14 @@ final class ReportView
         return $view === null || $view->isOrganization() ? null : array_values($view->franchiseIds());
     }
 
+    /** The branch in view when the view is one branch; null for a company or the organization. */
+    public static function branch(): ?string
+    {
+        $view = self::view();
+
+        return $view?->type === ViewScope::FRANCHISE ? $view->id : null;
+    }
+
     /**
      * Narrows a query to the branches in view, and to none when the view holds
      * none: `->when(franchiseIds(), ...)` skipped an empty list and read every

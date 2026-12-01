@@ -419,7 +419,7 @@ final class PeriodReport
         $closedJobs = $jobs()->whereBetween($when, $range)->whereIn('j.status', ['Done', 'Canceled'])->get()->filter($kept);
         // Workiz's own profit per done job (its Sales report). A done job it has no row for
         // leaves its source's and team's profit unknown, never too low (A1 Leads 093aa450).
-        $profits = ReportJobs::profits((string) $branch->getKey(), $closedJobs->where('status', 'Done')->pluck('ref')->map(fn ($r) => (string) $r)->all());
+        $profits = ReportJobs::profits((string) $branch->getKey(), $closedJobs->where('status', 'Done')->mapWithKeys(fn ($j) => [(string) $j->ref => (float) $j->total])->all());
         $plus = fn (?float $sum, ?float $add) => $sum === null || $add === null ? null : $sum + $add;
         foreach ($closedJobs as $job) {
             $s = $source($job->job_source);

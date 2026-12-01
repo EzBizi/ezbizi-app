@@ -173,7 +173,9 @@ final class MarketingReport
 
             $rows[] = [
                 'branch' => BranchName::of($branch),
-                'source' => $source,
+                // A channel's cost on a source the branch booked none of in the dates (Everdoors' PPC
+                // when it booked no "Everdoors - PPC"): said on the row (desk re-audit 12-01).
+                'source' => ! $created && ! isset($companies[$source]) && $channel !== null ? $source.' (no matching jobs)' : $source,
                 'clicks' => $channel['clicks'] ?? null,
                 'conversions' => $channel['conversions'] ?? null,
                 'cost_minor' => $cost,
@@ -214,21 +216,13 @@ final class MarketingReport
      */
     private function companyCost(Franchise $branch, string $source, string $company, string $channel, string $from, string $to, int $created): ?array
     {
-        $companyId = DB::table('companies')->where('organization_id', $branch->organization_id)
-            ->whereRaw('lower(trim(name)) = ?', [mb_strtolower($company)])->value('id');
-        $accounts = $companyId === null ? collect() : SocialConnection::query()->withoutGlobalScopes()
-            ->where('organization_id', $branch->organization_id)
-            ->where('provider', SocialProvider::GoogleAds->value)
-            ->where('status', SocialConnection::STATUS_CONNECTED)
-            ->where('is_manager', false)
-            ->where('scope_type', SocialConnection::SCOPE_COMPANY)->where('scope_id', $companyId)
-            ->get();
+        $accounts = self::companyAccounts((string) $branch->organization_id, $company);
         if ($accounts->isEmpty() || $this->accountsCost === null) {
             return null;
         }
 
         $codes = self::locationCodes();
-        $code = fn (SocialConnection $a) => mb_strtolower(trim(Str::afterLast((string) $a->display_name, ' - ')));
+        $code = fn (SocialConnection $a) => self::codeOf($a);
         // Codes key on the branch name, which another company can share (Everdoors · Connecticut took
         // AngiSweep - CT on prod, 11-16): only a branch that books this source takes its accounts.
         $books = ReportJobs::jobs((string) $branch->id)->where('j.job_source', $source)->exists();
@@ -261,6 +255,74 @@ final class MarketingReport
         }
 
         return $out;
+    }
+
+    /**
+     * A sub company's Google Ads cost that no branch takes, one row per source, so the cost
+     * totals match the Google Ads tab (desk re-audit 12-01: Premier - MA's $100.34 ends in MA,
+     * and no Massachusetts branch books Premier, so it was in no row). Only where a branch
+     * shown books the source.
+     *
+     * @param  iterable<Franchise>  $branches
+     * @return list<array<string, mixed>>
+     */
+    public function unassigned(iterable $branches, string $from, string $to): array
+    {
+        $branches = collect($branches);
+        if ($branches->isEmpty()) {
+            return [];
+        }
+        $org = (string) $branches->first()->organization_id;
+        $codes = self::locationCodes();
+        $paid = self::paid();
+        $books = fn (Franchise $b, string $source) => ReportJobs::jobs((string) $b->id)->where('j.job_source', $source)->exists();
+        $all = Franchise::query()->get();
+        $rows = [];
+        foreach (self::companies() as $source => $company) {
+            if (! $branches->contains(fn (Franchise $b) => $books($b, $source))) {
+                continue;
+            }
+            // An account whose code is a branch's, where no branch of that name books the source.
+            $left = self::companyAccounts($org, $company)->filter(function (SocialConnection $a) use ($all, $codes, $books, $source) {
+                $named = $all->filter(fn (Franchise $b) => in_array(self::codeOf($a), $codes[mb_strtolower(trim((string) $b->name))] ?? [], true));
+
+                return $named->isNotEmpty() && ! $named->contains(fn (Franchise $b) => $books($b, $source));
+            })->values();
+            if ($left->isEmpty()) {
+                continue;
+            }
+            $cost = ($this->accountsCost ?? fn ($a, $f, $t) => app(AdsCost::class)->forAccounts($a, CarbonImmutable::parse($f), CarbonImmutable::parse($t)->endOfDay()))($left, $from, $to);
+            $channel = $paid[$source] ?? '';
+            $minor = in_array($channel, ['lsa', 'ppc'], true) ? $cost[$channel]['cost_minor'] : $cost['lsa']['cost_minor'] + $cost['ppc']['cost_minor'];
+            $clicks = in_array($channel, ['lsa', 'ppc'], true) ? $cost[$channel]['clicks'] : $cost['lsa']['clicks'] + $cost['ppc']['clicks'];
+            $rows[] = ['branch' => $company, 'source' => 'Unassigned ad cost', 'clicks' => $clicks, 'conversions' => null, 'cost_minor' => $minor,
+                'cost_refused' => count($cost['refused'] ?? []),
+                'cost_note' => $left->pluck('display_name')->implode(', ')." ({$source}): no branch its name ends in books {$source}.",
+                'leads' => 0, 'lead_jobs' => 0, 'leads_to_jobs' => null, 'jobs_created' => 0, 'cost_per_job_minor' => null, 'done_jobs' => 0,
+                'gross_minor' => 0, 'profit_minor' => null, 'profit_estimated' => false, 'net_profit_minor' => -$minor, 'profit_missing' => null];
+        }
+
+        return $rows;
+    }
+
+    /** A sub company's own Google Ads accounts, by its name. */
+    private static function companyAccounts(string $org, string $company): Collection
+    {
+        $companyId = DB::table('companies')->where('organization_id', $org)->whereRaw('lower(trim(name)) = ?', [mb_strtolower($company)])->value('id');
+
+        return $companyId === null ? collect() : SocialConnection::query()->withoutGlobalScopes()
+            ->where('organization_id', $org)
+            ->where('provider', SocialProvider::GoogleAds->value)
+            ->where('status', SocialConnection::STATUS_CONNECTED)
+            ->where('is_manager', false)
+            ->where('scope_type', SocialConnection::SCOPE_COMPANY)->where('scope_id', $companyId)
+            ->get();
+    }
+
+    /** The location code ending an account's name, lower case: "Premier - MA" is "ma". */
+    private static function codeOf(SocialConnection $account): string
+    {
+        return mb_strtolower(trim(Str::afterLast((string) $account->display_name, ' - ')));
     }
 
     /** @return array<string, list<string>> branch name, lower case => its codes, lower case (reports.locations) */
