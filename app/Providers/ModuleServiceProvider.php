@@ -1036,30 +1036,6 @@ class ModuleServiceProvider extends ServiceProvider
                     .'could not answer" is the trigger to add here.',
             ),
 
-            /*
-             * Guidelines - Jose, 2026-10-14: "a company can create cards, or
-             * situations, then users can click on those cards and get step by
-             * step guides ... with a search bar ... and the settings tab to
-             * create them ... colors and images as well".
-             */
-            new ModuleDefinition(
-                key: 'guidelines',
-                label: 'Guidelines',
-                // Drawn inside Knowledge (design 218, Jose 2026-12-01).
-                parent: 'training',
-                actions: ['view', 'manage'],
-                actionLabels: ['manage' => 'Create and edit guidelines'],
-                actionRequires: ['settings.view' => ['guidelines.manage']],
-                tabs: [
-                    new TabDefinition('guidelines', 'Guidelines'),
-                    new TabDefinition('settings', 'Settings'),
-                ],
-                auditActionPrefixes: ['guideline'],
-                automationExemptBecause: 'Guidelines are reference material an administrator '
-                    .'writes, like the AI Assistance Library: editing a card is not something that '
-                    .'happened to the business, and a rule firing on it would act on a reworded step.',
-            ),
-
             new ModuleDefinition(
                 key: 'time_clock',
                 label: 'Clock in',
@@ -4389,6 +4365,31 @@ class ModuleServiceProvider extends ServiceProvider
                         executionType: 'training.assign',
                     ),
                 ],
+            ),
+
+            /*
+             * Guidelines - Jose, 2026-10-14: "a company can create cards, or
+             * situations, then users can click on those cards and get step by
+             * step guides ... with a search bar ... and the settings tab to
+             * create them ... colors and images as well".
+             */
+            new ModuleDefinition(
+                key: 'guidelines',
+                label: 'Guidelines',
+                // Drawn inside Knowledge (design 218, Jose 2026-12-01). Registered
+                // after 'training' because a child must follow its parent.
+                parent: 'training',
+                actions: ['view', 'manage'],
+                actionLabels: ['manage' => 'Create and edit guidelines'],
+                actionRequires: ['settings.view' => ['guidelines.manage']],
+                tabs: [
+                    new TabDefinition('guidelines', 'Guidelines'),
+                    new TabDefinition('settings', 'Settings'),
+                ],
+                auditActionPrefixes: ['guideline'],
+                automationExemptBecause: 'Guidelines are reference material an administrator '
+                    .'writes, like the AI Assistance Library: editing a card is not something that '
+                    .'happened to the business, and a rule firing on it would act on a reworded step.',
             ),
 
             new ModuleDefinition(
