@@ -1047,6 +1047,8 @@ class ModuleServiceProvider extends ServiceProvider
                     // The staff line's menu for each role (Jose, 2026-10-13: "One
                     // number, menu by role"; UI queue 88).
                     new TabDefinition('staff_bot', 'Staff bot'),
+                    // Ask EzBizi (Jose, 2026-12-01): chat about the app, filed as a Suggestion.
+                    new TabDefinition('ask', 'Ask EzBizi'),
                     new TabDefinition('settings', 'Settings'),
                 ],
                 auditActionPrefixes: ['assistant_entry', 'assistant_part', 'assistant_manual', 'assistant_answer', 'whatsapp_group', 'staff_bot', 'telegram_link'],

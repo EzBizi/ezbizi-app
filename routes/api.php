@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\AdsPerformanceController;
 use App\Http\Controllers\Api\AirtableConnectController;
 use App\Http\Controllers\Api\AlertsController;
 use App\Http\Controllers\Api\ApiKeysController;
+use App\Http\Controllers\Api\AskEzBiziController;
 use App\Http\Controllers\Api\AssistantController;
 use App\Http\Controllers\Api\AssistantEntriesController;
 use App\Http\Controllers\Api\AttachmentsController;
@@ -2352,6 +2353,17 @@ Route::prefix('v1')
             Route::get('ai-assistance/menu', [AssistantController::class, 'menu']);
             Route::get('ai-assistance/ask', [AssistantController::class, 'ask']);
             Route::get('ai-assistance/answer', [AssistantController::class, 'answer']);
+        });
+        // Ask EzBizi (Jose, 2026-12-01, design 220 A): Merav, Eve, Administrators.
+        Route::middleware('permission:ai_assistance.ask.view')->prefix('ask/threads')->group(function () {
+            Route::get('', [AskEzBiziController::class, 'index']);
+            Route::post('', [AskEzBiziController::class, 'store']);
+            Route::get('{thread}', [AskEzBiziController::class, 'show']);
+            Route::delete('{thread}', [AskEzBiziController::class, 'destroy']);
+            Route::post('{thread}/messages', [AskEzBiziController::class, 'message']);
+            Route::post('{thread}/suggestion', [AskEzBiziController::class, 'draft']);
+            Route::post('{thread}/suggestion/file', [AskEzBiziController::class, 'file']);
+            Route::get('{thread}/files/{message}/{index}', [AskEzBiziController::class, 'attachment'])->whereNumber('index');
         });
         // Guidelines (2026-10-14): read on the Guidelines tab, written under
         // `guidelines.manage` by GuidelinePolicy, place by place.
