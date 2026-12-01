@@ -188,8 +188,17 @@ void main() {
       };
       expect(heights, hasLength(1), reason: 'sibling tiles are one size');
 
-      await tester.tap(tile('service'));
-      expect(DeepLinks.childTab.value, 'fleet_management');
+      addTearDown(() => DeepLinks.fleetTarget.value = null);
+      // Each figure opens the rows it counts.
+      for (final (key, target) in [
+        ('assigned', 'assignments'),
+        ('service', 'service'),
+        ('expiring', 'vehicles:insurance_expiring'),
+      ]) {
+        await tester.tap(tile(key));
+        expect(DeepLinks.childTab.value, 'fleet_management');
+        expect(DeepLinks.fleetTarget.value, target, reason: key);
+      }
     },
   );
 

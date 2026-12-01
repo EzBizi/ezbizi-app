@@ -124,7 +124,15 @@ class _InventoryGeneralState extends State<InventoryGeneral> {
         prefix: 'inventory-general-fleet',
         twoByTwo: narrow,
         picked: null,
-        onPick: (_) => DeepLinks.childTab.value = 'fleet_management',
+        // A figure opens the rows it counts (UI/UX review of b2b48087f).
+        onPick: (key) {
+          DeepLinks.fleetTarget.value = switch (key) {
+            'assigned' => 'assignments',
+            'service' => 'service',
+            _ => 'vehicles:insurance_expiring',
+          };
+          DeepLinks.childTab.value = 'fleet_management';
+        },
         tiles: [
           InventoryTile(
             key: 'assigned',
