@@ -252,6 +252,54 @@ class TikTokDirectPostTest extends TestCase
         Http::assertSentCount(5); // creator_info, init, upload, two status looks
     }
 
+    /** Suggestion 01a231f4 (Rodrigo): each destination opens its live post, or says why not. */
+    public function test_a_published_tiktok_keeps_its_live_link_and_the_list_serves_it(): void
+    {
+        $t = $this->provisionTenant('A1-Group');
+        $connection = $this->tiktok($t);
+        $this->inTenant($t['org'], fn () => $connection->forceFill(['handle' => 'ezbizi.us'])->save());
+        $this->fakeTikTok(status: [['status' => 'PUBLISH_COMPLETE', 'publicaly_available_post_id' => [7312345678901234567]]]);
+
+        $this->postVideo($t, $connection->getKey());
+
+        $target = $this->inTenant($t['org'], fn () => SocialPostTarget::query()->sole());
+        $this->assertSame('https://www.tiktok.com/@ezbizi.us/video/7312345678901234567', $target->url);
+        $this->assertSame('7312345678901234567', $target->options['tiktok_post_id']);
+
+        $served = $this->signedInAs($t['admin'])->getJson(self::ENDPOINT)->assertOk()->json('data.0.targets.0');
+        $this->assertSame($target->url, $served['url']);
+        $this->assertNull($served['link_reason']);
+
+        // Sent with no address: the reason, not a dead link.
+        $this->inTenant($t['org'], fn () => $target->forceFill(['url' => null])->save());
+        $served = $this->signedInAs($t['admin'])->getJson(self::ENDPOINT)->json('data.0.targets.0');
+        $this->assertNull($served['url']);
+        $this->assertSame('Visible after TikTok approves EzBizi', $served['link_reason']);
+
+        foreach ([SocialPostTarget::STATUS_SCHEDULED => 'Not published yet', SocialPostTarget::STATUS_FAILED => 'Failed'] as $status => $reason) {
+            $this->inTenant($t['org'], fn () => $target->forceFill(['status' => $status])->save());
+            $this->assertSame($reason, $this->signedInAs($t['admin'])->getJson(self::ENDPOINT)->json('data.0.targets.0.link_reason'));
+        }
+    }
+
+    public function test_the_backfill_fills_an_older_tiktok_link_from_its_publish_id(): void
+    {
+        $t = $this->provisionTenant('A1-Group');
+        $connection = $this->tiktok($t);
+        $this->inTenant($t['org'], fn () => $connection->forceFill(['handle' => 'ezbizi.us'])->save());
+        // The job's look gets no post id; the backfill's later look does (fakes stack, so one sequence).
+        $this->fakeTikTok(status: [['status' => 'PUBLISH_COMPLETE'], ['status' => 'PUBLISH_COMPLETE', 'publicaly_available_post_id' => ['555']]]);
+        $this->postVideo($t, $connection->getKey());
+        $target = $this->inTenant($t['org'], fn () => SocialPostTarget::query()->sole());
+        $this->assertNull($target->url);
+
+        $this->artisan('social:backfill-post-links', ['--dry-run' => true])->assertSuccessful();
+        $this->assertNull(SocialPostTarget::withoutGlobalScopes()->find($target->id)->url);
+
+        $this->artisan('social:backfill-post-links')->assertSuccessful();
+        $this->assertSame('https://www.tiktok.com/@ezbizi.us/video/555', SocialPostTarget::withoutGlobalScopes()->find($target->id)->url);
+    }
+
     public function test_a_video_tiktok_refuses_while_processing_is_failed_with_its_reason(): void
     {
         $t = $this->provisionTenant('A1-Group');
