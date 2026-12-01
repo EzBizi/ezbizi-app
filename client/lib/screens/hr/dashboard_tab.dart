@@ -7,6 +7,7 @@ import '../../widgets/async_body.dart';
 import '../../widgets/dashboard_card.dart';
 import '../../widgets/dashboard_chart.dart';
 import 'hr_overview.dart';
+import 'hr_tasks_card.dart';
 
 /// Human Resources at a glance — the same one box the main dashboard draws.
 ///
@@ -233,6 +234,8 @@ class _DashboardTabState extends State<DashboardTab> {
           MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
         ),
         children: [
+          // Steps of somebody's onboarding or offboarding given to me (BambooHR #1).
+          HrMyTasksCard(api: widget.api),
           // "At a glance" was here, directly beneath a lit-up "Dashboard" tab
           // chip — the same fact stated twice. The module's name is in the
           // shell header above; the chip says which pane. Refresh stays, on

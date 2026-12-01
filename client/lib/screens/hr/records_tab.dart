@@ -32,6 +32,7 @@ import '../../widgets/tag.dart';
 import '../../widgets/user_avatar.dart';
 import '../../widgets/work_schedule_panel.dart';
 import 'onboarding_form.dart';
+import 'hr_tasks_card.dart';
 import 'training_card.dart';
 
 /// The people (HR plan, "Records") — everybody on the left, one person's whole
@@ -428,134 +429,136 @@ class _RecordsTabState extends State<RecordsTab> {
     // its side: they left the list -2 px) and are capped elsewhere.
     return HeaderAboveList(
       header: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          key: const ValueKey('tour-hr-records-search'),
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-          child: ListSearch(hint: 'Search people', onChanged: _typed),
-        ),
-        Padding(
-          key: const ValueKey('tour-hr-records-showing'),
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: Wrap(
-            spacing: 6,
-            children: [
-              for (final (value, label) in [
-                (_Showing.everyone, 'Everyone'),
-                (_Showing.active, 'Active'),
-                (_Showing.deactivated, 'Inactive'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: _showing == value,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) {
-                    setState(() => _showing = value);
-                    _load();
-                  },
-                ),
-            ],
-          ),
-        ),
-        if (_options.roles.isNotEmpty)
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
           Padding(
+            key: const ValueKey('tour-hr-records-search'),
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: ListSearch(hint: 'Search people', onChanged: _typed),
+          ),
+          Padding(
+            key: const ValueKey('tour-hr-records-showing'),
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: SearchPickerField<String>(
-              key: RecordsTab.roleFilterKey,
-              value: _roleId ?? '',
-              label: 'Filter by role',
-              border: const OutlineInputBorder(),
-              options: [
-                const SearchOption(value: '', label: 'All roles'),
-                for (final role in _options.roles)
-                  SearchOption(value: role.id, label: role.name),
+            child: Wrap(
+              spacing: 6,
+              children: [
+                for (final (value, label) in [
+                  (_Showing.everyone, 'Everyone'),
+                  (_Showing.active, 'Active'),
+                  (_Showing.deactivated, 'Inactive'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _showing == value,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      setState(() => _showing = value);
+                      _load();
+                    },
+                  ),
               ],
-              onChanged: (value) {
-                setState(() => _roleId = (value ?? '').isEmpty ? null : value);
-                _load();
-              },
             ),
           ),
-        if (_places case final places when places.length > 1)
+          if (_options.roles.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: SearchPickerField<String>(
+                key: RecordsTab.roleFilterKey,
+                value: _roleId ?? '',
+                label: 'Filter by role',
+                border: const OutlineInputBorder(),
+                options: [
+                  const SearchOption(value: '', label: 'All roles'),
+                  for (final role in _options.roles)
+                    SearchOption(value: role.id, label: role.name),
+                ],
+                onChanged: (value) {
+                  setState(
+                    () => _roleId = (value ?? '').isEmpty ? null : value,
+                  );
+                  _load();
+                },
+              ),
+            ),
+          if (_places case final places when places.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: SearchPickerField<String>(
+                key: RecordsTab.placeFilterKey,
+                value: _place ?? '',
+                label: 'Filter by company',
+                border: const OutlineInputBorder(),
+                options: [
+                  const SearchOption(value: '', label: 'All companies'),
+                  ...places,
+                ],
+                onChanged: (value) {
+                  setState(() => _place = (value ?? '').isEmpty ? null : value);
+                  _load();
+                },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: SearchPickerField<String>(
-              key: RecordsTab.placeFilterKey,
-              value: _place ?? '',
-              label: 'Filter by company',
-              border: const OutlineInputBorder(),
-              options: [
-                const SearchOption(value: '', label: 'All companies'),
-                ...places,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (value, label) in const [
+                  ('start_date', 'No start date'),
+                  ('contract', 'No contract'),
+                ])
+                  FilterChip(
+                    label: Text(label),
+                    selected: _missing == value,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (on) {
+                      setState(() => _missing = on ? value : null);
+                      _load();
+                    },
+                  ),
               ],
-              onChanged: (value) {
-                setState(() => _place = (value ?? '').isEmpty ? null : value);
-                _load();
-              },
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final (value, label) in const [
-                ('start_date', 'No start date'),
-                ('contract', 'No contract'),
-              ])
-                FilterChip(
-                  label: Text(label),
-                  selected: _missing == value,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (on) {
-                    setState(() => _missing = on ? value : null);
-                    _load();
-                  },
-                ),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-      ],
+          const Divider(height: 1),
+        ],
       ),
       list: AsyncBody(
-            key: const ValueKey('tour-hr-records-list'),
-            loading: _loading,
-            error: _error,
-            onRetry: _load,
-            child: shown.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        _people.isEmpty && _search.isEmpty
-                            ? 'Nobody here yet. Invite somebody on the '
-                                  'Invitations tab and they appear the moment '
-                                  'they accept.'
-                            : 'Nobody matches.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: shown.length + (_page < _lastPage ? 1 : 0),
-                    itemBuilder: (context, i) => i == shown.length
-                        ? Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: LoadMore(
-                              shown: _people.length,
-                              total: _total,
-                              busy: _fetching,
-                              error: _pageError,
-                              onMore: () => _load(page: _page + 1),
-                            ),
-                          )
-                        : _row(context, shown[i]),
+        key: const ValueKey('tour-hr-records-list'),
+        loading: _loading,
+        error: _error,
+        onRetry: _load,
+        child: shown.isEmpty
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    _people.isEmpty && _search.isEmpty
+                        ? 'Nobody here yet. Invite somebody on the '
+                              'Invitations tab and they appear the moment '
+                              'they accept.'
+                        : 'Nobody matches.',
+                    textAlign: TextAlign.center,
                   ),
-          ),
+                ),
+              )
+            : ListView.builder(
+                itemCount: shown.length + (_page < _lastPage ? 1 : 0),
+                itemBuilder: (context, i) => i == shown.length
+                    ? Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: LoadMore(
+                          shown: _people.length,
+                          total: _total,
+                          busy: _fetching,
+                          error: _pageError,
+                          onMore: () => _load(page: _page + 1),
+                        ),
+                      )
+                    : _row(context, shown[i]),
+              ),
+      ),
     );
   }
 
@@ -752,6 +755,7 @@ List<(String, String, IconData)> _sectionsFor(Map<String, dynamic> person) => [
   ('equipment', 'Equipment', Icons.handyman_outlined),
   ('certifications', 'Certifications', Icons.workspace_premium_outlined),
   ('onboarding', 'Onboarding', Icons.how_to_reg_outlined),
+  ('tasks', 'Tasks', Icons.checklist),
   ('timeoff', 'Time off', Icons.beach_access_outlined),
   ('training', 'Training', Icons.school_outlined),
   ('notes', 'Notes', Icons.sticky_note_2_outlined),
@@ -1214,6 +1218,12 @@ class _PersonRecordState extends State<_PersonRecord> {
       person: _person,
       formats: widget.formats,
       onOpen: widget.onOpenOnboarding,
+    ),
+    'tasks' => HrTasksCard(
+      key: ValueKey('tasks-$_version'),
+      api: widget.api,
+      personId: widget.personId,
+      refused: _noEdit,
     ),
     'timeoff' => _timeOff(context),
     'training' => TrainingCard(
