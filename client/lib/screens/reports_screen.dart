@@ -666,6 +666,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     api: widget.api,
                     span: _span,
                     canExport: canExport,
+                    session: widget.session,
                     formats:
                         widget.session.me?.display ?? DisplayFormats.fallback,
                   ),

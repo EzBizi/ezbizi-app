@@ -3,6 +3,7 @@
 namespace Tests\Feature\Reports;
 
 use App\Http\Controllers\Api\JobsReportController;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Job;
 use App\Models\Lead;
@@ -173,5 +174,66 @@ class JobsReportTest extends TestCase
         $second->phone2 = '212-555-0199';
         $second->clock = 'America/Chicago';
         $this->assertSame(['J4' => ['+14405550000', '2026-11-10 09:00:00']], JobsReportController::lastCallIn($log, collect([$second]), 'UTC'));
+    }
+
+    /** Jose 12-01: "an option to hide the without duplicates ... we dont need it for everdoors": per company, in Settings. */
+    public function test_without_duplicates_is_hidden_for_a_company_that_turns_it_off(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $ever = $this->inTenant($t['org'], fn () => Company::create(['organization_id' => $t['org']->id, 'name' => 'Everdoors']));
+        $shown = fn (string $view) => $this->signedInAs($t['admin'])->withHeader('X-EzBizi-View', $view)
+            ->getJson('/api/v1/reports/jobs?from=2026-11-09&to=2026-11-10')->assertOk()->json('data.show_unique');
+        $set = fn (bool $on) => $this->signedInAs($t['admin'])->patchJson('/api/v1/settings/reports.show_without_duplicates',
+            ['scope_type' => 'company', 'scope_id' => $ever->id, 'value' => $on])->assertOk();
+
+        // On by default, everywhere.
+        $this->assertSame([true, true, true], [$shown('company:'.$ever->id), $shown('company:'.$t['company']->id), $shown('organization')]);
+
+        $set(false);
+        // Off: hidden on that company; the other company and the organization view, which still holds one with it on, keep it.
+        $this->assertSame([false, true, true], [$shown('company:'.$ever->id), $shown('company:'.$t['company']->id), $shown('organization')]);
+
+        $set(true);
+        $this->assertTrue($shown('company:'.$ever->id));
+    }
+
+    /** Jose 12-01: "I also want to have it show how this number is calculated": the rule, and each left-out job beside the one kept. */
+    public function test_the_breakdown_groups_add_up_to_without_duplicates(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $this->inTenant($t['org'], function () use ($f) {
+            $job = fn (string $ref, int $client, string $booked, string $status, float $total, array $more = []) => WorkizJob::query()->create([
+                'franchise_id' => $f->id, 'remote_id' => $ref, 'serial_id' => '7000'.substr($ref, -2), 'client_id' => $client, 'job_source' => 'PPC',
+                'status' => $status, 'booked_at' => $booked, 'job_type' => 'Chimney Inspection', 'created_by' => 'Dov',
+                'payload' => ['FirstName' => 'Tim', 'LastName' => 'C'.$client, 'Phone' => '2015550101', 'ClientId' => $client, 'JobTotalPrice' => $total] + $more,
+                'synced_at' => now(),
+            ]);
+            // The job a copy copies: booked a week before, outside the dates, ended a minute before the copy.
+            $job('J20', 14352, '2026-11-01 09:00:00', 'Done', 99, ['JobEndDateTime' => '2026-11-08 12:40:00']);
+            $job('J25', 14352, '2026-10-01 09:00:00', 'Done', 50, ['JobEndDateTime' => '2026-10-01 10:00:00']);
+            $job('J21', 14352, '2026-11-08 12:41:41', 'done pending approval', 0);
+            $job('J22', 777, '2026-11-08 13:00:00', 'done pending approval', 0);
+            $job('J23', 888, '2026-11-08 14:00:00', 'Submitted', 120, ['Tags' => ['PAID - ESTIMATED']]);
+            $job('J24', 999, '2026-11-08 15:00:00', 'Submitted', 300);
+        });
+        $get = fn (string $more = '') => $this->signedInAs($t['admin'])->getJson('/api/v1/reports/jobs?from=2026-11-08&to=2026-11-08'.$more)->assertOk()->json('data');
+
+        $this->assertArrayNotHasKey('breakdown', $get());
+        $data = $get('&breakdown=1');
+        [$count, $unique, $groups] = [$data['count'], $data['unique'], $data['breakdown']['groups']];
+
+        $this->assertSame([4, 1], [$count, $unique]);
+        // The groups' left-out jobs are exactly the difference.
+        $left = collect($groups)->flatMap(fn (array $g) => collect($g['jobs'])->where('kept', false)->pluck('workiz_id'));
+        $this->assertSame($count - $unique, $left->count());
+        $this->assertEqualsCanonicalizing(['J21', 'J22', 'J23'], $left->all());
+        // Newest first, as the grid. The copy sits beside the job it copies (the one ending nearest), kept; the others stand alone.
+        $this->assertSame([['tagged', ['J23' => false]], ['copy', ['J22' => false]], ['copy', ['J20' => true, 'J21' => false]]],
+            collect($groups)->map(fn (array $g) => [$g['kind'], collect($g['jobs'])->pluck('kept', 'workiz_id')->all()])->all());
+        $this->assertSame('Tim C14352', $groups[2]['jobs'][0]['client']);
+        // The rule in words, from the list and status the count reads.
+        $this->assertStringContainsString('PAID - ESTIMATED (BY SUB)', $data['breakdown']['rule']['tagged']);
+        $this->assertStringContainsString('"done pending approval"', $data['breakdown']['rule']['copy']);
     }
 }

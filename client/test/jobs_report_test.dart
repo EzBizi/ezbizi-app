@@ -110,7 +110,10 @@ void main() {
 
     // Pressed twice before the page arrives: one request, its rows once (audit 2026-11-27).
     await tester.tap(find.byKey(const ValueKey('jobs-more')));
-    await tester.tap(find.byKey(const ValueKey('jobs-more')), warnIfMissed: false);
+    await tester.tap(
+      find.byKey(const ValueKey('jobs-more')),
+      warnIfMissed: false,
+    );
     await tester.pumpAndSettle();
 
     expect(asked.where((q) => q['offset'] == '1'), hasLength(1));
@@ -278,4 +281,144 @@ void main() {
       expect(find.textContaining('+1 (732) 555-0103'), findsOneWidget);
     },
   );
+
+  // Jose 12-01: "we dont need it for everdoors": off per company in Settings.
+  for (final shown in [true, false]) {
+    testWidgets('Without duplicates follows the company setting: $shown', (
+      tester,
+    ) async {
+      final api = ApiClient(
+        client: MockClient(
+          (request) async => http.Response(
+            jsonEncode({
+              'data': {
+                'rows': [row('J1', ezbizi: '1042', dialed: '+17325550103')],
+                'count': 45,
+                'unique': 28,
+                'show_unique': shown,
+                'duplicates': {'tagged': 17, 'copies': 0},
+                'total': 300.5,
+                'sources': [],
+                'areas': [],
+                'dialed': [],
+                'calls_read': true,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      );
+      tester.view.physicalSize = const Size(2400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: JobsReport(
+              api: api,
+              span: DateSpan(DateTime(2026, 11, 30), DateTime(2026, 11, 30)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('JOBS CREATED (ALL)'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('jobs-unique')),
+        shown ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('28'), shown ? findsOneWidget : findsNothing);
+    });
+  }
+
+  // Jose 12-01: "I also want to have it show how this number is calculated".
+  testWidgets('Without duplicates opens how it is counted', (tester) async {
+    final asked = <Map<String, String>>[];
+    Map<String, Object?> job(String id, {required bool kept}) => {
+      'ezbizi_id': null,
+      'ezbizi_number': null,
+      'workiz_id': id,
+      'workiz_number': '70$id',
+      'client': 'Tim Lee',
+      'phone': '2015550101',
+      'created_at': '2026-11-30 12:41:41',
+      'status': kept ? 'Done' : 'done pending approval',
+      'total': kept ? 99 : 0,
+      'kept': kept,
+    };
+    final api = ApiClient(
+      client: MockClient((request) async {
+        asked.add(request.url.queryParameters);
+        return http.Response(
+          jsonEncode({
+            'data': {
+              'rows': [row('J1', ezbizi: '1042', dialed: '+17325550103')],
+              'count': 45,
+              'unique': 28,
+              'show_unique': true,
+              'duplicates': {'tagged': 1, 'copies': 16},
+              'total': 300.5,
+              'sources': [],
+              'areas': [],
+              'dialed': [],
+              'calls_read': true,
+              if (request.url.queryParameters['breakdown'] == '1')
+                'breakdown': {
+                  'rule': {
+                    'tagged':
+                        'Tagged PAID - ESTIMATED: Settings leaves it out.',
+                    'copy': r'$0 and status "done pending approval": a copy.',
+                  },
+                  'groups': [
+                    {
+                      'kind': 'copy',
+                      'jobs': [job('20', kept: true), job('21', kept: false)],
+                    },
+                    {
+                      'kind': 'tagged',
+                      'jobs': [job('23', kept: false)],
+                    },
+                  ],
+                },
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    tester.view.physicalSize = const Size(2400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: JobsReport(
+            api: api,
+            span: DateSpan(DateTime(2026, 11, 30), DateTime(2026, 11, 30)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('jobs-unique')));
+    await tester.pumpAndSettle();
+
+    // Asked with the report's own dates.
+    expect(asked.last['breakdown'], '1');
+    expect(asked.last['from'], '2026-11-30');
+    expect(find.text('45 created − 17 left out = 28'), findsOneWidget);
+    expect(find.textContaining('PAID - ESTIMATED'), findsOneWidget);
+    expect(
+      find.textContaining('done pending approval": a copy'),
+      findsOneWidget,
+    );
+    expect(find.text('Workiz copy, beside the job it copies'), findsOneWidget);
+    expect(find.text('Kept'), findsOneWidget);
+    expect(find.text('Left out'), findsNWidgets(2));
+  });
 }
