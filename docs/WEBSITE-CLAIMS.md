@@ -4170,5 +4170,19 @@ Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbi
 LIVE pages ok - 4 terms, none present (control `ezbizi` hit all 10), re-run after the edit ok. Stores: Play `200`;
 Apple `resultCount` 1, 0.670. EzChat: Play `200` (listed), Apple `resultCount` 0.
 
-**Desk:** asked 11-30 (Deployment Lead, queued behind its turn); no reply at write time. Counts not refreshed this run;
-last recorded 11-29.
+**Desk (12-01, ~00:10 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-30-desk-reply.md`, `5c433e637`):
+live 0680 at `b10e833bd`; 0671, 0672, 0675, 0677, 0678, 0679, 0680 deployed, 0673/0674/0676 folded, 0 rolled back.
+0 new hosts, scopes, processors, public routes, Google/Meta writes. Training 59/83/12, `phone_ring_groups` 6, numbers
+resolving to a group 6 of 15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays
+unwritten). LSA leads 57,014 all with `remote_id`. No new publisher. chats 23, chat_messages 49, chat_blocks 1,
+chat_reports 2.
+- **Second edit from the desk's answer, WP page 8 `/privacy/`** (pre-edit copies `~/ezb-wp-bak-20261201/` on the
+  websites box; purged; live on bare + www). Approved Before/After pairs from *project* jobs
+  (`JobPortfolioController::approve`) now feed the same public `v1/web/plugin/before-after` widget as inspection pairs.
+  Was: "before-and-after photos from its own job inspections"; now "**from its own jobs and job inspections**". The rest
+  of the paragraph was re-read against `PluginController::beforeAfter` and holds for the new path: per-pair approval
+  with the no-faces/no-house-numbers check, town and state only, re-encoded copy without EXIF. Last updated 1 December,
+  `dateModified` moved with it. Forbidden-terms re-run ok - 4.
+- No sentence moves for `jobs.appointments` / `jobs.pm_review` (internal job data; `/privacy/` lists no job columns),
+  `tasks.open_locked` for Lead Manager (audited), missed-call text fix (rule off), 965 RingCentral duplicates folded
+  into their LSA twins, org-wide texts from the company number.
