@@ -151,6 +151,65 @@ class ComplaintsTest extends TestCase
     }
 
     /** Desk, 2026-10-20: a nameless caller is not "removed"; only a gone source is. */
+    /** Automations 12-01: the "Complaint" job tag needs the job; a call finds it by the customer's phone, a review by its customer. */
+    public function test_a_complaint_finds_the_customers_latest_job_before_it(): void
+    {
+        [$customer, $recent] = $this->inTenant($this->t['org'], function () {
+            $c = \App\Models\Customer::create(['owning_franchise_id' => $this->t['franchise']->id, 'number' => 'C-9', 'name' => 'Dana', 'phone' => '(414) 555-0101']);
+            $job = fn (string $n, $at) => \App\Models\Job::create(['franchise_id' => $this->t['franchise']->id, 'customer_id' => $c->id,
+                'number' => $n, 'title' => 'Sweep', 'status' => 'done', 'currency' => 'USD', 'scheduled_for' => $at]);
+            $job('J-old', now()->subDays(200));
+            $recent = $job('J-recent', now()->subDays(5));
+            $job('J-later', now()->addDays(20));
+
+            return [$c, $recent];
+        });
+        $caller = $this->inTenant($this->t['org'], fn () => Lead::create(['organization_id' => $this->t['org']->id,
+            'company_id' => $this->t['company']->id, 'franchise_id' => $this->t['franchise']->id, 'source' => 'phone',
+            'remote_id' => 'call-9', 'status' => 'NEW', 'received_at' => now(), 'phone' => '+14145550101']));
+        $review = $this->review(1, null, ['customer_id' => $customer->id]);
+        $this->event('lead.call_complaint', $caller);
+        $this->event('review.received', $review);
+
+        $this->intake();
+
+        $lead = Lead::withoutGlobalScopes()->find($caller->id);
+        $this->assertSame([$recent->id, 'complaint'], [$lead->job_id, $lead->job_matched_by]);
+        $this->assertSame($recent->id, Review::withoutGlobalScopes()->find($review->id)->job_id);
+    }
+
+    /** Desk 12-01: the inferred job says so; staff change or unlink it and the Complaint tag moves with it. */
+    public function test_an_inferred_job_is_shown_as_auto_and_relinking_moves_the_tag(): void
+    {
+        [$a, $b] = $this->inTenant($this->t['org'], function () {
+            $c = \App\Models\Customer::create(['owning_franchise_id' => $this->t['franchise']->id, 'number' => 'C-8', 'name' => 'Dana', 'phone' => '4145550102']);
+            $job = fn (string $n) => \App\Models\Job::create(['franchise_id' => $this->t['franchise']->id, 'customer_id' => $c->id,
+                'number' => $n, 'title' => 'Sweep', 'status' => 'done', 'currency' => 'USD', 'scheduled_for' => now()->subDays(3)]);
+
+            return [$job('J-A'), $job('J-B')];
+        });
+        $caller = $this->inTenant($this->t['org'], fn () => Lead::create(['organization_id' => $this->t['org']->id,
+            'company_id' => $this->t['company']->id, 'franchise_id' => $this->t['franchise']->id, 'source' => 'phone',
+            'remote_id' => 'call-8', 'status' => 'NEW', 'received_at' => now(), 'phone' => '+14145550102']));
+        $this->event('lead.call_complaint', $caller);
+        $this->intake();
+        $linked = Lead::withoutGlobalScopes()->find($caller->id)->job_id;
+        $other = $linked === $a->id ? $b : $a;
+        $this->inTenant($this->t['org'], fn () => \App\Models\Job::query()->find($linked)->forceFill(['tags' => ['Complaint']])->save());
+        $id = $this->inTenant($this->t['org'], fn () => \App\Models\Complaint::query()->value('id'));
+
+        $this->signedInAs($this->t['admin'])->getJson("/api/v1/complaints/{$id}")->assertOk()->assertJsonPath('data.job.inferred', true);
+        $this->patchJson("/api/v1/complaints/{$id}", ['job_id' => $other->id])->assertOk()
+            ->assertJsonPath('data.job.id', $other->id)->assertJsonPath('data.job.inferred', false);
+
+        $tags = fn (string $j) => (array) $this->inTenant($this->t['org'], fn () => \App\Models\Job::query()->find($j)->tags);
+        $this->assertSame([], $tags($linked));
+        $this->assertSame(['Complaint'], $tags($other->id));
+
+        $this->patchJson("/api/v1/complaints/{$id}", ['job_id' => null])->assertOk()->assertJsonPath('data.job', null);
+        $this->assertSame([], $tags($other->id));
+    }
+
     public function test_a_nameless_caller_carries_the_number_and_only_a_gone_source_is_missing(): void
     {
         $caller = $this->inTenant($this->t['org'], fn () => Lead::create(['organization_id' => $this->t['org']->id,

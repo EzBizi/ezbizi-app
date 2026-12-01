@@ -5,7 +5,6 @@ namespace App\Support\Dashboard;
 use App\Models\User;
 use App\Support\Dashboard\Glances\AutomationsGlance;
 use App\Support\Dashboard\Glances\BusinessProfileGlance;
-use App\Support\Dashboard\Glances\CompanyGlance;
 use App\Support\Dashboard\Glances\CustomersGlance;
 use App\Support\Dashboard\Glances\EmailGlance;
 use App\Support\Dashboard\Glances\FieldGlance;
@@ -73,8 +72,6 @@ class GlanceRegistry
         'financials',
         // Task Board, on the end (2026-10-13).
         'tasks',
-        // Company (design 175, 2026-11-03).
-        'company',
         // Leaderboard (Trey, 2026-11-25).
         'leaderboard',
     ];
@@ -250,7 +247,6 @@ class GlanceRegistry
         MarketingGlance::class,
         ReportsGlance::class,
         FieldGlance::class,
-        CompanyGlance::class,
         // Financials: the banks connected through Plaid (11-24).
         FinancialsGlance::class,
     ];

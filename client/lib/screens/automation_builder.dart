@@ -23,6 +23,7 @@ import 'automation_steps/step_catalogue.dart';
 import 'automation_steps/step_fit.dart';
 import 'automation_steps/when_picker.dart';
 import 'hr/work_hours_reports_tab.dart';
+import '../widgets/placeholder_text.dart';
 
 /// Building one automation, on the page rather than in a panel (plan §5.5).
 ///
@@ -171,7 +172,7 @@ class _ActionRow {
   final field = TextEditingController();
   final value = TextEditingController();
   final url = TextEditingController();
-  final message = TextEditingController();
+  final message = PlaceholderTextController();
 
   /// "Set to" for a money field, in dollars; [value] holds the cents sent.
   final money = TextEditingController();
@@ -200,8 +201,8 @@ class _ActionRow {
   String whatsAppFrom = '';
   String whatsAppTemplate = '';
   int whatsAppParameters = 0;
-  final List<TextEditingController> whatsAppValues = [];
-  final Map<String, TextEditingController> parameters = {};
+  final List<PlaceholderTextController> whatsAppValues = [];
+  final Map<String, PlaceholderTextController> parameters = {};
   final Set<String> attachedParameters = {};
 
   /// What was picked out of the catalogue — either a generic action type or a
@@ -215,8 +216,8 @@ class _ActionRow {
   /// The picker is open on this card.
   bool picking;
 
-  TextEditingController parameter(String key) =>
-      parameters.putIfAbsent(key, TextEditingController.new);
+  PlaceholderTextController parameter(String key) =>
+      parameters.putIfAbsent(key, PlaceholderTextController.new);
 
   /// The `_` arm below throws, and it is UNREACHABLE — see [canDraw].
   ///
@@ -502,8 +503,8 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
   /// The box that takes `{{ }}` the cursor was last in, for the details beside
   /// the Then step. Checked against the open step's own boxes before use, so a
   /// removed step's controller is never written to.
-  TextEditingController? _activeBox;
-  final Set<TextEditingController> _watchedBoxes = <TextEditingController>{};
+  PlaceholderTextController? _activeBox;
+  final Set<PlaceholderTextController> _watchedBoxes = {};
 
   /// Set while the Then step draws its details beside the editor, which is
   /// when the chips under each box would be the same chips twice.
@@ -752,6 +753,12 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
   List<String> _messageFields = const [];
 
   /// Everything a `{{ }}` box can use: the event's fields, then the extras.
+  /// Filled by ActionRunner::interpolate whether or not an event carried them.
+  static const _runnerFields = [
+    'booking_link', 'offered_slot', 'office_phone', 'price_list',
+    'open_windows', 'missing_info', 'branch',
+  ];
+
   List<String> get _insertableFields => [
     ..._triggerFields,
     for (final field in _messageFields)
@@ -1114,7 +1121,7 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
         row.whatsAppParameters = values.length;
         row.whatsAppValues.addAll([
           for (final v in values)
-            TextEditingController(text: '${v ?? ''}')..addListener(_changed),
+            PlaceholderTextController(text: '${v ?? ''}')..addListener(_changed),
         ]);
       }
 
@@ -4545,7 +4552,7 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
 
   /// The boxes of one step that take `{{ }}`, by the same rule [_actionFields]
   /// uses to draw them.
-  List<TextEditingController> _variableBoxesOf(_ActionRow row) {
+  List<PlaceholderTextController> _variableBoxesOf(_ActionRow row) {
     switch (row.type) {
       case 'update_field' ||
           'webhook' ||
@@ -4572,7 +4579,7 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final boxes = row == null || row.picking
-        ? const <TextEditingController>[]
+        ? const <PlaceholderTextController>[]
         : _variableBoxesOf(row);
     final target = boxes.contains(_activeBox)
         ? _activeBox
@@ -5866,13 +5873,20 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
   /// A field the server sent no example for is one whose record this person
   /// does not reach. It still gets a chip, because the field is real and the
   /// rule will resolve it when it runs; what it cannot have is a preview.
-  Widget _variableTools(TextEditingController controller) {
+  Widget _variableTools(PlaceholderTextController controller) {
     // Remembers which box the cursor is in, for the details beside the step.
     if (_watchedBoxes.add(controller)) {
       controller.addListener(() {
         if (controller.selection.isValid) _activeBox = controller;
       });
     }
+
+    // A name the event does not carry fills in as nothing, so it is flagged;
+    // with no names known yet, nothing is (ponytail: subject attributes the
+    // runner also reads are not listed, add them if one gets flagged wrongly).
+    controller.known = _insertableFields.isEmpty
+        ? null
+        : [for (final f in {..._insertableFields, ..._runnerFields}) '{{$f}}'];
 
     if (_insertableFields.isEmpty) return const SizedBox.shrink();
 
@@ -5926,17 +5940,9 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
   ///
   /// A chip that appended would make writing a sentence around a variable a
   /// retyping exercise, which is how a catalogue ends up unused.
-  void _insertVariable(TextEditingController controller, String field) {
-    final selection = controller.selection;
-    final text = controller.text;
-    final at = selection.isValid ? selection.start : text.length;
-    final end = selection.isValid ? selection.end : text.length;
+  void _insertVariable(PlaceholderTextController controller, String field) =>
+      insertPlaceholder(controller, '{{$field}}');
 
-    controller.value = TextEditingValue(
-      text: text.replaceRange(at, end, '{{$field}}'),
-      selection: TextSelection.collapsed(offset: at + field.length + 4),
-    );
-  }
 
   String _recipientKindOf(_ActionRow row, String value, String kindOf) {
     // A value decides its own kind. Only the empty one has to be remembered,
@@ -6099,7 +6105,7 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
                     ..clear()
                     ..addAll([
                       for (var i = 0; i < row.whatsAppParameters; i++)
-                        TextEditingController()..addListener(_changed),
+                        PlaceholderTextController()..addListener(_changed),
                     ]);
                 }),
         ),

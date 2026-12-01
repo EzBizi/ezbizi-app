@@ -58,6 +58,7 @@ class LeadsRingCentralCalls extends Command
                 // Every account it holds, not the first (Triplex: A1 Chimney's and
                 // EverDoors', desk audit 2026-11-12).
                 $filed = 0;
+                $ran = [];
                 foreach ($log->accounts() as $account) {
                     $log->only($account);
                     if (! $log->configured()) {
@@ -75,9 +76,20 @@ class LeadsRingCentralCalls extends Command
                     // Inbound and outbound (Jose, 2026-10-16: "all calls should show up").
                     // The routine run reads its window fresh: forPeriod keeps past
                     // days cached, and yesterday's last calls are still settling.
-                    $read = (int) $this->option('days') <= 1
-                        ? $log->forDate($start->toIso8601String(), $now->toIso8601String())
-                        : $log->forPeriod($start, $now, outbound: true);
+                    $status = $account ?? 'env';
+                    $ran[] = $status;
+                    // A cooling or refusing account is recorded and passed over;
+                    // it used to throw out of the run and skip every account after it.
+                    try {
+                        $read = (int) $this->option('days') <= 1
+                            ? $log->forDate($start->toIso8601String(), $now->toIso8601String())
+                            : $log->forPeriod($start, $now, outbound: true);
+                    } catch (\RuntimeException $e) {
+                        \App\Support\Leads\RingCentralStatus::record($status, 0, $e->getMessage());
+                        $this->warn("{$organization->name}: {$e->getMessage()}");
+
+                        continue;
+                    }
                     $rows = array_values(array_filter($read, fn (array $c) => self::endedAt($c) <= $ready));
                     // Live calls, which the call log shows as "Accepted": In progress,
                     // re-read when they end. No list: the last three hours wait for
@@ -96,13 +108,17 @@ class LeadsRingCentralCalls extends Command
                     // ends (measured 2026-11-18: 9 of 10 listed had stopped growing),
                     // which held every missed call "In progress" for a pass or two.
                     // Live: listed AND its length still reaching now (or no length yet).
-                    $rows = array_map(fn (array $c) => $c + ['live' => isset($live[(string) $c['id']]) && ((int) ($c['duration'] ?? 0) === 0 || self::endedAt($c) >= $now->subSeconds(20))], $rows);
+                    // `listed` holds a missed-call text back until the call is off the list (desk, 11-30).
+                    $rows = array_map(fn (array $c) => $c + ['listed' => isset($live[(string) $c['id']]), 'live' => isset($live[(string) $c['id']]) && ((int) ($c['duration'] ?? 0) === 0 || self::endedAt($c) >= $now->subSeconds(20))], $rows);
 
-                    $filed += $calls->file($rows, $log->numberNames(), $company);
+                    $new = $calls->file($rows, $log->numberNames(), $company);
+                    $filed += $new;
+                    \App\Support\Leads\RingCentralStatus::record($status, $new, null);
                     // New or existing, from evidence rather than the key pressed (2026-10-16).
                     app(\App\Support\Leads\CallTypeCorrections::class)->decide($rows);
                 }
                 $log->only(null);
+                \App\Support\Leads\RingCentralStatus::alertQuiet($organization->getKey(), $ran, collect($ran)->mapWithKeys(fn ($a) => [$a => \App\Http\Controllers\Api\LeadPhoneLinesController::accountName($a === 'env' ? null : $connections->firstWhere('id', $a))])->all());
                 $withdrawn = $calls->withdrawDuplicates($now->subDays(2));
                 $words = $calls->fillTranscripts();
 

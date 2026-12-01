@@ -24,10 +24,45 @@ class DialedLines
 
     public function __construct(private readonly RingCentralCallLog $calls) {}
 
-    /** @return array<string, string> number => line name, empty when the phone system cannot be read */
+    /** @return array<string, string> number => line name, from every account the reader can see */
     public function names(): array
     {
-        return $this->calls->configured() ? $this->calls->numberNames() : [];
+        $names = [];
+        $this->eachAccount(function () use (&$names) {
+            $names += $this->calls->numberNames();
+        });
+
+        return $names;
+    }
+
+    /**
+     * Runs $read once per RingCentral account the reader can see. Each account is
+     * its own company's (EverDoors has its own, Jose 11-30: reading only the first
+     * left its jobs with no line). Returns whether every one was read.
+     */
+    private function eachAccount(callable $read): bool
+    {
+        $any = false;
+        $failed = false;
+        try {
+            foreach ($this->calls->accounts() as $account) {
+                $this->calls->only($account);
+                if (! $this->calls->configured()) {
+                    continue;
+                }
+                try {
+                    $read();
+                    $any = true;
+                } catch (Throwable $e) {
+                    report($e);
+                    $failed = true;
+                }
+            }
+        } finally {
+            $this->calls->only(null);
+        }
+
+        return $any && ! $failed;
     }
 
     /**
@@ -51,20 +86,20 @@ class DialedLines
             }
         }
 
-        if (! $this->calls->configured()) {
-            return [$byJob, false];
-        }
-        try {
-            // A day further back: a branch's Workiz clock can run behind the organization's.
-            $log = $this->calls->forPeriod($from->setTimezone($zone)->subDays(self::CALL_DAYS + 1), CarbonImmutable::now($zone));
-        } catch (Throwable $e) {
-            report($e);
-
-            return [$byJob, false];
-        }
+        $log = [];
+        $unread = [];
+        // A day further back: a branch's Workiz clock can run behind the organization's.
+        // A day the account cannot be read (cooling after a 429) is left out, not the whole
+        // account: today's refusal left A-1's 1,133 jobs of the week with no line (desk 12-01).
+        $read = $this->eachAccount(function () use (&$log, &$unread, $from, $zone) {
+            $log = [...$log, ...$this->calls->forPeriod($from->setTimezone($zone)->subDays(self::CALL_DAYS + 1), CarbonImmutable::now($zone), false, $unread)];
+        }) && $unread === [];
+        // Newest first across the accounts, as lastCallIn reads it.
+        usort($log, fn (array $a, array $b) => strtotime((string) ($b['started_at'] ?? '')) <=> strtotime((string) ($a['started_at'] ?? '')));
 
         // A Workiz call tied to the job wins; else the client's last call in before it.
-        return [$byJob + self::lastCallIn($log, $jobs, $zone), true];
+        // An account that could not be read says so (false), but the others' lines still show.
+        return [$byJob + self::lastCallIn($log, $jobs, $zone), $read];
     }
 
     /**

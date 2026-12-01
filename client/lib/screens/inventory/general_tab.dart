@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/deep_links.dart';
+
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../widgets/async_body.dart';
@@ -22,10 +24,15 @@ class InventoryGeneral extends StatefulWidget {
     required this.api,
     required this.visible,
     required this.onOpen,
+    this.showFleet = false,
   });
 
   final ApiClient api;
   final bool visible;
+
+  /// The caller holds Fleet's register: draw the Fleet row (design 218: one
+  /// dashboard, Fleet's own General retired).
+  final bool showFleet;
 
   /// A server link such as `stock?low_items=1` or `orders`.
   final ValueChanged<String> onOpen;
@@ -38,6 +45,7 @@ class _InventoryGeneralState extends State<InventoryGeneral> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _data;
+  Map<String, dynamic>? _fleet;
   String _period = 'month';
   int _request = 0;
 
@@ -66,17 +74,89 @@ class _InventoryGeneralState extends State<InventoryGeneral> {
     final response = await widget.api.get('/inventory/summary', {
       'period': _period,
     });
+    final fleet = widget.showFleet
+        ? await widget.api.get('/vehicles/summary')
+        : null;
 
     if (!mounted || request != _request) return;
 
     setState(() {
       _loading = false;
+      _fleet = fleet != null && fleet.ok ? fleet.body : null;
       if (response.ok) {
         _data = response.body;
       } else {
         _error = response.message;
       }
     });
+  }
+
+  /// Inventory › General's Fleet row: vans assigned, service due, insurance
+  /// or registration expiring. Equal tiles; each opens Inventory › Fleet.
+  Widget? _fleetRow(BuildContext context, bool narrow) {
+    final fleet = _fleet;
+    if (fleet == null) return null;
+    final health = (fleet['health'] as Map?) ?? const {};
+    if (health['empty'] == true) return null;
+    int count(String key) {
+      for (final w in fleet['warnings'] as List? ?? const []) {
+        if (w is Map && w['key'] == key) {
+          return (w['count'] as num?)?.toInt() ?? 0;
+        }
+      }
+      return 0;
+    }
+
+    final vehicles = (health['vehicles'] as num?)?.toInt() ?? 0;
+    final unassigned = (health['unassigned'] as num?)?.toInt() ?? 0;
+    final registration = [
+      for (final d in fleet['dates'] as List? ?? const [])
+        if (d is Map && d['kind'] == 'registration' && d['overdue'] != true) d,
+    ].length;
+    final expiring = count('insurance_expiring') + registration;
+    final service = count('service_due_soon') + count('service_overdue');
+
+    return OverviewSection(
+      key: const ValueKey('inventory-general-fleet'),
+      title: 'Fleet',
+      child: inventoryTiles(
+        context,
+        prefix: 'inventory-general-fleet',
+        twoByTwo: narrow,
+        picked: null,
+        // A figure opens the rows it counts (UI/UX review of b2b48087f).
+        onPick: (key) {
+          DeepLinks.fleetTarget.value = switch (key) {
+            'assigned' => 'assignments',
+            'service' => 'service',
+            _ => 'vehicles:insurance_expiring',
+          };
+          DeepLinks.childTab.value = 'fleet_management';
+        },
+        tiles: [
+          InventoryTile(
+            key: 'assigned',
+            label: 'Vans assigned',
+            value: '${vehicles - unassigned}',
+            note: 'of $vehicles',
+          ),
+          InventoryTile(
+            key: 'service',
+            label: 'Service due',
+            value: '$service',
+            note: 'overdue or within 30 days',
+            tone: service > 0 ? Tone.caution : null,
+          ),
+          InventoryTile(
+            key: 'expiring',
+            label: 'Papers expiring',
+            value: '$expiring',
+            note: 'insurance or registration',
+            tone: expiring > 0 ? Tone.caution : null,
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -160,10 +240,12 @@ class _InventoryGeneralState extends State<InventoryGeneral> {
     return LayoutBuilder(
       builder: (context, box) {
         if (box.maxWidth < _twoColumns) {
+          final fleetRow = _fleetRow(context, true);
           return ListView(
             key: const Key('inventory-general-one-column'),
             padding: const EdgeInsets.all(16),
             children: [
+              if (fleetRow != null) ...[fleetRow, const SizedBox(height: 16)],
               status,
               const SizedBox(height: 16),
               attention(narrow: true),
@@ -185,6 +267,10 @@ class _InventoryGeneralState extends State<InventoryGeneral> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (_fleetRow(context, false) case final row?) ...[
+              row,
+              const SizedBox(height: 16),
+            ],
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -2,6 +2,7 @@ import '../widgets/module_page_header.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/deep_links.dart';
 import '../core/live_changes.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -9,7 +10,7 @@ import '../widgets/async_body.dart';
 import '../widgets/refused.dart';
 import '../widgets/tab_bar_like.dart';
 import 'fleet/add_vehicle_pane.dart';
-import 'fleet/fleet_general.dart';
+import 'fleet/fleet_lists.dart';
 import 'fleet/vehicle_list.dart';
 import 'fleet/vehicle_pane.dart';
 
@@ -69,10 +70,11 @@ class _FleetScreenState extends State<FleetScreen> {
   String? _place;
   List<Map<String, dynamic>> _places = const [];
 
-  /// 0 General, 1 Vehicles.
+  /// Index into the granted pills (Vehicles first).
   int _tab = 0;
 
   bool _adding = false;
+  bool _logService = false;
   String? _selectedId;
   Map<String, dynamic>? _open;
 
@@ -80,6 +82,8 @@ class _FleetScreenState extends State<FleetScreen> {
   void initState() {
     super.initState();
     _load();
+    DeepLinks.fleetTarget.addListener(_takeTarget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeTarget());
     // A van assigned, serviced or insured elsewhere: page one re-read
     // quietly (scroll, filters and the open vehicle kept).
     _live = LiveChanges.of(widget.api).subscribe({'vehicles'}, (_) {
@@ -89,8 +93,32 @@ class _FleetScreenState extends State<FleetScreen> {
 
   LiveSubscription? _live;
 
+  /// The pills in the order build() draws them, for [_takeTarget].
+  List<String> _pillKeys = const [];
+
+  /// A figure on Inventory › General asked for a pill (and a filter).
+  void _takeTarget() {
+    final target = DeepLinks.fleetTarget.value;
+    if (target == null || !mounted) return;
+    final pill = target.split(':').first;
+    final at = _pillKeys.indexOf(pill);
+    if (at == -1) return;
+    DeepLinks.fleetTarget.value = null;
+    setState(() {
+      _tab = at;
+      if (target == 'vehicles:insurance_expiring') {
+        _search.clear();
+        _statuses.clear();
+        _owned = _rented = _unassigned = _dueSoon = _uninsured = false;
+        _insuranceExpiring = true;
+      }
+    });
+    if (target == 'vehicles:insurance_expiring') _load();
+  }
+
   @override
   void dispose() {
+    DeepLinks.fleetTarget.removeListener(_takeTarget);
     _live?.cancel();
     _search.dispose();
     super.dispose();
@@ -169,29 +197,10 @@ class _FleetScreenState extends State<FleetScreen> {
 
   void _clearPane() => setState(() {
     _adding = false;
+    _logService = false;
     _selectedId = null;
     _open = null;
   });
-
-  /// Vehicles, filtered the way a General link says: `status=in_shop`,
-  /// `ownership=rented`, `unassigned=1`, `due_soon=1`, or '' for all of them.
-  void _openLink(String link) {
-    final query = Uri.splitQueryString(link);
-    setState(() {
-      _search.clear();
-      _statuses
-        ..clear()
-        ..addAll((query['status'] ?? '').split(',').where((s) => s.isNotEmpty));
-      _owned = query['ownership'] == 'owned';
-      _rented = query['ownership'] == 'rented';
-      _unassigned = query['unassigned'] == '1';
-      _dueSoon = query['due_soon'] == '1';
-      _uninsured = query['uninsured'] == '1';
-      _insuranceExpiring = query['insurance_expiring'] == '1';
-      _tab = 1;
-    });
-    _load();
-  }
 
   void _add() => setState(() {
     _tab = 1;
@@ -226,23 +235,64 @@ class _FleetScreenState extends State<FleetScreen> {
   @override
   Widget build(BuildContext context) {
     final me = widget.session.me!;
-    final canCreate = me.can('fleet_management.create');
-    final general = me.permissions.contains('fleet_management.general.view');
     final vehicles = me.permissions.contains('fleet_management.vehicles.view');
+    final assignments = me.permissions.contains(
+      'fleet_management.assignments.view',
+    );
+    final service = me.permissions.contains('fleet_management.service.view');
 
-    // One tab granted: that tab is the whole screen, no strip to choose from.
-    if (!general && !vehicles) {
+    // Inventory › Fleet (design 218, Jose approved 2026-12-02): Vehicles ·
+    // Assignments · Service, each on its own grant. Fleet's General retired.
+    final pills = <(String, IconData, Widget Function(bool))>[
+      if (vehicles)
+        (
+          'Vehicles',
+          Icons.local_shipping_outlined,
+          (bool active) =>
+              ModuleActionGate(active: active, child: _register(context)),
+        ),
+      if (assignments)
+        (
+          'Assignments',
+          Icons.key_outlined,
+          (bool _) => FleetWideList.assignments(
+            api: widget.api,
+            session: widget.session,
+            onOpenVehicle: _openFromList,
+          ),
+        ),
+      if (service)
+        (
+          'Service',
+          Icons.build_outlined,
+          (bool _) => FleetWideList.service(
+            api: widget.api,
+            session: widget.session,
+            onOpenVehicle: _openFromList,
+            onLogService: me.can('fleet_management.edit')
+                ? (v) => _openFromList(v, logService: true)
+                : null,
+          ),
+        ),
+    ];
+
+    _pillKeys = [
+      if (vehicles) 'vehicles',
+      if (assignments) 'assignments',
+      if (service) 'service',
+    ];
+
+    if (pills.isEmpty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text(
-            'No Fleet Management tabs have been granted to your role.',
-          ),
+          child: Text('No Fleet tabs have been granted to your role.'),
         ),
       );
     }
-    if (!general) return _register(context);
+    if (pills.length == 1) return pills.first.$3(true);
 
+    final selected = _tab.clamp(0, pills.length - 1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -250,35 +300,34 @@ class _FleetScreenState extends State<FleetScreen> {
           color: Theme.of(context).colorScheme.surface,
           child: TabBarLike(
             key: const ValueKey('tour-fleet_management-tabs'),
-            labels: [
-              ('General', Icons.dashboard_outlined),
-              if (vehicles) ('Vehicles', Icons.local_shipping_outlined),
-            ],
-            selected: vehicles ? _tab : 0,
+            labels: [for (final p in pills) (p.$1, p.$2)],
+            selected: selected,
             onSelected: (tab) => setState(() => _tab = tab),
           ),
         ),
         const Divider(height: 1),
         Expanded(
           child: IndexedStack(
-            index: vehicles ? _tab : 0,
+            index: selected,
             children: [
-              FleetGeneral(
-                api: widget.api,
-                visible: _tab == 0 || !vehicles,
-                // Without Vehicles there is no list for a figure to open.
-                onOpen: vehicles ? _openLink : (_) {},
-                canAdd: canCreate && vehicles,
-                onAdd: _add,
-              ),
-              if (vehicles)
-                ModuleActionGate(active: _tab == 1, child: _register(context)),
+              for (var i = 0; i < pills.length; i++) pills[i].$3(i == selected),
             ],
           ),
         ),
       ],
     );
   }
+
+  /// A row in Assignments or Service: its vehicle, open in the register.
+  /// [logService]: Service's "Log service", the form already open.
+  void _openFromList(Map<String, dynamic> vehicle, {bool logService = false}) =>
+      setState(() {
+        _tab = 0;
+        _logService = logService;
+        _adding = false;
+        _selectedId = vehicle['id'] as String?;
+        _open = vehicle;
+      });
 
   Widget _register(BuildContext context) {
     final me = widget.session.me!;
@@ -449,6 +498,7 @@ class _FleetScreenState extends State<FleetScreen> {
       session: widget.session,
       vehicle: vehicle,
       showBack: showBack,
+      logService: _logService,
       onBack: _clearPane,
       onChanged: (updated) {
         setState(() {

@@ -114,12 +114,9 @@ const List<({String label, List<String> keys})> sidebarGroups = [
   ),
   (
     label: 'Operations',
-    keys: ['services', 'inventory', 'fleet_management', 'tasks', 'company'],
+    keys: ['services', 'inventory', 'tasks'],
   ),
-  (
-    label: 'People',
-    keys: ['hr', 'work_hours', 'training', 'guidelines', 'leaderboard'],
-  ),
+  (label: 'People', keys: ['hr', 'work_hours', 'training', 'leaderboard']),
   (
     label: 'System',
     keys: [

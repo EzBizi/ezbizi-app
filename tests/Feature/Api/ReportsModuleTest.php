@@ -30,7 +30,14 @@ class ReportsModuleTest extends TestCase
         $registry = app(ModuleRegistry::class);
 
         $this->assertSame(
-            ['ads_performance', 'profit_loss'],
+            'financials',
+            $registry->get('profit_loss')?->parent,
+            'Profit & Loss is drawn inside Financials since design 218.',
+        );
+
+        $this->assertSame(
+            // Profit & Loss moved to Financials (design 218, 2026-12-01).
+            ['ads_performance'],
             array_map(fn ($m) => $m->key, $registry->childrenOf(self::MODULE)),
             'Registry order is the tab order, so this is the order of the strip.',
         );

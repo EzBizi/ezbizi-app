@@ -3476,7 +3476,12 @@ class _SentTarget {
     this.ctaType,
     this.ctaUrl,
     this.connectionStatus,
+    this.linkReason,
   });
+
+  /// Why there is no "View on" link ("Not published yet", "Failed",
+  /// "… didn't return a link"); null when there is one.
+  final String? linkReason;
 
   /// The company the account posts for, the button it carries, and whether
   /// its connection still works (stage B).
@@ -3526,6 +3531,7 @@ class _SentTarget {
       ctaType: json['cta_type'] as String?,
       ctaUrl: json['cta_url'] as String?,
       connectionStatus: json['connection_status'] as String?,
+      linkReason: json['link_reason'] as String?,
     );
   }
 }
@@ -4727,8 +4733,27 @@ class _TargetLine extends StatelessWidget {
                       Uri.parse(url),
                       mode: LaunchMode.externalApplication,
                     ),
+                    key: ValueKey('social-target-view-${target.id}'),
                     icon: const Icon(Icons.open_in_new, size: 16),
                     label: Text('View on $network'),
+                  )
+                // Not yet out: the drawer above is EzBizi's preview of it.
+                // Otherwise the short reason there is nothing to open. A
+                // failure, a deletion or a drafts post already says so above.
+                else if (target.linkReason != null &&
+                    !const {
+                      'failed',
+                      'removed',
+                      'disapproved',
+                    }.contains(target.status) &&
+                    target.statusLabel == null &&
+                    drafts == null)
+                  Text(
+                    target.linkReason == 'Not published yet'
+                        ? 'Not published yet. The preview here is what will post.'
+                        : target.linkReason!,
+                    key: ValueKey('social-target-nolink-${target.id}'),
+                    style: theme.textTheme.bodySmall,
                   ),
                 if (target.status == 'failed' &&
                     target.id != null &&

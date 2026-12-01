@@ -583,7 +583,9 @@ class ModuleServiceProvider extends ServiceProvider
                 // `delete`, 2026-10-20 (Jose: "we are missing full deletion"):
                 // erasing a person for good, apart from deactivating them. New,
                 // so held by no role until ticked; administrators by identity.
-                actions: ['view', 'create', 'edit', 'security.reset', 'pay.view', 'pay.edit', 'delete'],
+                // payroll.view stays HR's (it reads /hr/payroll); its tab is drawn
+                // in Work Hours › Payroll › People & rates since design 218.
+                actions: ['view', 'create', 'edit', 'security.reset', 'pay.view', 'pay.edit', 'delete', 'payroll.view'],
                 actionLabels: [
                     'pay.view' => 'See pay rates',
                     'pay.edit' => 'Change pay rates',
@@ -620,25 +622,31 @@ class ModuleServiceProvider extends ServiceProvider
                  * nobody notices until they are locked out of their own work.
                  */
                 tabs: [
+                    // My Info (design 218, Jose 2026-12-01): everyone's own record.
+                    // Every role holds it (2026_12_01_190000).
+                    new TabDefinition('my_info', 'My Info'),
                     new TabDefinition('dashboard', 'Dashboard'),
                     // Work Hours and Paid time off moved to the `work_hours`
                     // module on 2026-09-24 (Jose: "separate it from human
                     // resources and make a new main tab called Work Hours").
-                    // Order is Mia's, 2026-10-02: Records, Contracts,
-                    // Invitations, Onboarding.
-                    new TabDefinition('records', 'Records'),
-                    new TabDefinition('contracts', 'Contracts'),
-                    new TabDefinition('invitations', 'Invitations'),
-                    new TabDefinition('onboarding', 'Onboarding'),
-                    // Jose, 2026-10-22: everyone with salary, W-4, dates, role
-                    // and contract in one table. New, so held by no role until
-                    // ticked; administrators by identity.
-                    new TabDefinition('payroll', 'Payroll'),
+                    // Design 217 (2026-12-01): grouped by the stage of
+                    // somebody's employment, replacing Mia's 2026-10-02 order.
+                    new TabDefinition('records', 'Directory', within: 'People'),
+                    // Who reports to whom (design 219 option A, Jose 2026-12-01),
+                    // Company › Ownership's replacement.
+                    new TabDefinition('org_chart', 'Org chart', within: 'People'),
                     // Recruiting (design 201; Shoval, 2026-11-20): applicants,
-                    // interviews and spend. Its own tab grant, as every HR tab
-                    // (hr.view alone opens no tab); writes are hr.edit. New,
-                    // so held by no role until ticked; administrators hold it.
-                    new TabDefinition('recruiting', 'Recruiting'),
+                    // interviews and spend. Held by no role until ticked;
+                    // administrators hold it.
+                    new TabDefinition('recruiting', 'Candidates', within: 'Hiring'),
+                    new TabDefinition('invitations', 'Invitations', within: 'Hiring'),
+                    new TabDefinition('onboarding', 'Joining', within: 'Onboarding'),
+                    // The onboarding and offboarding lists (BambooHR #1, Jose
+                    // 2026-11-30); granted to every role holding Onboarding by
+                    // 2026_12_01_160000.
+                    new TabDefinition('task_lists', 'Task lists', within: 'Onboarding'),
+                    // Documents and Pay & benefits once their second pane ships.
+                    new TabDefinition('contracts', 'Contracts'),
                 ],
                 triggers: [
                     /*
@@ -759,6 +767,69 @@ class ModuleServiceProvider extends ServiceProvider
                         description: 'Every signature the contract asks for has been given and '
                             .'the paperwork is finished. This is the one a payroll or IT handover '
                             .'should hang off, rather than the account being created.',
+                    ),
+                    // Onboarding and offboarding task lists (BambooHR review #1, 2026-11-30).
+                    new TriggerDefinition(
+                        key: 'hr_task.assigned',
+                        subjects: [\App\Models\HrTask::class],
+                        label: 'HR task assigned',
+                        description: 'An onboarding or offboarding step was given to somebody. It carries '
+                            .'the step, who it is about, who must do it and when it is due.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr_task.overdue',
+                        subjects: [\App\Models\HrTask::class],
+                        label: 'HR task overdue',
+                        description: 'An onboarding or offboarding step passed its due date without '
+                            .'being ticked. Raised once per due date by the daily check.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr_task.completed',
+                        subjects: [\App\Models\HrTask::class],
+                        label: 'HR task completed',
+                        description: 'Somebody ticked an onboarding or offboarding step as done.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'onboarding.tasks_complete',
+                        subjects: [\App\Models\User::class],
+                        label: 'Onboarding tasks all done',
+                        description: 'The last open step of a new hire\'s onboarding list was ticked.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'offboarding.tasks_complete',
+                        subjects: [\App\Models\User::class],
+                        label: 'Offboarding tasks all done',
+                        description: 'The last open step of a leaver\'s offboarding list was ticked: '
+                            .'keys, cards and equipment are back.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr.document_expiring',
+                        subjects: [\App\Models\User::class],
+                        label: 'Document expiring',
+                        description: 'A certification, licence or other dated document of an employee is '
+                            .'days_before days from expiring (the days are an HR setting; 0 is the day itself). '
+                            .'Carries person_name, document and expires_on.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr_change.requested',
+                        subjects: [\App\Models\User::class],
+                        label: 'Change requested',
+                        description: 'Somebody asked to change their own address, legal name, bank account, '
+                            .'emergency contact or something else. Carries the kind and who must approve it.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'hr_change.decided',
+                        subjects: [\App\Models\User::class],
+                        label: 'Change approved or refused',
+                        description: 'A change somebody asked for was approved (and written on their record) or refused.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'person.employment_ending',
+                        subjects: [\App\Models\User::class],
+                        label: 'Employment ending',
+                        description: 'Somebody was given a last day: carries the day, how they leave '
+                            .'(resigned, let go, contract ended), the reason, whether they may be rehired, '
+                            .'and how many items they still hold. Access stops on the last day.',
                     ),
                     new TriggerDefinition(
                         key: 'onboarding.amended',
@@ -889,6 +960,8 @@ class ModuleServiceProvider extends ServiceProvider
                 // holds it by holding every permission; nobody else is given it.
                 actions: ['view', 'all', 'manage', 'pto.edit', 'approve', 'pto.request', 'payroll', 'own_schedule'],
                 actionRequires: [
+                    // HR's payroll table, read with HR's grant.
+                    'people_rates.view' => ['hr.payroll.view'],
                     'all' => ['work_hours.general.view'],
                     'manage' => ['work_hours.all'],
                     'approve' => ['work_hours.all'],
@@ -918,7 +991,10 @@ class ModuleServiceProvider extends ServiceProvider
                     // Payroll (design 198, 2026-11-19): the week's pay, approved
                     // per person. Its grant is the `payroll` action itself, the
                     // same gate as every payroll endpoint.
-                    new TabDefinition('payroll', 'Payroll', action: 'payroll'),
+                    // One Payroll (design 218, Jose 2026-12-01): the weekly run and
+                    // HR's people-and-rates table, as two pills.
+                    new TabDefinition('payroll', 'Weekly run', action: 'payroll', within: 'Payroll'),
+                    new TabDefinition('people_rates', 'People & rates', within: 'Payroll'),
                     // Registry order is the roles editor's order: keep it the
                     // screen's (work_hours_screen.dart).
                     new TabDefinition('settings', 'Settings'),
@@ -979,6 +1055,8 @@ class ModuleServiceProvider extends ServiceProvider
                     // The staff line's menu for each role (Jose, 2026-10-13: "One
                     // number, menu by role"; UI queue 88).
                     new TabDefinition('staff_bot', 'Staff bot'),
+                    // Ask EzBizi (Jose, 2026-12-01): chat about the app, filed as a Suggestion.
+                    new TabDefinition('ask', 'Ask EzBizi'),
                     new TabDefinition('settings', 'Settings'),
                 ],
                 auditActionPrefixes: ['assistant_entry', 'assistant_part', 'assistant_manual', 'assistant_answer', 'whatsapp_group', 'staff_bot', 'telegram_link'],
@@ -988,28 +1066,6 @@ class ModuleServiceProvider extends ServiceProvider
                     .'conversations it answers are WhatsApp messages, which already raise WhatsApp '
                     .'events. When the AI tab starts answering in its own words, "a question it '
                     .'could not answer" is the trigger to add here.',
-            ),
-
-            /*
-             * Guidelines - Jose, 2026-10-14: "a company can create cards, or
-             * situations, then users can click on those cards and get step by
-             * step guides ... with a search bar ... and the settings tab to
-             * create them ... colors and images as well".
-             */
-            new ModuleDefinition(
-                key: 'guidelines',
-                label: 'Guidelines',
-                actions: ['view', 'manage'],
-                actionLabels: ['manage' => 'Create and edit guidelines'],
-                actionRequires: ['settings.view' => ['guidelines.manage']],
-                tabs: [
-                    new TabDefinition('guidelines', 'Guidelines'),
-                    new TabDefinition('settings', 'Settings'),
-                ],
-                auditActionPrefixes: ['guideline'],
-                automationExemptBecause: 'Guidelines are reference material an administrator '
-                    .'writes, like the AI Assistance Library: editing a card is not something that '
-                    .'happened to the business, and a rule firing on it would act on a reworded step.',
             ),
 
             new ModuleDefinition(
@@ -1455,6 +1511,13 @@ class ModuleServiceProvider extends ServiceProvider
                             .'example after 30 days with nothing paid.',
                     ),
                     new TriggerDefinition(
+                        key: 'job.joined_project_board',
+                        label: 'Joined Project Management',
+                        description: 'A deposit tag put the job on the Project Management board (Jose, '
+                            .'2026-11-23). Fires once per job, within 15 minutes of the tag; '
+                            .'use it to send the project manager\'s intro text.',
+                    ),
+                    new TriggerDefinition(
                         key: 'job.completed',
                         label: 'Completed',
                         description: 'A job reached one of the statuses your organization counts '
@@ -1576,12 +1639,15 @@ class ModuleServiceProvider extends ServiceProvider
                     new TabDefinition('dashboard', 'Dashboard', action: 'view'),
                     // The clients' texts, one thread per job (Jose, 2026-11-17).
                     new TabDefinition('inbox', 'Inbox', action: 'view'),
-                    new TabDefinition('unscheduled', 'Unscheduled', action: 'view'),
-                    new TabDefinition('ready_to_schedule', 'Ready to Schedule', action: 'view'),
-                    new TabDefinition('scheduled', 'Scheduled', action: 'view'),
-                    new TabDefinition('in_progress', 'In Progress', action: 'view'),
-                    new TabDefinition('done_waiting_payment', 'Done Waiting Payment', action: 'view'),
-                    new TabDefinition('complete', 'Complete', action: 'view'),
+                    // Each team's open jobs, listed and on a field map (Jose + Shoval, 2026-11-23).
+                    new TabDefinition('teams', 'Repair teams', action: 'view'),
+                    // One Board, the six stages as pills (design 218, Jose 2026-12-01).
+                    new TabDefinition('unscheduled', 'Unscheduled', action: 'view', within: 'Board'),
+                    new TabDefinition('ready_to_schedule', 'Ready to Schedule', action: 'view', within: 'Board'),
+                    new TabDefinition('scheduled', 'Scheduled', action: 'view', within: 'Board'),
+                    new TabDefinition('in_progress', 'In Progress', action: 'view', within: 'Board'),
+                    new TabDefinition('done_waiting_payment', 'Done Waiting Payment', action: 'view', within: 'Board'),
+                    new TabDefinition('complete', 'Complete', action: 'view', within: 'Board'),
                     // Its own grant since the roles audit (2026-11-24): it was
                     // drawn on Organization settings › Edit, which the editor
                     // never said. Roles holding both were granted it.
@@ -2475,130 +2541,6 @@ class ModuleServiceProvider extends ServiceProvider
                 ],
             ),
 
-            /*
-             * Fleet Management — vehicles (owned or rented), keys, insurance,
-             * service, and money. The tab is one list with filters; ledgers hang
-             * off the vehicle rather than becoming destinations of their own.
-             *
-             * Extra actions beyond CRUD:
-             *   assign     — hand keys over / take them back
-             *   financials — see and change amounts and payments
-             *
-             * Service visits travel with `edit`. Amounts never travel with it.
-             *
-             * insurance_expiring / service_due stay unraised — no sweep in this
-             * plan. ModuleRegistryTest holds that claim to the source.
-             */
-            new ModuleDefinition(
-                key: 'fleet_management',
-                label: 'Fleet Management',
-                auditExemptBecause: 'NOT AUDITED. A create, edit or delete here leaves no '
-                    .'audit_events row, so there is no record of who changed what or when. '
-                    .'This states a defect, not a decision, and it is not permission to stay '
-                    .'this way — see TODO #35 for how to close it and delete this line.',
-                actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'assign', 'financials'],
-                // General is the module's dashboard (Mia, 2026-10-02), opened
-                // first; Vehicles is the register. Granted to every role that
-                // held Fleet by 2026_10_02_300000_grant_general_tabs.
-                tabs: [
-                    new TabDefinition('general', 'General'),
-                    new TabDefinition('vehicles', 'Vehicles'),
-                ],
-                actionLabels: [
-                    'assign' => 'Hand over vehicles and keys',
-                    'financials' => 'See vehicle costs (payments, insurance)',
-                ],
-                subject: new AutomationSubject(Vehicle::class, 'Vehicle'),
-                triggers: [
-                    new TriggerDefinition(
-                        key: 'vehicle.created',
-                        label: 'Vehicle added',
-                        description: 'A vehicle was added to the fleet.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.updated',
-                        label: 'Vehicle updated',
-                        description: 'Identity, franchise, odometer or next-due was saved. A '
-                            .'change of status, assignment, or a ledger does NOT raise this — '
-                            .'those have their own events.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.status_changed',
-                        label: 'Status changed',
-                        description: 'A vehicle moved from one status to another. It carries '
-                            .'the old status as well as the new one.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.assigned',
-                        label: 'Keys handed over',
-                        description: 'Somebody was given the keys to a vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.unassigned',
-                        label: 'Keys taken back',
-                        description: 'The open assignment ended and nobody holds the keys.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.ownership_started',
-                        label: 'Ownership period started',
-                        description: 'A new owned or rented period opened on the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.insurance_started',
-                        label: 'Insurance policy started',
-                        description: 'A new insurance policy period opened on the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.service_logged',
-                        label: 'Service logged',
-                        description: 'A service visit was saved against the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.payment_recorded',
-                        label: 'Payment recorded',
-                        description: 'A payment was recorded against the vehicle.',
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.insurance_expiring',
-                        label: 'Insurance expiring',
-                        description: 'An open policy expires inside thirty days. No sweep '
-                            .'raises this yet.',
-                        isRaised: false,
-                    ),
-                    new TriggerDefinition(
-                        key: 'vehicle.service_due',
-                        label: 'Service due',
-                        description: 'Next-due date or mileage was crossed. No sweep raises '
-                            .'this yet.',
-                        isRaised: false,
-                    ),
-                ],
-                automationActions: [
-                    new ActionDefinition(
-                        key: 'vehicle.assign_to_user',
-                        label: 'Assign it to somebody',
-                        description: 'Hands the keys to a person who works in the vehicle’s '
-                            .'company.',
-                    ),
-                    new ActionDefinition(
-                        key: 'vehicle.unassign',
-                        label: 'Take the keys back',
-                        description: 'Ends the open assignment so nobody holds the keys.',
-                    ),
-                    new ActionDefinition(
-                        key: 'vehicle.change_status',
-                        label: 'Change the status',
-                        description: 'Moves a vehicle to a different status. Sold and returned '
-                            .'close the open ownership period, the same way a person saving would.',
-                    ),
-                    new ActionDefinition(
-                        key: 'vehicle.update_field',
-                        label: 'Update a field',
-                        description: 'Sets one non-money field on the vehicle that triggered '
-                            .'the rule: plate, colour, odometer, or next-due.',
-                    ),
-                ],
-            ),
 
             /*
              * Task Board (Jose, 2026-10-13, UI queue 80) — one board for every
@@ -2667,7 +2609,8 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'financial_results',
-                label: 'Lead source results',
+                // "Results" (design 218, Jose 2026-12-01).
+                label: 'Results',
                 parent: 'financials',
                 sidebar: false,
                 actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'approve'],
@@ -2741,27 +2684,10 @@ class ModuleServiceProvider extends ServiceProvider
                 ],
             ),
 
-            // Design 175 (Jose 2026-11-03, "as you recommend with everything"):
-            // who owns what, the main flow's step owners, and each branch's KPIs
-            // on one screen. It reads HR's ownership and Reports' figures and
-            // keeps nothing of its own; editing rides on hr.edit server-side.
-            new ModuleDefinition(
-                key: 'company',
-                label: 'Company',
-                actions: ['view', 'edit'],
-                actionLabels: ['edit' => 'Change ownership, processes and KPIs'],
-                // The processes and KPIs are saved on HR records.
-                // KPIs are the Performance report's numbers and goals, read from
-                // Reports (roles audit 2026-11-24).
-                actionRequires: ['edit' => ['hr.edit'], 'kpis.view' => ['reports.experimental.view']],
-                tabs: [
-                    new TabDefinition('ownership', 'Ownership'),
-                    new TabDefinition('processes', 'Processes'),
-                    new TabDefinition('kpis', 'KPIs'),
-                ],
-                automationExemptBecause: 'Company only reads what HR and Reports already record; '
-                    .'there is no event here that another module does not raise first.',
-            ),
+            // Company (design 175) retired 2026-12-01 (Jose: "get rid of the
+            // company tab as well"): its Ownership is HR › People › Org chart
+            // (design 219, option A). 2026_12_01_200000 gave hr.org_chart.view
+            // to its roles.
 
             // Trey, approved by Jose 2026-11-25: "a new Leaderboard Tab where it
             // will only the top 3 performers, and the person who is entering the
@@ -2790,16 +2716,19 @@ class ModuleServiceProvider extends ServiceProvider
                  * all three (Role::hasPermission). create_boards replaced
                  * tasks.edit on POST task-boards with no backfill, on purpose.
                  */
-                actions: ['view', 'edit', 'view_all', 'manage_members', 'create_boards'],
+                actions: ['view', 'edit', 'view_all', 'manage_members', 'create_boards', 'open_locked'],
                 actionLabels: [
                     'view_all' => 'See every board',
                     'manage_members' => 'Add people to any board',
                     'create_boards' => 'Create boards',
+                    'open_locked' => 'Open locked items without the authenticator',
                 ],
                 actionDescriptions: [
                     'view_all' => "Everyone's boards in their picker, grouped by person, including personal ones.",
                     'manage_members' => "Share any board they can see with others, and change who is on it. A board's owner can always do this on their own board.",
                     'create_boards' => 'Make new boards of their own.',
+                    // Jose 11-30 (row 75): Eve handles cards all day. Granted by a tick only, never implied by Administrator.
+                    'open_locked' => 'Unlock sensitive (locked) tasks without an authenticator code. Every unlock is still recorded.',
                 ],
                 subject: new AutomationSubject(Task::class, 'Task'),
                 emits: [Task::class],
@@ -3011,6 +2940,138 @@ class ModuleServiceProvider extends ServiceProvider
                         description: 'On-hand at a visible location is at or below the reorder '
                             .'point. No sweep raises this yet.',
                         isRaised: false,
+                    ),
+                ],
+            ),
+
+            /*
+             * Fleet Management — vehicles (owned or rented), keys, insurance,
+             * service, and money. The tab is one list with filters; ledgers hang
+             * off the vehicle rather than becoming destinations of their own.
+             *
+             * Extra actions beyond CRUD:
+             *   assign     — hand keys over / take them back
+             *   financials — see and change amounts and payments
+             *
+             * Service visits travel with `edit`. Amounts never travel with it.
+             *
+             * insurance_expiring / service_due stay unraised — no sweep in this
+             * plan. ModuleRegistryTest holds that claim to the source.
+             */
+            new ModuleDefinition(
+                key: 'fleet_management',
+                label: 'Fleet',
+                // Drawn as the Fleet chip inside Inventory (Jose, 2026-12-01).
+                // Declared after Inventory: the registry wants the parent first.
+                parent: 'inventory',
+                auditExemptBecause: 'NOT AUDITED. A create, edit or delete here leaves no '
+                    .'audit_events row, so there is no record of who changed what or when. '
+                    .'This states a defect, not a decision, and it is not permission to stay '
+                    .'this way — see TODO #35 for how to close it and delete this line.',
+                actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'assign', 'financials'],
+                // General is the module's dashboard (Mia, 2026-10-02), opened
+                // first; Vehicles is the register. Granted to every role that
+                // held Fleet by 2026_10_02_300000_grant_general_tabs.
+                tabs: [
+                    // Inventory › Fleet (Jose approved design 218, 2026-12-02):
+                    // Vehicles · Assignments · Service. Fleet's own General
+                    // tab retired (one dashboard: Inventory › General).
+                    new TabDefinition('vehicles', 'Vehicles'),
+                    new TabDefinition('assignments', 'Assignments'),
+                    new TabDefinition('service', 'Service'),
+                ],
+                actionLabels: [
+                    'assign' => 'Hand over vehicles and keys',
+                    'financials' => 'See vehicle costs (payments, insurance)',
+                ],
+                subject: new AutomationSubject(Vehicle::class, 'Vehicle'),
+                triggers: [
+                    new TriggerDefinition(
+                        key: 'vehicle.created',
+                        label: 'Vehicle added',
+                        description: 'A vehicle was added to the fleet.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.updated',
+                        label: 'Vehicle updated',
+                        description: 'Identity, franchise, odometer or next-due was saved. A '
+                            .'change of status, assignment, or a ledger does NOT raise this — '
+                            .'those have their own events.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.status_changed',
+                        label: 'Status changed',
+                        description: 'A vehicle moved from one status to another. It carries '
+                            .'the old status as well as the new one.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.assigned',
+                        label: 'Keys handed over',
+                        description: 'Somebody was given the keys to a vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.unassigned',
+                        label: 'Keys taken back',
+                        description: 'The open assignment ended and nobody holds the keys.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.ownership_started',
+                        label: 'Ownership period started',
+                        description: 'A new owned or rented period opened on the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.insurance_started',
+                        label: 'Insurance policy started',
+                        description: 'A new insurance policy period opened on the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.service_logged',
+                        label: 'Service logged',
+                        description: 'A service visit was saved against the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.payment_recorded',
+                        label: 'Payment recorded',
+                        description: 'A payment was recorded against the vehicle.',
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.insurance_expiring',
+                        label: 'Insurance expiring',
+                        description: 'An open policy expires inside thirty days. No sweep '
+                            .'raises this yet.',
+                        isRaised: false,
+                    ),
+                    new TriggerDefinition(
+                        key: 'vehicle.service_due',
+                        label: 'Service due',
+                        description: 'Next-due date or mileage was crossed. No sweep raises '
+                            .'this yet.',
+                        isRaised: false,
+                    ),
+                ],
+                automationActions: [
+                    new ActionDefinition(
+                        key: 'vehicle.assign_to_user',
+                        label: 'Assign it to somebody',
+                        description: 'Hands the keys to a person who works in the vehicle’s '
+                            .'company.',
+                    ),
+                    new ActionDefinition(
+                        key: 'vehicle.unassign',
+                        label: 'Take the keys back',
+                        description: 'Ends the open assignment so nobody holds the keys.',
+                    ),
+                    new ActionDefinition(
+                        key: 'vehicle.change_status',
+                        label: 'Change the status',
+                        description: 'Moves a vehicle to a different status. Sold and returned '
+                            .'close the open ownership period, the same way a person saving would.',
+                    ),
+                    new ActionDefinition(
+                        key: 'vehicle.update_field',
+                        label: 'Update a field',
+                        description: 'Sets one non-money field on the vehicle that triggered '
+                            .'the rule: plate, colour, odometer, or next-due.',
                     ),
                 ],
             ),
@@ -3483,6 +3544,17 @@ class ModuleServiceProvider extends ServiceProvider
                         label: 'Complaint status changed',
                         description: 'Somebody moved a complaint to New, In progress, Solved or Cannot be '
                             .'solved. It carries the status before and after.',
+                    ),
+                ],
+                automationActions: [
+                    // Jose, 2026-12-01.
+                    new ActionDefinition(
+                        key: 'complaint.tag_job',
+                        label: 'Tag the job the complaint is about',
+                        description: 'Adds a tag (Complaint by default) to the job named by the review or '
+                            .'lead, in EzBizi and then on its Workiz copy. A job that already has it is left alone; '
+                            .'with no job linked, a note on the complaint says so.',
+                        executionType: 'complaint.tag_job',
                     ),
                 ],
             ),
@@ -4110,7 +4182,9 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'training',
-                label: 'Training',
+                // Knowledge (design 218, Jose 2026-12-01): Training, Guidelines
+                // (a child module, drawn as a chip here) and the AI Library.
+                label: 'Knowledge',
                 /*
                  * The first module to declare this, and the worked example for
                  * the other nineteen.
@@ -4181,9 +4255,14 @@ class ModuleServiceProvider extends ServiceProvider
                  * a tab from `_tabs` when its permission is absent, and the keys
                  * it reads are unchanged by naming.
                  */
+                // The Library tab reads AI Assistance's library, so it needs
+                // that grant too; 2026_12_01_170000 gives it to every role
+                // that held it.
+                actionRequires: ['library.view' => ['ai_assistance.library.view']],
                 tabs: [
                     new TabDefinition('learn', 'Learn', action: 'view'),
-                    new TabDefinition('dashboard', 'Dashboard', action: 'monitor'),
+                    new TabDefinition('library', 'Library'),
+                    new TabDefinition('dashboard', 'Progress', action: 'monitor'),
                     new TabDefinition('settings', 'Settings', action: 'manage'),
                 ],
                 /*
@@ -4324,6 +4403,31 @@ class ModuleServiceProvider extends ServiceProvider
                 ],
             ),
 
+            /*
+             * Guidelines - Jose, 2026-10-14: "a company can create cards, or
+             * situations, then users can click on those cards and get step by
+             * step guides ... with a search bar ... and the settings tab to
+             * create them ... colors and images as well".
+             */
+            new ModuleDefinition(
+                key: 'guidelines',
+                label: 'Guidelines',
+                // Drawn inside Knowledge (design 218, Jose 2026-12-01). Registered
+                // after 'training' because a child must follow its parent.
+                parent: 'training',
+                actions: ['view', 'manage'],
+                actionLabels: ['manage' => 'Create and edit guidelines'],
+                actionRequires: ['settings.view' => ['guidelines.manage']],
+                tabs: [
+                    new TabDefinition('guidelines', 'Guidelines'),
+                    new TabDefinition('settings', 'Settings'),
+                ],
+                auditActionPrefixes: ['guideline'],
+                automationExemptBecause: 'Guidelines are reference material an administrator '
+                    .'writes, like the AI Assistance Library: editing a card is not something that '
+                    .'happened to the business, and a rule firing on it would act on a reworded step.',
+            ),
+
             new ModuleDefinition(
                 // Renamed from 'workflows' on 2026-08-10, permission keys and
                 // all — see the rename migration of that date. The product says
@@ -4448,7 +4552,7 @@ class ModuleServiceProvider extends ServiceProvider
                 // downloading a machine's files is its own authority, neither
                 // watching the screen nor driving it — see FilesController
                 // (2026-10-01-monitoring-files).
-                actions: ['view', 'specs.view', 'screenshots.view', 'cameras.view', 'cameras.manage', 'map.manage', 'control', 'files.view', 'lighting.manage', 'unmonitored'],
+                actions: ['view', 'specs.view', 'screenshots.view', 'cameras.view', 'cameras.manage', 'map.manage', 'control', 'files.view', 'files.send', 'lighting.manage', 'unmonitored'],
                 // Jose, 2026-11-17: a role whose own PCs are NOT screen-monitored
                 // ("Lead Managers should not be desktop monitored as they may
                 // handle financial information"). Read by
@@ -4471,6 +4575,7 @@ class ModuleServiceProvider extends ServiceProvider
                     'cameras.manage' => 'Set up cameras and camera sites',
                     'map.manage' => 'Edit the floor plan and who owns each PC',
                     'control' => 'Control desktops remotely',
+                    'files.send' => 'Send files to desktops',
                 ],
                 // cameras.manage and control write records / drive a machine, so
                 // §2.2 requires an audit trail (writesRecords() flags them as
@@ -4546,17 +4651,20 @@ class ModuleServiceProvider extends ServiceProvider
                  * the module grant — ticking a tab to gain the module.
                  */
                 tabs: [
-                    new TabDefinition('general', 'General'),
-                    new TabDefinition('map', 'Map'),
-                    new TabDefinition('specs', 'PC Specs', action: 'view'),
-                    new TabDefinition('files', 'Files', action: 'files.view'),
-                    new TabDefinition('cameras', 'Camera Monitoring', action: 'cameras.view'),
-                    new TabDefinition('desktop', 'Desktop Monitoring', action: 'screenshots.view'),
+                    // Three groups (design 218, Jose 2026-12-01): Devices, Cameras,
+                    // Activity. Every pane keeps its key and grant; no pill is
+                    // named like its group (the registry reads that as nesting).
+                    new TabDefinition('general', 'General', within: 'Devices'),
+                    new TabDefinition('map', 'Floor plan', within: 'Devices'),
+                    new TabDefinition('specs', 'PC Specs', action: 'view', within: 'Devices'),
+                    new TabDefinition('files', 'Files', action: 'files.view', within: 'Devices'),
+                    new TabDefinition('desktop', 'Desktop', action: 'screenshots.view', within: 'Devices'),
+                    new TabDefinition('cameras', 'Live view', action: 'cameras.view', within: 'Cameras'),
+                    new TabDefinition('lighting', 'Lighting', action: 'lighting.manage', within: 'Cameras'),
                     // Moved from Settings (Jose, 2026-11-25). Neither needs
                     // monitoring.view; see passiveActions above.
-                    new TabDefinition('activity', 'Activity'),
-                    new TabDefinition('api_activity', 'API activity'),
-                    new TabDefinition('lighting', 'Lighting', action: 'lighting.manage'),
+                    new TabDefinition('activity', 'Team activity', within: 'Activity'),
+                    new TabDefinition('api_activity', 'API activity', within: 'Activity'),
                 ],
                 subject: new AutomationSubject(MonitoredDevice::class, 'Device', key: 'monitoring'),
                 sidebar: true,
@@ -4704,42 +4812,40 @@ class ModuleServiceProvider extends ServiceProvider
                     // permissions reports.builder.view / reports.experimental.view)
                     // stay, so no role loses a grant.
                     new TabDefinition('builder', 'Report Builder'),
-                    new TabDefinition('experimental', 'Performance'),
-                    // Each dispatcher as a card, ranked by AI's call score
-                    // (Jose, 2026-10-13). Granted to Administrator and Lead
-                    // Manager only (Jose: "right now only administrators and
-                    // lead manager").
-                    new TabDefinition('scoring', 'Scoring'),
-                    // Ad cost against jobs and profit (Jose, 2026-10-12); the
-                    // server also asks for profit_loss.view, its profit being
-                    // the P&L's margin.
-                    new TabDefinition('marketing', 'Marketing Reports'),
-                    // Facebook ad spend by campaign, state and category.
-                    new TabDefinition('meta', 'Meta'),
-                    // Thumbtack lead spend by category and branch (2026-10-13).
-                    new TabDefinition('thumbtack', 'Thumbtack'),
-                    // Every job created in the dates, with its Workiz and EzBizi ids (Jose, 2026-11-11).
-                    // Drawn inside one "Jobs" tab with its own strip (design 199,
-                    // Shoval 2026-11-18): Overview · Cancelled · Pending. Each
-                    // keeps its grant; "Jobs" is a group with none of its own.
+                    // Six groups (design 218, Jose 2026-12-01): Reports, Report
+                    // Builder, Team, Marketing, Jobs, Office. Each report keeps
+                    // its grant; a group has none of its own.
+                    //
+                    // Team: Performance, then each dispatcher as a card ranked by
+                    // AI's call score (Jose, 2026-10-13; Administrator and Lead
+                    // Manager only), then each tech's jobs and the AI's checks.
+                    new TabDefinition('experimental', 'Performance', within: 'Team'),
+                    new TabDefinition('scoring', 'Scoring', within: 'Team'),
+                    new TabDefinition('techs', 'Tech report', within: 'Team'),
+                    new TabDefinition('tech_checks', 'AI checks', within: 'Team'),
+                    // Marketing: ad cost against jobs and profit (Jose,
+                    // 2026-10-12; the server also asks for profit_loss.view),
+                    // Facebook ad spend, Thumbtack lead spend. Google Ads, a
+                    // child module, is drawn as a pill here too.
+                    new TabDefinition('marketing', 'All channels', within: 'Marketing'),
+                    new TabDefinition('meta', 'Meta', within: 'Marketing'),
+                    new TabDefinition('thumbtack', 'Thumbtack', within: 'Marketing'),
+                    // Jobs (design 199, Shoval 2026-11-18): every job created in
+                    // the dates (Jose, 2026-11-11), cancelled, pending, estimates.
                     new TabDefinition('jobs', 'Overview', within: 'Jobs'),
-                    // Jobs cancelled and jobs pending, by the business's own statuses (Shoval, 2026-11-18).
                     new TabDefinition('cancelled', 'Cancelled', within: 'Jobs'),
                     new TabDefinition('pending', 'Pending', within: 'Jobs'),
-                    // The rest of Shoval's operations reports (2026-11-18, design
-                    // 199), each its own grant, in three groups with no grant of
-                    // their own (server 3c06e5ea7).
                     new TabDefinition('estimates', 'Estimates', within: 'Jobs'),
-                    new TabDefinition('tasks', 'Tasks', within: 'Office'),
-                    new TabDefinition('complaints', 'Complaints', within: 'Office'),
+                    // Office: dispatch, tasks and the Workspace (pick a report,
+                    // preview, export, approve or send it; UI queue 157). Then
+                    // Complaints, Accounting weekly and Recruiting, until their
+                    // new homes (Customer Experience, Financials, HR) take them.
                     new TabDefinition('dispatch', 'Dispatch', within: 'Office'),
+                    new TabDefinition('tasks', 'Tasks', within: 'Office'),
+                    new TabDefinition('workspace', 'Workspace', within: 'Office'),
+                    new TabDefinition('complaints', 'Complaints', within: 'Office'),
                     new TabDefinition('accounting', 'Accounting weekly', within: 'Office'),
                     new TabDefinition('recruiting', 'Recruiting', within: 'Office'),
-                    new TabDefinition('techs', 'Tech report', within: 'Technicians'),
-                    new TabDefinition('tech_checks', 'AI checks', within: 'Technicians'),
-                    // Pick a report, preview it, export, approve or send it
-                    // (takeover row 10, UI queue 157, Jose 2026-10-29).
-                    new TabDefinition('workspace', 'Workspace'),
                 ],
                 actionRequires: [
                     'build' => ['reports.view'],
@@ -4950,7 +5056,8 @@ class ModuleServiceProvider extends ServiceProvider
             new ModuleDefinition(
                 key: 'profit_loss',
                 label: 'Profit & Loss',
-                parent: 'reports',
+                // Drawn inside Financials (design 218, Jose 2026-12-01).
+                parent: 'financials',
                 actions: ['view'],
                 automationExemptBecause: 'Nothing here is a record. The figures are read from '
                     .'the Airtable base a business connected, when somebody opens the screen, and are '
@@ -4987,7 +5094,8 @@ class ModuleServiceProvider extends ServiceProvider
                 actionRequires: ['listen' => ['field.recordings.view']],
                 tabs: [
                     new TabDefinition('dashboard', 'Dashboard'),
-                    new TabDefinition('map', 'Map'),
+                    // "Live map" (design 218, Jose 2026-12-01).
+                    new TabDefinition('map', 'Live map'),
                     new TabDefinition('route', 'Route'),
                     new TabDefinition('recordings', 'Recordings'),
                     new TabDefinition('settings', 'Settings'),

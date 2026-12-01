@@ -129,16 +129,31 @@ class FileBrowserService {
   /// POST the request, then poll its slot until the agent answers or the budget
   /// runs out. An `error` answer is thrown as a [FileAccessException] carrying
   /// the slug; exhausting the budget throws `offline`.
+  /// Put a file on the device (Jose, 2026-12-01): into [folder], or the
+  /// user's Desktop for ''. Returns where it was saved. A refusal the server
+  /// words itself (a program, too big) is thrown as `refused:<sentence>`.
+  Future<String?> send(String deviceId, String folder, String name, List<int> bytes) async {
+    final answer = await _run(
+      deviceId,
+      'upload',
+      folder,
+      extra: {'name': name, 'content_base64': base64Encode(bytes)},
+    );
+    return answer['saved_path'] as String?;
+  }
+
   Future<Map<String, dynamic>> _run(
     String deviceId,
     String op,
     String path, {
     int? offset,
+    Map<String, Object?> extra = const {},
   }) async {
     final posted = await _api.post('/monitoring/devices/$deviceId/files', {
       'op': op,
       'path': path,
       'offset': ?offset,
+      ...extra,
     });
 
     if (!posted.ok) {
@@ -146,6 +161,9 @@ class FileBrowserService {
       if (posted.body['code'] == 'files_locked') {
         _unlockedUntil = null;
         throw const FileAccessException('locked');
+      }
+      if (posted.statusCode == 422 || posted.forbidden) {
+        throw FileAccessException('refused:${posted.message}');
       }
       throw const FileAccessException('unreadable');
     }

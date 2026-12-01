@@ -188,6 +188,9 @@ class _ScoringReportState extends State<ScoringReport> {
 
   bool _loading = true;
   String? _error;
+
+  /// The days the phone system could not be read, said above the scores.
+  String? _notRead;
   _Team? _team;
   int _request = 0;
   _Sort _sort = _Sort.score;
@@ -270,6 +273,9 @@ class _ScoringReportState extends State<ScoringReport> {
         return;
       }
       final team = _read(now.body);
+      _notRead = callsNotRead(
+        (now.body['data'] as Map?)?.cast<String, dynamic>() ?? const {},
+      );
       _accounts =
           ((now.body['data'] as Map?)?['workiz_accounts'] as List?) ?? const [];
       // The dates before only feed the arrows; failing there costs nothing else.
@@ -393,6 +399,17 @@ class _ScoringReportState extends State<ScoringReport> {
           children: [
             if (workizLeftOut(_sources) case final left when left > 0)
               LeftOutStrip(left: left, onChange: _openSources),
+            if (_notRead case final said?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  said,
+                  key: const Key('scoring-calls-not-read'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: ToneColours.of(context, Tone.caution).ink,
+                  ),
+                ),
+              ),
             Wrap(
               spacing: 12,
               runSpacing: 8,

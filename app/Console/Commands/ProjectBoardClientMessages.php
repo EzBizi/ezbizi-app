@@ -33,6 +33,9 @@ class ProjectBoardClientMessages extends Command
                 $jobs = Job::query()->where('tags', 'like', '%DEPOSIT RECEIVED%')
                     ->where('updated_at', '>=', now()->subDays(120))->with(['customer:id,name,phone', 'franchise.company'])->get();
                 foreach ($jobs as $job) {
+                    // On the board for the first time: Automations' "Joined Project
+                    // Management", once per job (Jose's PM flow, 2026-11-23).
+                    $messages->entered($job);
                     $all = (array) $settings->get('project_board.client_messages', $job->franchise?->company ?? $job->organization);
                     $since = fn (string $kind) => ($all[$kind]['on'] ?? false) === true && filled($all[$kind]['since'] ?? null)
                         ? Carbon::parse($all[$kind]['since']) : null;

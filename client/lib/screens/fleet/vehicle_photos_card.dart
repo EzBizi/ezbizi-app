@@ -169,9 +169,7 @@ class _VehiclePhotosCardState extends State<VehiclePhotosCard> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [
-                for (final photo in _photos) _tile(context, photo),
-              ],
+              children: [for (final photo in _photos) _tile(context, photo)],
             ),
           if (widget.canEdit) ...[
             const SizedBox(height: 8),

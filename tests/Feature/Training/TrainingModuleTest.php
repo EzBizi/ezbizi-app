@@ -18,13 +18,15 @@ use Tests\TestCase;
  */
 class TrainingModuleTest extends TestCase
 {
-    public function test_training_declares_four_actions_and_its_five_triggers(): void
+    public function test_training_declares_its_actions_and_its_five_triggers(): void
     {
         $module = app(ModuleRegistry::class)->get('training');
 
         $this->assertNotNull($module, 'No module is registered under the key training.');
 
-        $this->assertSame(['view', 'monitor', 'manage', 'assign'], $module->actions);
+        // `library.view` is Knowledge's Library tab (design 218, 2026-12-01),
+        // the one tab that mints its own key.
+        $this->assertSame(['view', 'monitor', 'manage', 'assign', 'library.view'], $module->actions);
 
         $triggers = collect($module->triggers)->pluck('key')->all();
         $this->assertEqualsCanonicalizing([
@@ -67,7 +69,8 @@ class TrainingModuleTest extends TestCase
         // The labels are what an administrator reads while deciding, and they
         // must be the words on the tab bar in training_screen.dart.
         $this->assertSame('Learn', $byKey['learn']->label);
-        $this->assertSame('Dashboard', $byKey['dashboard']->label);
+        // "Progress" since Knowledge (design 218); the key is still dashboard.
+        $this->assertSame('Progress', $byKey['dashboard']->label);
         $this->assertSame('Settings', $byKey['settings']->label);
     }
 

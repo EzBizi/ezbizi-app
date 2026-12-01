@@ -490,7 +490,8 @@ class _BoardState extends State<_Board> with _Loads {
   /// The team's week (design 214): five equal tiles, each with its change.
   Widget _team(BuildContext context, Map team, {required bool phone}) {
     final theme = Theme.of(context);
-    final change = (team['change'] as Map?) ?? const {};
+    // An older server sent [] when nothing compared.
+    final change = team['change'] is Map ? team['change'] as Map : const {};
     Widget tile(String label, String value, Object? delta, String units) {
       // "1 pt", "2 pts".
       final unit = units == ' pts' && delta is num && delta.abs() == 1

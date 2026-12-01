@@ -2,6 +2,7 @@
 
 namespace App\Support\Reports;
 
+use App\Models\Company;
 use App\Models\Franchise;
 use App\Support\Scoping\ViewScope;
 use App\Support\Settings\SettingRegistry;
@@ -48,6 +49,28 @@ final class ReportView
             : app(SettingsResolver::class)->get($key, $org);
     }
 
+    /** reports.show_without_duplicates (Settings), as the view reads it. */
+    public static function showUnique(): bool
+    {
+        return self::anyCompany('reports.show_without_duplicates');
+    }
+
+    /**
+     * A company setting as the view reads it: on while any company in view has
+     * it on, so a company view reads its own and the organization view every
+     * company (Jose 12-01: Without duplicates off for EverDoors alone).
+     */
+    public static function anyCompany(string $key): bool
+    {
+        $ids = self::view()?->companyIdsInView();
+        $companies = Company::query()->when($ids !== null, fn ($q) => $q->whereKey($ids))->get();
+        $resolver = app(SettingsResolver::class);
+
+        return $companies->isEmpty()
+            ? (bool) self::setting($key)
+            : $companies->contains(fn (Company $c) => (bool) $resolver->get($key, $c));
+    }
+
     public static function zone(): string
     {
         $org = auth()->user()?->organization;
@@ -63,6 +86,14 @@ final class ReportView
         return $view === null || $view->isOrganization() ? null : array_values($view->franchiseIds());
     }
 
+    /** The branch in view when the view is one branch; null for a company or the organization. */
+    public static function branch(): ?string
+    {
+        $view = self::view();
+
+        return $view?->type === ViewScope::FRANCHISE ? $view->id : null;
+    }
+
     /**
      * Narrows a query to the branches in view, and to none when the view holds
      * none: `->when(franchiseIds(), ...)` skipped an empty list and read every
@@ -74,6 +105,25 @@ final class ReportView
         $ids = self::franchiseIds();
 
         return $ids === null ? $query : $query->whereIn($column, $ids);
+    }
+
+    /**
+     * whereInView for leads: the branches in view, and in a company view also
+     * the company's leads with no branch - the rule the Leads list keeps
+     * (LeadsController::scopeToReader), so a report and the list count the
+     * same leads. A branch view never takes in its company's branchless leads
+     * (desk 2026-11-30: Dispatch read Everdoors W 60 against Leads' 214).
+     */
+    public static function whereLeadInView($query, string $franchiseColumn, string $companyColumn)
+    {
+        $view = self::view();
+        if ($view === null || $view->isOrganization()) {
+            return $query;
+        }
+        $companies = $view->type === ViewScope::COMPANY ? $view->companyIds() : [];
+
+        return $query->where(fn ($w) => $w->whereIn($franchiseColumn, $view->franchiseIds())
+            ->orWhere(fn ($w) => $w->whereNull($franchiseColumn)->whereIn($companyColumn, $companies)));
     }
 
     /**

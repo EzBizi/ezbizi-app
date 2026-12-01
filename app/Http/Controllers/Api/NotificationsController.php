@@ -123,10 +123,14 @@ class NotificationsController extends Controller
         $senders = Alert::query()
             ->whereIn('id', $rows->where('subject_type', Alert::class)->pluck('subject_id'))
             ->with('sender:id,name')
-            ->get(['id', 'sender_id', 'sender_label', 'kind', 'context', 'choices', 'allow_text'])
+            ->get(['id', 'sender_id', 'sender_label', 'kind', 'message', 'context', 'choices', 'allow_text'])
             ->keyBy('id');
+        // The title is cut at 250; the pop-up copies the whole note.
+        $notes = Suggestion::query()
+            ->whereIn('id', $rows->where('subject_type', Suggestion::class)->pluck('subject_id'))
+            ->pluck('decision_note', 'id');
 
-        return $rows->map(function (Notification $row) use ($senders) {
+        return $rows->map(function (Notification $row) use ($senders, $notes) {
             // A suggestion's own pop-up (SuggestionAlerts): from EzBizi, opens
             // the suggestion, and the live one offers to update the app.
             $suggestion = $row->subject_type === Suggestion::class;
@@ -138,6 +142,10 @@ class NotificationsController extends Controller
                 'sender' => $suggestion ? 'EzBizi' : ($senders->get($row->subject_id)?->sender_label ?? $senders->get($row->subject_id)?->sender?->name),
                 'created_at' => $row->created_at?->toIso8601String(),
                 'suggestion_id' => $suggestion ? $row->subject_id : null,
+                // Bar 01a23351, "copy the text from the pop ups": the whole of
+                // what was said, which the 250-character title may have cut.
+                'message' => $senders->get($row->subject_id)?->message,
+                'note' => $suggestion ? $notes->get($row->subject_id) : null,
                 'update' => $suggestion && $row->body === SuggestionAlerts::UPDATE_BODY,
                 // A question (Jose 11-18): the pop-up shows its context and offers
                 // its choices / reply box; answering is POST alerts/{alert_id}/reply.

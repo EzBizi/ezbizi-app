@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'core/file_received_notice.dart';
 import 'core/address.dart';
 import 'core/app_window.dart';
 import 'core/api_client.dart';
@@ -636,6 +637,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_quickSearchKey);
+    // This computer's Keep on top, as last chosen (design 216).
+    unawaited(AppWindow.restorePin());
 
     // One-time tips: what this person already dismissed, and where a new
     // dismissal is written.
@@ -852,6 +855,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _liveView = LiveViewService(widget.api);
       _remoteControl = RemoteControlService(widget.api);
       _fileAccess = FileAccessService(widget.api);
+      installFileReceivedNotice();
     }
 
     _reminder = ShiftReminderController(
@@ -939,7 +943,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // /organization above does not restore a chip inside Settings. The address
     // holds a destination; the strip inside one is not one.
     _rail = _Rail.modules;
-    _selected = widget.session.me?.module(id)?.parent ?? id;
+    final parent = widget.session.me?.module(id)?.parent;
+    // The parent selects the child's chip (an old /fleet_management link
+    // lands on Inventory's Fleet Management chip, not its first one).
+    if (parent != null) DeepLinks.childTab.value = id;
+    _selected = parent ?? id;
   }
 
   String _pathFor(_Rail rail, String? id) {
@@ -1705,6 +1713,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 // Each person's own "Alert me" switch, in the panel.
                 session: widget.session,
               ),
+              // Keep on top (Jovanni 01a0ee83, design 216): the window's own
+              // bar belongs to Windows/macOS, so the pin ends ours.
+              if (AppWindow.canPin)
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppWindow.pinned,
+                  builder: (context, on, _) => IconButton(
+                    key: const Key('shell-keep-on-top'),
+                    isSelected: on,
+                    tooltip: on ? 'On top — click to stop' : 'Keep on top',
+                    icon: Icon(on ? Icons.push_pin : Icons.push_pin_outlined),
+                    onPressed: () => unawaited(AppWindow.setPinned(!on)),
+                  ),
+                ),
               // The organization requires a second factor and this person has
               // not set one up (§6). Every screen except their own account is
               // answering 403 until they do, so the chrome has to say why and

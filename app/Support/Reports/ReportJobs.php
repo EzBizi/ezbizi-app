@@ -3,6 +3,7 @@
 namespace App\Support\Reports;
 
 use App\Support\Settings\Lists\BusinessLists;
+use App\Support\Settings\Lists\ListRegistry;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,7 +41,7 @@ final class ReportJobs
                 ->where('ec.type', 'external_company')
                 ->whereRaw("ec.remote_id = concat('EC-', j.external_company_id)"))
             ->select([
-                'j.remote_id as ref',
+                'j.remote_id as ref', 'j.franchise_id', 'j.client_id',
                 DB::raw("json_unquote(json_extract(j.payload, '$.SerialId')) as serial"),
                 DB::raw("coalesce(nullif(trim(json_unquote(json_extract(ec.payload, '$.company_name'))), ''), j.job_source) as job_source"),
                 'j.service_area', 'j.status', 'j.sub_status', 'j.booked_at',
@@ -59,6 +60,42 @@ final class ReportJobs
                 DB::raw("json_unquote(json_extract(payload, '$.ad_group')) as job_source"),
                 DB::raw("cast(coalesce(json_unquote(json_extract(payload, '$.profit')), 0) as decimal(12,2)) as profit"),
                 'starts_at as job_date',
+            ]);
+    }
+
+    /**
+     * Workiz's own profit per job (its Sales report, SyncWorkizWebSales), keyed by the job's
+     * UUID, jobs()'s ref. A job it has no row for is missing, never 0; so is one whose row
+     * is out of date: not Done, or another total than the job's (desk re-audit 12-01: IL
+     * 400594440, Done at $6,959.03, read its "In progress" row of $10,334.06, profit $9,658).
+     *
+     * @param  array<string, float|string>  $totals  ref => the job's total
+     * @return array<string, float>
+     */
+    public static function profits(string $branchId, array $totals): array
+    {
+        if ($totals === []) {
+            return [];
+        }
+        $field = fn (string $key) => DB::raw("json_unquote(json_extract(payload, '$.{$key}')) as {$key}");
+
+        return DB::table('workiz_records')->where('franchise_id', $branchId)->where('type', 'web_sale')
+            ->whereIn(DB::raw("json_unquote(json_extract(payload, '$.job_uuid'))"), array_map('strval', array_keys($totals)))
+            ->get([$field('job_uuid'), $field('profit'), $field('status'), $field('total_price')])
+            ->filter(fn ($r) => is_numeric($r->profit) && in_array(mb_strtolower(trim((string) $r->status)), ['done', 'paid'], true)
+                && is_numeric($r->total_price) && abs((float) $r->total_price - (float) $totals[$r->job_uuid]) < 0.01)
+            ->mapWithKeys(fn ($r) => [$r->job_uuid => (float) $r->profit])->all();
+    }
+
+    /** Jobs still open that a payment came in for between two wall-clock stamps (a deposit): price, amount due, team. */
+    public static function deposited(string $branchId, string $from, string $to): Collection
+    {
+        return DB::table('workiz_jobs as j')->where('j.franchise_id', $branchId)->whereNotIn('j.status', ['Done', 'Canceled'])
+            ->whereIn('j.v2_id', self::received($branchId)->whereBetween('workiz_records.starts_at', [$from, $to])->select('workiz_records.job_remote_id'))
+            ->get([
+                DB::raw("cast(coalesce(json_unquote(json_extract(j.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as total"),
+                DB::raw("cast(coalesce(json_unquote(json_extract(j.payload, '$.JobAmountDue')), 0) as decimal(12,2)) as due"),
+                DB::raw("coalesce(json_extract(j.payload, '$.Team'), json_array()) as team"),
             ]);
     }
 
@@ -102,7 +139,15 @@ final class ReportJobs
     /** When the branch's jobs or payments were last brought up to date; null if never. */
     public static function syncedAt(string $branchId, string $what = 'jobs'): ?string
     {
-        return DB::table($what === 'payments' ? 'workiz_records' : 'workiz_jobs')->where('franchise_id', $branchId)->max('synced_at');
+        $q = DB::table($what === 'jobs' ? 'workiz_jobs' : 'workiz_records')->where('franchise_id', $branchId);
+
+        // 'sales': Workiz's Sales report, read through a signed-in web session that can expire;
+        // 'payments': its payments, which come the same way (Everdoors has none read, 11-30).
+        return (match ($what) {
+            'sales' => $q->where('type', 'web_sale'),
+            'payments' => $q->where('type', 'payment'),
+            default => $q,
+        })->max('synced_at');
     }
 
     /** The branches that have any job at all, for an organization's reports. @return list<string> */
@@ -128,7 +173,7 @@ final class ReportJobs
      */
     public const COPY_STATUS = 'done pending approval';
 
-    /** A row with its status and total that is such a copy. A row without its total is not. */
+    /** A row with its status and total that looks like such a copy; copies() asks for the job it copies. A row without its total is not. */
     public static function copy(mixed $job): bool
     {
         $total = data_get($job, 'total');
@@ -137,19 +182,86 @@ final class ReportJobs
     }
 
     /**
+     * Why created() leaves a job out, in words, from the same list and status it reads (Jose 12-01:
+     * "show how this number is calculated"). Null for a kind nothing can match.
+     *
+     * @return array{tagged: ?string, copy: string}
+     */
+    public static function rule(): array
+    {
+        $tags = array_keys(self::tags('reports.tags_not_created'));
+        $list = app(ListRegistry::class)->get('reports.tags_not_created')?->label;
+
+        return [
+            'tagged' => $tags === [] ? null : 'Tagged '.implode(' or ', $tags).': Settings › Lists › '.$list.' leaves it out.',
+            'copy' => '$0, status "'.self::COPY_STATUS.'", and the same client has another job in the company: the copy Workiz '
+                .'makes of a job when it is finished. The job it copies is counted.',
+        ];
+    }
+
+    /**
+     * Which of these jobs are Workiz's copies: copy(), and the same client has another job in the
+     * company that is not one. Without that other job it is a job of its own (12-01: all 223 of
+     * EverDoors' November $0 "done pending approval" jobs were Free Estimates with no other job;
+     * 1,519 of A-1's 1,531 had one). Rows carry franchise_id and client_id.
+     *
+     * @param  Collection<int, object|array>  $jobs
+     * @return \Closure(object|array): bool
+     */
+    public static function copies(Collection $jobs): \Closure
+    {
+        $maybe = $jobs->filter(fn ($job) => self::copy($job));
+        if ($maybe->isEmpty()) {
+            return fn () => false;
+        }
+        foreach (['franchise_id', 'client_id'] as $column) {
+            if ($maybe->contains(fn ($job) => ! (is_array($job) ? array_key_exists($column, $job) : property_exists($job, $column)))) {
+                throw new \LogicException("ReportJobs::copies() needs {$column} on each row: a copy is known by the client's other job.");
+            }
+        }
+        $branches = DB::table('franchises')->whereIn('id', $maybe->pluck('franchise_id')->filter()->unique()->all())->pluck('company_id', 'id');
+        $place = fn (?string $branch, mixed $company) => (string) ($company ?? $branch);
+        $originals = DB::table('workiz_jobs as o')->join('franchises as f', 'f.id', '=', 'o.franchise_id')
+            ->where(fn ($w) => $w->whereIn('f.company_id', $branches->filter()->unique()->values()->all())->orWhereIn('o.franchise_id', $branches->keys()->all()))
+            ->whereIn('o.client_id', $maybe->pluck('client_id')->filter()->unique()->values()->all())
+            ->get(['o.franchise_id', 'f.company_id', 'o.client_id', 'o.status',
+                DB::raw("cast(coalesce(json_unquote(json_extract(o.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as total")])
+            ->reject(fn (object $o) => self::copy($o))
+            ->mapWithKeys(fn (object $o) => [$place($o->franchise_id, $o->company_id).'|'.$o->client_id => true]);
+
+        return fn ($job) => self::copy($job) && data_get($job, 'client_id') !== null
+            && isset($originals[$place(data_get($job, 'franchise_id'), $branches[data_get($job, 'franchise_id')] ?? null).'|'.data_get($job, 'client_id')]);
+    }
+
+    /**
      * The jobs that count as created: less those with a tag the business
      * leaves out (Settings › Lists, reports.tags_not_created: "Paid –
-     * Estimated", 22% of Nov 2-8's), and less Workiz's copies (copy()).
+     * Estimated", 22% of Nov 2-8's), and less Workiz's copies (copies()).
      * Every "jobs created" figure reads it.
      *
-     * @param  Collection<int, object|array>  $jobs  rows with their tags, status and total
+     * @param  Collection<int, object|array>  $jobs  rows with their tags, status, total, franchise_id and client_id
      * @return Collection<int, object|array>
      */
     public static function created(Collection $jobs): Collection
     {
         $skip = self::tags('reports.tags_not_created');
+        $copy = self::copies($jobs);
 
-        return $jobs->reject(fn ($job) => self::tagged(data_get($job, 'tags') ?? [], $skip) || self::copy($job))->values();
+        return $jobs->reject(fn ($job) => self::tagged(data_get($job, 'tags') ?? [], $skip) || $copy($job))->values();
+    }
+
+    /**
+     * The names on a Workiz job's Team (its payload's Team, JSON or array), as Period credits
+     * them; [] for none. The Tech report and the Cancelled tab read it too (desk audit 11-30:
+     * EzBizi's own technician links missed Everdoors' techs).
+     *
+     * @return list<string>
+     */
+    public static function teamNames(mixed $team): array
+    {
+        $team = is_string($team) ? json_decode($team, true) : $team;
+
+        return array_values(array_unique(array_filter(array_map(fn ($t) => trim((string) (is_array($t) ? ($t['Name'] ?? '') : '')), (array) $team))));
     }
 
     /**

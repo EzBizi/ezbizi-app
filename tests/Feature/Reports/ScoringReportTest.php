@@ -100,6 +100,7 @@ class ScoringReportTest extends TestCase
             ]);
             // Ada's third call was to a Training job's number (Jose, 2026-11-27).
             $mock->shouldReceive('trainingCalls')->andReturn(['Ada2']);
+            $mock->shouldReceive('report')->andReturn(['calls' => [], 'calls_unread' => []]);
         });
 
         $people = collect($this->signedInAs($t['admin'])->getJson('/api/v1/reports/scoring?from=2026-10-13&to=2026-10-13')
@@ -129,6 +130,7 @@ class ScoringReportTest extends TestCase
         $this->mock(PerformancePeople::class, function ($mock) {
             $mock->shouldReceive('for')->andReturn([]);
             $mock->shouldReceive('trainingCalls')->andReturn([]);
+            $mock->shouldReceive('report')->andReturn(['calls' => [], 'calls_unread' => []]);
         });
         $ada = fn () => $this->signedInAs($t['admin'])->getJson('/api/v1/reports/scoring?from=2026-10-13&to=2026-10-13')->assertOk()->json('data');
 
@@ -163,6 +165,7 @@ class ScoringReportTest extends TestCase
         $this->mock(PerformancePeople::class, function ($mock) {
             $mock->shouldReceive('for')->andReturn(['Ada' => ['new_client' => 4, 'booked_new' => 1, 'jobs' => 3]]);
             $mock->shouldReceive('trainingCalls')->andReturn([]);
+            $mock->shouldReceive('report')->andReturn(['calls' => [], 'calls_unread' => []]);
         });
 
         $admin = $this->signedInAs($t['admin']);

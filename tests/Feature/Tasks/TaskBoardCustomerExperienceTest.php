@@ -67,6 +67,31 @@ class TaskBoardCustomerExperienceTest extends TestCase
         $this->signedInAs($viewer)->patchJson($url, ['builtin_columns' => ['due' => ['label' => 'When']]])->assertForbidden();
     }
 
+    /** Rows 62/69: the board's own settings, shared, kept beside the column settings. */
+    public function test_board_settings_are_saved_merged_and_kept_with_the_column_order(): void
+    {
+        $url = "/api/v1/task-boards/{$this->board->id}";
+        $this->api()->patchJson($url, ['column_order' => ['status', 'owner']])->assertOk();
+        $this->api()->patchJson($url, ['settings' => [
+            'row_height' => 'tall', 'frozen' => 2,
+            'colour_rules' => [['column' => 'status', 'op' => 'is', 'value' => 'Stuck', 'colour' => '#E2445C']],
+        ]])->assertOk()
+            ->assertJsonPath('data.settings.row_height', 'tall')
+            ->assertJsonPath('data.settings.colour_rules.0.colour', '#E2445C')
+            ->assertJsonPath('data.column_order', ['status', 'owner']);
+        // A later change merges, and a column change keeps them.
+        $this->api()->patchJson($url, ['settings' => ['kanban' => ['by' => null, 'hide_empty' => true]]])->assertOk()
+            ->assertJsonPath('data.settings.frozen', 2)->assertJsonPath('data.settings.kanban.hide_empty', true);
+        $this->api()->patchJson($url, ['builtin_columns' => ['due' => ['visible' => false]]])->assertOk()
+            ->assertJsonPath('data.settings.row_height', 'tall');
+
+        $this->api()->patchJson($url, ['settings' => ['row_height' => 'huge']])->assertStatus(422);
+        $this->api()->patchJson($url, ['settings' => ['colour_rules' => [['column' => 'status', 'op' => 'drop', 'colour' => '#E2445C']]]])->assertStatus(422);
+        $this->api()->patchJson($url, ['settings' => ['colour_rules' => [['column' => 'status', 'op' => 'is', 'colour' => 'red']]]])->assertStatus(422);
+        $viewer = $this->userWithRole($this->tenant, 'Viewer', ['tasks.view']);
+        $this->signedInAs($viewer)->patchJson($url, ['settings' => ['frozen' => 1]])->assertForbidden();
+    }
+
     /** Jose 11-17: drag columns left or right; one order for everyone. */
     public function test_the_column_order_is_saved_for_the_board_and_keeps_the_labels(): void
     {

@@ -686,8 +686,12 @@ class _ExperimentalCallReportState extends State<ExperimentalCallReport> {
   /// Which accounts there are, and changing them, is behind Sources; only
   /// what changes how the numbers read is said on the page.
   Widget? _sourcesProblem(BuildContext context, Map<String, dynamic> report) {
-    final said = _workizProblem(report);
-    if (said == null) return null;
+    final parts = [
+      callsNotRead(report),
+      _workizProblem(report),
+    ].whereType<String>();
+    if (parts.isEmpty) return null;
+    final said = parts.join(' ');
 
     final theme = Theme.of(context);
     final caution = ToneColours.of(context, Tone.caution);
@@ -2458,14 +2462,16 @@ class _ExperimentalCallReportState extends State<ExperimentalCallReport> {
                               if (group == 'Sales')
                                 Tooltip(
                                   message:
-                                      'Booking rate: booked out of the new-client calls they answered.',
+                                      'Booking rate: booked out of the new-client calls they answered. '
+                                      'Jobs tagged Training, and their calls, are left out.',
                                   child: Padding(
                                     padding: const EdgeInsets.only(left: 4),
                                     child: Icon(
                                       Icons.info_outline,
                                       size: 13,
                                       semanticLabel:
-                                          'Booking rate: booked out of the new-client calls they answered.',
+                                          'Booking rate: booked out of the new-client calls they answered. '
+                                          'Jobs tagged Training, and their calls, are left out.',
                                       color: theme.colorScheme.onSurfaceVariant,
                                     ),
                                   ),
@@ -3752,6 +3758,18 @@ List<String> _failed(Map<String, dynamic> report) =>
     (report['workiz_failed'] as Map? ?? const {}).keys
         .map((k) => k.toString())
         .toList();
+
+/// The days the phone system could not be read (it was limiting requests), or
+/// null: the calls shown leave them out (desk re-audit 12-01). Scoring too.
+String? callsNotRead(Map<String, dynamic> report) {
+  final days = (report['calls_unread'] as List? ?? const [])
+      .map((d) => '$d')
+      .toList();
+  if (days.isEmpty) return null;
+  return 'Calls not read for ${days.join(', ')}: the phone system was '
+      'limiting requests. Those days are left out; open the report again in a '
+      'minute.';
+}
 
 /// What is wrong with the Workiz accounts behind a report, or null.
 ///

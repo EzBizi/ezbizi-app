@@ -453,25 +453,18 @@ void main() {
     },
   );
 
-  testWidgets('Fleet: a vehicle changed elsewhere re-reads the register and '
-      'General', (tester) async {
+  testWidgets('Fleet: a vehicle changed elsewhere re-reads the register', (
+    tester,
+  ) async {
     final s = await _pump(
       tester,
-      permissions: [
-        'fleet_management.view',
-        'fleet_management.general.view',
-        'fleet_management.vehicles.view',
-      ],
-      handler: (r) => r.url.path.endsWith('/vehicles/summary')
-          ? _json(<String, dynamic>{})
-          : null,
+      handler: (_) => null,
+      permissions: ['fleet_management.view', 'fleet_management.vehicles.view'],
       home: (api, session) => FleetScreen(api: api, session: session),
     );
     final list = s.reads['/vehicles'] ?? 0;
-    final summary = s.reads['/vehicles/summary'] ?? 0;
     await _tick(tester, s, 'vehicles', 'v-1');
     expect(s.reads['/vehicles'], list + 1);
-    expect(s.reads['/vehicles/summary'], summary + 1);
     await _tick(tester, s, 'people', 'u-1');
     expect(
       s.reads['/vehicles'],

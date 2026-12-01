@@ -6,6 +6,8 @@ import '../../core/api_client.dart';
 import '../../core/job_money.dart';
 import '../../core/numbers.dart';
 import '../../core/phone_numbers.dart';
+import '../../core/session.dart';
+import '../../core/theme.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/date_range_picker.dart';
 import '../../widgets/empty_state.dart';
@@ -13,7 +15,9 @@ import '../../widgets/error_note.dart';
 import '../../widgets/module_overview.dart';
 import '../../widgets/report_grid.dart';
 import '../../widgets/search_picker.dart';
+import '../../widgets/side_panel.dart';
 import '../../widgets/table_download.dart';
+import '../jobs/job_detail_panel.dart';
 import 'report_dates.dart';
 
 /// Every job created in the dates (Jose, 2026-11-11: "All created Jobs.
@@ -27,7 +31,11 @@ class JobsReport extends StatefulWidget {
     required this.span,
     this.formats = DisplayFormats.fallback,
     this.canExport = false,
+    this.session,
   });
+
+  /// Opens a job of the Without duplicates breakdown in place; none, no opening.
+  final Session? session;
 
   /// A Download button over the table (reports.export; Merav, 2026-11-19).
   final bool canExport;
@@ -153,7 +161,8 @@ class _JobsReportState extends State<JobsReport> {
     ]);
   }
 
-  /// A filter's choices with how many jobs each has; 'none' is the jobs with none.
+  /// A filter's choices with how many jobs each has; 'none' is the jobs with none,
+  /// 'online' those booked online (Jose 11-30).
   Map<String, String> _choices(String key, String none, [String? name]) => {
     for (final c in (_data?[key] as List? ?? const []))
       '${c['value']}':
@@ -161,6 +170,8 @@ class _JobsReportState extends State<JobsReport> {
               ? none
               : name == null
               ? c['value']
+              : c['value'] == 'online'
+              ? 'Booked online'
               : _line(c['value'], c[name])} '
           '(${formatCount((c['count'] as num).toInt())})',
   };
@@ -208,9 +219,14 @@ class _JobsReportState extends State<JobsReport> {
       formatPhoneNumber(toE164('${number ?? ''}') ?? '${number ?? ''}');
 
   static const _grossHelp =
-      "Each job's Workiz total: its line items after discounts, plus tax. "
-      'Every job in the list counts, cancelled ones too. Not net: Workiz '
-      'jobs carry no costs.';
+      "The job's Workiz total: its line items after discounts, plus tax. "
+      'Not net: Workiz jobs carry no costs.';
+
+  // Jose 11-30: Marketing's "Sales (jobs done)" and this differed with no
+  // word why. This counts by booking, whatever happened to the job since.
+  static const _bookedHelp =
+      'Workiz total incl. tax of every job created in these dates, '
+      'cancelled and pending included.';
 
   /// What "Without duplicates" left out, as the server counted it.
   static String _duplicatesHelp(Object? kinds) {
@@ -261,8 +277,11 @@ class _JobsReportState extends State<JobsReport> {
     _text(r['branch']),
     _text(r['service_area']),
     _text(r['source']),
+    // Jose 11-30: no call, booked online: say so, and the channel; same column.
     r['dialed'] == null
-        ? const GridCell.none()
+        ? r['online'] == null
+              ? const GridCell.none()
+              : GridCell('Booked online · ${r['online']}', tone: Tone.info)
         : GridCell(_line(r['dialed'], r['dialed_name'])),
     r['called_at'] == null
         ? const GridCell.none()
@@ -349,22 +368,45 @@ class _JobsReportState extends State<JobsReport> {
                     'duplicates included.',
               ),
               // Jose, 2026-11-16: "another box that counts the number without
-              // the duplicates ... its a workiz issue".
-              OverviewFigure(
-                key: const ValueKey('jobs-unique'),
-                label: 'Without duplicates',
-                value: formatCount(((data['unique'] as num?) ?? count).toInt()),
-                help: _duplicatesHelp(data['duplicates']),
-              ),
+              // the duplicates ... its a workiz issue". Off per company in
+              // Settings (Jose 12-01: "we dont need it for everdoors").
+              if (data['show_unique'] != false)
+                OverviewFigure(
+                  key: const ValueKey('jobs-unique'),
+                  label: 'Without duplicates',
+                  // Jose 12-01: "show how this number is calculated".
+                  onTap: () => showSidePanel<void>(
+                    context,
+                    builder: (_) => _DuplicatesPanel(
+                      api: widget.api,
+                      filters: _filters,
+                      when: _when,
+                      session: widget.session,
+                    ),
+                  ),
+                  value: formatCount(
+                    ((data['unique'] as num?) ?? count).toInt(),
+                  ),
+                  help: _duplicatesHelp(data['duplicates']),
+                ),
               // Jose: "specify what total means like gross, net etc".
               OverviewFigure(
                 key: const ValueKey('jobs-gross'),
-                label: 'Gross, incl. tax',
+                label: 'Booked value',
                 value: formatMoney(
                   (((data['total'] as num?) ?? 0) * 100).round(),
                 ),
-                help: _grossHelp,
+                help: _bookedHelp,
               ),
+              if (data['total_not_canceled'] is num)
+                OverviewFigure(
+                  key: const ValueKey('jobs-not-canceled'),
+                  label: 'Booked, not cancelled',
+                  value: formatMoney(
+                    ((data['total_not_canceled'] as num) * 100).round(),
+                  ),
+                  help: 'The same, cancelled jobs left out.',
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -399,18 +441,182 @@ class _JobsReportState extends State<JobsReport> {
           const SizedBox(height: 12),
           Text(
             data['calls_read'] == false
-                ? 'The phone system could not be read, so Number dialed '
-                      'shows only the calls Workiz tied to a job.'
+                ? 'The phone system could not be read for every day (it was '
+                      'limiting requests), so Number dialed misses some calls. '
+                      'Open the report again in a minute.'
                 : 'Number dialed is the line the client called: the call '
                       'Workiz tied to the job, else the client\'s last call '
                       'in the week before it was booked. Called at is when '
-                      'that call started.',
+                      'that call started. Booked online: no call, and the '
+                      "job's lead came in online; Called at is when it did.",
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+/// How Without duplicates was counted (Jose 12-01: "I also want to have it
+/// show how this number is calculated"): the sum, the rule as the server
+/// counts it, and each left-out job beside the one kept. A job opens in place.
+class _DuplicatesPanel extends StatefulWidget {
+  const _DuplicatesPanel({
+    required this.api,
+    required this.filters,
+    required this.when,
+    this.session,
+  });
+
+  final ApiClient api;
+  final Map<String, Object> filters;
+  final String Function(Object?) when;
+  final Session? session;
+
+  @override
+  State<_DuplicatesPanel> createState() => _DuplicatesPanelState();
+}
+
+class _DuplicatesPanelState extends State<_DuplicatesPanel> {
+  Map<String, dynamic>? _data;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final response = await widget.api.get('/reports/jobs', {
+      ...widget.filters,
+      'breakdown': '1',
+      'limit': '1',
+    });
+    if (!mounted) return;
+    setState(() {
+      if (response.ok) {
+        _data = (response.data as Map).cast<String, dynamic>();
+      } else {
+        _error = response.message;
+      }
+    });
+  }
+
+  void _open(Map job) {
+    final session = widget.session;
+    final id = job['ezbizi_id'];
+    if (session == null || id == null) return;
+    showSidePanel<void>(
+      context,
+      builder: (_) =>
+          JobDetailPanel(api: widget.api, session: session, id: '$id'),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final data = _data;
+    final breakdown = (data?['breakdown'] as Map?) ?? const {};
+    final rule = (breakdown['rule'] as Map?) ?? const {};
+    final groups = (breakdown['groups'] as List?) ?? const [];
+    final all = ((data?['count'] as num?) ?? 0).toInt();
+    final unique = ((data?['unique'] as num?) ?? all).toInt();
+    return SidePanel(
+      title: 'Without duplicates',
+      subtitle: 'How it is counted',
+      child: data == null
+          ? (_error == null
+                ? const Center(child: CircularProgressIndicator())
+                : ErrorNote(_error!))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${formatCount(all)} created − '
+                  '${formatCount(all - unique)} left out = '
+                  '${formatCount(unique)}',
+                  key: const ValueKey('jobs-unique-sum'),
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'A job is left out when it is:',
+                  style: theme.textTheme.labelLarge,
+                ),
+                for (final r in [rule['tagged'], rule['copy']])
+                  if (r != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('• $r'),
+                    ),
+                const SizedBox(height: 16),
+                if (groups.isEmpty) const Text('None left out in these dates.'),
+                for (final (i, g) in groups.indexed)
+                  Card(
+                    key: ValueKey('jobs-unique-group-$i'),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                            child: Text(
+                              g['kind'] == 'tagged'
+                                  ? 'Tagged'
+                                  : (g['jobs'] as List).length > 1
+                                  ? 'Workiz copy, beside the job it copies'
+                                  : 'Workiz copy; no other job for this client in this branch',
+                              style: theme.textTheme.labelLarge,
+                            ),
+                          ),
+                          for (final j in (g['jobs'] as List).cast<Map>())
+                            ListTile(
+                              dense: true,
+                              onTap:
+                                  j['ezbizi_id'] == null ||
+                                      widget.session == null
+                                  ? null
+                                  : () => _open(j),
+                              title: Text(
+                                [
+                                  if (j['ezbizi_number'] != null)
+                                    'EzBizi ${j['ezbizi_number']}',
+                                  'Workiz ${j['workiz_number'] ?? j['workiz_id']}',
+                                  ?j['client'],
+                                ].join(' · '),
+                              ),
+                              subtitle: Text(
+                                [
+                                  if (j['phone'] != null)
+                                    _JobsReportState._phone(j['phone']),
+                                  widget.when(j['created_at']),
+                                  ?j['status'],
+                                  formatMoney(
+                                    (((j['total'] as num?) ?? 0) * 100).round(),
+                                  ),
+                                ].join(' · '),
+                              ),
+                              trailing: Text(
+                                j['kept'] == true ? 'Kept' : 'Left out',
+                                style: TextStyle(
+                                  color: j['kept'] == true
+                                      ? theme.colorScheme.primary
+                                      : theme.colorScheme.error,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

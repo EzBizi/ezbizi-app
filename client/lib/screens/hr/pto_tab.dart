@@ -98,13 +98,9 @@ class _PtoTabState extends State<PtoTab> {
     DeepLinks.pending.addListener(_takeLink);
     _load();
     // Days off recorded or a request decided elsewhere: read again quietly.
-    _live = LiveChanges.of(widget.api).subscribe(
-      {'people'},
-      (_) {
-        if (!_loading) return _load(quiet: true);
-      },
-      active: LiveChanges.visible(this),
-    );
+    _live = LiveChanges.of(widget.api).subscribe({'people'}, (_) {
+      if (!_loading) return _load(quiet: true);
+    }, active: LiveChanges.visible(this));
   }
 
   LiveSubscription? _live;
@@ -345,17 +341,19 @@ class _PtoTabState extends State<PtoTab> {
   ///
   /// HR's rows were designed to carry `role: {id, name}`; an older answer
   /// carries the name alone. Either is read, so the filter works on both.
-  static String? _roleKey(Map<String, dynamic> person) => switch (person['role']) {
-    {'id': final Object id} => '$id',
-    final String name when name.isNotEmpty => name,
-    _ => null,
-  };
+  static String? _roleKey(Map<String, dynamic> person) =>
+      switch (person['role']) {
+        {'id': final Object id} => '$id',
+        final String name when name.isNotEmpty => name,
+        _ => null,
+      };
 
-  static String? _roleName(Map<String, dynamic> person) => switch (person['role']) {
-    {'name': final String name} => name,
-    final String name when name.isNotEmpty => name,
-    _ => null,
-  };
+  static String? _roleName(Map<String, dynamic> person) =>
+      switch (person['role']) {
+        {'name': final String name} => name,
+        final String name when name.isNotEmpty => name,
+        _ => null,
+      };
 
   Widget _desktop(BuildContext context) {
     if (_policy['enabled'] != true) return _notSetUp(context);
@@ -387,8 +385,9 @@ class _PtoTabState extends State<PtoTab> {
     };
     final roleOptions = [
       const SearchOption<String>(value: null, label: 'All roles'),
-      for (final entry in (roles.entries.toList()
-        ..sort((a, b) => a.value.compareTo(b.value))))
+      for (final entry
+          in (roles.entries.toList()
+            ..sort((a, b) => a.value.compareTo(b.value))))
         SearchOption<String>(value: entry.key, label: entry.value),
     ];
 
@@ -423,8 +422,14 @@ class _PtoTabState extends State<PtoTab> {
                       value: _Filter.everyone,
                       label: Text('Everyone'),
                     ),
-                    ButtonSegment(value: _Filter.canUse, label: Text('Can use')),
-                    ButtonSegment(value: _Filter.notYet, label: Text('Not yet')),
+                    ButtonSegment(
+                      value: _Filter.canUse,
+                      label: Text('Can use'),
+                    ),
+                    ButtonSegment(
+                      value: _Filter.notYet,
+                      label: Text('Not yet'),
+                    ),
                   ],
                   selected: {_filter},
                   onSelectionChanged: (v) => setState(() => _filter = v.first),
@@ -654,10 +659,7 @@ class _PtoTabState extends State<PtoTab> {
           for (final person in others)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(
-                '${person['name']}',
-                overflow: TextOverflow.ellipsis,
-              ),
+              title: Text('${person['name']}', overflow: TextOverflow.ellipsis),
               subtitle: _hasBalance(person)
                   ? null
                   : Tooltip(
@@ -878,13 +880,17 @@ class _PtoTabState extends State<PtoTab> {
         label: 'Used',
         value: used,
         colour: tone(used),
+        note: _usedBeforeReset(person),
       ),
       _tile(
         context,
         key: const Key('pto-tile-left'),
         label: 'Left',
         value: left,
-        colour: tone(left, alarm: left != null && left <= 0 ? scheme.error : null),
+        colour: tone(
+          left,
+          alarm: left != null && left <= 0 ? scheme.error : null,
+        ),
       ),
       _tile(
         context,
@@ -996,12 +1002,13 @@ class _PtoTabState extends State<PtoTab> {
       // jan_1 is HR's default, so an absent value reads as it.
       final when = switch (reset) {
         'anniversary' => '$whose work anniversary',
-        'period' => 'at the start of each ${switch (_policy['allowance_period']) {
-          'week' => 'week',
-          'month' => 'month',
-          'quarter' => 'quarter',
-          _ => 'year',
-        }}',
+        'period' =>
+          'at the start of each ${switch (_policy['allowance_period']) {
+            'week' => 'week',
+            'month' => 'month',
+            'quarter' => 'quarter',
+            _ => 'year',
+          }}',
         _ => 'every January 1',
       };
       line = 'Resets ${_formats.formatDate(end)}, $when';
@@ -1083,10 +1090,11 @@ class _PtoTabState extends State<PtoTab> {
 
     final number = Text(
       '$left',
-      style: (compact
-              ? theme.textTheme.titleMedium
-              : theme.textTheme.headlineSmall)
-          ?.copyWith(height: 1),
+      style:
+          (compact
+                  ? theme.textTheme.titleMedium
+                  : theme.textTheme.headlineSmall)
+              ?.copyWith(height: 1),
     );
     // On a phone the word is "days", which fits in the hole. On a desk
     // "days left" is wider than the ring, and drawing it in the hole
@@ -1200,10 +1208,10 @@ class _PtoTabState extends State<PtoTab> {
       key: const Key('pto-period-bar'),
       height: top + track + 6,
       child: LayoutBuilder(
-      builder: (context, box) {
-        final w = box.maxWidth;
-        final todayX = elapsed * w;
-        return Stack(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          final todayX = elapsed * w;
+          return Stack(
             clipBehavior: Clip.none,
             children: [
               Positioned(
@@ -1291,7 +1299,7 @@ class _PtoTabState extends State<PtoTab> {
               ),
             ],
           );
-      },
+        },
       ),
     );
 
@@ -1426,7 +1434,7 @@ class _PtoTabState extends State<PtoTab> {
             for (final r in resets)
               StatusPill(
                 '${_date(r['on'])} · '
-                '${_resetWords(_num(r['expired']), _num(r['carried']))}',
+                '${_resetWords(_num(r['expired']), _num(r['carried']), _num(r['used']))}',
                 tone: (_num(r['expired']) ?? 0) > 0
                     ? Tone.caution
                     : Tone.neutral,
@@ -1438,8 +1446,20 @@ class _PtoTabState extends State<PtoTab> {
   }
 
   /// "2 expired", "3 carried", both, or "nothing expired".
-  String _resetWords(num? expired, num? carried) {
+  /// "3 used before the 11/3/2026 reset": days in the window that just
+  /// closed come off what carried, not this period's Used (Eve, 2026-12-01).
+  String? _usedBeforeReset(Map<String, dynamic> person) {
+    final resets = person['resets'];
+    if (resets is! List || resets.isEmpty || resets.first is! Map) return null;
+    final last = resets.first as Map;
+    final used = _num(last['used']) ?? 0;
+    if (used <= 0) return null;
+    return '${_days(used)} used before the ${_date(last['on'])} reset';
+  }
+
+  String _resetWords(num? expired, num? carried, [num? used]) {
     final words = [
+      if ((used ?? 0) > 0) '${_days(used!)} used',
       if ((expired ?? 0) > 0) '${_days(expired!)} expired',
       if ((carried ?? 0) > 0) '${_days(carried!)} carried',
     ];
@@ -1609,7 +1629,10 @@ class _PtoTabState extends State<PtoTab> {
         'Reset · ${_formats.formatDate(event.on)}',
         [_resetWords(event.expired, event.carried)],
       ),
-      PtoEventKind.started => ('Started · ${_formats.formatDate(event.on)}', []),
+      PtoEventKind.started => (
+        'Started · ${_formats.formatDate(event.on)}',
+        [],
+      ),
     };
 
     return IntrinsicHeight(
@@ -1677,7 +1700,9 @@ class _PtoTabState extends State<PtoTab> {
                               ? null
                               : () => _armed == event.run!.ids.first
                                     ? _removeRun(person, event.run!)
-                                    : setState(() => _armed = event.run!.ids.first),
+                                    : setState(
+                                        () => _armed = event.run!.ids.first,
+                                      ),
                           icon: Icon(
                             _armed == event.run!.ids.first
                                 ? Icons.delete_forever
@@ -1795,7 +1820,8 @@ class _PtoTabState extends State<PtoTab> {
     final unknown = person['started_on'] == null;
     final eligible = _canUse(person);
     final first = person['first_days'] as Map?;
-    final later = first != null && person['usable_from'] != person['eligible_from'];
+    final later =
+        first != null && person['usable_from'] != person['eligible_from'];
 
     // Eligible is asked FIRST, because a policy with no waiting period makes
     // the unknown start date stop mattering: there is nothing to count from
@@ -1967,7 +1993,6 @@ class PtoEvent {
 }
 
 abstract final class PtoMaths {
-
   static String month(DateTime at) => shortMonths[at.month - 1];
 
   /// Today as a date with no time in it.
@@ -2105,19 +2130,30 @@ abstract final class PtoMaths {
   /// Days off as runs of consecutive dates. A run breaks where a day is
   /// missing, or where the reason or the person who recorded it changes.
   static List<PtoDayRun> runs(List<Object?> daysOff) {
-    final days = <({DateTime date, num portion, String id, String? reason, String? by, DateTime? at})>[
-      for (final d in daysOff)
-        if (d is Map)
-          if (day(d['date']) case final date?)
-            (
-              date: date,
-              portion: _PtoTabState._num(d['portion']) ?? 1,
-              id: '${d['id']}',
-              reason: d['reason'] as String?,
-              by: d['by_name'] as String?,
-              at: day(d['at']),
-            ),
-    ]..sort((a, b) => a.date.compareTo(b.date));
+    final days =
+        <
+            ({
+              DateTime date,
+              num portion,
+              String id,
+              String? reason,
+              String? by,
+              DateTime? at,
+            })
+          >[
+            for (final d in daysOff)
+              if (d is Map)
+                if (day(d['date']) case final date?)
+                  (
+                    date: date,
+                    portion: _PtoTabState._num(d['portion']) ?? 1,
+                    id: '${d['id']}',
+                    reason: d['reason'] as String?,
+                    by: d['by_name'] as String?,
+                    at: day(d['at']),
+                  ),
+          ]
+          ..sort((a, b) => a.date.compareTo(b.date));
 
     final runs = <PtoDayRun>[];
     for (final d in days) {
@@ -2133,7 +2169,9 @@ abstract final class PtoMaths {
           ids: [...previous.ids, d.id],
           reason: previous.reason,
           byName: previous.byName,
-          at: previous.at == null || (d.at != null && d.at!.isAfter(previous.at!))
+          at:
+              previous.at == null ||
+                  (d.at != null && d.at!.isAfter(previous.at!))
               ? d.at
               : previous.at,
         );
@@ -2253,7 +2291,10 @@ class _RecordDaysOff extends StatefulWidget {
 }
 
 class _RecordDaysOffState extends State<_RecordDaysOff> {
-  late DateTime _month = DateTime(PtoMaths.today().year, PtoMaths.today().month);
+  late DateTime _month = DateTime(
+    PtoMaths.today().year,
+    PtoMaths.today().month,
+  );
   final Map<DateTime, double> _picked = {};
   final _reason = TextEditingController();
   bool _saving = false;
@@ -2288,7 +2329,10 @@ class _RecordDaysOffState extends State<_RecordDaysOff> {
       {
         'days': [
           for (final d in days)
-            {'date': formatCalendarDay(d), 'portion': _picked[d] == 1 ? 1 : 0.5},
+            {
+              'date': formatCalendarDay(d),
+              'portion': _picked[d] == 1 ? 1 : 0.5,
+            },
         ],
         if (reason.isNotEmpty) 'reason': reason,
       },
@@ -2309,7 +2353,8 @@ class _RecordDaysOffState extends State<_RecordDaysOff> {
       // is the sentence ("Already recorded as a day off: …"); its `errors`
       // carry only the bare dates, which is what `reason` would pick.
       final message = response.body['message'];
-      _refused = response.statusCode == 422 &&
+      _refused =
+          response.statusCode == 422 &&
               message is String &&
               message.isNotEmpty &&
               message != 'The given data was invalid.'
@@ -2374,10 +2419,7 @@ class _RecordDaysOffState extends State<_RecordDaysOff> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!widget.phone)
-          Text(
-            'Record days off for $name',
-            style: theme.textTheme.titleSmall,
-          ),
+          Text('Record days off for $name', style: theme.textTheme.titleSmall),
         Text(
           'Tap the days. Tap again for a half day, a third time to clear.',
           style: theme.textTheme.bodySmall?.copyWith(color: scheme.outline),
@@ -2854,15 +2896,11 @@ class _PtoRequestsViewState extends State<PtoRequestsView> {
     _load();
     // A request asked for or decided elsewhere; never under a decision
     // being typed here.
-    _live = LiveChanges.of(widget.api).subscribe(
-      {'people'},
-      (_) {
-        if (!_loading && !_asking && _denying == null && _busy.isEmpty) {
-          return _load(quiet: true);
-        }
-      },
-      active: LiveChanges.visible(this),
-    );
+    _live = LiveChanges.of(widget.api).subscribe({'people'}, (_) {
+      if (!_loading && !_asking && _denying == null && _busy.isEmpty) {
+        return _load(quiet: true);
+      }
+    }, active: LiveChanges.visible(this));
   }
 
   LiveSubscription? _live;
@@ -3049,8 +3087,8 @@ class _PtoRequestsViewState extends State<PtoRequestsView> {
       controller: _search,
       hint: 'Search people',
       onChanged: (v) {
-          if (v.isEmpty) _load();
-        },
+        if (v.isEmpty) _load();
+      },
       onSubmitted: (_) => _load(),
     );
     final status = SearchPickerField<String>(
@@ -3270,7 +3308,11 @@ class _PtoRequestsViewState extends State<PtoRequestsView> {
               const SizedBox(height: 2),
               Wrap(
                 spacing: 6,
-                children: [days, if (leaves != null) const Text('·'), leavesText],
+                children: [
+                  days,
+                  if (leaves != null) const Text('·'),
+                  leavesText,
+                ],
               ),
               if (note.isNotEmpty)
                 Text(
@@ -3628,9 +3670,7 @@ class _RequestFormState extends State<_RequestForm> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               'Left now counts the requests still waiting.',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.outline,
-              ),
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.outline),
             ),
           ),
         if (over) ...[

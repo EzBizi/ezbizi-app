@@ -233,7 +233,8 @@ void main() {
 
     expect(find.widgetWithText(ChoiceChip, 'Reports'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, 'Report Builder'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'Performance'), findsOneWidget);
+    // Performance is a pill in Team since design 218.
+    expect(find.widgetWithText(ChoiceChip, 'Team'), findsOneWidget);
   });
 
   testWidgets('the Builder tab opens the builder', (tester) async {
@@ -263,7 +264,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('stat-reached-nobody')), findsOneWidget);
@@ -291,7 +292,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     await _performanceTab(tester, 'People');
@@ -309,7 +310,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     // The accounts are disjoint and the same people book into all of them, so
@@ -342,7 +343,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
     expect(find.widgetWithText(Chip, 'Nationwide'), findsNothing);
 
@@ -399,7 +400,7 @@ void main() {
         return null;
       },
     );
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
     await _openSources(tester);
 
@@ -439,7 +440,7 @@ void main() {
         return null;
       },
     );
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('call-report-none-included')), findsOneWidget);
@@ -477,7 +478,7 @@ void main() {
     // The list takes no range.
     expect(find.byKey(const Key('date-range-button')), findsNothing);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('date-range-button')), findsOneWidget);
     final first = asked.last;
@@ -498,9 +499,8 @@ void main() {
     final yesterday = asked.last;
     expect(yesterday['from'], yesterday['to']);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Scoring'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Scoring');
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
     expect(asked.last, yesterday, reason: 'the range carried between tabs');
     expect(find.byKey(const Key('date-range-button')), findsOneWidget);
@@ -520,7 +520,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     // Named in Sources, with the accounts (UI queue 60).
@@ -544,7 +544,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     await _performanceTab(tester, 'People');
@@ -564,7 +564,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Did not answer: NJ'), findsOneWidget);
@@ -583,7 +583,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     expect(find.text('RingCentral is not connected.'), findsOneWidget);
@@ -604,7 +604,7 @@ void main() {
           : null,
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
 
     // Behind Sources now, with the chips - connecting is setup.
@@ -647,7 +647,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Performance'));
+    await _openTeam(tester, 'Performance');
     await tester.pumpAndSettle();
     await _openSources(tester);
 
@@ -684,6 +684,9 @@ void main() {
       ],
     );
 
+    // A pill in Marketing since design 218.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Marketing'));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(ChoiceChip, 'Google Ads'), findsOneWidget);
   });
 
@@ -757,6 +760,9 @@ void main() {
     // changes data inside it (Convert, a person's tag) asks for Build.
     await _pumpReports(tester, reports: [_report], permissions: _runner);
 
+    // Team › Performance since design 218.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Team'));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(ChoiceChip, 'Performance'), findsOneWidget);
   });
 
@@ -773,13 +779,16 @@ void main() {
     expect(find.byType(ChoiceChip), findsNothing);
     await tester.tap(find.byKey(const ValueKey('tour-reports-tabs')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Performance').last);
+    // Team, which opens on Performance (design 218).
+    await tester.tap(find.text('Team').last);
     await tester.pumpAndSettle();
 
     // Reached the Experimental pane, not the Builder beside it. The day bar
     // is the pane's own furniture and renders whether or not the request
     // succeeds.
-    expect(find.byIcon(Icons.chevron_left), findsOneWidget);
+    // The day bar's back arrow (the group's pill strip may draw one too).
+    expect(find.byIcon(Icons.chevron_left), findsWidgets);
+    expect(find.byKey(const ValueKey('reports-team-performance')), findsOneWidget);
     expect(find.widgetWithText(TextField, 'Name this report'), findsNothing);
   });
 
@@ -1103,6 +1112,13 @@ const _runner = [
   'reports.builder.view',
   'reports.experimental.view',
 ];
+
+/// Team › a pill (design 218): Performance, Scoring, Tech report, AI checks.
+Future<void> _openTeam(WidgetTester tester, String pill) async {
+  await tester.tap(find.widgetWithText(ChoiceChip, 'Team'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(ChoiceChip, pill));
+}
 
 Future<void> _pumpReports(
   WidgetTester tester, {

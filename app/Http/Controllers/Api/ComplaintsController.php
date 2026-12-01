@@ -28,6 +28,9 @@ use Illuminate\Validation\Rule;
  */
 class ComplaintsController extends Controller
 {
+    /** The tag the complaint rule puts on a job (ActionRunner::tagComplaintJob's default). */
+    private const TAG = 'Complaint';
+
     private const VIEW = 'customer_experience.complaints.view';
 
     private const MANAGE = 'customer_experience.complaints.manage';
@@ -150,7 +153,12 @@ class ComplaintsController extends Controller
             'status' => ['sometimes', Rule::in(Complaint::STATUSES)],
             'owner_user_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('users', 'id')
                 ->where('organization_id', $user->organization_id)->where('is_active', true)],
+            'job_id' => ['sometimes', 'nullable', 'uuid'],
         ]);
+        if (array_key_exists('job_id', $input)) {
+            $this->relink($complaint, $input['job_id'], $audit);
+            unset($input['job_id']);
+        }
 
         $before = $complaint->status;
         $complaint->fill($input);
@@ -169,6 +177,44 @@ class ComplaintsController extends Controller
         }
 
         return $this->one($complaint);
+    }
+
+    /**
+     * Staff change or unlink the complaint's job (desk 12-01). The Complaint tag the rule put on
+     * the old job moves to the new one, here and in Workiz.
+     */
+    private function relink(Complaint $complaint, ?string $jobId, AuditLogger $audit): void
+    {
+        $source = match ($complaint->source_type) {
+            'review' => Review::query()->find($complaint->source_id),
+            'lead' => Lead::query()->find($complaint->source_id),
+            default => null,
+        };
+        abort_if($source === null, 422, 'This complaint has no review or call to link a job to.');
+        $new = $jobId === null ? null : \App\Models\Job::query()->find($jobId);
+        abort_if($jobId !== null && $new === null, 422, 'That job was not found.');
+        $old = $source->job_id ? \App\Models\Job::query()->find($source->job_id) : null;
+        if ($old?->getKey() === $new?->getKey()) {
+            return;
+        }
+        $source->forceFill(['job_id' => $new?->getKey(), 'job_matched_by' => null])->save();
+        $audit->log('complaint.job_linked', $complaint, metadata: ['before' => $old?->getKey(), 'after' => $new?->getKey()]);
+
+        $has = fn (?\App\Models\Job $j) => $j !== null && collect((array) $j->tags)->contains(fn ($t) => strcasecmp(trim((string) $t), self::TAG) === 0);
+        if (! $has($old)) {
+            return; // the rule never tagged it: nothing to move
+        }
+        $retag = function (\App\Models\Job $job, array $tags) use ($audit) {
+            $before = (array) $job->tags;
+            $job->tags = $tags;
+            $job->save();
+            $audit->log('job.updated', $job, changes: ['before' => ['tags' => $before], 'after' => ['tags' => $job->tags]], metadata: ['by' => 'complaint relink']);
+            \App\Support\Workiz\WorkizMirror::queue($job->fresh(), 'tags', ['tags' => $job->tags]);
+        };
+        $retag($old, array_values(array_filter((array) $old->tags, fn ($t) => strcasecmp(trim((string) $t), self::TAG) !== 0)));
+        if ($new !== null && ! $has($new)) {
+            $retag($new, [...(array) $new->tags, self::TAG]);
+        }
     }
 
     /** POST /complaints/{complaint}/notes {text} */
@@ -227,6 +273,11 @@ class ComplaintsController extends Controller
             'client_status' => $c->client_status,
             'priority' => (bool) $c->priority,
             'due_at' => $c->due_at?->toIso8601String(),
+            // The job the complaint is about; `inferred` when intake guessed it (latest job in 90 days), so staff can change it (desk 12-01).
+            'job' => ($job = $source?->job_id ? ($sources['jobs'][$source->job_id] ?? null) : null) === null ? null : [
+                'id' => $job->id, 'number' => $job->number, 'title' => $job->title,
+                'inferred' => in_array($source->job_matched_by, ['complaint', 'phone'], true),
+            ],
             // Google has no API to report a review (v4 reviews: list, get, updateReply, deleteReply only), so a
             // review from someone who is not a client carries the evidence and the one link a person clicks.
             'google_report' => $source instanceof Review && $c->client_status === 'not_client' && ($source->source ?? 'google') === 'google' ? [
@@ -243,8 +294,10 @@ class ComplaintsController extends Controller
         $ids = fn (string $type) => $complaints->where('source_type', $type)->pluck('source_id')->all();
 
         return [
-            'review' => Review::query()->whereIn('id', $ids('review'))->get(['id', 'reviewer_name', 'comment'])->keyBy('id'),
-            'lead' => Lead::query()->whereIn('id', $ids('lead'))->get(['id', 'contact_name', 'summary', 'phone'])->keyBy('id'),
+            'review' => $review = Review::query()->whereIn('id', $ids('review'))->get(['id', 'reviewer_name', 'comment', 'job_id', 'job_matched_by'])->keyBy('id'),
+            'lead' => $lead = Lead::query()->whereIn('id', $ids('lead'))->get(['id', 'contact_name', 'summary', 'phone', 'job_id', 'job_matched_by'])->keyBy('id'),
+            'jobs' => \App\Models\Job::query()->whereIn('id', $review->pluck('job_id')->merge($lead->pluck('job_id'))->filter()->unique()->all())
+                ->get(['id', 'number', 'title'])->keyBy('id'),
             'calls' => \App\Models\AutomationEvent::query()->where('event_key', 'lead.call_complaint')
                 ->whereIn('subject_id', $complaints->where('kind', 'call_complaint')->pluck('source_id')->all())
                 ->get(['subject_id', 'occurred_at', 'payload'])->groupBy('subject_id'),

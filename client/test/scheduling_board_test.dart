@@ -149,6 +149,26 @@ void main() {
     },
   );
 
+  /// Toula, suggestion 01a08151: book straight into a technician's free slot.
+  testWidgets('an empty slot opens Book with that tech and time filled', (
+    tester,
+  ) async {
+    await _pump(tester, board: _board);
+    expect(find.byKey(const Key('schedule-book-fr-ct|101-0')), findsNothing);
+
+    await _pump(tester, board: _board, permissions: ['jobs.create']);
+    // Ivan's 11–2 holds a job, so it offers no Book; his 8–11 does.
+    expect(find.byKey(const Key('schedule-book-fr-ct|101-1')), findsNothing);
+    await tester.tap(find.byKey(const Key('schedule-book-fr-ct|101-0')));
+    await tester.pumpAndSettle();
+
+    final starts = tester
+        .widgetList<EditableText>(find.byType(EditableText))
+        .map((e) => e.controller.text);
+    expect(starts, contains(matches(RegExp(r'^\d{4}-\d{2}-\d{2} 08:00$'))));
+    expect(starts, contains(matches(RegExp(r'^\d{4}-\d{2}-\d{2} 11:00$'))));
+  });
+
   testWidgets('with no time slots the board says where to set them', (
     tester,
   ) async {
@@ -287,6 +307,7 @@ Future<void> _pump(
   double width = 1400,
   List<http.Request>? posts,
   http.Response Function(http.Request)? onPost,
+  List<String> permissions = const [],
 }) async {
   tester.view.physicalSize = Size(width, 1000);
   tester.view.devicePixelRatio = 1.0;
@@ -294,7 +315,14 @@ Future<void> _pump(
 
   final api = ApiClient(
     client: MockClient((request) async {
-      if (request.url.path.endsWith('/me')) return _json({'data': _me});
+      if (request.url.path.endsWith('/me')) {
+        return _json({
+          'data': {
+            ..._me,
+            'permissions': [..._me['permissions'] as List, ...permissions],
+          },
+        });
+      }
       if (request.method == 'POST') {
         posts?.add(request);
         return onPost?.call(request) ??

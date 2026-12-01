@@ -51,6 +51,17 @@ final class ClientMessages
         private readonly NotificationDispatcher $notify,
     ) {}
 
+    /** Raises job.joined_project_board the first time the sweep sees [job] on the board. */
+    public function entered(Job $job): void
+    {
+        try {
+            ProjectBoardMessage::query()->create(['job_id' => $job->id, 'kind' => 'entered', 'for_date' => '']);
+        } catch (UniqueConstraintViolationException) {
+            return;
+        }
+        app(\App\Support\Automations\EventEmitter::class)->emit('job.joined_project_board', $job, ['number' => $job->number]);
+    }
+
     /** The company's switch and wording for [kind], or null when off. */
     public function wording(Job $job, string $kind): ?string
     {
@@ -199,7 +210,10 @@ final class ClientMessages
             '{work_order}' => ProjectBoardController::workOrderLink($job),
             '{client_first}' => trim(strtok((string) $job->customer?->name, ' ') ?: 'there'),
             '{company}' => (string) ($job->franchise?->company?->name ?? $job->franchise?->name ?? ''),
-            '{date}' => $job->scheduled_for?->format('l, F j \a\t g:i A') ?? '',
+            // Several appointments: every one, in order (Jose + Shoval, 2026-11-23).
+            '{date}' => count($visits = ProjectBoardController::appointmentLines($job)) > 1
+                ? implode('; ', $visits) : ($job->scheduled_for?->format('l, F j \a\t g:i A') ?? ($visits[0] ?? '')),
+            '{appointments}' => implode("\n", $visits),
             '{link}' => self::timelineLink($job),
         ]);
     }

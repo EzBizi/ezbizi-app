@@ -8,9 +8,12 @@ import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/core/timestamps.dart';
 import 'package:ezbizi_client/screens/task_board_columns.dart';
 import 'package:ezbizi_client/screens/task_board_live.dart';
+import 'package:ezbizi_client/screens/task_board_pinned.dart';
 import 'package:ezbizi_client/screens/task_board_plan_views.dart';
 import 'package:ezbizi_client/screens/task_board_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -47,10 +50,13 @@ void main() {
   };
 
   /// A board of [count] tasks; [changes] is what the next changes read says.
+  final posted = <Map<String, dynamic>>[];
+
   ({ApiClient api, List<String> paths}) fakeServer(
     int count,
-    Map<String, dynamic> Function() changes,
-  ) {
+    Map<String, dynamic> Function() changes, {
+    Map<String, dynamic>? settings,
+  }) {
     final paths = <String>[];
     final api = ApiClient(
       client: MockClient((request) async {
@@ -97,6 +103,18 @@ void main() {
               'cursor': '2026-11-16T10:00:00+00:00',
               'kind': 'company',
               'name': 'Big',
+              'settings':
+                  settings ??
+                  {
+                    'colour_rules': [
+                      {
+                        'column': 'c1',
+                        'op': 'is',
+                        'value': 'note 1',
+                        'colour': '#E2445C',
+                      },
+                    ],
+                  },
               'can_edit': true,
               'statuses': const [
                 {'key': 'not_started', 'label': 'Not started'},
@@ -110,15 +128,41 @@ void main() {
                   'position': 1,
                   'settings': null,
                 },
+                {
+                  'id': 'c2',
+                  'name': 'Area',
+                  'type': 'status',
+                  'position': 2,
+                  'settings': {
+                    'options': [
+                      {'id': 'o1', 'label': 'Ohio', 'colour': '#579BFC'},
+                      {'id': 'o2', 'label': 'Texas', 'colour': '#00C875'},
+                    ],
+                  },
+                },
               ],
               'groups': [
                 {'id': 'g1', 'name': 'Open', 'colour': '#579BFC'},
+                {'id': 'g2', 'name': 'Done', 'colour': '#00C875'},
               ],
               'tasks': [for (var i = 0; i < count; i++) task(i)],
             },
           });
         }
         if (path == '/task-boards/b1/changes') return json({'data': changes()});
+        if (path == '/tasks/t99') {
+          return json({
+            'data': {...task(99, title: 'New task'), 'updates': <dynamic>[]},
+          });
+        }
+        if (path == '/tasks' && request.method == 'POST') {
+          posted.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return http.Response(
+            jsonEncode({'data': task(99, title: 'New task')}),
+            201,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
         return json({'data': <dynamic>[]});
       }),
     );
@@ -192,8 +236,151 @@ void main() {
     expect(server.paths, contains('/task-boards/b1/changes'));
   });
 
-  testWidgets('an open cell keeps what was typed when the value changes '
-      'elsewhere, and says so', (tester) async {
+  testWidgets('Jovanni 12-01: nothing changes under an open cell editor; '
+      'the change lands once it closes', (tester) async {
+    var next = quiet();
+    final server = fakeServer(3, () => next);
+    await open(tester, server.api);
+    next = {
+      ...quiet(),
+      'cursor': '2026-11-16T10:00:10+00:00',
+      'tasks': [
+        {
+          ...task(1, title: 'Renamed elsewhere'),
+          'updated_at': '2026-11-16T10:00:05+00:00',
+        },
+      ],
+    };
+    InlineCellEditor.editing.value = 1;
+    addTearDown(() => InlineCellEditor.editing.value = 0);
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed elsewhere'), findsNothing);
+    expect(server.paths, isNot(contains('/task-boards/b1/changes')));
+
+    InlineCellEditor.editing.value = 0;
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+    expect(find.text('Renamed elsewhere'), findsOneWidget);
+  });
+
+  testWidgets('row 76: a rule moving a task to another group shows on the '
+      'open board without a reload', (tester) async {
+    var next = quiet();
+    final server = fakeServer(3, () => next);
+    await open(tester, server.api);
+    double y(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+    expect(y('task-t1'), lessThan(y('task-t2')));
+
+    next = {
+      ...quiet(),
+      'cursor': '2026-11-16T10:00:10+00:00',
+      'tasks': [
+        {
+          ...task(1),
+          'group_id': 'g2',
+          'status': 'done',
+          'updated_at': '2026-11-16T10:00:05+00:00',
+        },
+      ],
+    };
+    await tester.pump(const Duration(seconds: 11));
+    await tester.pumpAndSettle();
+
+    expect(y('task-t1'), greaterThan(y('task-t2')), reason: 'now in Done');
+    expect(server.paths.where((p) => p == '/task-boards/b1').length, 1);
+  });
+
+  testWidgets('rows 62/69: a colour rule tints the rows that meet it', (
+    tester,
+  ) async {
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    expect(find.byKey(const ValueKey('task-rule-tint-t1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('task-rule-tint-t0')), findsNothing);
+  });
+
+  testWidgets('rows 62/69: frozen columns stay with the name', (tester) async {
+    final server = fakeServer(3, quiet, settings: {'frozen': 1});
+    await open(tester, server.api);
+    final rows = tester.widgetList<PinnedRow>(find.byType(PinnedRow));
+    expect(rows, isNotEmpty);
+    expect(rows.every((r) => r.pinned == 3), isTrue);
+  });
+
+  Future<void> kanban(WidgetTester tester, bool hideEmpty) async {
+    final server = fakeServer(
+      3,
+      quiet,
+      settings: {
+        'kanban': {'by': 'c2', 'hide_empty': hideEmpty},
+      },
+    );
+    await open(tester, server.api);
+    if (find.text('Kanban').evaluate().isEmpty) {
+      await tester.tap(find.byKey(const Key('tasks-view-picker')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Kanban').last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('rows 62/69: Kanban lanes are a label column\'s options', (
+    tester,
+  ) async {
+    await kanban(tester, false);
+    expect(find.byKey(const ValueKey('kanban-o1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kanban-o2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kanban-not_started')), findsNothing);
+  });
+
+  testWidgets('rows 62/69: Kanban hides empty lanes when set', (tester) async {
+    await kanban(tester, true);
+    expect(find.byKey(const ValueKey('kanban-o1')), findsNothing);
+    expect(find.byKey(const ValueKey('kanban-o2')), findsNothing);
+  });
+
+  testWidgets('Jose rule: New task never lands in the first group by '
+      'default', (tester) async {
+    posted.clear();
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    await tester.tap(find.byKey(const Key('tasks-new-task')).first);
+    await tester.pumpAndSettle();
+    final box = find.byKey(const Key('task-new-title'));
+    if (box.evaluate().isNotEmpty) {
+      await tester.enterText(box, 'Job #1 - Harrison');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+    expect(posted, isNotEmpty);
+    expect(
+      posted.last.containsKey('group_id') ? posted.last['group_id'] : null,
+      isNot('g1'),
+      reason: 'g1 ("Open") is the first group; the server picks Open Tasks',
+    );
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('row 76: Refresh reads the board again in place', (tester) async {
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    final button = find.byKey(const Key('list-toolbar-refresh')).hitTestable();
+    if (button.evaluate().isEmpty) {
+      // Folded into the board's ⋯ menu on a narrower toolbar.
+      await tester.tap(find.byKey(const Key('board-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tasks-more-refresh')));
+    } else {
+      await tester.tap(button);
+    }
+    await tester.pumpAndSettle();
+    expect(server.paths.where((p) => p == '/task-boards/b1').length, 2);
+    expect(find.byKey(const ValueKey('task-t0')), findsOneWidget);
+  });
+
+  testWidgets('an open cell keeps what was typed and its focus: live changes wait '
+      'until it closes', (tester) async {
     var next = quiet();
     final server = fakeServer(3, () => next);
     await open(tester, server.api);
@@ -219,9 +406,58 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     await tester.pump();
 
+    // Jovanni 12-01: held while the cell is open — typed text and focus stay.
     expect(tester.widget<TextField>(field).controller!.text, 'mine');
-    expect(find.byKey(const Key('cell-changed-elsewhere')), findsOneWidget);
+    expect(tester.widget<TextField>(field).focusNode?.hasFocus ?? true, isTrue);
+    expect(server.paths, isNot(contains('/task-boards/b1/changes')));
   });
+
+  testWidgets('Adeline 11-30: the open cell editor\'s own Copy and Paste '
+      'menu works on Windows', (tester) async {
+    String? clip = 'pasted';
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.getData') return {'text': clip};
+        if (call.method == 'Clipboard.hasStrings') return {'value': true};
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final server = fakeServer(3, quiet);
+    await open(tester, server.api);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('task-t0')),
+        matching: find.byKey(const ValueKey('column-cell-edit-c1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField).last;
+    final c = tester.widget<TextField>(field).controller!;
+    c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+    await tester.tap(field, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(copied, 'note 0');
+    expect(field, findsOneWidget, reason: 'the editor stays open');
+
+    await tester.tap(field, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(c.text, contains('pasted'));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('an overdue timeline pill wears the error colour', (
     tester,

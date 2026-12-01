@@ -917,7 +917,7 @@ void main() {
   ) async {
     await _pumpHr(tester, _handler(form: _asEmployer));
 
-    await _tap(tester, find.widgetWithText(ChoiceChip, 'Records'));
+    await _tap(tester, find.widgetWithText(ChoiceChip, 'People'));
     // The list on the left, then her record, then its Onboarding section —
     // in the record's own strip, by key, so this is never the module's
     // Onboarding chip.

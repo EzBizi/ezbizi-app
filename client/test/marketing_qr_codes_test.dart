@@ -393,6 +393,36 @@ void main() {
     expect(find.text('Your picture · change'), findsOneWidget);
   });
 
+  testWidgets('the ⋮ menu also sets the picture: No picture, then Upload', (
+    tester,
+  ) async {
+    final server = _Server();
+    await _pump(tester, server: server);
+    Finder centre() => find.descendant(
+      of: find.byKey(const ValueKey('qr-image:q-1')),
+      matching: find.byKey(const Key('qr-center-picture')),
+    );
+    expect(centre(), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('qr-more:q-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Company logo in the middle'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qr-menu-none:q-1')));
+    await tester.pumpAndSettle();
+    expect(server.puts.last, {'center_image': 'none'});
+    expect(centre(), findsNothing);
+
+    Files.debugPickBytes = (_) async =>
+        PickedBytes('badge.png', _Server._png.toList());
+    addTearDown(() => Files.debugPickBytes = null);
+    await tester.tap(find.byKey(const ValueKey('qr-more:q-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('qr-menu-upload:q-1')));
+    await tester.pumpAndSettle();
+    expect(server.uploads, ['q-1']);
+    expect(centre(), findsOneWidget);
+  });
+
   testWidgets('on a phone the cards stack and Change says what it changes', (
     tester,
   ) async {

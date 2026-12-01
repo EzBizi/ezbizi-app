@@ -539,6 +539,11 @@ void main() {
   ) async {
     await pumpBoard(tester);
     await openTask(tester);
+    // Row 78: the composer is above the updates now.
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('task-update-menu-u1')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('task-update-menu-u1')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit'));

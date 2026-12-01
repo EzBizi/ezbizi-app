@@ -136,7 +136,9 @@ class TasksController extends Controller
             'scheduled_for' => $u->scheduled_for?->toIso8601String(),
             // A reply threaded under its update needs no "↳ " mark of its own.
             'body' => $u->parent_update_id !== null ? (string) preg_replace('/^↳ /u', '', (string) SensitiveTasks::open($u->body)) : (string) SensitiveTasks::open($u->body),
-            'author' => $u->user ? ['id' => $u->user->id, 'name' => $u->sender_label ?? $u->user->name] : null,
+            // Row 77: a Monday writer with no account here shows by their Monday name.
+            'author' => $u->user ? ['id' => $u->user->id, 'name' => $u->sender_label ?? $u->user->name]
+                : ($u->sender_label !== null ? ['id' => null, 'name' => $u->sender_label] : null),
             'created_at' => $u->created_at?->toIso8601String(),
             'edited_at' => $u->edited_at?->toIso8601String(),
             // Row 43: its author edits; its author or an Administrator deletes.

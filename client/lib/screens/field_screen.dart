@@ -81,7 +81,7 @@ class _FieldScreenState extends State<FieldScreen> {
     if (_may('field.map.view'))
       (
         'map',
-        'Map',
+        'Live map',
         Icons.map_outlined,
         () => FieldMapTab(api: widget.api, canSeeJobs: _may('jobs.view')),
       ),

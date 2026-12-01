@@ -128,13 +128,9 @@ class _OnboardingTabState extends State<OnboardingTab> {
     _open = widget.link?.id;
     _load();
     // A new hire filling in their papers: page one re-read as they go.
-    _live = LiveChanges.of(widget.api).subscribe(
-      {'hr_invitations'},
-      (_) {
-        if (_page == 1 && !_fetching) return _load(quiet: true);
-      },
-      active: LiveChanges.visible(this),
-    );
+    _live = LiveChanges.of(widget.api).subscribe({'hr_invitations'}, (_) {
+      if (_page == 1 && !_fetching) return _load(quiet: true);
+    }, active: LiveChanges.visible(this));
   }
 
   LiveSubscription? _live;
@@ -273,6 +269,8 @@ class _OnboardingTabState extends State<OnboardingTab> {
                     'one pins the contract version it started with, so '
                     'publishing a new version does not change a form somebody '
                     'is halfway through.',
+          // Task lists moved to their own pill, Onboarding › Task lists
+          // (design 217).
           action: FilledButton.icon(
             key: const ValueKey('tour-hr-onboarding-start'),
             onPressed: _cannotStart == null ? _start : null,
@@ -407,12 +405,12 @@ class _OnboardingTabState extends State<OnboardingTab> {
         key: const ValueKey('tour-hr-onboarding-search'),
         hint: 'Search by name or email',
         onChanged: (value) {
-            _searchDelay?.cancel();
-            _searchDelay = Timer(const Duration(milliseconds: 300), () {
-              _search = value.trim();
-              _load();
-            });
-          },
+          _searchDelay?.cancel();
+          _searchDelay = Timer(const Duration(milliseconds: 300), () {
+            _search = value.trim();
+            _load();
+          });
+        },
       ),
     ),
   );

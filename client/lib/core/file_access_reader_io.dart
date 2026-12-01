@@ -95,6 +95,79 @@ class IoFileAccessReader implements FileAccessReader {
       );
 
   @override
+  Future<String> write(String folder, String name, List<int> bytes) async {
+    final dot = name.lastIndexOf('.');
+    final ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    if (refusedUploadTypes.contains(ext)) {
+      throw const FileAccessException('refused_type');
+    }
+    if (name.contains(RegExp(r'[\\/:*?"<>|]')) || name == '.' || name == '..') {
+      throw const FileAccessException('outside_profile');
+    }
+
+    final profile = home ?? Platform.environment['USERPROFILE'];
+    if (profile == null || profile.isEmpty) {
+      throw const FileAccessException('outside_profile');
+    }
+    final links = await quickLinks();
+    final target = folder.isEmpty
+        ? (links.where((l) => l['label'] == 'Desktop').firstOrNull?['path'] ??
+              '$profile\\Desktop')
+        : folder;
+
+    // Only inside the user's own folders: the profile, or a folder Windows
+    // redirected one of them to (OneDrive, another drive). Resolved first,
+    // so a link or ".." cannot step out of it.
+    final resolved = _canonical(target);
+    if (!Directory(resolved).existsSync()) {
+      throw const FileAccessException('not_found');
+    }
+    bool under(String root) {
+      final r = _canonical(root).toLowerCase();
+      final p = resolved.toLowerCase();
+      return p == r || p.startsWith('$r\\');
+    }
+
+    final roots = [profile, for (final l in links) l['path']!];
+    if (!roots.any(under)) throw const FileAccessException('outside_profile');
+
+    var candidate = '$resolved\\$name';
+    for (var n = 2; File(candidate).existsSync(); n++) {
+      candidate = '$resolved\\${numberedName(name, n)}';
+    }
+    try {
+      // `exclusive`: if another write took this name between the check and
+      // now, fail rather than overwrite it.
+      final f = await File(candidate).create(exclusive: true);
+      await f.writeAsBytes(bytes, flush: true);
+    } on FileSystemException catch (ex) {
+      throw FileAccessException(_slug(ex));
+    }
+    return candidate;
+  }
+
+  /// One spelling per folder, so "inside the profile" is a plain prefix
+  /// test: backslashes, `.` and `..` collapsed, then links resolved when the
+  /// folder exists. A ".." can never climb out of a root this way.
+  static String _canonical(String path) {
+    final parts = <String>[];
+    for (final part in File(path).absolute.path.split(RegExp(r'[\\/]+'))) {
+      if (part.isEmpty || part == '.') continue;
+      if (part == '..') {
+        if (parts.length > 1) parts.removeLast();
+        continue;
+      }
+      parts.add(part);
+    }
+    final joined = parts.join('\\');
+    try {
+      return Directory(joined).resolveSymbolicLinksSync().replaceAll(RegExp(r'\\+$'), '');
+    } on FileSystemException {
+      return joined;
+    }
+  }
+
+  @override
   Future<List<Map<String, Object?>>> list(String path) async {
     if (path.isEmpty) return _drives();
 

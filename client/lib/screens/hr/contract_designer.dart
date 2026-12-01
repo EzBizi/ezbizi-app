@@ -15,6 +15,7 @@ import 'contract_body_editor.dart';
 import 'contract_cover_panel.dart';
 import 'contract_diff_panel.dart';
 import 'contract_form_preview.dart';
+import '../../widgets/placeholder_text.dart';
 
 /// Designing one contract template — the screen that decides what onboarding
 /// asks (EZBIZI-HR-PLAN.md, "the contract template IS the schema").
@@ -259,7 +260,8 @@ class _ContractDesignerState extends State<ContractDesigner> {
   /// Held here rather than inside the editor widget because it is part of what
   /// gets saved: the create request carries it, the publish preview carries it,
   /// and the publish carries it. The editor draws it and inserts into it.
-  final _body = TextEditingController();
+  // Merge tags coloured; no warnings, the delimiters are the server's.
+  final _body = PlaceholderTextController();
 
   final List<_Question> _questions = [];
 

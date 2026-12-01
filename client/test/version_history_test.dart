@@ -74,6 +74,8 @@ void main() {
     final numbers = [for (final v in versions) int.parse(v.split('.').last)]
       ..sort();
     const neverBuilt = <int>{
+      687, // zoom hotfix cut from a side branch; release.sh refuses a SHA that is not on main. Folded into 0688
+      685, // precheck failed on the Fleet tour's retired General steps; folded into 0686
       609, // stopped before its precheck finished and folded into 0.0.0610
       // (one release running, one waiting). Its note shipped in 0.0.0610.
       492, // pinned at 44a9eada and stopped in its backend gate: pto.allow_negative
@@ -102,6 +104,16 @@ void main() {
       // reach tests red. No artefact exists; its notes shipped in 0.0.0446.
       604, // stopped in its box gate and folded into 0605 so it all ships in one go (Jose 11-19)
       603, // queued behind 0602's web deploy and folded into 0604 before it built
+      682, // pinned at 4111735a2 and stopped in its box gate: the test database connection
+      // dropped (MySQL server has gone away, AutomationEngineTest). No artefact; notes in 0.0.0683.
+      681, // pinned at cbe3ba08e and stopped in its precheck to take the LeadsGlanceTest
+      // month-boundary fix (1 Dec). No artefact; notes in 0.0.0682.
+      676, // pinned at 94541cdd7 and stopped in its client gate (file_access_service_test
+      // drive listing, flaky beside 0675's native builds). No artefact; notes in 0.0.0677.
+      673, // pinned at 2eb386cc4 and stopped in its client gate (field_recorder
+      // temp-dir clash with 0674's precheck). No artefact; notes in 0.0.0675.
+      674, // pinned at e66beed0b and stopped in its box gate (instant automation
+      // delivery turned 14 tests red; reverted). No artefact; notes in 0.0.0675.
       595, // pinned at 94267603 and stopped in its client gate: the freeze
       // watchdog test's 0.3 s real-time margin failed on a loaded machine. No
       // artefact exists; its notes shipped in 0.0.0596.

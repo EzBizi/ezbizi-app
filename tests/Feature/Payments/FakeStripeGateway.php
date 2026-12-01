@@ -52,4 +52,14 @@ class FakeStripeGateway extends StripeGateway
     {
         return $this->details;
     }
+
+    /** Running total refunded per PaymentIntent, as Stripe keeps it on the charge. */
+    public array $refunded = [];
+
+    public function refund(string $accountId, string $paymentIntentId, int $cents, string $idempotencyKey): array
+    {
+        $this->refunded[$paymentIntentId] = ($this->refunded[$paymentIntentId] ?? 0) + $cents;
+
+        return ['id' => 'ch_'.$paymentIntentId, 'payment_intent' => $paymentIntentId, 'amount_refunded' => $this->refunded[$paymentIntentId]];
+    }
 }
