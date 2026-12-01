@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0689', date: '1 Dec 2026', items: [
+      'Work Hours › Time off: days taken before a PTO year reset now show as used before the reset, and each reset shows how many days it counted',
+    ]),
     VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
       'Desktop: with zoom below 100%, the right and bottom of the window take clicks again',
       'Complaints: a complaint call, Bad Rating or review is linked to the latest job of that customer when it opens, so the job gets the Complaint tag',
