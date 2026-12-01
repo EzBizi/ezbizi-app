@@ -7,6 +7,7 @@ import '../../core/timestamps.dart';
 import '../../widgets/async_body.dart';
 import '../../widgets/dashboard_card.dart';
 import '../../widgets/dashboard_chart.dart';
+import 'hr_expiring_card.dart';
 import 'hr_overview.dart';
 import 'hr_tasks_card.dart';
 
@@ -241,6 +242,13 @@ class _DashboardTabState extends State<DashboardTab> {
             api: widget.api,
             formats: widget.session.me?.display ?? DisplayFormats.fallback,
           ),
+          // Expiring soon (BambooHR #3): who reads people's records.
+          if (widget.session.me?.permissions.contains('hr.records.view') ??
+              false)
+            HrExpiringCard(
+              api: widget.api,
+              formats: widget.session.me?.display ?? DisplayFormats.fallback,
+            ),
           // "At a glance" was here, directly beneath a lit-up "Dashboard" tab
           // chip — the same fact stated twice. The module's name is in the
           // shell header above; the chip says which pane. Refresh stays, on
