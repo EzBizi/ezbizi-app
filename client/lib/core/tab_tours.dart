@@ -746,35 +746,13 @@ const Map<String, Tour> tabTours = {
   ),
   // Inside Inventory since 2026-12-01: Inventory › Fleet.
   'inventory/Fleet': Tour(
-    version: 1,
+    // v2: Fleet's General tab was retired (ed025fe0f); its figures steps went with it.
+    version: 2,
     steps: [
       TourStep(
         anchor: 'tour-fleet_management-tabs',
         title: 'Fleet',
-        body:
-            'General for the overview, and Vehicles for the list, as your role allows.',
-      ),
-      TourStep(
-        anchor: 'fleet-general-vehicles',
-        title: 'The fleet in figures',
-        body:
-            'Vehicles, active, in the shop, out of service, and those nobody '
-            'has the keys to. Click a figure for the vehicles behind it.',
-      ),
-      TourStep(
-        anchor: 'fleet-general-spending',
-        title: 'Spending',
-        body: 'What the fleet cost, by category.',
-      ),
-      TourStep(
-        anchor: 'tour-fleet_management-period',
-        title: 'The period',
-        body: 'Which stretch of time Spending covers.',
-      ),
-      TourStep(
-        anchor: 'tour-fleet_management-attention',
-        title: 'Needs attention',
-        body: 'Anything about a vehicle that wants a look.',
+        body: 'Vehicles, Assignments and Service, as your role allows.',
       ),
       TourStep(
         anchor: 'fleet-list',
