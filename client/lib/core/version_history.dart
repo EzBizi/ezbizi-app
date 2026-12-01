@@ -15,6 +15,7 @@ class VersionHistory {
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
       'Complaints: a complaint call, Bad Rating or review is linked to the latest job of that customer when it opens, so the job gets the Complaint tag',
+      'Complaints: a job linked automatically says so, and staff can change or unlink it; the Complaint tag moves with it, in Workiz too',
       'When EzBizi opens a complaint, the job it is about gets the Complaint tag, in EzBizi and Workiz',
       'Human Resources: a person record now opens with a photo band and a Vitals column (contact, hire date and time with the company, manager, team), with every section as a card',
       'Human Resources: new My Info tab where everyone sees their own record and keeps their emergency contacts and photo up to date',
