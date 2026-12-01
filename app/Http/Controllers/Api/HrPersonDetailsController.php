@@ -160,12 +160,31 @@ class HrPersonDetailsController extends Controller
         };
     }
 
+    /** hr/me/emergency-contacts: the same rows, on the signed-in person. */
+    public function storeMine(Request $request): JsonResponse
+    {
+        return $this->store($request, $request->user(), 'emergency-contacts');
+    }
+
+    public function updateMine(Request $request, string $id): JsonResponse
+    {
+        return $this->update($request, $request->user(), 'emergency-contacts', $id);
+    }
+
+    public function destroyMine(Request $request, string $id): JsonResponse
+    {
+        return $this->destroy($request, $request->user(), 'emergency-contacts', $id);
+    }
+
     /** @return array{0: class-string<Model>, 1: string} */
     private function authorizeKind(Request $request, User $user, string $kind): array
     {
         abort_unless(isset(self::KINDS[$kind]), Status::HTTP_NOT_FOUND);
 
-        $this->authorize('update', $user);
+        // My Info: anybody keeps their own emergency contacts (Jose 12-01).
+        if (! ($kind === 'emergency-contacts' && $request->user()->is($user))) {
+            $this->authorize('update', $user);
+        }
 
         [$model, $name, $act] = self::KINDS[$kind];
 

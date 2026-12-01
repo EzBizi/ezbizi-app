@@ -799,6 +799,14 @@ class ModuleServiceProvider extends ServiceProvider
                             .'keys, cards and equipment are back.',
                     ),
                     new TriggerDefinition(
+                        key: 'person.employment_ending',
+                        subjects: [\App\Models\User::class],
+                        label: 'Employment ending',
+                        description: 'Somebody was given a last day: carries the day, how they leave '
+                            .'(resigned, let go, contract ended), the reason, whether they may be rehired, '
+                            .'and how many items they still hold. Access stops on the last day.',
+                    ),
+                    new TriggerDefinition(
                         key: 'onboarding.amended',
                         // What the event is about (builder audit, 2026-10-22).
                         subjects: [\App\Models\Onboarding::class],

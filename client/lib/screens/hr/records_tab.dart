@@ -818,6 +818,9 @@ class _PersonRecordState extends State<_PersonRecord> {
 
   bool _busy = false;
 
+  /// The End employment pane is open in place of the section (UI spec §2).
+  bool _ending = false;
+
   /// Somebody went into a box on this record since it was last read: a live
   /// re-read waits until they save (which reads it again) or change section.
   bool _typing = false;
@@ -1004,7 +1007,20 @@ class _PersonRecordState extends State<_PersonRecord> {
                 onFocusChange: (has) {
                   if (has) _typing = true;
                 },
-                child: _body(context),
+                child: _ending
+                    ? _EndEmploymentPane(
+                        api: widget.api,
+                        formats: widget.formats,
+                        person: _person,
+                        onDone: (saved) async {
+                          setState(() => _ending = false);
+                          if (saved) {
+                            await _reload();
+                            widget.onChanged();
+                          }
+                        },
+                      )
+                    : _body(context),
               ),
             ),
           ),
@@ -1053,12 +1069,24 @@ class _PersonRecordState extends State<_PersonRecord> {
   }
 
   /// Where they are in their time here (design 217, the stage bar). Leaving
-  /// lights when End employment ships (BambooHR #2).
+  /// is a last day still ahead (End employment, BambooHR #2).
   String get _stage => _person['is_active'] == false
       ? 'Former'
+      : _person['ending'] != null
+      ? 'Leaving'
       : ((_person['onboarding_missing'] as List?)?.isNotEmpty ?? false)
       ? 'Onboarding'
       : 'Active';
+
+  Future<void> _withdrawEnding() async {
+    final response = await widget.api.delete(
+      '/hr/people/${widget.personId}/end-employment',
+    );
+    if (!mounted) return;
+    if (!response.ok) return _snack(response.reason, isError: true);
+    await _reload();
+    widget.onChanged();
+  }
 
   void _goTo(String section) => setState(() {
     _section = section;
@@ -1171,11 +1199,31 @@ class _PersonRecordState extends State<_PersonRecord> {
             icon: const Icon(Icons.how_to_reg_outlined, size: 18),
             label: const Text('Finish onboarding'),
           ),
+        if (stage == 'Active' && _noEdit == null)
+          FilledButton.icon(
+            key: const ValueKey('hr-record-primary'),
+            onPressed: () => setState(() => _ending = true),
+            icon: const Icon(Icons.logout, size: 18),
+            label: const Text('End employment'),
+          ),
+        if (stage == 'Former' && _noEdit == null)
+          FilledButton.icon(
+            key: const ValueKey('hr-record-primary'),
+            onPressed: () => _save({'is_active': true}),
+            icon: const Icon(Icons.person_add_alt, size: 18),
+            label: const Text('Rehire'),
+          ),
         PopupMenuButton<String>(
           key: const ValueKey('hr-record-more'),
           tooltip: 'More',
           icon: const Icon(Icons.more_horiz),
-          onSelected: (v) => v == 'photo' ? _changePhoto() : _goTo(v),
+          onSelected: (v) => switch (v) {
+            'photo' => _changePhoto(),
+            'end' => setState(() => _ending = true),
+            'inactive' => _save({'is_active': false}),
+            'withdraw' => _withdrawEnding(),
+            _ => _goTo(v),
+          },
           itemBuilder: (_) => [
             if (_noEdit == null)
               const PopupMenuItem(value: 'photo', child: Text('Change photo')),
@@ -1184,6 +1232,18 @@ class _PersonRecordState extends State<_PersonRecord> {
               child: Text('Sign-in, password and access'),
             ),
             const PopupMenuItem(value: 'notes', child: Text('Notes')),
+            if (_noEdit == null && stage != 'Former' && stage != 'Leaving')
+              const PopupMenuItem(value: 'end', child: Text('End employment')),
+            if (_noEdit == null && stage == 'Leaving')
+              const PopupMenuItem(
+                value: 'withdraw',
+                child: Text('Withdraw the last day'),
+              ),
+            if (_noEdit == null && stage != 'Former')
+              const PopupMenuItem(
+                value: 'inactive',
+                child: Text('Make inactive'),
+              ),
           ],
         ),
       ],
@@ -3790,6 +3850,191 @@ class _DeletePanelState extends State<_DeletePanel> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// End employment, in place of the section (UI spec 2026-12-01 §2).
+class _EndEmploymentPane extends StatefulWidget {
+  const _EndEmploymentPane({
+    required this.api,
+    required this.formats,
+    required this.person,
+    required this.onDone,
+  });
+
+  final ApiClient api;
+  final DisplayFormats formats;
+  final Map<String, dynamic> person;
+  final ValueChanged<bool> onDone;
+
+  @override
+  State<_EndEmploymentPane> createState() => _EndEmploymentPaneState();
+}
+
+class _EndEmploymentPaneState extends State<_EndEmploymentPane> {
+  late final _lastDay = TextEditingController(
+    text: DateTime.now().toIso8601String().substring(0, 10),
+  );
+  final _reason = TextEditingController();
+  final _note = TextEditingController();
+  String _type = 'resigned';
+  bool _rehire = true;
+  bool _offboarding = true;
+  String? _reassignTo;
+  List<SearchOption<String>> _people = const [];
+  bool _hasReports = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final me = widget.person['id'];
+    widget.api.get('/hr/people', {'status': 'active', 'per_page': '200'}).then((
+      r,
+    ) {
+      if (!mounted || !r.ok) return;
+      final rows = [
+        for (final p in (r.data as List? ?? const []))
+          if (p is Map) p,
+      ];
+      setState(() {
+        _hasReports = rows.any((p) => p['reports_to_user_id'] == me);
+        _people = [
+          for (final p in rows)
+            if (p['id'] != me)
+              SearchOption(value: '${p['id']}', label: '${p['name']}'),
+        ];
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _lastDay.dispose();
+    _reason.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final r = await widget.api
+        .post('/hr/people/${widget.person['id']}/end-employment', {
+          'last_day': _lastDay.text.trim(),
+          'type': _type,
+          if (_reason.text.trim().isNotEmpty) 'reason': _reason.text.trim(),
+          'rehire': _rehire,
+          'reassign_to': ?_reassignTo,
+          'start_offboarding': _offboarding,
+          if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+        });
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() {
+        _saving = false;
+        _error = r.reason;
+      });
+      return;
+    }
+    widget.onDone(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      key: const ValueKey('hr-end-employment'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => widget.onDone(false),
+            ),
+            Text('End employment', style: theme.textTheme.titleMedium),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_error != null) ...[ErrorNote(_error!), const SizedBox(height: 12)],
+        CalendarDayField(
+          key: const ValueKey('hr-end-last-day'),
+          controller: _lastDay,
+          formats: widget.formats,
+          label: 'Last day',
+          firstDate: DateTime(2000),
+          lastDate: DateTime.now().add(const Duration(days: 730)),
+        ),
+        const SizedBox(height: 16),
+        SegmentedButton<String>(
+          key: const ValueKey('hr-end-type'),
+          segments: const [
+            ButtonSegment(value: 'resigned', label: Text('Resigned')),
+            ButtonSegment(value: 'let_go', label: Text('Let go')),
+            ButtonSegment(
+              value: 'contract_ended',
+              label: Text('Contract ended'),
+            ),
+          ],
+          selected: {_type},
+          onSelectionChanged: (v) => setState(() => _type = v.first),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: const ValueKey('hr-end-reason'),
+          controller: _reason,
+          decoration: const InputDecoration(labelText: 'Reason'),
+        ),
+        SwitchListTile(
+          key: const ValueKey('hr-end-rehire'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Eligible to rehire'),
+          value: _rehire,
+          onChanged: (v) => setState(() => _rehire = v),
+        ),
+        if (_hasReports) ...[
+          SearchPickerField<String>(
+            key: const ValueKey('hr-end-reassign'),
+            label: 'Reassign their direct reports to',
+            value: _reassignTo,
+            options: _people,
+            onChanged: (v) => setState(() => _reassignTo = v),
+          ),
+          const SizedBox(height: 8),
+        ],
+        SwitchListTile(
+          key: const ValueKey('hr-end-offboarding'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Start the offboarding list'),
+          value: _offboarding,
+          onChanged: (v) => setState(() => _offboarding = v),
+        ),
+        TextField(
+          key: const ValueKey('hr-end-note'),
+          controller: _note,
+          minLines: 2,
+          maxLines: 5,
+          decoration: const InputDecoration(labelText: 'Note'),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Text('Not saved yet', style: theme.textTheme.bodySmall),
+            const Spacer(),
+            FilledButton(
+              key: const ValueKey('hr-end-save'),
+              onPressed: _saving ? null : _save,
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
