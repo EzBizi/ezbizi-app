@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
+      'Desktop: with zoom below 100%, the right and bottom of the window take clicks again',
       'Complaints: a complaint call, Bad Rating or review is linked to the latest job of that customer when it opens, so the job gets the Complaint tag',
       'Complaints: a job linked automatically says so, and staff can change or unlink it; the Complaint tag moves with it, in Workiz too',
       'Task Board: while you edit a cell, the board no longer updates under you; changes from others appear as soon as you close the editor',
@@ -31,9 +32,6 @@ class VersionHistory {
       'Payroll is now one tab, in Work Hours: Weekly run and People and rates. The HR Payroll table moved there',
       'Financials: Profit and Loss moved here from Reports, and Lead source results is now called Results',
       'Inventory › Fleet: pick a branch on Assignments and Service, log a service from the list, and see the fleet on Inventory General',
-    ]),
-    VersionRelease(version: '0.0.0687', date: '1 Dec 2026', items: [
-      'Desktop: with zoom below 100%, the right and bottom of the window take clicks again',
     ]),
     VersionRelease(version: '0.0.0686', date: '1 Dec 2026', deployed: '2026-12-01 18:13', items: [
       'Training is now Knowledge: courses, Guidelines and the AI library (articles, manuals, parts and answers) in one place. Guidelines moved inside it, and the Dashboard tab is now called Progress',
