@@ -1006,7 +1006,7 @@ const Map<String, Tour> operationsTours = {
         anchor: 'project-board-tabs',
         title: 'Sub-tabs',
         body:
-            'Dashboard first: what waits for parts, what is late, and your reminders. Then a tab per job stage.',
+            'Dashboard first: what waits for parts, what is late, and your reminders. Then the Board, with a pill per job stage.',
       ),
       TourStep(
         anchor: 'project-board-dashboard',
@@ -1044,12 +1044,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Unscheduled': Tour(
+  'project_board/Board/Unscheduled': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Unscheduled: jobs waiting, with no date yet. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1066,12 +1066,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Ready to Schedule': Tour(
+  'project_board/Board/Ready to Schedule': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Ready to Schedule: jobs ready to book. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1088,12 +1088,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Scheduled': Tour(
+  'project_board/Board/Scheduled': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Scheduled: jobs waiting, with a date. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1110,12 +1110,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/In Progress': Tour(
+  'project_board/Board/In Progress': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'In Progress: jobs under way. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1132,12 +1132,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Done Waiting Payment': Tour(
+  'project_board/Board/Done Waiting Payment': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Done Waiting Payment: work done, money still to come. Which statuses each sub-tab lists is in Settings.',
       ),
@@ -1154,12 +1154,12 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'project_board/Complete': Tour(
+  'project_board/Board/Complete': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'project-board-tabs',
-        title: 'Sub-tabs',
+        anchor: 'project-board-stages',
+        title: 'Stages',
         body:
             'Complete: finished jobs. Which statuses each sub-tab lists is in Settings.',
       ),

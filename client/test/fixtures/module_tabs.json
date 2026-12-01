@@ -812,6 +812,14 @@
                 "Complete",
                 "Settings"
             ],
+            "within": {
+                "Unscheduled": "Board",
+                "Ready to Schedule": "Board",
+                "Scheduled": "Board",
+                "In Progress": "Board",
+                "Done Waiting Payment": "Board",
+                "Complete": "Board"
+            },
             "grants": {
                 "Dashboard": [
                     "jobs.view",
