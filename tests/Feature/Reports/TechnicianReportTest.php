@@ -9,9 +9,13 @@ use App\Models\Franchise;
 use App\Models\Job;
 use App\Models\Lead;
 use App\Models\SchedulingTechnician;
+use App\Models\SocialConnection;
 use App\Models\WorkizJob;
+use App\Support\Social\SocialProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
@@ -21,6 +25,44 @@ class TechnicianReportTest extends TestCase
 {
     use BuildsTenants;
     use RefreshDatabase;
+
+    /** Desk re-audit 12-01: a technician's ETA call through RingCentral counts, and checks a branch Workiz has no calls for. */
+    public function test_an_eta_call_through_ringcentral_counts(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $this->inTenant($t['org'], function () use ($t, $f) {
+            $c = new SocialConnection;
+            $c->forceFill(['organization_id' => $t['org']->id, 'scope_type' => SocialConnection::SCOPE_ORGANIZATION, 'scope_id' => $t['org']->id,
+                'provider' => SocialProvider::RingCentral->value, 'remote_id' => '1001', 'display_name' => 'Phones']);
+            $c->connect(['refresh_token' => 'r', 'server' => 'https://platform.ringcentral.test', 'client_id' => 'id', 'client_secret' => 's', 'jwt' => 'jwt']);
+            $c->save();
+            $client = Customer::factory()->create(['owning_franchise_id' => $f->id, 'phone' => null]);
+            $ron = SchedulingTechnician::create(['franchise_id' => $f->id, 'name' => 'Ron']);
+            foreach (['1' => '2125550101', '2' => '2125550102'] as $number => $phone) {
+                $j = Job::factory()->create(['franchise_id' => $f->id, 'customer_id' => $client->id, 'number' => $number, 'status' => 'Done',
+                    'job_type' => 'Chimney Sweep', 'scheduled_for' => null, 'amount_minor' => 9000]);
+                DB::table('job_technicians')->insert(['job_id' => $j->id, 'technician_id' => $ron->id, 'source' => 'workiz', 'created_at' => now(), 'updated_at' => now()]);
+                WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $j->id, 'remote_id' => 'W'.$number, 'serial_id' => '90'.$number,
+                    'status' => 'Done', 'booked_at' => '2026-11-01 09:00:00', 'scheduled_for' => '2026-11-10 14:00:00', 'closed_at' => '2026-11-10 15:00:00',
+                    'payload' => ['Phone' => $phone, 'JobTotalPrice' => 90, 'Attachments' => array_fill(0, 4, ['Name' => 'Mobile upload'])], 'synced_at' => now()]);
+            }
+        });
+        // Ron called job 1's client an hour before its 2 PM start (New York), from the office's RingCentral.
+        Http::fake([
+            '*/oauth/token' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+            '*/call-log*' => fn (HttpRequest $r) => Http::response(['records' => str_starts_with((string) $r['dateFrom'], '2026-11-10') ? [[
+                'id' => 'out-1', 'direction' => 'Outbound', 'result' => 'Call connected', 'startTime' => '2026-11-10T18:00:00Z',
+                'from' => ['phoneNumber' => '+18885550100'], 'to' => ['phoneNumber' => '+12125550101'], 'duration' => 60, 'legs' => [],
+            ]] : [], 'navigation' => []]),
+        ]);
+
+        $ron = collect($this->signedInAs($t['admin'])->getJson('/api/v1/reports/tech-checks?from=2026-11-10&to=2026-11-10')->assertOk()->json('data.rows'))
+            ->firstWhere('tech', 'Ron');
+
+        // Job 2's client got no call: one missed, where before no Workiz call left the branch unchecked (null).
+        $this->assertSame([2, 1], [$ron['jobs'], $ron['eta_missed']]);
+    }
 
     public function test_each_technician_checks_and_report(): void
     {
