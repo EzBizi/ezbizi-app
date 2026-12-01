@@ -99,6 +99,7 @@ class ComplaintsIntake extends Command
             return null;
         }
 
+        \App\Support\CustomerExperience\ComplaintJobMatch::fill($subject, $event->occurred_at ?? now());
         $complaint = Complaint::query()->firstOrNew(
             ['source_type' => $type, 'source_id' => $subject->getKey(), 'kind' => $kind],
             ['organization_id' => $event->organization_id, 'company_id' => $subject->company_id,

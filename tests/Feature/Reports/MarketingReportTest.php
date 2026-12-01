@@ -40,10 +40,10 @@ class MarketingReportTest extends TestCase
 
             // Two LS Ads jobs booked in the week, one done for $1,000.
             $this->job($f, ['job_source' => 'LS Ads', 'status' => 'Submitted', 'booked_at' => '2026-09-22 09:00:00']);
-            $this->job($f, ['job_source' => 'LS Ads', 'status' => 'Done', 'booked_at' => '2026-09-22 10:00:00',
+            $this->job($f, ['job_source' => 'LS Ads', 'status' => 'Done', 'booked_at' => '2026-09-22 10:00:00', 'client_id' => 71,
                 'last_status_update' => '2026-09-24 10:00:00', 'payload' => ['JobTotalPrice' => 1000]]);
-            // Workiz's $0 copy of the done job: a duplicate, in no count.
-            $this->job($f, ['job_source' => 'LS Ads', 'status' => 'done pending approval', 'booked_at' => '2026-09-22 11:00:00', 'payload' => ['JobTotalPrice' => 0]]);
+            // Workiz's $0 copy of the done job (same client): a duplicate, in no count.
+            $this->job($f, ['job_source' => 'LS Ads', 'status' => 'done pending approval', 'booked_at' => '2026-09-22 11:00:00', 'client_id' => 71, 'payload' => ['JobTotalPrice' => 0]]);
             $this->job($f, ['job_source' => 'GMB /SEO', 'status' => 'Done', 'booked_at' => '2026-09-23 10:00:00',
                 'last_status_update' => '2026-09-25 10:00:00', 'payload' => ['JobTotalPrice' => 500]]);
         });

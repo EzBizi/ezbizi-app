@@ -302,6 +302,46 @@ void main() {
       expect(reader.offsets, [4194304, null]);
     },
   );
+
+  test('an upload is written, answered with its saved path, and announced', () async {
+    // Jose 12-01: send a file to a desk; it must never appear silently.
+    final reader = _FakeReader();
+    final announced = <String>[];
+    FileAccessService.onReceived = (sender, name, saved) => announced.add('$sender|$name|$saved');
+    addTearDown(() => FileAccessService.onReceived = null);
+    final it = harness(requests: [
+      {'id': 'u1', 'op': 'upload', 'path': '', 'name': 'Welcome.pdf',
+        'content_base64': base64Encode([1, 2, 3]), 'sender': 'Jose'},
+    ]);
+
+    final service = build(it.api, reader);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    service.dispose();
+
+    expect(reader.writes.single.$1, '', reason: "'' is the Desktop, passed through as-is");
+    expect(reader.writes.single.$3, [1, 2, 3]);
+    final body = it.bodies.single;
+    expect([body['status'], body['op'], body['saved_path']],
+        ['ready', 'upload', r'C:\Users\bar\Desktop\Welcome.pdf']);
+    expect(announced, [r'Jose|Welcome.pdf|C:\Users\bar\Desktop\Welcome.pdf']);
+  });
+
+  test('a refused upload answers its reason and announces nothing', () async {
+    final reader = _FakeReader(errors: {'setup.exe': 'refused_type'});
+    final announced = <String>[];
+    FileAccessService.onReceived = (s, n, p) => announced.add(n);
+    addTearDown(() => FileAccessService.onReceived = null);
+    final it = harness(requests: [
+      {'id': 'u2', 'op': 'upload', 'path': '', 'name': 'setup.exe', 'content_base64': '', 'sender': 'Jose'},
+    ]);
+
+    final service = build(it.api, reader);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    service.dispose();
+
+    expect([it.bodies.single['status'], it.bodies.single['error']], ['error', 'refused_type']);
+    expect(announced, isEmpty);
+  });
 }
 
 /// A disk stand-in: canned answers keyed by path, or a slug to throw.
@@ -348,4 +388,13 @@ class _FakeReader implements FileAccessReader {
 
   @override
   Future<List<Map<String, String>>> quickLinks() async => links;
+
+  final writes = <(String, String, List<int>)>[];
+
+  @override
+  Future<String> write(String folder, String name, List<int> bytes) async {
+    if (errors.containsKey(name)) throw FileAccessException(errors[name]!);
+    writes.add((folder, name, bytes));
+    return 'C:\\Users\\bar\\Desktop\\$name';
+  }
 }

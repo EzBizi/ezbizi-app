@@ -175,6 +175,8 @@ class AutomationsController extends Controller
         // Jose, 2026-11-16: a job's source from the line its client dialed.
         'job.source_from_dialed',
         'job.set',
+        // Jose, 2026-12-01: a complaint tags its job "Complaint" in EzBizi and Workiz.
+        'complaint.tag_job',
         /*
          * `ActionRunner::assignTraining` (task 9) is the real arm — the same
          * `App\Support\Training\AssignmentWriter` a person's own POST
@@ -2216,6 +2218,7 @@ class AutomationsController extends Controller
         'job.create' => [\App\Models\Job::class, \App\Models\Customer::class],
         'workiz.job_update' => [\App\Models\Job::class],
         'job.set' => [\App\Models\Job::class],
+        'complaint.tag_job' => [\App\Models\Complaint::class],
         'task.assign' => [\App\Models\Task::class],
         'task.move_group' => [\App\Models\Task::class],
         'task.shift_date' => [\App\Models\Task::class],
@@ -2496,6 +2499,9 @@ class AutomationsController extends Controller
                 $parameter('sub_status', 'Sub-status', 'text', required: false),
                 $parameter('tags', 'Set tags to (comma-separated; others are removed)', 'text', required: false),
                 $parameter('unschedule', 'Remove the scheduled time', 'boolean', false),
+            ]),
+            $type('complaint.tag_job', 'Tag the job the complaint is about', true, [
+                $parameter('tag', 'Tag to add (Complaint when empty)', 'text', required: false),
             ]),
             $type('workiz.job_update', 'Update the job in Workiz', true, [
                 $parameter('status', 'Status (e.g. Submitted, Canceled)', 'text', required: false),

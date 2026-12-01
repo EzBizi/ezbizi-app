@@ -5,6 +5,7 @@ namespace Tests\Feature\Reports;
 use App\Http\Controllers\Api\JobsReportController;
 use App\Models\Company;
 use App\Models\Customer;
+use App\Models\Franchise;
 use App\Models\Job;
 use App\Models\Lead;
 use App\Models\WorkizJob;
@@ -131,7 +132,7 @@ class JobsReportTest extends TestCase
         $f = $t['franchise'];
         $this->inTenant($t['org'], function () use ($f) {
             $job = fn (string $ref, string $status, float $total, array $tags) => WorkizJob::query()->create([
-                'franchise_id' => $f->id, 'remote_id' => $ref, 'serial_id' => '5000'.substr($ref, -2), 'job_source' => 'PPC', 'service_area' => 'NJ',
+                'franchise_id' => $f->id, 'remote_id' => $ref, 'serial_id' => '5000'.substr($ref, -2), 'client_id' => 14352, 'job_source' => 'PPC', 'service_area' => 'NJ',
                 'status' => $status, 'booked_at' => '2026-11-08 12:41:41', 'job_type' => 'Chimney Inspection', 'created_by' => 'Lucas Snyder',
                 'payload' => ['FirstName' => 'Tim', 'LastName' => 'Mallory', 'Phone' => '2015550101', 'ClientId' => 14352, 'JobTotalPrice' => $total, 'Tags' => $tags],
                 'synced_at' => now(),
@@ -213,6 +214,7 @@ class JobsReportTest extends TestCase
             $job('J20', 14352, '2026-11-01 09:00:00', 'Done', 99, ['JobEndDateTime' => '2026-11-08 12:40:00']);
             $job('J25', 14352, '2026-10-01 09:00:00', 'Done', 50, ['JobEndDateTime' => '2026-10-01 10:00:00']);
             $job('J21', 14352, '2026-11-08 12:41:41', 'done pending approval', 0);
+            // $0 and done pending approval, but nobody else's: a job of its own, counted.
             $job('J22', 777, '2026-11-08 13:00:00', 'done pending approval', 0);
             $job('J23', 888, '2026-11-08 14:00:00', 'Submitted', 120, ['Tags' => ['PAID - ESTIMATED']]);
             $job('J24', 999, '2026-11-08 15:00:00', 'Submitted', 300);
@@ -223,17 +225,43 @@ class JobsReportTest extends TestCase
         $data = $get('&breakdown=1');
         [$count, $unique, $groups] = [$data['count'], $data['unique'], $data['breakdown']['groups']];
 
-        $this->assertSame([4, 1], [$count, $unique]);
+        $this->assertSame([4, 2], [$count, $unique]);
         // The groups' left-out jobs are exactly the difference.
         $left = collect($groups)->flatMap(fn (array $g) => collect($g['jobs'])->where('kept', false)->pluck('workiz_id'));
         $this->assertSame($count - $unique, $left->count());
-        $this->assertEqualsCanonicalizing(['J21', 'J22', 'J23'], $left->all());
-        // Newest first, as the grid. The copy sits beside the job it copies (the one ending nearest), kept; the others stand alone.
-        $this->assertSame([['tagged', ['J23' => false]], ['copy', ['J22' => false]], ['copy', ['J20' => true, 'J21' => false]]],
+        $this->assertEqualsCanonicalizing(['J21', 'J23'], $left->all());
+        // Newest first, as the grid. The copy sits beside the job it copies (the one ending nearest), kept; a tagged job alone.
+        $this->assertSame([['tagged', ['J23' => false]], ['copy', ['J20' => true, 'J21' => false]]],
             collect($groups)->map(fn (array $g) => [$g['kind'], collect($g['jobs'])->pluck('kept', 'workiz_id')->all()])->all());
-        $this->assertSame('Tim C14352', $groups[2]['jobs'][0]['client']);
+        $this->assertSame('Tim C14352', $groups[1]['jobs'][0]['client']);
         // The rule in words, from the list and status the count reads.
         $this->assertStringContainsString('PAID - ESTIMATED (BY SUB)', $data['breakdown']['rule']['tagged']);
         $this->assertStringContainsString('"done pending approval"', $data['breakdown']['rule']['copy']);
+    }
+
+    /** 12-01: EverDoors' $0 Free Estimates had no other job for their client: each is a job, not Workiz's copy. A copy's job can be in another branch. */
+    public function test_a_zero_dollar_job_is_a_copy_only_beside_the_clients_other_job(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $this->inTenant($t['org'], function () use ($t, $f) {
+            $sister = Franchise::query()->create(['organization_id' => $t['org']->id, 'company_id' => $f->company_id, 'name' => 'Sister',
+                'timezone' => 'America/New_York', 'currency' => 'USD', 'is_active' => true]);
+            $job = fn (string $ref, string $branch, int $client, string $booked, string $status, float $total) => WorkizJob::query()->create([
+                'franchise_id' => $branch, 'remote_id' => $ref, 'serial_id' => '8000'.substr($ref, -2), 'client_id' => $client, 'job_source' => 'SEO',
+                'status' => $status, 'booked_at' => $booked, 'job_type' => 'Free Estimate', 'created_by' => 'Dov',
+                'payload' => ['FirstName' => 'Ann', 'LastName' => 'Lee', 'ClientId' => $client, 'JobTotalPrice' => $total], 'synced_at' => now(),
+            ]);
+            $job('J30', $f->id, 501, '2026-11-30 06:40:00', 'done pending approval', 0);      // a Free Estimate, nobody else's
+            $job('J31', $f->id, 502, '2026-11-30 07:00:00', 'done pending approval', 0);      // its job is in the sister branch
+            $job('J32', $sister->id, 502, '2026-11-20 09:00:00', 'Done', 250);
+            $job('J33', $f->id, 503, '2026-11-30 08:00:00', 'done pending approval', 0);      // the client's other job is a copy too
+            $job('J34', $f->id, 503, '2026-11-29 08:00:00', 'done pending approval', 0);
+        });
+
+        $data = $this->signedInAs($t['admin'])->getJson('/api/v1/reports/jobs?from=2026-11-30&to=2026-11-30')->assertOk()->json('data');
+
+        $this->assertSame(['J30' => null, 'J31' => 'copy', 'J33' => null], collect($data['rows'])->sortBy('workiz_id')->pluck('duplicate', 'workiz_id')->all());
+        $this->assertSame([3, 2], [$data['count'], $data['unique']]);
     }
 }

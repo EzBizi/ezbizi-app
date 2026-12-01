@@ -803,6 +803,14 @@ class ModuleServiceProvider extends ServiceProvider
                             .'keys, cards and equipment are back.',
                     ),
                     new TriggerDefinition(
+                        key: 'hr.document_expiring',
+                        subjects: [\App\Models\User::class],
+                        label: 'Document expiring',
+                        description: 'A certification, licence or other dated document of an employee is '
+                            .'days_before days from expiring (the days are an HR setting; 0 is the day itself). '
+                            .'Carries person_name, document and expires_on.',
+                    ),
+                    new TriggerDefinition(
                         key: 'hr_change.requested',
                         subjects: [\App\Models\User::class],
                         label: 'Change requested',
@@ -3538,6 +3546,17 @@ class ModuleServiceProvider extends ServiceProvider
                             .'solved. It carries the status before and after.',
                     ),
                 ],
+                automationActions: [
+                    // Jose, 2026-12-01.
+                    new ActionDefinition(
+                        key: 'complaint.tag_job',
+                        label: 'Tag the job the complaint is about',
+                        description: 'Adds a tag (Complaint by default) to the job named by the review or '
+                            .'lead, in EzBizi and then on its Workiz copy. A job that already has it is left alone; '
+                            .'with no job linked, a note on the complaint says so.',
+                        executionType: 'complaint.tag_job',
+                    ),
+                ],
             ),
 
             /*
@@ -4533,7 +4552,7 @@ class ModuleServiceProvider extends ServiceProvider
                 // downloading a machine's files is its own authority, neither
                 // watching the screen nor driving it — see FilesController
                 // (2026-10-01-monitoring-files).
-                actions: ['view', 'specs.view', 'screenshots.view', 'cameras.view', 'cameras.manage', 'map.manage', 'control', 'files.view', 'lighting.manage', 'unmonitored'],
+                actions: ['view', 'specs.view', 'screenshots.view', 'cameras.view', 'cameras.manage', 'map.manage', 'control', 'files.view', 'files.send', 'lighting.manage', 'unmonitored'],
                 // Jose, 2026-11-17: a role whose own PCs are NOT screen-monitored
                 // ("Lead Managers should not be desktop monitored as they may
                 // handle financial information"). Read by
@@ -4556,6 +4575,7 @@ class ModuleServiceProvider extends ServiceProvider
                     'cameras.manage' => 'Set up cameras and camera sites',
                     'map.manage' => 'Edit the floor plan and who owns each PC',
                     'control' => 'Control desktops remotely',
+                    'files.send' => 'Send files to desktops',
                 ],
                 // cameras.manage and control write records / drive a machine, so
                 // §2.2 requires an audit trail (writesRecords() flags them as

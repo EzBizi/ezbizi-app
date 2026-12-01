@@ -37,4 +37,26 @@ abstract interface class FileAccessReader {
   /// with the roots listing (Jose, 2026-10-12). Never throws: no links is an
   /// empty list, not a failed drive list.
   Future<List<Map<String, String>>> quickLinks();
+
+  /// Write [bytes] as [name] into [folder] ('' = the user's Desktop) and
+  /// return the full path it was saved at (Jose, 2026-12-01: "send over
+  /// files"). Never overwrites: an existing name gets " (2)", " (3)" ...
+  /// Throws `refused_type` for programs and scripts, `outside_profile` for a
+  /// folder outside the signed-in user's own folders.
+  Future<String> write(String folder, String name, List<int> bytes);
+}
+
+/// Never written to a desktop: anything that runs when opened. The same list
+/// FilesController::REFUSED_UPLOAD_TYPES refuses before it is queued.
+const refusedUploadTypes = {
+  'exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'scr', 'lnk', 'com', 'pif',
+  'cpl', 'hta', 'jse', 'vbe', 'wsf', 'reg',
+};
+
+/// "Report.pdf", 2 → "Report (2).pdf"; a name with no extension keeps none.
+String numberedName(String name, int n) {
+  final dot = name.lastIndexOf('.');
+  return dot > 0
+      ? '${name.substring(0, dot)} ($n)${name.substring(dot)}'
+      : '$name ($n)';
 }

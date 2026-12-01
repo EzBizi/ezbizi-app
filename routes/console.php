@@ -44,6 +44,7 @@ Schedule::command('ezbizi:time-clock-payroll')->everyFifteenMinutes()->withoutOv
 Schedule::command('ezbizi:hr-onboarding-gap-alerts')->dailyAt('14:00')->withoutOverlapping(30);
 Schedule::command('ezbizi:hr-tasks-overdue')->dailyAt('13:00')->withoutOverlapping(30);
 Schedule::command('ezbizi:hr-employment-endings')->dailyAt('05:00')->withoutOverlapping(30);
+Schedule::command('ezbizi:hr-documents-expiring')->dailyAt('12:00')->withoutOverlapping(30);
 // Project Management: parts 3 days late, and part reminders due (Jose, 2026-11-17).
 Schedule::command('ezbizi:project-board-part-alerts')->everyFifteenMinutes()->withoutOverlapping(10);
 // Project Management client texts, each OFF until switched on (Jose, 2026-11-17).

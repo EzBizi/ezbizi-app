@@ -21,6 +21,10 @@ class StubFileAccessReader implements FileAccessReader {
       throw UnsupportedError('Remote file access runs only on the Windows agent.');
 
   @override
+  Future<String> write(String folder, String name, List<int> bytes) async =>
+      throw UnsupportedError('Remote file access runs only on the Windows agent.');
+
+  @override
   Future<List<Map<String, String>>> quickLinks() async =>
       throw UnsupportedError('Remote file access runs only on the Windows agent.');
 }

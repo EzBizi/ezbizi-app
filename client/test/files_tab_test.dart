@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
+import 'package:ezbizi_client/core/files.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/screens/monitoring/files_tab.dart';
@@ -37,6 +38,7 @@ void main() {
     // Behind the authenticator (UI queue 79): 123456 opens it, any other
     // code is refused in the server's words, and DELETE locks it again.
     bool locked = false,
+    List<String> extraPermissions = const [],
   }) {
     var nextId = 0;
     var isLocked = locked;
@@ -55,7 +57,11 @@ void main() {
                 'id': 'me',
                 'name': 'Viewer',
                 'email': 'v@e.test',
-                'permissions': ['monitoring.view', 'monitoring.files.view'],
+                'permissions': [
+                  'monitoring.view',
+                  'monitoring.files.view',
+                  ...extraPermissions,
+                ],
                 'modules': <dynamic>[],
                 'preferences': <String, dynamic>{},
                 'organization': {
@@ -121,7 +127,8 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           requestLog?.add(body);
           final id = 'req-${nextId++}';
-          pathOf[id] = body['path'] as String? ?? '';
+          // An upload's answer is keyed apart from a listing of the same path.
+          pathOf[id] = '${body['op'] == 'upload' ? 'upload:' : ''}${body['path'] as String? ?? ''}';
           return http.Response(
             jsonEncode({
               'data': {
@@ -165,6 +172,58 @@ void main() {
       }),
     );
   }
+
+  testWidgets('Send a file: only with the grant, onto the Desktop from This PC, and says where it landed', (
+    tester,
+  ) async {
+    // Jose 12-01: "we should be able to send over files".
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final dev = {'id': 'dev-1', 'label': 'BAR', 'platform': 'windows',
+      'user': {'id': 'u-1', 'name': 'Bar Ohayon'}};
+    final roots = {'status': 'ready', 'op': 'list', 'path': '', 'entries': [
+      {'name': r'C:\', 'is_dir': true, 'size_bytes': null, 'modified_at': null},
+    ]};
+
+    // Without files.send there is no button (the control).
+    final plain = fakeServer(devices: [dev], answers: {'': roots});
+    await tester.pumpWidget(wrap(plain, await signedIn(plain)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bar Ohayon'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('files-send')), findsNothing);
+
+    final log = <Map<String, dynamic>>[];
+    final api = fakeServer(
+      devices: [dev],
+      requestLog: log,
+      extraPermissions: ['monitoring.files.send'],
+      answers: {
+        '': roots,
+        'upload:': {'status': 'ready', 'op': 'upload', 'saved_path': r'C:\Users\bar\Desktop\Welcome.pdf'},
+      },
+    );
+    Files.debugPickBytes = (_) async => const PickedBytes('Welcome.pdf', [1, 2, 3]);
+    addTearDown(() => Files.debugPickBytes = null);
+    // A fresh tree: pumpWidget would otherwise keep the first tab's state.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(wrap(api, await signedIn(api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bar Ohayon'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Send to Desktop'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('files-send')));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.pumpAndSettle();
+
+    final sent = log.singleWhere((b) => b['op'] == 'upload');
+    expect([sent['path'], sent['name'], sent['content_base64']], ['', 'Welcome.pdf', base64Encode([1, 2, 3])]);
+    expect(find.textContaining(r'saved at C:\Users\bar\Desktop\Welcome.pdf'), findsOneWidget);
+  });
 
   testWidgets(
     'the rail shows Windows machines by default; All shows the rest',

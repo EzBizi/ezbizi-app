@@ -275,9 +275,24 @@ class OsNotifications {
   /// one minimized to the taskbar. A no-op off the desktop, where the OS
   /// brings the app forward itself.
   static Future<void> _clicked(NotificationResponse response) async {
+    final payload = response.payload;
+    // A toast that is not a bell row (a file sent to this PC: "open the
+    // folder") is answered by its own handler and does not raise the window.
+    for (final e in payloadHandlers.entries) {
+      if (payload != null && payload.startsWith(e.key)) {
+        e.value(payload.substring(e.key.length));
+        return;
+      }
+    }
     await ClockWindow.raise();
-    onClick?.call(response.payload);
+    onClick?.call(payload);
   }
+
+  /// Payload prefix → handler, for toasts that are not bell notifications.
+  static final Map<String, void Function(String rest)> payloadHandlers = {};
+
+  /// Whether a toast can be shown right now (permission given, first window).
+  static bool get canShow => _permitted && !AppWindow.secondary;
 
   /// A phone PUSH (FCM / APNs) was tapped — the native side's half of [onClick].
   ///

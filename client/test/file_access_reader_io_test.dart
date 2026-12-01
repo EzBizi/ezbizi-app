@@ -191,4 +191,58 @@ void main() {
       );
     }, skip: !Platform.isWindows);
   });
+
+  group('write (send a file, Jose 12-01)', () {
+    late Directory profile;
+    late Directory desktop;
+    late IoFileAccessReader writer;
+
+    setUp(() {
+      profile = Directory('${tmp.path}/profile')..createSync();
+      desktop = Directory('${profile.path}/Desktop')..createSync();
+      writer = IoFileAccessReader(home: profile.path, shellFolders: () async => {});
+    });
+
+    test("an empty folder means the Desktop, and a taken name gets (2), (3)", () async {
+      final first = await writer.write('', 'Report.pdf', [1]);
+      final second = await writer.write('', 'Report.pdf', [2]);
+      final third = await writer.write('', 'Report.pdf', [3]);
+
+      expect(first.toLowerCase(), '${desktop.resolveSymbolicLinksSync()}\\Report.pdf'.toLowerCase());
+      expect(second, endsWith('Report (2).pdf'));
+      expect(third, endsWith('Report (3).pdf'));
+      expect(File(first).readAsBytesSync(), [1], reason: 'the first file was not overwritten');
+      expect(File(third).readAsBytesSync(), [3]);
+    });
+
+    test('programs and scripts are refused, and nothing is written', () async {
+      for (final name in ['setup.exe', 'Run.BAT', 'x.ps1', 'y.lnk']) {
+        await expectLater(
+          writer.write('', name, [1]),
+          throwsA(isA<FileAccessException>().having((e) => e.slug, 'slug', 'refused_type')),
+        );
+      }
+      expect(desktop.listSync(), isEmpty);
+    });
+
+    test('a folder outside the profile, or a way out of it, is refused', () async {
+      final outside = Directory('${tmp.path}/system')..createSync();
+      await expectLater(
+        writer.write(outside.path, 'a.txt', [1]),
+        throwsA(isA<FileAccessException>().having((e) => e.slug, 'slug', 'outside_profile')),
+      );
+      await expectLater(
+        writer.write('${desktop.path}\\..\\..\\system', 'a.txt', [1]),
+        throwsA(isA<FileAccessException>().having((e) => e.slug, 'slug', 'outside_profile')),
+      );
+      await expectLater(
+        writer.write('', '..\\escape.txt', [1]),
+        throwsA(isA<FileAccessException>()),
+      );
+      expect(outside.listSync(), isEmpty);
+      // The control: a folder inside the profile is fine.
+      final docs = Directory('${profile.path}/Documents')..createSync();
+      expect(await writer.write(docs.path, 'a.txt', [1]), endsWith('a.txt'));
+    });
+  });
 }

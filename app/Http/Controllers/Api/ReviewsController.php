@@ -84,9 +84,10 @@ class ReviewsController extends Controller
             self::awaitingReply($query);
         }
 
-        // A location is its `locations/<id>`: the account part differs by grant.
-        if (is_string($location = $request->query('location')) && $location !== '') {
-            $query->where('location_name', 'like', '%/'.addcslashes($location, '%_'));
+        // A location is its `locations/<id>`: the account part differs by grant. Several, comma-separated (Bar, 01a232b8).
+        $locations = array_filter(explode(',', is_string($request->query('location')) ? $request->query('location') : ''));
+        if ($locations !== []) {
+            $query->where(fn ($q) => collect($locations)->each(fn ($l) => $q->orWhere('location_name', 'like', '%/'.addcslashes(trim($l), '%_'))));
         }
         // Where it was written: the eKomi screen's Reviews tab (design 165).
         if (is_string($source = $request->query('source')) && $source !== '') {

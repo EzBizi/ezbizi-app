@@ -543,6 +543,7 @@ class ActionRunner
             'inspection_report.workiz' => $this->putInspectionReportOnWorkiz($subject),
             'workiz.job_update' => $this->updateWorkizJob($action, $subject),
             'job.set' => $this->setJob($action, $event, $subject),
+            'complaint.tag_job' => $this->tagComplaintJob($action, $event, $subject),
             'job.source_from_dialed' => $this->sourceFromDialed($automation),
 
             'task.create' => $this->createTask($action, $event, $subject, $automation),
@@ -841,6 +842,44 @@ class ActionRunner
         }
 
         return ['type' => $type, 'ok' => true, 'detail' => 'Set '.implode('; ', $done).' on the job.'];
+    }
+
+    /**
+     * Jose, 2026-12-01: "when ezbizi recognizes a complaint add the Complaint
+     * tag on ezbizi and workiz for said job". The job is the one the complaint's
+     * own source names (the review's or the lead's job_id), never a guess; with
+     * none, a note on the complaint says so. The tag is ADDED to the job's
+     * tags, then Workiz is brought in line through the mirror queue.
+     */
+    private function tagComplaintJob(array $action, AutomationEvent $event, ?Model $subject): array
+    {
+        $type = 'complaint.tag_job';
+        if (! $subject instanceof \App\Models\Complaint) {
+            return ['type' => $type, 'ok' => false, 'detail' => 'This step needs a trigger about a complaint.'];
+        }
+        $tag = trim((string) ($action['tag'] ?? '')) ?: 'Complaint';
+        $source = match ($subject->source_type) {
+            'review' => Review::query()->find($subject->source_id),
+            'lead' => Lead::query()->find($subject->source_id),
+            default => null,
+        };
+        $job = $source?->job_id ? Job::query()->find($source->job_id) : null;
+        if ($job === null) {
+            $note = 'No job is linked to this complaint, so no job was tagged '.$tag.'.';
+            if (! $subject->notes()->where('body', $note)->exists()) {
+                $subject->notes()->create(['organization_id' => $subject->organization_id, 'body' => $note]);
+            }
+
+            return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => $note];
+        }
+        $have = (array) ($job->tags ?? []);
+        if (collect($have)->contains(fn ($t) => strcasecmp(trim((string) $t), $tag) === 0)) {
+            return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => 'The job already has the tag '.$tag.'.'];
+        }
+
+        $result = $this->setJob(['tags' => [...$have, $tag]], $event, $job);
+
+        return ['type' => $type, 'ok' => $result['ok'], 'detail' => $result['ok'] ? 'Tagged the job '.$tag.'.' : $result['detail']];
     }
 
     private function updateWorkizJob(array $action, ?Model $subject): array

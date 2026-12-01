@@ -2503,6 +2503,8 @@ Route::prefix('v1')
         // leans on: everybody may read their own paid time off, and `hr.view`
         // is what adds everybody else's. The controller makes that split —
         // see HrPeopleController::pto.
+        // Expiring documents (UI spec 2026-12-01 §3); HrPeopleController::expiring checks hr.records.view.
+        Route::get('hr/expiring', [\App\Http\Controllers\Api\HrPeopleController::class, 'expiring']);
         // Self-service change requests and the approvals inbox (UI spec 2026-12-01 §6-§7).
         // Open to anybody signed in; the controller limits deciding to the manager or hr.edit.
         Route::post('me/hr-changes', [\App\Http\Controllers\Api\HrChangeRequestsController::class, 'store']);

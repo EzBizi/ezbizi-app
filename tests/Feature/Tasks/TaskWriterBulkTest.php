@@ -32,6 +32,23 @@ class TaskWriterBulkTest extends TestCase
         });
     }
 
+    /** Desk 12-01: a person naming Company Info (its add line, a picker) still lands in Open Tasks. */
+    public function test_a_person_naming_the_company_info_group_gets_open_tasks(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $this->inTenant($t['org'], function () use ($t) {
+            $board = app(TaskBoards::class)->ensureFor($t['franchise']);
+            $board->groups()->update(['position' => DB::raw('position + 10')]);
+            $info = $board->groups()->create(['organization_id' => $t['org']->id, 'name' => 'Company Info', 'position' => 0]);
+            $task = app(TaskWriter::class)->create($board, ['title' => 'Carliner Henley', 'group_id' => $info->id], null);
+            $this->assertSame('Open Tasks', $task->fresh()->group->name);
+            $other = $board->groups()->where('name', '!=', 'Company Info')->where('name', '!=', 'Open Tasks')->first();
+            if ($other) {
+                $this->assertSame($other->id, app(TaskWriter::class)->create($board, ['title' => 'x', 'group_id' => $other->id], null)->group_id, 'other groups honoured');
+            }
+        });
+    }
+
     public function test_a_bulk_write_raises_no_automation_event_and_the_app_still_does_after(): void
     {
         $t = $this->provisionTenant('Alpha');
