@@ -83,22 +83,19 @@ void main() {
       api(),
       mic: _FakeMic(),
       root: () async => root,
-      chunk: const Duration(milliseconds: 150),
+      // No timer fires in a test: the minutes are turned by hand, so the
+      // result never depends on how loaded the machine is (desk 12-01).
+      chunk: const Duration(hours: 1),
     );
 
     expect(await recorder.start(jobId: 'job-1'), isTrue);
     expect(recorder.state.value.status, FieldRecorderStatus.recording);
-    // Wait for two rotations by what they did, not by the clock: a loaded
-    // machine fires 150 ms timers late (0525 gate: one chunk in 400 ms).
-    final deadline = DateTime.now().add(const Duration(seconds: 20));
-    while (paths().where((p) => p.endsWith('/chunks')).length < 2 &&
-        DateTime.now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
+    await recorder.rotateNow();
+    await recorder.rotateNow();
     await recorder.stop('done');
 
     final chunks = paths().where((p) => p.endsWith('/chunks')).length;
-    expect(chunks, greaterThanOrEqualTo(3));
+    expect(chunks, 3);
     expect(paths().last, 'POST /api/v1/field/recordings/rec-1/finish');
     expect(root.listSync(), isEmpty, reason: 'Everything sent, nothing kept.');
     expect(recorder.state.value.status, FieldRecorderStatus.idle);
@@ -111,16 +108,11 @@ void main() {
         api(),
         mic: _FakeMic(),
         root: () async => root,
-        chunk: const Duration(milliseconds: 150),
+        chunk: const Duration(hours: 1),
       );
       await recorder.start();
       online = false;
-      // By outcome, not the clock, as above: a loaded machine rotates late.
-      final deadline = DateTime.now().add(const Duration(seconds: 20));
-      while (recorder.state.value.unsent == 0 &&
-          DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
+      await recorder.rotateNow();
       // The app dies here: no stop().
       recorder.dispose();
       expect(recorder.state.value.unsent, greaterThan(0));
