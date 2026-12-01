@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Social;
 
+use App\Models\Company;
+use App\Models\Franchise;
 use App\Models\MetaAdCampaign;
 use App\Models\MetaAdInsight;
+use App\Models\Notification;
 use App\Models\ServiceGroup;
 use App\Models\SocialConnection;
 use App\Support\Social\MetaAdInsights;
@@ -11,6 +14,7 @@ use App\Support\Social\SocialOAuthDrivers;
 use App\Support\Social\SocialProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
@@ -53,6 +57,10 @@ class MetaAdsTest extends TestCase
         // A full name wins over a two-letter word that happens to be a code.
         $this->assertSame('OH', MetaAdInsights::stateIn('Leads IN Ohio'));
         $this->assertNull(MetaAdInsights::stateIn('Brand awareness'));
+        // A-1's city campaigns (2026-12-01): $5,266 in 30 days reached no branch.
+        $this->assertSame('TX', MetaAdInsights::stateIn('A1 - Meta Leads - DFW'));
+        $this->assertSame('OH', MetaAdInsights::stateIn('A1 - Engagement - Columbus'));
+        $this->assertSame('IL', MetaAdInsights::stateIn('A1 - Meta Leads - Chicago'));
     }
 
     public function test_campaigns_are_seeded_once_and_staff_edits_stand(): void
@@ -83,7 +91,7 @@ class MetaAdsTest extends TestCase
         $t = $this->provisionTenant('A1-Group');
         $connection = $this->account($t);
         $this->inTenant($t['org'], fn () => $connection->forceFill(['scope_type' => SocialConnection::SCOPE_COMPANY, 'scope_id' => $t['company']->id])->save());
-        $jersey = $this->inTenant($t['org'], fn () => \App\Models\Franchise::create([
+        $jersey = $this->inTenant($t['org'], fn () => Franchise::create([
             'organization_id' => $t['org']->id, 'company_id' => $t['company']->id, 'name' => 'New Jersey',
         ]));
 
@@ -96,6 +104,80 @@ class MetaAdsTest extends TestCase
         $branches = MetaAdCampaign::query()->withoutGlobalScopes()->pluck('franchise_id', 'campaign_id');
         $this->assertSame($jersey->id, $branches['901']);
         $this->assertNull($branches['902']);
+    }
+
+    public function test_a_shared_branch_name_resolves_to_the_accounts_company_and_a_later_branch_is_picked_up(): void
+    {
+        $t = $this->provisionTenant('A1-Group');
+        $connection = $this->account($t);
+        $branch = fn (string $company, string $name) => $this->inTenant($t['org'], fn () => Franchise::create([
+            'organization_id' => $t['org']->id, 'company_id' => $company, 'name' => $name,
+        ]));
+        $other = $this->inTenant($t['org'], fn () => Company::create(['organization_id' => $t['org']->id, 'name' => 'Everdoors']));
+        $jersey = $branch($t['company']->id, 'New Jersey');
+        $ours = $branch($t['company']->id, 'Connecticut');
+        $branch($other->id, 'Connecticut');
+
+        Http::fake(['graph.facebook.com/*/act_111/campaigns*' => Http::response(['data' => [
+            ['id' => '901', 'name' => 'A1 - Meta Leads - NJ', 'objective' => 'OUTCOME_LEADS'],
+            ['id' => '903', 'name' => 'A1 - Meta Leads - CT', 'objective' => 'OUTCOME_LEADS'],
+            ['id' => '904', 'name' => 'A1 - Meta Leads - Columbus', 'objective' => 'OUTCOME_LEADS'],
+        ]])]);
+        $read = fn () => $this->inTenant($t['org'], fn () => app(MetaAdInsights::class)->campaigns($connection));
+        $branches = fn () => MetaAdCampaign::query()->withoutGlobalScopes()->pluck('franchise_id', 'campaign_id');
+
+        $read();
+        $this->assertSame($jersey->id, $branches()['901']);
+        $this->assertSame($ours->id, $branches()['903'], 'the Connecticut of the company NJ is in');
+        $this->assertNull($branches()['904'], 'no Ohio branch yet');
+
+        // Somebody adds Ohio; the next read files the Columbus campaign there.
+        $ohio = $branch($t['company']->id, 'Ohio');
+        $read();
+        $this->assertSame($ohio->id, $branches()['904']);
+    }
+
+    // Reports re-audit, 2026-12-01: no spend and a silently failing sync looked the same.
+    public function test_admins_hear_when_the_sync_fails_or_writes_nothing_for_two_days_while_campaigns_run(): void
+    {
+        $t = $this->provisionTenant('A1-Group');
+        $connection = $this->account($t);
+        $this->inTenant($t['org'], fn () => $connection->forceFill(['status' => 'connected', 'synced_at' => now()->subHours(49)])->save());
+        $this->inTenant($t['org'], fn () => MetaAdInsight::create([
+            'organization_id' => $t['org']->id, 'connection_id' => $connection->id, 'date' => '2026-11-11',
+            'campaign_id' => '900', 'adset_id' => '77', 'region' => '', 'spend' => 5,
+        ]));
+        DB::table('meta_ad_insights')->update(['updated_at' => now()->subDays(3)]);
+        $bell = fn () => Notification::query()->withoutGlobalScopes()->where('user_id', $t['admin']->id)->pluck('body');
+
+        // One fake whose answer changes: a second Http::fake stacks behind the first.
+        $meta = 'refuses';
+        Http::fake(function ($r) use (&$meta) {
+            return match (true) {
+                $meta === 'refuses' => Http::response(['error' => ['code' => 200, 'message' => 'No permission']], 403),
+                $meta === 'running' && str_contains($r->url(), 'effective_status') => Http::response(['data' => [['id' => '1'], ['id' => '2']]]),
+                default => Http::response(['data' => []]),
+            };
+        });
+
+        // Meta refuses: the sync has not read the account for 49 hours.
+        $this->artisan('ezbizi:meta-ads-sync')->assertSuccessful();
+        $this->assertStringContainsString('has not read A-1 Ads for 2 days', (string) $bell()->sole());
+
+        // Meta answers with nothing while two campaigns run: told again the next day, not twice the same day.
+        $this->travel(1)->days();
+        $meta = 'running';
+        $this->artisan('ezbizi:meta-ads-sync')->assertSuccessful();
+        $this->artisan('ezbizi:meta-ads-sync')->assertSuccessful();
+        $this->assertCount(2, $bell());
+        $this->assertStringContainsString('2 active campaigns', (string) $bell()->last());
+        $this->assertTrue($connection->fresh()->synced_at->isToday());
+
+        // No campaign running: quiet.
+        $this->travel(1)->days();
+        $meta = 'idle';
+        $this->artisan('ezbizi:meta-ads-sync')->assertSuccessful();
+        $this->assertCount(2, $bell());
     }
 
     public function test_daily_rows_land_as_totals_and_by_region_and_a_resync_does_not_double(): void
