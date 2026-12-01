@@ -21,6 +21,7 @@
                 "Answers",
                 "WhatsApp groups",
                 "Staff bot",
+                "Ask EzBizi",
                 "Settings"
             ],
             "grants": {
@@ -52,6 +53,10 @@
                 "Staff bot": [
                     "ai_assistance.manage",
                     "ai_assistance.staff_bot.view",
+                    "ai_assistance.view"
+                ],
+                "Ask EzBizi": [
+                    "ai_assistance.ask.view",
                     "ai_assistance.view"
                 ],
                 "Settings": [
@@ -1174,6 +1179,7 @@
         "ads_performance.view",
         "ai_assistance.ai.view",
         "ai_assistance.answers.view",
+        "ai_assistance.ask.view",
         "ai_assistance.command",
         "ai_assistance.library.view",
         "ai_assistance.manage",

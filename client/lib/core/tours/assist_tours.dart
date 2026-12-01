@@ -132,6 +132,26 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
+  'ai_assistance/Ask EzBizi': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'ask-new',
+        title: 'Ask EzBizi',
+        body:
+            'Ask how something works, why a number looks wrong, or whether '
+            'EzBizi can do something. Answers point to the screen they are '
+            'about.',
+      ),
+      TourStep(
+        anchor: 'ask-threads',
+        title: 'Your conversations',
+        body:
+            'Only you see them. Each says where it stands: answered, or the '
+            'stage of the suggestion it became.',
+      ),
+    ],
+  ),
   'ai_assistance/Staff bot': Tour(
     version: 1,
     steps: [

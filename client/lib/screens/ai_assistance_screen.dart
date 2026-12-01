@@ -20,9 +20,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api_client.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../core/timestamps.dart';
 import '../widgets/ai_mark.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/tab_bar_like.dart';
+import 'ai_assistance/ask_tab.dart';
 import 'ai_assistance/staff_bot_tab.dart';
 import 'ai_assistance/tech_tabs.dart';
 import 'ai_assistance/whatsapp_groups_tab.dart';
@@ -115,6 +117,18 @@ class _AiAssistanceScreenState extends State<AiAssistanceScreen> {
         'Staff bot',
         Icons.smart_toy_outlined,
         () => StaffBotTab(api: widget.api),
+      ),
+    // Ask EzBizi (design 220 A, Jose 2026-12-01): questions about EzBizi
+    // that can become a suggestion. Its own grant (Grok's backend).
+    if (_may('ai_assistance.ask.view'))
+      (
+        'ask',
+        'Ask EzBizi',
+        Icons.question_answer_outlined,
+        () => AskTab(
+          api: widget.api,
+          formats: widget.session.me?.display ?? DisplayFormats.fallback,
+        ),
       ),
     if (_may('ai_assistance.settings.view'))
       (
@@ -1061,7 +1075,14 @@ class _EntryDialogState extends State<_EntryDialog> {
     });
   }
 
+  /// The first tap arms Delete; the second deletes (audit 11-27: one tap hard-deleted).
+  bool _deleteArmed = false;
+
   Future<void> _delete() async {
+    if (!_deleteArmed) {
+      setState(() => _deleteArmed = true);
+      return;
+    }
     setState(() => _busy = true);
     final response = await widget.api.delete(
       '/ai-assistance/entries/${widget.entry!['id']}',
@@ -1103,7 +1124,7 @@ class _EntryDialogState extends State<_EntryDialog> {
         if (widget.entry != null)
           TextButton(
             onPressed: _busy ? null : _delete,
-            child: const Text('Delete'),
+            child: Text(_deleteArmed ? 'Tap again to delete' : 'Delete'),
           ),
         TextButton(
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
