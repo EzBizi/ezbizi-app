@@ -14,15 +14,13 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0683', date: '1 Dec 2026', items: [
-      'Reports › Performance, Scoring and Leaderboard: calls from every RingCentral account, a branch view shows only its own lines, and a day that cannot be read says so instead of failing',
-      'Reports: profit only from a finished Workiz sale that matches the job total; unmatched ad accounts show on an Unassigned ad cost row; costs round once',
-    ]),
-    VersionRelease(version: '0.0.0682', date: '1 Dec 2026', items: [
       'Leads: a branch view shows only that branch leads; leads with no branch show in the company view',
       'Reports › Dispatch and Thumbtack: counts follow the same rule, so they match the Leads dashboard',
       'HR: onboarding and offboarding task lists per company, by role and branch, assigned to the person, their manager or a role with due dates from the start or end date; My tasks on the HR Dashboard',
       'Reports › Meta: each campaign can be given its branch, and more campaigns find their branch on their own',
       'Facebook Ads: administrators get an alert when ads stop syncing for 2 days while campaigns are running',
+      'Reports › Performance, Scoring and Leaderboard: calls from every RingCentral account, a branch view shows only its own lines, and a day that cannot be read says so instead of failing',
+      'Reports: profit only from a finished Workiz sale that matches the job total; unmatched ad accounts show on an Unassigned ad cost row; costs round once',
     ]),
     VersionRelease(version: '0.0.0680', date: '30 Nov 2026', deployed: '2026-11-30 23:45', items: [
       'Leads: a RingCentral copy of a Google call now hands its texts and replies to the Google lead, so replies are never lost on a duplicate',
