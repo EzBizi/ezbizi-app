@@ -211,7 +211,8 @@ class RolesApiTest extends TestCase
         //            `memberships.members.view` on the server.
         //   training  Knowledge's Library tab reads AI Assistance's library
         //            (design 218, 2026-12-01).
-        $argued = ['ai_assistance', 'company', 'estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'training', 'work_hours'];
+        // company retired into HR › People › Org chart (design 219).
+        $argued = ['ai_assistance', 'estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'training', 'work_hours'];
 
         $declaring = [];
 

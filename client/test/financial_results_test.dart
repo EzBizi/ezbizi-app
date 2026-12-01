@@ -126,7 +126,15 @@ Future<List<http.BaseRequest>> _pump(
               },
               {
                 'key': 'financial_results',
-                'label': 'Lead source results',
+                'label': 'Results',
+                'parent': 'financials',
+                'available': true,
+                'reachable': true,
+              },
+              // Drawn here since design 218 (it was under Reports).
+              {
+                'key': 'profit_loss',
+                'label': 'Profit & Loss',
                 'parent': 'financials',
                 'available': true,
                 'reachable': true,
@@ -215,10 +223,14 @@ Future<void> _pick(WidgetTester tester, String key, String label) async {
 }
 
 void main() {
-  testWidgets('Financials draws Lead source results as a tab', (tester) async {
-    await _pump(tester, host: true);
-    expect(find.text('Lead source results'), findsWidgets);
-  });
+  testWidgets(
+    'Financials draws Profit & Loss and Results as tabs (design 218)',
+    (tester) async {
+      await _pump(tester, host: true);
+      expect(find.widgetWithText(ChoiceChip, 'Profit & Loss'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Results'), findsOneWidget);
+    },
+  );
 
   testWidgets('the list shows each field, and pending rows are marked', (
     tester,

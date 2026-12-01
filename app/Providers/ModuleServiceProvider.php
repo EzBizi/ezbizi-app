@@ -583,7 +583,9 @@ class ModuleServiceProvider extends ServiceProvider
                 // `delete`, 2026-10-20 (Jose: "we are missing full deletion"):
                 // erasing a person for good, apart from deactivating them. New,
                 // so held by no role until ticked; administrators by identity.
-                actions: ['view', 'create', 'edit', 'security.reset', 'pay.view', 'pay.edit', 'delete'],
+                // payroll.view stays HR's (it reads /hr/payroll); its tab is drawn
+                // in Work Hours › Payroll › People & rates since design 218.
+                actions: ['view', 'create', 'edit', 'security.reset', 'pay.view', 'pay.edit', 'delete', 'payroll.view'],
                 actionLabels: [
                     'pay.view' => 'See pay rates',
                     'pay.edit' => 'Change pay rates',
@@ -620,13 +622,19 @@ class ModuleServiceProvider extends ServiceProvider
                  * nobody notices until they are locked out of their own work.
                  */
                 tabs: [
+                    // My Info (design 218, Jose 2026-12-01): everyone's own record.
+                    // Every role holds it (2026_12_01_190000).
+                    new TabDefinition('my_info', 'My Info'),
                     new TabDefinition('dashboard', 'Dashboard'),
                     // Work Hours and Paid time off moved to the `work_hours`
                     // module on 2026-09-24 (Jose: "separate it from human
                     // resources and make a new main tab called Work Hours").
                     // Design 217 (2026-12-01): grouped by the stage of
                     // somebody's employment, replacing Mia's 2026-10-02 order.
-                    new TabDefinition('records', 'People'),
+                    new TabDefinition('records', 'Directory', within: 'People'),
+                    // Who reports to whom (design 219 option A, Jose 2026-12-01),
+                    // Company › Ownership's replacement.
+                    new TabDefinition('org_chart', 'Org chart', within: 'People'),
                     // Recruiting (design 201; Shoval, 2026-11-20): applicants,
                     // interviews and spend. Held by no role until ticked;
                     // administrators hold it.
@@ -639,10 +647,6 @@ class ModuleServiceProvider extends ServiceProvider
                     new TabDefinition('task_lists', 'Task lists', within: 'Onboarding'),
                     // Documents and Pay & benefits once their second pane ships.
                     new TabDefinition('contracts', 'Contracts'),
-                    // Jose, 2026-10-22: everyone with salary, W-4, dates, role
-                    // and contract in one table. Held by no role until ticked;
-                    // administrators by identity.
-                    new TabDefinition('payroll', 'Payroll'),
                 ],
                 triggers: [
                     /*
@@ -935,6 +939,8 @@ class ModuleServiceProvider extends ServiceProvider
                 // holds it by holding every permission; nobody else is given it.
                 actions: ['view', 'all', 'manage', 'pto.edit', 'approve', 'pto.request', 'payroll', 'own_schedule'],
                 actionRequires: [
+                    // HR's payroll table, read with HR's grant.
+                    'people_rates.view' => ['hr.payroll.view'],
                     'all' => ['work_hours.general.view'],
                     'manage' => ['work_hours.all'],
                     'approve' => ['work_hours.all'],
@@ -964,7 +970,10 @@ class ModuleServiceProvider extends ServiceProvider
                     // Payroll (design 198, 2026-11-19): the week's pay, approved
                     // per person. Its grant is the `payroll` action itself, the
                     // same gate as every payroll endpoint.
-                    new TabDefinition('payroll', 'Payroll', action: 'payroll'),
+                    // One Payroll (design 218, Jose 2026-12-01): the weekly run and
+                    // HR's people-and-rates table, as two pills.
+                    new TabDefinition('payroll', 'Weekly run', action: 'payroll', within: 'Payroll'),
+                    new TabDefinition('people_rates', 'People & rates', within: 'Payroll'),
                     // Registry order is the roles editor's order: keep it the
                     // screen's (work_hours_screen.dart).
                     new TabDefinition('settings', 'Settings'),
@@ -2577,7 +2586,8 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'financial_results',
-                label: 'Lead source results',
+                // "Results" (design 218, Jose 2026-12-01).
+                label: 'Results',
                 parent: 'financials',
                 sidebar: false,
                 actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'approve'],
@@ -2651,27 +2661,10 @@ class ModuleServiceProvider extends ServiceProvider
                 ],
             ),
 
-            // Design 175 (Jose 2026-11-03, "as you recommend with everything"):
-            // who owns what, the main flow's step owners, and each branch's KPIs
-            // on one screen. It reads HR's ownership and Reports' figures and
-            // keeps nothing of its own; editing rides on hr.edit server-side.
-            new ModuleDefinition(
-                key: 'company',
-                label: 'Company',
-                actions: ['view', 'edit'],
-                actionLabels: ['edit' => 'Change ownership, processes and KPIs'],
-                // The processes and KPIs are saved on HR records.
-                // KPIs are the Performance report's numbers and goals, read from
-                // Reports (roles audit 2026-11-24).
-                actionRequires: ['edit' => ['hr.edit'], 'kpis.view' => ['reports.experimental.view']],
-                tabs: [
-                    new TabDefinition('ownership', 'Ownership'),
-                    new TabDefinition('processes', 'Processes'),
-                    new TabDefinition('kpis', 'KPIs'),
-                ],
-                automationExemptBecause: 'Company only reads what HR and Reports already record; '
-                    .'there is no event here that another module does not raise first.',
-            ),
+            // Company (design 175) retired 2026-12-01 (Jose: "get rid of the
+            // company tab as well"): its Ownership is HR › People › Org chart
+            // (design 219, option A). 2026_12_01_200000 gave hr.org_chart.view
+            // to its roles.
 
             // Trey, approved by Jose 2026-11-25: "a new Leaderboard Tab where it
             // will only the top 3 performers, and the person who is entering the
@@ -5028,7 +5021,8 @@ class ModuleServiceProvider extends ServiceProvider
             new ModuleDefinition(
                 key: 'profit_loss',
                 label: 'Profit & Loss',
-                parent: 'reports',
+                // Drawn inside Financials (design 218, Jose 2026-12-01).
+                parent: 'financials',
                 actions: ['view'],
                 automationExemptBecause: 'Nothing here is a record. The figures are read from '
                     .'the Airtable base a business connected, when somebody opens the screen, and are '

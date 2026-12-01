@@ -2,6 +2,7 @@ import '../widgets/module_page_header.dart';
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/deep_links.dart';
 import '../core/live_changes.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
@@ -73,6 +74,7 @@ class _FleetScreenState extends State<FleetScreen> {
   int _tab = 0;
 
   bool _adding = false;
+  bool _logService = false;
   String? _selectedId;
   Map<String, dynamic>? _open;
 
@@ -80,6 +82,8 @@ class _FleetScreenState extends State<FleetScreen> {
   void initState() {
     super.initState();
     _load();
+    DeepLinks.fleetTarget.addListener(_takeTarget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeTarget());
     // A van assigned, serviced or insured elsewhere: page one re-read
     // quietly (scroll, filters and the open vehicle kept).
     _live = LiveChanges.of(widget.api).subscribe({'vehicles'}, (_) {
@@ -89,8 +93,32 @@ class _FleetScreenState extends State<FleetScreen> {
 
   LiveSubscription? _live;
 
+  /// The pills in the order build() draws them, for [_takeTarget].
+  List<String> _pillKeys = const [];
+
+  /// A figure on Inventory › General asked for a pill (and a filter).
+  void _takeTarget() {
+    final target = DeepLinks.fleetTarget.value;
+    if (target == null || !mounted) return;
+    final pill = target.split(':').first;
+    final at = _pillKeys.indexOf(pill);
+    if (at == -1) return;
+    DeepLinks.fleetTarget.value = null;
+    setState(() {
+      _tab = at;
+      if (target == 'vehicles:insurance_expiring') {
+        _search.clear();
+        _statuses.clear();
+        _owned = _rented = _unassigned = _dueSoon = _uninsured = false;
+        _insuranceExpiring = true;
+      }
+    });
+    if (target == 'vehicles:insurance_expiring') _load();
+  }
+
   @override
   void dispose() {
+    DeepLinks.fleetTarget.removeListener(_takeTarget);
     _live?.cancel();
     _search.dispose();
     super.dispose();
@@ -169,6 +197,7 @@ class _FleetScreenState extends State<FleetScreen> {
 
   void _clearPane() => setState(() {
     _adding = false;
+    _logService = false;
     _selectedId = null;
     _open = null;
   });
@@ -240,8 +269,17 @@ class _FleetScreenState extends State<FleetScreen> {
             api: widget.api,
             session: widget.session,
             onOpenVehicle: _openFromList,
+            onLogService: me.can('fleet_management.edit')
+                ? (v) => _openFromList(v, logService: true)
+                : null,
           ),
         ),
+    ];
+
+    _pillKeys = [
+      if (vehicles) 'vehicles',
+      if (assignments) 'assignments',
+      if (service) 'service',
     ];
 
     if (pills.isEmpty) {
@@ -281,12 +319,15 @@ class _FleetScreenState extends State<FleetScreen> {
   }
 
   /// A row in Assignments or Service: its vehicle, open in the register.
-  void _openFromList(Map<String, dynamic> vehicle) => setState(() {
-    _tab = 0;
-    _adding = false;
-    _selectedId = vehicle['id'] as String?;
-    _open = vehicle;
-  });
+  /// [logService]: Service's "Log service", the form already open.
+  void _openFromList(Map<String, dynamic> vehicle, {bool logService = false}) =>
+      setState(() {
+        _tab = 0;
+        _logService = logService;
+        _adding = false;
+        _selectedId = vehicle['id'] as String?;
+        _open = vehicle;
+      });
 
   Widget _register(BuildContext context) {
     final me = widget.session.me!;
@@ -457,6 +498,7 @@ class _FleetScreenState extends State<FleetScreen> {
       session: widget.session,
       vehicle: vehicle,
       showBack: showBack,
+      logService: _logService,
       onBack: _clearPane,
       onChanged: (updated) {
         setState(() {

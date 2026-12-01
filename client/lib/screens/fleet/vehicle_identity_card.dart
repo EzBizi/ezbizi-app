@@ -304,8 +304,7 @@ class _VehicleIdentityCardState extends State<VehicleIdentityCard> {
           ? null
           : _tollDeviceNumber.text.trim(),
       'toll_plan': _tollPlan.text.trim().isEmpty ? null : _tollPlan.text.trim(),
-      if (_financials)
-        'toll_flat_rate_cents': tollRate,
+      if (_financials) 'toll_flat_rate_cents': tollRate,
       if (_odometerReadOn.text.trim() != _odometerReadOnLoaded)
         'odometer_updated_at': _odometerReadOn.text.trim().isEmpty
             ? null

@@ -1,6 +1,8 @@
 import '../widgets/list_search.dart';
 import 'package:flutter/material.dart';
 
+import 'profit_loss_screen.dart';
+
 import '../core/api_client.dart';
 import '../core/files.dart';
 import '../core/session.dart';
@@ -95,13 +97,24 @@ class _FinancialsHostState extends State<FinancialsScreen> {
           Icons.request_quote_outlined,
           InvoicesTab(api: widget.api, session: widget.session),
         ),
+      // Profit & Loss, a child module drawn here since design 218 (Jose
+      // 2026-12-01; it was under Reports).
+      if (widget.session.me?.reachableModules.any(
+            (m) => m.key == 'profit_loss',
+          ) ??
+          false)
+        (
+          'Profit & Loss',
+          Icons.account_balance_wallet_outlined,
+          ProfitLossScreen(api: widget.api, session: widget.session),
+        ),
       // A child module, drawn as a tab here, as Invoices is (ACE, option A).
       if (widget.session.me?.reachableModules.any(
             (m) => m.key == 'financial_results',
           ) ??
           false)
         (
-          'Lead source results',
+          'Results',
           Icons.campaign_outlined,
           FinancialResultsTab(api: widget.api, me: widget.session.me!),
         ),

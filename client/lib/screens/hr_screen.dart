@@ -9,9 +9,9 @@ import '../widgets/tab_bar_like.dart';
 import 'hr/contracts_tab.dart';
 import 'hr/dashboard_tab.dart';
 import 'hr/hr_tasks_card.dart';
+import 'hr/org_chart_tab.dart';
 import 'hr/invitations_tab.dart';
 import 'hr/onboarding_tab.dart';
-import 'hr/payroll_tab.dart';
 import 'hr/recruiting_tab.dart';
 import 'hr/records_tab.dart';
 
@@ -136,6 +136,8 @@ class _HrScreenState extends State<HrScreen> {
   /// panes or more draws them as pills under the bar. Panes keep their keys
   /// and their own grants, so roles, deep links and windows are unchanged.
   static const _groups = <(String, String, IconData)>[
+    // Everyone's own record (design 218, Jose 2026-12-01).
+    ('my_info', 'My Info', Icons.person_outline),
     ('dashboard', 'Dashboard', Icons.insights_outlined),
     ('people', 'People', Icons.folder_shared_outlined),
     ('hiring', 'Hiring', Icons.person_search_outlined),
@@ -143,13 +145,20 @@ class _HrScreenState extends State<HrScreen> {
     // "Documents" and "Pay & benefits" once a second pane joins each (mass
     // sign, benefits); one pane under a group's name would hide its word.
     ('documents', 'Contracts', Icons.description_outlined),
-    ('pay', 'Payroll', Icons.payments_outlined),
   ];
 
   /// Every pane: key, label, icon, builder, the `hr.<grant>.view` that opens
   /// it, and its group.
   List<(String, String, IconData, Widget Function(), String, String)>
   get _declaredTabs => [
+    (
+      'my_info',
+      'My Info',
+      Icons.person_outline,
+      () => MyInfoTab(api: widget.api, session: widget.session),
+      'my_info',
+      'my_info',
+    ),
     (
       'dashboard',
       'Dashboard',
@@ -162,7 +171,7 @@ class _HrScreenState extends State<HrScreen> {
     // (work_hours_screen.dart).
     (
       'records',
-      'People',
+      'Directory',
       Icons.folder_shared_outlined,
       () => RecordsTab(
         api: widget.api,
@@ -170,6 +179,15 @@ class _HrScreenState extends State<HrScreen> {
         link: _recordsLink,
       ),
       'records',
+      'people',
+    ),
+    // Company › Ownership, retired into HR (design 219 option A).
+    (
+      'org_chart',
+      'Org chart',
+      Icons.account_tree_outlined,
+      () => OrgChartTab(api: widget.api, session: widget.session),
+      'org_chart',
       'people',
     ),
     // Design 201 (Shoval, 2026-11-20): applicants, interviews and spend.
@@ -233,16 +251,7 @@ class _HrScreenState extends State<HrScreen> {
       'contracts',
       'documents',
     ),
-    // Design 135 (Jose, 2026-10-22): everyone's salary, W2, dates, role and
-    // contract in one table.
-    (
-      'payroll',
-      'Payroll',
-      Icons.payments_outlined,
-      () => PayrollTab(api: widget.api, session: widget.session),
-      'payroll',
-      'pay',
-    ),
+    // Payroll moved to Work Hours › Payroll › People & rates (design 218).
   ];
 
   /// The panes actually drawn: declared, minus the ones this role cannot open.

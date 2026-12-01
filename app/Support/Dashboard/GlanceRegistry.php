@@ -5,7 +5,6 @@ namespace App\Support\Dashboard;
 use App\Models\User;
 use App\Support\Dashboard\Glances\AutomationsGlance;
 use App\Support\Dashboard\Glances\BusinessProfileGlance;
-use App\Support\Dashboard\Glances\CompanyGlance;
 use App\Support\Dashboard\Glances\CustomersGlance;
 use App\Support\Dashboard\Glances\EmailGlance;
 use App\Support\Dashboard\Glances\FieldGlance;
@@ -250,7 +249,6 @@ class GlanceRegistry
         MarketingGlance::class,
         ReportsGlance::class,
         FieldGlance::class,
-        CompanyGlance::class,
         // Financials: the banks connected through Plaid (11-24).
         FinancialsGlance::class,
     ];
