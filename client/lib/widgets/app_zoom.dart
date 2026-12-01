@@ -146,25 +146,30 @@ class _AppZoomState extends State<AppZoom> {
               builder: (context, box) {
                 final size = Size(box.maxWidth / z, box.maxHeight / z);
                 final mq = MediaQuery.of(context);
-                return ClipRect(
-                  child: Transform.scale(
-                    key: const ValueKey('app-zoom'),
-                    scale: z,
-                    alignment: Alignment.topLeft,
-                    child: OverflowBox(
+                // A FittedBox, not Transform + OverflowBox: the box under
+                // a Transform keeps the window's size, so below 100% it
+                // refused every hit past window x zoom and the right and
+                // bottom of the app took no clicks (Bar 01a232af).
+                // Tight at the window, or a loose parent lets the FittedBox
+                // shrink to its child and nothing scales above 100%.
+                return SizedBox.fromSize(
+                  size: box.biggest,
+                  child: ClipRect(
+                    child: FittedBox(
+                      key: const ValueKey('app-zoom'),
+                      fit: BoxFit.fill,
                       alignment: Alignment.topLeft,
-                      minWidth: size.width,
-                      maxWidth: size.width,
-                      minHeight: size.height,
-                      maxHeight: size.height,
-                      child: MediaQuery(
-                        data: mq.copyWith(
-                          size: size,
-                          padding: mq.padding / z,
-                          viewPadding: mq.viewPadding / z,
-                          viewInsets: mq.viewInsets / z,
+                      child: SizedBox.fromSize(
+                        size: size,
+                        child: MediaQuery(
+                          data: mq.copyWith(
+                            size: size,
+                            padding: mq.padding / z,
+                            viewPadding: mq.viewPadding / z,
+                            viewInsets: mq.viewInsets / z,
+                          ),
+                          child: widget.child,
                         ),
-                        child: widget.child,
                       ),
                     ),
                   ),
