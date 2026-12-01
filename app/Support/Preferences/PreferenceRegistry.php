@@ -509,6 +509,14 @@ class PreferenceRegistry
                 'help' => 'Tips you closed with "Got it" stay closed.',
             ],
 
+            // Reviews › More filters › Location: the numeric location ids ticked (Bar, suggestion 01a232b8).
+            'reviews.locations' => [
+                'label' => 'Reviews locations',
+                'type' => 'keys',
+                'default' => [],
+                'help' => 'Tick locations in Reviews › More filters.',
+            ],
+
             'hr.records.list_width' => [
                 'label' => 'People list width',
                 'type' => 'int',
