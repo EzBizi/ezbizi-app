@@ -35,7 +35,7 @@ class DispatchReportController extends Controller
         $zone = ReportView::zone();
 
         $leads = DB::table('leads')->where('organization_id', $org)->where('is_test', false)->whereNull('hidden_at')
-            ->where(fn ($w) => ReportView::whereInView($w, 'franchise_id'))
+            ->where(fn ($w) => ReportView::whereLeadInView($w, 'franchise_id', 'company_id'))
             ->whereBetween('received_at', [CarbonImmutable::parse($q['from'], $zone)->utc(), CarbonImmutable::parse($q['to'], $zone)->endOfDay()->utc()])
             ->get(['id', 'dispatcher', 'lead_type', 'received_at']);
         $messages = $leads->filter(fn (object $l) => mb_strtoupper((string) $l->lead_type) !== 'PHONE_CALL');

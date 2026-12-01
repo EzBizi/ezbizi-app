@@ -147,23 +147,36 @@ class LeadsRespectTheViewTest extends TestCase
         );
     }
 
-    public function test_a_franchise_view_keeps_its_own_companys_work(): void
+    public function test_a_franchise_view_shows_only_its_own_branchs_work(): void
     {
         $t     = $this->provisionTenant('A1-Group');
         $other = $this->inTenant($t['org'], fn () => Company::create([
             'organization_id' => $t['org']->getKey(),
             'name'            => 'A1 Garage Doors',
         ]));
+        $sibling = $this->inTenant($t['org'], fn () => Franchise::create([
+            'company_id' => $t['company']->getKey(),
+            'name'       => 'NJ L30',
+        ]));
 
         $this->lead($t, $t['company'], $t['franchise'], 'Branch caller');
+        $this->lead($t, $t['company'], $sibling, 'Sibling branch caller');
         $this->lead($t, $t['company'], null, 'Company caller');
         $this->lead($t, $other, null, 'Garage caller');
+        $this->lead($t, null, null, 'Everybody caller');
 
-        $names = $this->names($t, 'franchise:'.$t['franchise']->getKey());
-
-        // Its own branch, and the company above it — the same two things a
-        // franchise view sees of connections. Never the sibling company.
-        $this->assertEqualsCanonicalizing(['Branch caller', 'Company caller'], $names);
+        // Desk 2026-11-30: NJ L30 listed 12,556 A-1 leads against Dispatch's
+        // 1,999 - every lead of the company, other branches' included. A
+        // branch sees its own leads and those filed at organization level.
+        $this->assertEqualsCanonicalizing(
+            ['Branch caller', 'Everybody caller'],
+            $this->names($t, 'franchise:'.$t['franchise']->getKey()),
+        );
+        // The company still sees all of its own, branchless ones included.
+        $this->assertEqualsCanonicalizing(
+            ['Branch caller', 'Sibling branch caller', 'Company caller', 'Everybody caller'],
+            $this->names($t, 'company:'.$t['company']->getKey()),
+        );
     }
 
     /**

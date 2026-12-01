@@ -143,11 +143,11 @@ class LeadsController extends Controller
         $view = ViewScope::forUser($user);
 
         if (! $view->isOrganization()) {
-            $viewCompanyIds = $view->type === ViewScope::COMPANY
-                ? $view->companyIds()
-                // A franchise view covers its own company's work, the same
-                // match inView makes for a company-scoped connection.
-                : array_values(array_filter([Franchise::find($view->id)?->company_id]));
+            // A branch view shows that branch's leads only (desk, 2026-11-30:
+            // NJ L30 listed 12,556 A-1 leads against Dispatch's 1,999 because
+            // every lead tagged with the company came along). A company lead
+            // with no branch shows at company level, not in each branch.
+            $viewCompanyIds = $view->type === ViewScope::COMPANY ? $view->companyIds() : [];
 
             $viewFranchiseIds = $view->franchiseIds();
 
