@@ -14,15 +14,13 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0686', date: '1 Dec 2026', items: [
-      'Leads: a call the phone system records in two parts, one missed and one answered a few seconds apart, no longer counts as a missed call',
-      'Project Management: the six stages are now pills under one Board tab, beside Dashboard, Inbox, Repair teams and Settings',
-      'Reports is now six groups: Reports, Report Builder, Team (Performance, Scoring, Tech report, AI checks), Marketing (All channels, Meta, Thumbtack, Google Ads), Jobs and Office',
-    ]),
-    VersionRelease(version: '0.0.0685', date: '1 Dec 2026', items: [
       'Training is now Knowledge: courses, Guidelines and the AI library (articles, manuals, parts and answers) in one place. Guidelines moved inside it, and the Dashboard tab is now called Progress',
       'Fleet Management is now Inventory › Fleet, with Vehicles, Assignments and Service',
       'Human Resources: End employment from a person record, with the type, reason, rehire eligibility and a comment; access stops the day after the last day',
       'Marketing › Social: each published account on a post has its own View on link to the live post; when there is no link yet, the post says why',
+      'Leads: a call the phone system records in two parts, one missed and one answered a few seconds apart, no longer counts as a missed call',
+      'Project Management: the six stages are now pills under one Board tab, beside Dashboard, Inbox, Repair teams and Settings',
+      'Reports is now six groups: Reports, Report Builder, Team (Performance, Scoring, Tech report, AI checks), Marketing (All channels, Meta, Thumbtack, Google Ads), Jobs and Office',
     ]),
     VersionRelease(version: '0.0.0684', date: '1 Dec 2026', deployed: '2026-12-01 15:16', items: [
       'Reports › Technician checks: a call or text up to 3 hours after the start now counts as giving the customer an ETA (a new rule setting)',
