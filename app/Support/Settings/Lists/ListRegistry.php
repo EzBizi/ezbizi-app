@@ -159,9 +159,11 @@ final class ListRegistry
                 key: 'reports.tech_check_rules', label: 'Technician check rules', module: 'reports',
                 columns: [['key' => 'rule', 'label' => 'Rule'], ['key' => 'value', 'label' => 'Value']],
                 defaults: [['key' => 'eta_hours', 'value' => ['rule' => 'eta_hours', 'value' => 3]],
+                    ['key' => 'eta_after_hours', 'value' => ['rule' => 'eta_after_hours', 'value' => 3]],
                     ['key' => 'close_hours', 'value' => ['rule' => 'close_hours', 'value' => 12]],
                     ['key' => 'min_photos', 'value' => ['rule' => 'min_photos', 'value' => 3]]],
-                help: 'eta_hours: a call or text to the client this many hours before the start counts as the ETA call. close_hours: a job '
+                help: 'eta_hours and eta_after_hours: a call or text to the client from eta_hours before the start to eta_after_hours after it '
+                    .'(the arrival window, Jose 12-01) counts as the ETA call. close_hours: a job '
                     .'closed later than this many hours after its start is closed late. min_photos: fewer photos than this is too few.',
                 editPermission: 'reports.settings',
             ),

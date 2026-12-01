@@ -890,9 +890,9 @@ List<GridColumn> _checkColumns(OpsRow? rules) => [
     'No ETA call',
     numeric: true,
     help:
-        'No call or text to the client in the ${rules?['eta_hours'] ?? 'N'} '
-        "hours before the start. Calls from a technician's own phone are not "
-        'seen.',
+        'No call or text to the client from ${rules?['eta_hours'] ?? 'N'} h '
+        "before the start to ${rules?['eta_after_hours'] ?? 'N'} h after it. "
+        "Calls from a technician's own phone are not seen.",
   ),
   GridColumn(
     'Closed late',
@@ -951,8 +951,9 @@ final techChecksSpec = OpsSpec(
   footnote: (d) {
     final rules = (d['rules'] as Map?) ?? const {};
     return 'Click a technician to see the jobs behind each count. Rules '
-        '(Settings › Lists › Technician check rules): an ETA call in the '
-        '${rules['eta_hours'] ?? 'N'} h before the start, closed within '
+        '(Settings › Lists › Technician check rules): an ETA call from '
+        '${rules['eta_hours'] ?? 'N'} h before the start to '
+        '${rules['eta_after_hours'] ?? 'N'} h after it, closed within '
         '${rules['close_hours'] ?? 'N'} h, at least '
         '${rules['min_photos'] ?? 'N'} photos.';
   },
