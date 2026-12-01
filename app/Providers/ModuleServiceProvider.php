@@ -4629,17 +4629,20 @@ class ModuleServiceProvider extends ServiceProvider
                  * the module grant — ticking a tab to gain the module.
                  */
                 tabs: [
-                    new TabDefinition('general', 'General'),
-                    new TabDefinition('map', 'Map'),
-                    new TabDefinition('specs', 'PC Specs', action: 'view'),
-                    new TabDefinition('files', 'Files', action: 'files.view'),
-                    new TabDefinition('cameras', 'Camera Monitoring', action: 'cameras.view'),
-                    new TabDefinition('desktop', 'Desktop Monitoring', action: 'screenshots.view'),
+                    // Three groups (design 218, Jose 2026-12-01): Devices, Cameras,
+                    // Activity. Every pane keeps its key and grant; no pill is
+                    // named like its group (the registry reads that as nesting).
+                    new TabDefinition('general', 'General', within: 'Devices'),
+                    new TabDefinition('map', 'Floor plan', within: 'Devices'),
+                    new TabDefinition('specs', 'PC Specs', action: 'view', within: 'Devices'),
+                    new TabDefinition('files', 'Files', action: 'files.view', within: 'Devices'),
+                    new TabDefinition('desktop', 'Desktop', action: 'screenshots.view', within: 'Devices'),
+                    new TabDefinition('cameras', 'Live view', action: 'cameras.view', within: 'Cameras'),
+                    new TabDefinition('lighting', 'Lighting', action: 'lighting.manage', within: 'Cameras'),
                     // Moved from Settings (Jose, 2026-11-25). Neither needs
                     // monitoring.view; see passiveActions above.
-                    new TabDefinition('activity', 'Activity'),
-                    new TabDefinition('api_activity', 'API activity'),
-                    new TabDefinition('lighting', 'Lighting', action: 'lighting.manage'),
+                    new TabDefinition('activity', 'Team activity', within: 'Activity'),
+                    new TabDefinition('api_activity', 'API activity', within: 'Activity'),
                 ],
                 subject: new AutomationSubject(MonitoredDevice::class, 'Device', key: 'monitoring'),
                 sidebar: true,
@@ -5069,7 +5072,8 @@ class ModuleServiceProvider extends ServiceProvider
                 actionRequires: ['listen' => ['field.recordings.view']],
                 tabs: [
                     new TabDefinition('dashboard', 'Dashboard'),
-                    new TabDefinition('map', 'Map'),
+                    // "Live map" (design 218, Jose 2026-12-01).
+                    new TabDefinition('map', 'Live map'),
                     new TabDefinition('route', 'Route'),
                     new TabDefinition('recordings', 'Recordings'),
                     new TabDefinition('settings', 'Settings'),

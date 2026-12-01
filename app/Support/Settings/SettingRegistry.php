@@ -1910,6 +1910,17 @@ class SettingRegistry
                 help: 'How far back the call reports read Workiz jobs: a caller with an open job from '
                     .'this window is an existing job, not a lost booking.',
             ),
+            // Jose 12-01: "an option to hide the without duplicates ... we dont need it for everdoors".
+            new SettingDefinition(
+                key: 'reports.show_without_duplicates',
+                label: 'Show "Without duplicates" in Reports › Jobs',
+                type: SettingDefinition::TYPE_BOOL,
+                default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                editPermission: 'reports.settings',
+                help: 'Off: Jobs › Overview shows Jobs created without the second box that leaves out Workiz duplicates. '
+                    .'Per company; the organization view shows it while any company has it on.',
+            ),
             // A1 Leads takeover, 2026-10-16: one switch that stops every call
             // to Google for a business (GoogleToken refuses the token).
             new SettingDefinition(

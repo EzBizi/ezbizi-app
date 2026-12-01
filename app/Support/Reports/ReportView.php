@@ -2,6 +2,7 @@
 
 namespace App\Support\Reports;
 
+use App\Models\Company;
 use App\Models\Franchise;
 use App\Support\Scoping\ViewScope;
 use App\Support\Settings\SettingRegistry;
@@ -46,6 +47,28 @@ final class ReportView
         return $org === null
             ? app(SettingRegistry::class)->getOrFail($key)->default
             : app(SettingsResolver::class)->get($key, $org);
+    }
+
+    /** reports.show_without_duplicates (Settings), as the view reads it. */
+    public static function showUnique(): bool
+    {
+        return self::anyCompany('reports.show_without_duplicates');
+    }
+
+    /**
+     * A company setting as the view reads it: on while any company in view has
+     * it on, so a company view reads its own and the organization view every
+     * company (Jose 12-01: Without duplicates off for EverDoors alone).
+     */
+    public static function anyCompany(string $key): bool
+    {
+        $ids = self::view()?->companyIdsInView();
+        $companies = Company::query()->when($ids !== null, fn ($q) => $q->whereKey($ids))->get();
+        $resolver = app(SettingsResolver::class);
+
+        return $companies->isEmpty()
+            ? (bool) self::setting($key)
+            : $companies->contains(fn (Company $c) => (bool) $resolver->get($key, $c));
     }
 
     public static function zone(): string
