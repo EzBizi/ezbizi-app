@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0686', date: '1 Dec 2026', items: [
+      'Leads: a call the phone system records in two parts, one missed and one answered a few seconds apart, no longer counts as a missed call',
       'Project Management: the six stages are now pills under one Board tab, beside Dashboard, Inbox, Repair teams and Settings',
       'Reports is now six groups: Reports, Report Builder, Team (Performance, Scoring, Tech report, AI checks), Marketing (All channels, Meta, Thumbtack, Google Ads), Jobs and Office',
     ]),
