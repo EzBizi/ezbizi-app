@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0687', date: '1 Dec 2026', items: [
+      'Desktop: with zoom below 100%, the right and bottom of the window take clicks again',
+    ]),
     VersionRelease(version: '0.0.0686', date: '1 Dec 2026', items: [
       'Training is now Knowledge: courses, Guidelines and the AI library (articles, manuals, parts and answers) in one place. Guidelines moved inside it, and the Dashboard tab is now called Progress',
       'Fleet Management is now Inventory › Fleet, with Vehicles, Assignments and Service',
