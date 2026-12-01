@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0682', date: '1 Dec 2026', items: [
+      'HR: onboarding and offboarding task lists per company, by role and branch, assigned to the person, their manager or a role with due dates from the start or end date; My tasks on the HR Dashboard',
       'Reports › Meta: each campaign can be given its branch, and more campaigns find their branch on their own',
       'Facebook Ads: administrators get an alert when ads stop syncing for 2 days while campaigns are running',
     ]),
