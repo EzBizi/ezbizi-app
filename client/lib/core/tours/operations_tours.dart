@@ -9,7 +9,7 @@ import '../tab_tours.dart';
 /// strip, is `jobs/Estimates`.
 const Map<String, Tour> operationsTours = {
   // ── Field ────────────────────────────────────────────────────────────
-  'field/Map': Tour(
+  'field/Live map': Tour(
     version: 1,
     steps: [
       TourStep(

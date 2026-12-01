@@ -184,7 +184,7 @@
             "parent": null,
             "tabs": [
                 "Dashboard",
-                "Map",
+                "Live map",
                 "Route",
                 "Recordings",
                 "Settings"
@@ -194,7 +194,7 @@
                     "field.dashboard.view",
                     "field.view"
                 ],
-                "Map": [
+                "Live map": [
                     "field.map.view",
                     "field.view"
                 ],
@@ -656,21 +656,32 @@
             "parent": null,
             "tabs": [
                 "General",
-                "Map",
+                "Floor plan",
                 "PC Specs",
                 "Files",
-                "Camera Monitoring",
-                "Desktop Monitoring",
-                "Activity",
-                "API activity",
-                "Lighting"
+                "Desktop",
+                "Live view",
+                "Lighting",
+                "Team activity",
+                "API activity"
             ],
+            "within": {
+                "General": "Devices",
+                "Floor plan": "Devices",
+                "PC Specs": "Devices",
+                "Files": "Devices",
+                "Desktop": "Devices",
+                "Live view": "Cameras",
+                "Lighting": "Cameras",
+                "Team activity": "Activity",
+                "API activity": "Activity"
+            },
             "grants": {
                 "General": [
                     "monitoring.general.view",
                     "monitoring.view"
                 ],
-                "Map": [
+                "Floor plan": [
                     "monitoring.map.view",
                     "monitoring.view"
                 ],
@@ -681,23 +692,23 @@
                     "monitoring.files.view",
                     "monitoring.view"
                 ],
-                "Camera Monitoring": [
-                    "monitoring.cameras.view",
-                    "monitoring.view"
-                ],
-                "Desktop Monitoring": [
+                "Desktop": [
                     "monitoring.screenshots.view",
                     "monitoring.view"
                 ],
-                "Activity": [
-                    "monitoring.activity.view"
-                ],
-                "API activity": [
-                    "monitoring.api_activity.view"
+                "Live view": [
+                    "monitoring.cameras.view",
+                    "monitoring.view"
                 ],
                 "Lighting": [
                     "monitoring.lighting.manage",
                     "monitoring.view"
+                ],
+                "Team activity": [
+                    "monitoring.activity.view"
+                ],
+                "API activity": [
+                    "monitoring.api_activity.view"
                 ]
             }
         },

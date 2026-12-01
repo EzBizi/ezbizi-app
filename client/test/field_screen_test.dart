@@ -21,7 +21,7 @@ void main() {
 
     expect(find.text('Dashboard'), findsOneWidget);
     expect(find.text('Route'), findsOneWidget);
-    expect(find.text('Map'), findsNothing);
+    expect(find.text('Live map'), findsNothing);
     expect(find.text('Settings'), findsNothing);
   });
 
