@@ -11,7 +11,6 @@ import 'hr/dashboard_tab.dart';
 import 'hr/hr_tasks_card.dart';
 import 'hr/invitations_tab.dart';
 import 'hr/onboarding_tab.dart';
-import 'hr/payroll_tab.dart';
 import 'hr/recruiting_tab.dart';
 import 'hr/records_tab.dart';
 
@@ -143,7 +142,6 @@ class _HrScreenState extends State<HrScreen> {
     // "Documents" and "Pay & benefits" once a second pane joins each (mass
     // sign, benefits); one pane under a group's name would hide its word.
     ('documents', 'Contracts', Icons.description_outlined),
-    ('pay', 'Payroll', Icons.payments_outlined),
   ];
 
   /// Every pane: key, label, icon, builder, the `hr.<grant>.view` that opens
@@ -233,16 +231,7 @@ class _HrScreenState extends State<HrScreen> {
       'contracts',
       'documents',
     ),
-    // Design 135 (Jose, 2026-10-22): everyone's salary, W2, dates, role and
-    // contract in one table.
-    (
-      'payroll',
-      'Payroll',
-      Icons.payments_outlined,
-      () => PayrollTab(api: widget.api, session: widget.session),
-      'payroll',
-      'pay',
-    ),
+    // Payroll moved to Work Hours › Payroll › People & rates (design 218).
   ];
 
   /// The panes actually drawn: declared, minus the ones this role cannot open.

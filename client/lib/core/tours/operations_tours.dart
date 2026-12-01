@@ -609,7 +609,7 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'hr/Payroll': Tour(
+  'work_hours/Payroll/People & rates': Tour(
     version: 1,
     steps: [
       TourStep(

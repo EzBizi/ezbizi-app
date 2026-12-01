@@ -302,8 +302,7 @@
                 "Invitations",
                 "Joining",
                 "Task lists",
-                "Contracts",
-                "Payroll"
+                "Contracts"
             ],
             "within": {
                 "Candidates": "Hiring",
@@ -338,10 +337,6 @@
                 ],
                 "Contracts": [
                     "hr.contracts.view",
-                    "hr.view"
-                ],
-                "Payroll": [
-                    "hr.payroll.view",
                     "hr.view"
                 ]
             }
@@ -1105,9 +1100,14 @@
                 "Paid Time Off",
                 "Reports",
                 "Daily approval",
-                "Payroll",
+                "Weekly run",
+                "People & rates",
                 "Settings"
             ],
+            "within": {
+                "Weekly run": "Payroll",
+                "People & rates": "Payroll"
+            },
             "grants": {
                 "General": [
                     "work_hours.general.view",
@@ -1125,10 +1125,16 @@
                     "work_hours.approval.view",
                     "work_hours.view"
                 ],
-                "Payroll": [
+                "Weekly run": [
                     "work_hours.all",
                     "work_hours.general.view",
                     "work_hours.payroll",
+                    "work_hours.view"
+                ],
+                "People & rates": [
+                    "hr.payroll.view",
+                    "hr.view",
+                    "work_hours.people_rates.view",
                     "work_hours.view"
                 ],
                 "Settings": [
@@ -1446,6 +1452,7 @@
         "work_hours.manage",
         "work_hours.own_schedule",
         "work_hours.payroll",
+        "work_hours.people_rates.view",
         "work_hours.pto.edit",
         "work_hours.pto.request",
         "work_hours.pto.view",

@@ -583,7 +583,9 @@ class ModuleServiceProvider extends ServiceProvider
                 // `delete`, 2026-10-20 (Jose: "we are missing full deletion"):
                 // erasing a person for good, apart from deactivating them. New,
                 // so held by no role until ticked; administrators by identity.
-                actions: ['view', 'create', 'edit', 'security.reset', 'pay.view', 'pay.edit', 'delete'],
+                // payroll.view stays HR's (it reads /hr/payroll); its tab is drawn
+                // in Work Hours › Payroll › People & rates since design 218.
+                actions: ['view', 'create', 'edit', 'security.reset', 'pay.view', 'pay.edit', 'delete', 'payroll.view'],
                 actionLabels: [
                     'pay.view' => 'See pay rates',
                     'pay.edit' => 'Change pay rates',
@@ -639,10 +641,6 @@ class ModuleServiceProvider extends ServiceProvider
                     new TabDefinition('task_lists', 'Task lists', within: 'Onboarding'),
                     // Documents and Pay & benefits once their second pane ships.
                     new TabDefinition('contracts', 'Contracts'),
-                    // Jose, 2026-10-22: everyone with salary, W-4, dates, role
-                    // and contract in one table. Held by no role until ticked;
-                    // administrators by identity.
-                    new TabDefinition('payroll', 'Payroll'),
                 ],
                 triggers: [
                     /*
@@ -935,6 +933,8 @@ class ModuleServiceProvider extends ServiceProvider
                 // holds it by holding every permission; nobody else is given it.
                 actions: ['view', 'all', 'manage', 'pto.edit', 'approve', 'pto.request', 'payroll', 'own_schedule'],
                 actionRequires: [
+                    // HR's payroll table, read with HR's grant.
+                    'people_rates.view' => ['hr.payroll.view'],
                     'all' => ['work_hours.general.view'],
                     'manage' => ['work_hours.all'],
                     'approve' => ['work_hours.all'],
@@ -964,7 +964,10 @@ class ModuleServiceProvider extends ServiceProvider
                     // Payroll (design 198, 2026-11-19): the week's pay, approved
                     // per person. Its grant is the `payroll` action itself, the
                     // same gate as every payroll endpoint.
-                    new TabDefinition('payroll', 'Payroll', action: 'payroll'),
+                    // One Payroll (design 218, Jose 2026-12-01): the weekly run and
+                    // HR's people-and-rates table, as two pills.
+                    new TabDefinition('payroll', 'Weekly run', action: 'payroll', within: 'Payroll'),
+                    new TabDefinition('people_rates', 'People & rates', within: 'Payroll'),
                     // Registry order is the roles editor's order: keep it the
                     // screen's (work_hours_screen.dart).
                     new TabDefinition('settings', 'Settings'),
