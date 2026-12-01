@@ -13,6 +13,9 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0685', date: '1 Dec 2026', items: [
+      'Marketing › Social: each published account on a post has its own View on link to the live post; when there is no link yet, the post says why',
+    ]),
     VersionRelease(version: '0.0.0684', date: '1 Dec 2026', items: [
       'Reports › Technician checks: a call or text up to 3 hours after the start now counts as giving the customer an ETA (a new rule setting)',
       'Human Resources is grouped by stage: People, Hiring, Onboarding, Contracts, Payroll. A person opens on an Overview with what needs doing, onboarding task lists have their own tab, and the Tasks section on a record shows again',
