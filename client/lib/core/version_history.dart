@@ -20,6 +20,7 @@ class VersionHistory {
       'Human Resources: new Org chart under People, a top-down tree with search, branch filter, zoom and who owns what. It replaces the Company tab',
       'HR › My Info: Request a change. Address, legal name, emergency contact or anything else goes to your manager or HR for approval, and your requests show where each one stands. Approvers approve or deny it, with a reason, from Waiting on me on the HR dashboard',
       'Reviews: the Location filter picks several locations at once, with search, Select all and Clear, and remembers your choice',
+      'Reports: a $0 job in done pending approval counts as a Workiz duplicate only when the same client has another job in the company. EverDoors Free Estimates now count as jobs created (November: 499 becomes 722); A-1 November: +12',
       'Reports › Jobs: Without duplicates can be turned off per company in Settings (off for EverDoors). Tapping it shows how it is counted: the sum, the rule, and each left-out job beside the job it copies',
       'Monitoring is grouped into Devices, Cameras and Activity; the old Map tab is now Floor plan under Devices. The Field Map is now called Live map',
       'Payroll is now one tab, in Work Hours: Weekly run and People and rates. The HR Payroll table moved there',
