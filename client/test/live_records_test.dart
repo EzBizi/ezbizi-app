@@ -138,6 +138,9 @@ void main() {
     );
     await tester.tap(find.text('Bea Okafor').first);
     await tester.pumpAndSettle();
+    // The record opens on Overview (design 217); the boxes are on Personal.
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Personal'));
+    await tester.pumpAndSettle();
     final opened = s.reads['/hr/people/u-2'] ?? 0;
     expect(opened, greaterThan(0));
 
