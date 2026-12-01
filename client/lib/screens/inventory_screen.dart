@@ -66,6 +66,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
         api: widget.api,
         visible: visible,
         onOpen: _openLink,
+        showFleet:
+            widget.session.me?.permissions.contains(
+              'fleet_management.vehicles.view',
+            ) ??
+            false,
       ),
     ),
     (

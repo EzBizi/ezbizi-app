@@ -132,8 +132,11 @@ class _VehicleAssignmentCardState extends State<VehicleAssignmentCard> {
     final user = fleetMap(open?['user']);
     final name = user?['name'] as String?;
     final history = [..._history]
-      ..sort((a, b) => fleetInstantDay(b['assigned_at'] as String?)
-          .compareTo(fleetInstantDay(a['assigned_at'] as String?)));
+      ..sort(
+        (a, b) => fleetInstantDay(
+          b['assigned_at'] as String?,
+        ).compareTo(fleetInstantDay(a['assigned_at'] as String?)),
+      );
 
     return FleetSectionCard(
       title: 'Assignment',

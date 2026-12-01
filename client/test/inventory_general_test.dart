@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
+import 'package:ezbizi_client/core/deep_links.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/screens/inventory/general_tab.dart';
 import 'package:flutter/material.dart';
@@ -111,6 +112,93 @@ void main() {
     await tester.pumpAndSettle();
     return opened;
   }
+
+  testWidgets(
+    'the Fleet row: three equal tiles from /vehicles/summary, each opens Fleet',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      addTearDown(() => DeepLinks.childTab.value = null);
+
+      final api = ApiClient(
+        client: MockClient((request) async {
+          final fleet = request.url.path.endsWith('/vehicles/summary');
+          return http.Response(
+            jsonEncode(
+              fleet
+                  ? {
+                      'health': {
+                        'empty': false,
+                        'vehicles': 6,
+                        'unassigned': 2,
+                      },
+                      'warnings': [
+                        {'key': 'service_due_soon', 'count': 1},
+                        {'key': 'service_overdue', 'count': 2},
+                        {'key': 'insurance_expiring', 'count': 1},
+                      ],
+                      'dates': [
+                        {'kind': 'registration', 'overdue': false},
+                        {'kind': 'registration', 'overdue': true},
+                        {'kind': 'service', 'overdue': false},
+                      ],
+                    }
+                  : summary(),
+            ),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: EzBiziTheme.light(),
+          home: Scaffold(
+            body: InventoryGeneral(
+              api: api,
+              visible: true,
+              onOpen: (_) {},
+              showFleet: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder tile(String key) =>
+          find.byKey(Key('inventory-general-fleet-tile-$key'));
+      // 6 vans, 2 unassigned; 1 + 2 service; 1 insurance + 1 live registration.
+      expect(
+        find.descendant(of: tile('assigned'), matching: find.text('4')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile('service'), matching: find.text('3')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile('expiring'), matching: find.text('2')),
+        findsOneWidget,
+      );
+
+      final heights = {
+        for (final k in ['assigned', 'service', 'expiring'])
+          tester.getSize(tile(k)).height,
+      };
+      expect(heights, hasLength(1), reason: 'sibling tiles are one size');
+
+      await tester.tap(tile('service'));
+      expect(DeepLinks.childTab.value, 'fleet_management');
+    },
+  );
+
+  testWidgets('without Fleet the row is not drawn and not asked for', (
+    tester,
+  ) async {
+    await pump(tester, (_) => summary());
+    expect(find.byKey(const ValueKey('inventory-general-fleet')), findsNothing);
+  });
 
   testWidgets('the status bar paints each part in proportion to its count', (
     tester,
