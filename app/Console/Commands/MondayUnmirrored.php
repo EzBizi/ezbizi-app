@@ -81,7 +81,7 @@ class MondayUnmirrored extends Command
         $branches = ['CT' => 'Connecticut', 'DMV' => 'DMV', 'NJ' => 'New Jersey', 'TX' => 'Texas', 'IL' => 'Illinois',
             'OH' => 'Ohio', 'GA' => 'Georgia', 'NY' => 'New York', 'MA' => 'Massachusetts'];
         $t = ['target' => 'custom', 'visibility' => $kind === 'private' ? 'private' : 'main'];
-        if (preg_match('/(CT|DMV|NJ|TX|IL|OH|GA|NY|MA)\s*$/', trim($name), $m)) {
+        if (preg_match('/[ -](CT|DMV|NJ|TX|IL|OH|GA|NY|MA)$/', trim($name), $m)) {
             $t['scope'] = ['company' => 'A-1 Chimney', 'franchise' => $branches[$m[1]]];
         }
 

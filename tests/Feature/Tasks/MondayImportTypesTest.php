@@ -365,4 +365,12 @@ class MondayImportTypesTest extends TestCase
         $this->assertTrue($this->inTenant($this->tenant['org'], fn () => Task::query()->where('external_ref', 'monday:11')->exists()));
         $this->artisan('ezbizi:monday-unmirrored')->expectsOutput('Every active Monday board is mirrored.')->assertSuccessful();
     }
+
+    public function test_discovery_keeps_mondays_privacy_and_a_branch_suffix(): void
+    {
+        $this->assertSame(['target' => 'custom', 'visibility' => 'private', 'scope' => ['company' => 'A-1 Chimney', 'franchise' => 'Texas']],
+            \App\Console\Commands\MondayUnmirrored::target('private', 'Nick Frias  - TX'));
+        $this->assertSame(['target' => 'custom', 'visibility' => 'main'], \App\Console\Commands\MondayUnmirrored::target('public', 'Esti - Accounting'));
+        $this->assertArrayNotHasKey('scope', \App\Console\Commands\MondayUnmirrored::target('private', 'Big Batch'));
+    }
 }
