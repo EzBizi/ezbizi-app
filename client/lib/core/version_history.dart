@@ -13,6 +13,10 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0686', date: '1 Dec 2026', items: [
+      'Project Management: the six stages are now pills under one Board tab, beside Dashboard, Inbox, Repair teams and Settings',
+      'Reports is now six groups: Reports, Report Builder, Team (Performance, Scoring, Tech report, AI checks), Marketing (All channels, Meta, Thumbtack, Google Ads), Jobs and Office',
+    ]),
     VersionRelease(version: '0.0.0685', date: '1 Dec 2026', items: [
       'Training is now Knowledge: courses, Guidelines and the AI library (articles, manuals, parts and answers) in one place. Guidelines moved inside it, and the Dashboard tab is now called Progress',
       'Fleet Management is now Inventory › Fleet, with Vehicles, Assignments and Service',
