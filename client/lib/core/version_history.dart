@@ -13,16 +13,24 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0687', date: '1 Dec 2026', items: [
+    VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
+      'Complaints: a complaint call, Bad Rating or review is linked to the latest job of that customer when it opens, so the job gets the Complaint tag',
+      'Complaints: a job linked automatically says so, and staff can change or unlink it; the Complaint tag moves with it, in Workiz too',
+      'When EzBizi opens a complaint, the job it is about gets the Complaint tag, in EzBizi and Workiz',
       'Human Resources: a person record now opens with a photo band and a Vitals column (contact, hire date and time with the company, manager, team), with every section as a card',
       'Human Resources: new My Info tab where everyone sees their own record and keeps their emergency contacts and photo up to date',
       'Human Resources: new Org chart under People, a top-down tree with search, branch filter, zoom and who owns what. It replaces the Company tab',
-      'Human Resources: staff can ask for a change to their address, legal name or emergency contacts, and HR approves or denies it',
+      'HR › My Info: Request a change. Address, legal name, emergency contact or anything else goes to your manager or HR for approval, and your requests show where each one stands. Approvers approve or deny it, with a reason, from Waiting on me on the HR dashboard',
+      'Reviews: the Location filter picks several locations at once, with search, Select all and Clear, and remembers your choice',
+      'Reports: a zero-dollar job in done pending approval counts as a Workiz duplicate only when the same client has another job in the company. EverDoors Free Estimates now count as jobs created (November: 499 becomes 722); A-1 November: +12',
       'Reports › Jobs: Without duplicates can be turned off per company in Settings (off for EverDoors). Tapping it shows how it is counted: the sum, the rule, and each left-out job beside the job it copies',
       'Monitoring is grouped into Devices, Cameras and Activity; the old Map tab is now Floor plan under Devices. The Field Map is now called Live map',
       'Payroll is now one tab, in Work Hours: Weekly run and People and rates. The HR Payroll table moved there',
       'Financials: Profit and Loss moved here from Reports, and Lead source results is now called Results',
       'Inventory › Fleet: pick a branch on Assignments and Service, log a service from the list, and see the fleet on Inventory General',
+    ]),
+    VersionRelease(version: '0.0.0687', date: '1 Dec 2026', items: [
+      'Desktop: with zoom below 100%, the right and bottom of the window take clicks again',
     ]),
     VersionRelease(version: '0.0.0686', date: '1 Dec 2026', items: [
       'Training is now Knowledge: courses, Guidelines and the AI library (articles, manuals, parts and answers) in one place. Guidelines moved inside it, and the Dashboard tab is now called Progress',

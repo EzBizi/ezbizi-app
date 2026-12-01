@@ -41,7 +41,7 @@ final class ReportJobs
                 ->where('ec.type', 'external_company')
                 ->whereRaw("ec.remote_id = concat('EC-', j.external_company_id)"))
             ->select([
-                'j.remote_id as ref',
+                'j.remote_id as ref', 'j.franchise_id', 'j.client_id',
                 DB::raw("json_unquote(json_extract(j.payload, '$.SerialId')) as serial"),
                 DB::raw("coalesce(nullif(trim(json_unquote(json_extract(ec.payload, '$.company_name'))), ''), j.job_source) as job_source"),
                 'j.service_area', 'j.status', 'j.sub_status', 'j.booked_at',
@@ -173,7 +173,7 @@ final class ReportJobs
      */
     public const COPY_STATUS = 'done pending approval';
 
-    /** A row with its status and total that is such a copy. A row without its total is not. */
+    /** A row with its status and total that looks like such a copy; copies() asks for the job it copies. A row without its total is not. */
     public static function copy(mixed $job): bool
     {
         $total = data_get($job, 'total');
@@ -194,24 +194,60 @@ final class ReportJobs
 
         return [
             'tagged' => $tags === [] ? null : 'Tagged '.implode(' or ', $tags).': Settings › Lists › '.$list.' leaves it out.',
-            'copy' => '$0 and status "'.self::COPY_STATUS.'": the copy Workiz makes of a job when it is finished. The job it copies is counted.',
+            'copy' => '$0, status "'.self::COPY_STATUS.'", and the same client has another job in the company: the copy Workiz '
+                .'makes of a job when it is finished. The job it copies is counted.',
         ];
+    }
+
+    /**
+     * Which of these jobs are Workiz's copies: copy(), and the same client has another job in the
+     * company that is not one. Without that other job it is a job of its own (12-01: all 223 of
+     * EverDoors' November $0 "done pending approval" jobs were Free Estimates with no other job;
+     * 1,519 of A-1's 1,531 had one). Rows carry franchise_id and client_id.
+     *
+     * @param  Collection<int, object|array>  $jobs
+     * @return \Closure(object|array): bool
+     */
+    public static function copies(Collection $jobs): \Closure
+    {
+        $maybe = $jobs->filter(fn ($job) => self::copy($job));
+        if ($maybe->isEmpty()) {
+            return fn () => false;
+        }
+        foreach (['franchise_id', 'client_id'] as $column) {
+            if ($maybe->contains(fn ($job) => ! (is_array($job) ? array_key_exists($column, $job) : property_exists($job, $column)))) {
+                throw new \LogicException("ReportJobs::copies() needs {$column} on each row: a copy is known by the client's other job.");
+            }
+        }
+        $branches = DB::table('franchises')->whereIn('id', $maybe->pluck('franchise_id')->filter()->unique()->all())->pluck('company_id', 'id');
+        $place = fn (?string $branch, mixed $company) => (string) ($company ?? $branch);
+        $originals = DB::table('workiz_jobs as o')->join('franchises as f', 'f.id', '=', 'o.franchise_id')
+            ->where(fn ($w) => $w->whereIn('f.company_id', $branches->filter()->unique()->values()->all())->orWhereIn('o.franchise_id', $branches->keys()->all()))
+            ->whereIn('o.client_id', $maybe->pluck('client_id')->filter()->unique()->values()->all())
+            ->get(['o.franchise_id', 'f.company_id', 'o.client_id', 'o.status',
+                DB::raw("cast(coalesce(json_unquote(json_extract(o.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as total")])
+            ->reject(fn (object $o) => self::copy($o))
+            ->mapWithKeys(fn (object $o) => [$place($o->franchise_id, $o->company_id).'|'.$o->client_id => true]);
+
+        return fn ($job) => self::copy($job) && data_get($job, 'client_id') !== null
+            && isset($originals[$place(data_get($job, 'franchise_id'), $branches[data_get($job, 'franchise_id')] ?? null).'|'.data_get($job, 'client_id')]);
     }
 
     /**
      * The jobs that count as created: less those with a tag the business
      * leaves out (Settings › Lists, reports.tags_not_created: "Paid –
-     * Estimated", 22% of Nov 2-8's), and less Workiz's copies (copy()).
+     * Estimated", 22% of Nov 2-8's), and less Workiz's copies (copies()).
      * Every "jobs created" figure reads it.
      *
-     * @param  Collection<int, object|array>  $jobs  rows with their tags, status and total
+     * @param  Collection<int, object|array>  $jobs  rows with their tags, status, total, franchise_id and client_id
      * @return Collection<int, object|array>
      */
     public static function created(Collection $jobs): Collection
     {
         $skip = self::tags('reports.tags_not_created');
+        $copy = self::copies($jobs);
 
-        return $jobs->reject(fn ($job) => self::tagged(data_get($job, 'tags') ?? [], $skip) || self::copy($job))->values();
+        return $jobs->reject(fn ($job) => self::tagged(data_get($job, 'tags') ?? [], $skip) || $copy($job))->values();
     }
 
     /**

@@ -415,8 +415,10 @@ class ExperimentalCallReportApiTest extends TestCase
         $tenant = $this->asRingCentralEnvOwner($this->provisionTenant('Alpha'));
         $this->connected($tenant);
         $nationwide = $this->inTenant($tenant['org'], fn () => WorkizJob::query()->value('connection_id'));
+        // A copy is known by its client's other job (12-01): the job already there is the one it copies.
+        $this->inTenant($tenant['org'], fn () => WorkizJob::query()->where('connection_id', $nationwide)->first()->forceFill(['client_id' => 9001])->save());
         $this->inTenant($tenant['org'], fn () => WorkizJob::query()->create([
-            'franchise_id' => SocialConnection::query()->find($nationwide)->scope_id, 'connection_id' => $nationwide,
+            'franchise_id' => SocialConnection::query()->find($nationwide)->scope_id, 'connection_id' => $nationwide, 'client_id' => 9001,
             'remote_id' => 'COPY1', 'booked_at' => '2026-09-14 09:30:00', 'synced_at' => now(),
             'payload' => ['Phone' => '2125551212', 'CreatedBy' => 'Trey Brannan', 'CreatedDate' => '2026-09-14 09:30:00',
                 'Status' => 'done pending approval', 'JobTotalPrice' => 0],
