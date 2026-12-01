@@ -51,6 +51,11 @@ class OwnershipTest extends TestCase
         $reader = $this->userWithRole($alpha, 'Reader', ['jobs.view']);
         $this->signedInAs($reader)->putJson('/api/v1/hr/ownership', ['kind' => 'process', 'key' => 'job', 'user_id' => null])
             ->assertForbidden();
+
+        // HR › People › Org chart (UI/UX 12-01): HR grants alone read and write it.
+        $hr = $this->userWithRole($alpha, 'HR', ['hr.records.view', 'hr.edit']);
+        $this->signedInAs($hr)->getJson('/api/v1/hr/ownership')->assertOk();
+        $this->signedInAs($hr)->putJson('/api/v1/hr/ownership', ['kind' => 'process', 'key' => 'booking', 'user_id' => $owner->id])->assertOk();
     }
 
     /** Audit 2026-11-27: an owner of the whole organization (no scope) needs organization reach, not just company.edit. */

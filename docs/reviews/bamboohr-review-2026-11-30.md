@@ -923,3 +923,14 @@ These are historical custom tables from recommendation 4, given first-class scre
 - **Post-employment access:** conflicts with Jose's "deactivated = no login" rule (11-27).
 - **Background checks/MVR** (gap #37): high value for drivers, but it needs a vendor contract
   (Checkr has an API). Raise it with Jose as a business decision, not a build.
+
+## Queued after the top 15 (Jose 12-01, via desk)
+
+Each starts with a short design note in docs/ for the desk, then the build. Sandbox first; sign-up, billing and live keys are Jose's last step (exact clicks listed).
+
+16. Background + MVR checks: vendor API (Checkr default; compare Certn/Sterling). Order by package from person/candidate; consent in vendor hosted flow; webhook status on record; FCRA adverse-action steps; new hr.background_checks permission; sensitive personal data + retention.
+17. Payroll via embedded provider (Gusto Embedded vs Check, compare). EzBizi never holds money or files taxes. Send approved hours, rates, PTO, bonuses; show pay runs, stubs, tax docs; a human approves each run in provider flow.
+18. Benefits admin: plans per company, eligibility, open enrollment, elections, dependents, deductions to payroll. Same provider as payroll preferred, else Noyo/Ease. Elections sensitive.
+19. Global employment: EOR API (Remote preferred, or Deel). Contract request from EzBizi, onboarding status, invoices read-only. PHT staff.
+
+Excluded: post-employment login (deactivated never sign in). All per company and role, automation triggers, mobile.

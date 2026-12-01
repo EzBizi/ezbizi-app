@@ -873,6 +873,29 @@ void main() {
     expect(patched, {'is_active': false});
   });
 
+  // UI spec 2026-12-01 §2: End employment is the Active header's one filled
+  // button and opens in place, not as a dialog or side panel.
+  testWidgets('end employment opens in place from the header and posts', (
+    tester,
+  ) async {
+    String? posted;
+    await _pump(tester, _handler(onPostPerson: (path) => posted = path));
+
+    await _tap(tester, _tab('People'));
+    await _openPerson(tester, 'Bea Okafor');
+    await _tap(tester, find.byKey(const ValueKey('hr-record-primary')));
+
+    expect(find.byKey(const ValueKey('hr-end-employment')), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Not saved yet'), findsOneWidget);
+
+    await _tap(tester, find.text('Let go'));
+    await _tap(tester, find.byKey(const ValueKey('hr-end-save')));
+
+    expect(posted, endsWith('/end-employment'));
+    expect(find.byKey(const ValueKey('hr-end-employment')), findsNothing);
+  });
+
   /// The lost-phone path, from the person who is not locked out.
   ///
   /// Built after Rodrigo lost his authenticator and the only way back in was
@@ -2355,6 +2378,11 @@ MockClientHandler _handler({
             'note':
                 'Their authenticator is removed and they have been signed out everywhere.',
           },
+        });
+      }
+      if (path.endsWith('/end-employment')) {
+        return _json({
+          'data': {'ending': null, 'is_active': false},
         });
       }
       if (path.endsWith('/reset-link')) {
