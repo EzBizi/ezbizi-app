@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../core/branch_options.dart';
 import '../../widgets/list_search.dart';
+import '../../widgets/search_picker.dart';
+import '../inventory/item_pane.dart' show inventoryAllPages;
 import '../../widgets/status_pill.dart';
 
 /// One whole-fleet list under Inventory › Fleet (design 218, Jose approved
@@ -18,13 +21,15 @@ class FleetWideList extends StatefulWidget {
     required this.api,
     required this.session,
     required this.onOpenVehicle,
-  }) : kind = 'assignments';
+  }) : kind = 'assignments',
+       onLogService = null;
 
   const FleetWideList.service({
     super.key,
     required this.api,
     required this.session,
     required this.onOpenVehicle,
+    this.onLogService,
   }) : kind = 'service';
 
   final ApiClient api;
@@ -32,12 +37,19 @@ class FleetWideList extends StatefulWidget {
   final String kind;
   final ValueChanged<Map<String, dynamic>> onOpenVehicle;
 
+  /// Service only: "Log service" with this van chosen. Null without edit.
+  final ValueChanged<Map<String, dynamic>>? onLogService;
+
   @override
   State<FleetWideList> createState() => _FleetWideListState();
 }
 
 class _FleetWideListState extends State<FleetWideList> {
   final _search = TextEditingController();
+
+  /// The Company · Branch picker (Jose's rule: a list across branches has
+  /// one). Null is every branch in view.
+  String? _branch;
   Timer? _debounce;
   int _request = 0;
 
@@ -93,6 +105,7 @@ class _FleetWideListState extends State<FleetWideList> {
             'status': status,
             'page': '$page',
             if (_search.text.trim().isNotEmpty) 'q': _search.text.trim(),
+            'franchise_id': ?_branch,
           });
       if (!mounted || request != _request) return;
       if (!response.ok) {
@@ -175,12 +188,52 @@ class _FleetWideListState extends State<FleetWideList> {
     ].join(' · ');
   }
 
+  /// "Log service": choose the van, then its pane opens with the form.
+  Future<void> _logService() async {
+    final response = await inventoryAllPages(widget.api, '/vehicles');
+    if (!mounted || !response.ok) return;
+    final vans = [
+      for (final v in response.data as List? ?? const [])
+        Map<String, dynamic>.from(v as Map),
+    ];
+    final picked = await showSearchPicker<String>(
+      context,
+      title: 'Which vehicle?',
+      options: [
+        for (final v in vans)
+          SearchOption(
+            value: v['id'] as String,
+            label: [
+              v['label'] ?? v['name'],
+              v['plate'],
+            ].where((p) => p != null && '$p'.isNotEmpty).join(' · '),
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    widget.onLogService!(vans.firstWhere((v) => v['id'] == picked));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final branches = branchOptionsInView(widget.session.me!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.onLogService != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                key: const ValueKey('fleet-log-service'),
+                onPressed: _logService,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Log service'),
+              ),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: ListSearch(
@@ -220,6 +273,24 @@ class _FleetWideListState extends State<FleetWideList> {
             ],
           ),
         ),
+        if (branches.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: SearchPickerField<String?>(
+              key: ValueKey('fleet-${widget.kind}-branch'),
+              value: _branch,
+              label: 'Company · Branch',
+              options: [
+                const SearchOption<String?>(value: null, label: 'All branches'),
+                for (final b in branches)
+                  SearchOption<String?>(value: b.id, label: b.label),
+              ],
+              onChanged: (v) {
+                setState(() => _branch = v);
+                _load();
+              },
+            ),
+          ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())

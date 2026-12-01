@@ -16,12 +16,17 @@ class VehicleServiceCard extends StatefulWidget {
     required this.session,
     required this.vehicle,
     required this.onReload,
+    this.startLogging = false,
   });
 
   final ApiClient api;
   final Session session;
   final Map<String, dynamic> vehicle;
   final Future<void> Function() onReload;
+
+  /// Opened from Inventory › Fleet › Service's "Log service": the form is
+  /// already open (design 218).
+  final bool startLogging;
 
   @override
   State<VehicleServiceCard> createState() => _VehicleServiceCardState();
@@ -55,6 +60,7 @@ class _VehicleServiceCardState extends State<VehicleServiceCard> {
   void initState() {
     super.initState();
     _occurredOn.text = fleetToday();
+    _logging = widget.startLogging && _canEdit;
   }
 
   @override

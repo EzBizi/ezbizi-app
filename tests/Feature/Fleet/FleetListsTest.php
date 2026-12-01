@@ -48,6 +48,29 @@ class FleetListsTest extends TestCase
         $this->assertSame([$van->id], array_column(array_column($get('?q=VAN-1')['data'], 'vehicle'), 'id'));
     }
 
+    public function test_the_branch_picker_narrows_both_lists(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $other = $this->extraFranchise($t, 'Alpha F2');
+        $this->inTenant($t['org'], function () use ($t, $other) {
+            foreach ([[$t['franchise']->id, 'HERE-1'], [$other->id, 'THERE-1']] as [$branch, $plate]) {
+                $v = Vehicle::factory()->create(['company_id' => $t['company']->id, 'franchise_id' => $branch, 'plate' => $plate]);
+                VehicleAssignment::create([
+                    'organization_id' => $t['org']->id, 'vehicle_id' => $v->id, 'user_id' => $t['admin']->id,
+                    'assigned_at' => now()->subDay(),
+                ]);
+            }
+        });
+
+        $plates = fn (string $q) => array_column(array_column(
+            $this->signedInAs($t['admin'])->getJson('/api/v1/fleet/assignments'.$q)->assertOk()->json('data'),
+            'vehicle',
+        ), 'plate');
+
+        $this->assertCount(2, $plates(''));
+        $this->assertSame(['THERE-1'], $plates('?franchise_id='.$other->id));
+    }
+
     public function test_service_status_is_the_newest_visit_and_cost_needs_financials(): void
     {
         $this->travelTo(Carbon::parse('2026-12-01 15:00:00', 'UTC'));

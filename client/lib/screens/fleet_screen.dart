@@ -73,6 +73,7 @@ class _FleetScreenState extends State<FleetScreen> {
   int _tab = 0;
 
   bool _adding = false;
+  bool _logService = false;
   String? _selectedId;
   Map<String, dynamic>? _open;
 
@@ -169,6 +170,7 @@ class _FleetScreenState extends State<FleetScreen> {
 
   void _clearPane() => setState(() {
     _adding = false;
+    _logService = false;
     _selectedId = null;
     _open = null;
   });
@@ -240,6 +242,9 @@ class _FleetScreenState extends State<FleetScreen> {
             api: widget.api,
             session: widget.session,
             onOpenVehicle: _openFromList,
+            onLogService: me.can('fleet_management.edit')
+                ? (v) => _openFromList(v, logService: true)
+                : null,
           ),
         ),
     ];
@@ -281,12 +286,15 @@ class _FleetScreenState extends State<FleetScreen> {
   }
 
   /// A row in Assignments or Service: its vehicle, open in the register.
-  void _openFromList(Map<String, dynamic> vehicle) => setState(() {
-    _tab = 0;
-    _adding = false;
-    _selectedId = vehicle['id'] as String?;
-    _open = vehicle;
-  });
+  /// [logService]: Service's "Log service", the form already open.
+  void _openFromList(Map<String, dynamic> vehicle, {bool logService = false}) =>
+      setState(() {
+        _tab = 0;
+        _logService = logService;
+        _adding = false;
+        _selectedId = vehicle['id'] as String?;
+        _open = vehicle;
+      });
 
   Widget _register(BuildContext context) {
     final me = widget.session.me!;
@@ -457,6 +465,7 @@ class _FleetScreenState extends State<FleetScreen> {
       session: widget.session,
       vehicle: vehicle,
       showBack: showBack,
+      logService: _logService,
       onBack: _clearPane,
       onChanged: (updated) {
         setState(() {
