@@ -803,6 +803,14 @@ class ModuleServiceProvider extends ServiceProvider
                             .'keys, cards and equipment are back.',
                     ),
                     new TriggerDefinition(
+                        key: 'hr.document_expiring',
+                        subjects: [\App\Models\User::class],
+                        label: 'Document expiring',
+                        description: 'A certification, licence or other dated document of an employee is '
+                            .'days_before days from expiring (the days are an HR setting; 0 is the day itself). '
+                            .'Carries person_name, document and expires_on.',
+                    ),
+                    new TriggerDefinition(
                         key: 'hr_change.requested',
                         subjects: [\App\Models\User::class],
                         label: 'Change requested',

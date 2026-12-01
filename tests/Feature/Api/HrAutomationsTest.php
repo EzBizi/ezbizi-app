@@ -649,6 +649,10 @@ class HrAutomationsTest extends TestCase
         $this->as($alpha['admin'])->postJson("/api/v1/hr/approvals/{$change}/approve")->assertOk();
         $admin = $this->as($alpha['admin']);
 
+        // Expiry reminders (UI spec 12-01 s3): a certification 7 days out.
+        $this->inTenant($alpha['org'], fn () => \App\Models\PersonCertification::create(['organization_id' => $alpha['org']->id, 'user_id' => $person->id, 'name' => 'CSIA', 'expires_on' => now()->addDays(7)->toDateString()]));
+        $this->artisan('ezbizi:hr-documents-expiring')->assertSuccessful();
+
         // End employment (BambooHR review #2).
         $admin->postJson("/api/v1/hr/people/{$person->id}/end-employment", ['last_day' => today()->toDateString(), 'type' => 'resigned'])->assertOk();
 

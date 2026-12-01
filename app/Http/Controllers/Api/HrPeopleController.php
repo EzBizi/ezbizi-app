@@ -1024,6 +1024,21 @@ class HrPeopleController extends Controller
         ]]);
     }
 
+    /** GET hr/expiring?days=30&q= — certifications and other dated documents expiring or lapsed. */
+    public function expiring(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('hr.records.view'), Response::HTTP_FORBIDDEN);
+        $in = $request->validate(['days' => ['sometimes', 'integer', 'min:1', 'max:365'], 'q' => ['sometimes', 'nullable', 'string', 'max:100']]);
+        $q = mb_strtolower(trim((string) ($in['q'] ?? '')));
+
+        $rows = app(\App\Support\Hr\HrOverview::class)->expiring($request->user(), (int) ($in['days'] ?? 30))
+            ->filter(fn ($r) => $q === '' || str_contains(mb_strtolower($r['name'].' '.$r['certification']), $q))
+            ->map(fn ($r) => $r + ['days_left' => (int) now()->startOfDay()->diffInDays($r['date'], false)])
+            ->values();
+
+        return response()->json(['data' => $rows->all()]);
+    }
+
     /** One person's record; `$self` is My Info (no HR notes, own pay read-only). */
     private function record(User $user, User $actor, bool $self): array
     {
