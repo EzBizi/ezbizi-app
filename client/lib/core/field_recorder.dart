@@ -321,6 +321,14 @@ class FieldRecorder with WidgetsBindingObserver {
     _seq++;
   }
 
+  /// A rotation now, and its send finished: tests drive the minutes instead
+  /// of waiting on timers (desk 12-01: the timer version flaked under load).
+  @visibleForTesting
+  Future<void> rotateNow() async {
+    await _nextChunk();
+    await send();
+  }
+
   Future<void> _nextChunk() async {
     await _serial(() async {
       if (!active) return;
