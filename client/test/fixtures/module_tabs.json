@@ -251,19 +251,24 @@
             }
         },
         "fleet_management": {
-            "label": "Fleet Management",
-            "parent": null,
+            "label": "Fleet",
+            "parent": "inventory",
             "tabs": [
-                "General",
-                "Vehicles"
+                "Vehicles",
+                "Assignments",
+                "Service"
             ],
             "grants": {
-                "General": [
-                    "fleet_management.general.view",
-                    "fleet_management.view"
-                ],
                 "Vehicles": [
                     "fleet_management.vehicles.view",
+                    "fleet_management.view"
+                ],
+                "Assignments": [
+                    "fleet_management.assignments.view",
+                    "fleet_management.view"
+                ],
+                "Service": [
+                    "fleet_management.service.view",
                     "fleet_management.view"
                 ]
             }
@@ -1236,11 +1241,12 @@
         "financials.settings.view",
         "financials.view",
         "fleet_management.assign",
+        "fleet_management.assignments.view",
         "fleet_management.create",
         "fleet_management.delete",
         "fleet_management.edit",
         "fleet_management.financials",
-        "fleet_management.general.view",
+        "fleet_management.service.view",
         "fleet_management.vehicles.view",
         "fleet_management.view",
         "franchises.create",
