@@ -2044,6 +2044,97 @@ void main() {
     await _tap(tester, find.byKey(const ValueKey('hr-task-remove-t-1')));
     expect(find.text('Remove?'), findsOneWidget);
   });
+
+  testWidgets('My Info sends what they cannot edit for approval', (
+    tester,
+  ) async {
+    final sent = <(String, String, Map<String, dynamic>?)>[];
+    await _pump(
+      tester,
+      _handler(
+        me: {
+          ..._me,
+          'permissions': [...(_me['permissions'] as List), 'hr.my_info.view'],
+        },
+        onChange: (m, p, b) => sent.add((m, p, b)),
+      ),
+    );
+    await _tap(tester, _tab('My Info'));
+    await _tap(tester, find.byKey(const ValueKey('hr-record-request-change')));
+    expect(find.byKey(const ValueKey('hr-request-change')), findsOneWidget);
+
+    // Address is the first kind; the street is required.
+    await _tap(tester, find.byKey(const ValueKey('hr-change-send')));
+    expect(find.text('Fill in Street.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-change-address_line1')),
+      '12 Palm Ave',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-change-city')),
+      'Stamford',
+    );
+    await _tap(tester, find.byKey(const ValueKey('hr-change-send')));
+
+    final post = sent.where((r) => r.$1 == 'POST').single;
+    expect(post.$3, {
+      'kind': 'address',
+      'value': {'address_line1': '12 Palm Ave', 'city': 'Stamford'},
+    });
+    expect(find.text('Sent to Jose Silva.'), findsOneWidget);
+  });
+
+  testWidgets('Waiting on me approves and denies change requests in place', (
+    tester,
+  ) async {
+    final sent = <(String, String, Map<String, dynamic>?)>[];
+    await _pump(
+      tester,
+      _handler(
+        approvals: const [
+          {
+            'id': 'c-1',
+            'kind': 'change',
+            'change_kind': 'address',
+            'person_id': 'u-2',
+            'person': 'Bea Okafor',
+            'summary': 'New address',
+            'value': {'address_line1': '12 Palm Ave'},
+            'current': {'address_line1': '41 Elm St'},
+            'note': null,
+          },
+          {
+            'id': 'c-2',
+            'kind': 'change',
+            'change_kind': 'legal_name',
+            'person_id': 'u-2',
+            'person': 'Bea Okafor',
+            'summary': 'New legal name',
+            'value': {'first_name': 'Beatrice', 'last_name': 'Okafor'},
+            'current': {'first_name': 'Bea', 'last_name': 'Okafor'},
+            'note': 'Married name next year',
+          },
+        ],
+        onChange: (m, p, b) => sent.add((m, p, b)),
+      ),
+    );
+
+    expect(find.text('Waiting on me · 2'), findsOneWidget);
+    expect(find.text('41 Elm St → 12 Palm Ave'), findsOneWidget);
+
+    await _tap(tester, find.byKey(const ValueKey('hr-approve-c-1')));
+    expect(sent.last.$2, endsWith('/hr/approvals/c-1/approve'));
+
+    await _tap(tester, find.byKey(const ValueKey('hr-deny-c-2')));
+    await tester.enterText(
+      find.byKey(const ValueKey('hr-deny-reason-c-2')),
+      'Bring the certificate',
+    );
+    await _tap(tester, find.byKey(const ValueKey('hr-deny-send-c-2')));
+    expect(sent.last.$2, endsWith('/hr/approvals/c-2/deny'));
+    expect(sent.last.$3, {'reason': 'Bring the certificate'});
+  });
 }
 
 // ── driving the screen ─────────────────────────────────────────────
@@ -2208,9 +2299,45 @@ MockClientHandler _handler({
   List<Map<String, Object?>> tasks = const [],
   List<Map<String, Object?>> templates = const [],
   void Function(String method, Map<String, dynamic> body)? onTemplate,
+  // Change requests and approvals (spec #6/#7).
+  List<Map<String, Object?>> approvals = const [],
+  void Function(String method, String path, Map<String, dynamic>? body)?
+  onChange,
 }) {
   return (request) async {
     final path = request.url.path;
+
+    if (path.endsWith('/me/hr-changes')) {
+      final body = request.body.isEmpty
+          ? null
+          : jsonDecode(request.body) as Map<String, dynamic>;
+      onChange?.call(request.method, path, body);
+      if (request.method == 'POST') {
+        return _json({
+          'data': {
+            'id': 'c-9',
+            'kind': body?['kind'],
+            'summary': 'New address',
+            'status': 'pending',
+            'approver': {'id': 'u-1', 'name': 'Jose Silva'},
+          },
+        });
+      }
+      return _json({'data': const []});
+    }
+    if (path.endsWith('/hr/approvals/mine')) return _json({'data': approvals});
+    if (path.contains('/hr/approvals/')) {
+      onChange?.call(
+        request.method,
+        path,
+        request.body.isEmpty
+            ? null
+            : jsonDecode(request.body) as Map<String, dynamic>,
+      );
+      return _json({
+        'data': {'status': 'ok'},
+      });
+    }
 
     if (path.endsWith('/tasks') && request.method == 'GET') {
       return _json({'data': tasks});

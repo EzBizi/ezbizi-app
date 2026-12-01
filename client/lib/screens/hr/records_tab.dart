@@ -35,6 +35,7 @@ import '../../widgets/user_avatar.dart';
 import '../../widgets/work_schedule_panel.dart';
 import 'onboarding_form.dart';
 import 'hr_tasks_card.dart';
+import 'request_change_pane.dart';
 import 'training_card.dart';
 
 /// The people (HR plan, "Records") — everybody on the left, one person's whole
@@ -831,6 +832,9 @@ class _PersonRecordState extends State<_PersonRecord> {
   /// The End employment pane is open in place of the section (UI spec §2).
   bool _ending = false;
 
+  /// My Info's Request a change is open in place of the section.
+  bool _requesting = false;
+
   /// Somebody went into a box on this record since it was last read: a live
   /// re-read waits until they save (which reads it again) or change section.
   bool _typing = false;
@@ -1018,7 +1022,13 @@ class _PersonRecordState extends State<_PersonRecord> {
                     onFocusChange: (has) {
                       if (has) _typing = true;
                     },
-                    child: _ending
+                    child: _requesting
+                        ? RequestChangePane(
+                            api: widget.api,
+                            formats: widget.formats,
+                            onDone: (_) => setState(() => _requesting = false),
+                          )
+                        : _ending
                         ? _EndEmploymentPane(
                             api: widget.api,
                             formats: widget.formats,
@@ -1402,7 +1412,17 @@ class _PersonRecordState extends State<_PersonRecord> {
       side: BorderSide(color: ink.withValues(alpha: 0.5)),
     );
     final actions = widget.self
-        ? const SizedBox.shrink()
+        // What they cannot edit themselves goes for approval (spec #7).
+        ? FilledButton.icon(
+            key: const ValueKey('hr-record-request-change'),
+            style: big,
+            onPressed: () => setState(() {
+              _requesting = true;
+              _typing = false;
+            }),
+            icon: const Icon(Icons.edit_note_outlined),
+            label: const Text('Request a change'),
+          )
         : Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -1534,6 +1554,7 @@ class _PersonRecordState extends State<_PersonRecord> {
               _section = _shown[i].$1;
               _typing = false;
               _ending = false;
+              _requesting = false;
             }),
           ),
         ],
