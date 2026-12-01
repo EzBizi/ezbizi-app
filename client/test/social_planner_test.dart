@@ -284,6 +284,79 @@ void main() {
     );
   });
 
+  // Suggestion 01a231f4 (Rodrigo): one "View on" link per destination that
+  // gave one, and a short reason where there is none.
+  testWidgets('each published destination gets its own View on link, or '
+      'the reason there is none', (tester) async {
+    final day = DateTime(now.year, now.month, 15);
+    Map<String, Object?> target(
+      String id,
+      String provider,
+      String label, {
+      String status = 'sent',
+      String? url,
+      String? reason,
+    }) => {
+      'id': id,
+      'connection_id': 'conn-$id',
+      'account': 'A-1 Chimney $label',
+      'provider': provider,
+      'provider_label': label,
+      'status': status,
+      'url': url,
+      'link_reason': reason,
+    };
+    await pump(
+      tester,
+      const Size(1440, 1200),
+      served: [
+        {
+          ...post(
+            'multi',
+            'Chimney day',
+            'sent',
+            scheduledFor: wall(day, 11),
+            created: first,
+          ),
+          'state': 'sent',
+          'targets': [
+            target(
+              'fb',
+              'facebook_page',
+              'Facebook',
+              url: 'https://www.facebook.com/1_2',
+            ),
+            target(
+              'li',
+              'linkedin',
+              'LinkedIn',
+              url: 'https://www.linkedin.com/feed/update/urn:li:share:9/',
+            ),
+            target(
+              'gbp',
+              'google_business_profile',
+              'Google Business Profile',
+              reason: "Google Business Profile didn't return a link",
+            ),
+          ],
+        },
+      ],
+    );
+
+    await tester.tap(find.byKey(const ValueKey('plan-post-multi')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('social-target-view-fb')), findsOneWidget);
+    expect(find.text('View on Facebook'), findsOneWidget);
+    expect(find.byKey(const ValueKey('social-target-view-li')), findsOneWidget);
+    expect(find.text('View on LinkedIn'), findsOneWidget);
+    expect(find.byKey(const ValueKey('social-target-view-gbp')), findsNothing);
+    expect(
+      find.text("Google Business Profile didn't return a link"),
+      findsOneWidget,
+    );
+  });
+
   // Mobile review 11-24: at iOS extra-extra-large text a phone day cell's
   // three lines overflowed its fixed 52 px. The cell grows with the text.
   testWidgets('a phone week fits at a large text size', (tester) async {
