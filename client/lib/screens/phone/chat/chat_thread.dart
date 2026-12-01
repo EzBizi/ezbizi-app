@@ -2110,8 +2110,43 @@ class _BubbleState extends State<_Bubble> {
 
   Json get m => widget.message;
 
+  /// One message that cannot be drawn says so in its place; the chat around
+  /// it stays (Jose's iPhone, 12-01: a voice note greyed the whole list). The
+  /// error still reaches client_issues.
   @override
   Widget build(BuildContext context) {
+    try {
+      return _build(context);
+    } catch (e, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: e,
+          stack: stack,
+          library: 'chat',
+          context: ErrorDescription('drawing chat message ${m['id']}'),
+        ),
+      );
+      final theme = Theme.of(context);
+      return Padding(
+        key: ValueKey('chat-broken-${m['id']}'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Align(
+          alignment: m['mine'] == true
+              ? Alignment.centerRight
+              : Alignment.centerLeft,
+          child: Text(
+            "Couldn't show this message",
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontStyle: FontStyle.italic,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  Widget _build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final mine = m['mine'] == true;
@@ -2431,7 +2466,7 @@ class _BubbleState extends State<_Bubble> {
             _VoicePlayer(
               store: widget.store,
               attachmentId: '${a['id']}',
-              seconds: ((m['meta'] as Map?)?['seconds'] as int?) ?? 0,
+              seconds: metaInt((m['meta'] as Map?)?['seconds']),
               voice: m['kind'] == 'voice',
             ),
           );
@@ -2488,7 +2523,7 @@ class _BubbleState extends State<_Bubble> {
         final video = meta['video'] == true;
         final missed = status == 'missed' || status == 'declined';
         final live = status == 'ringing' || status == 'ongoing';
-        final secs = meta['duration'] as int? ?? 0;
+        final secs = metaInt(meta['duration']);
         final what = video ? 'video call' : 'voice call';
         parts.add(
           InkWell(

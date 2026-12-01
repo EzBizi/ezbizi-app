@@ -621,8 +621,12 @@ class ChatController extends Controller
                 'kind' => $kind,
                 'body' => $body === '' ? null : $body,
                 'reply_to_id' => $replyTo?->id,
+                // A voice note arrives as multipart, where every field is text:
+                // stored as "3", it threw `as int` in the app and greyed the
+                // whole chat (Jose's iPhone, 12-01). Numbers are kept as numbers.
                 'meta' => $kind === 'call' || $kind === 'voice'
-                    ? array_filter($input['meta'] ?? [], fn ($v) => $v !== null)
+                    ? collect($input['meta'] ?? [])->reject(fn ($v) => $v === null)
+                        ->map(fn ($v, $k) => in_array($k, ['seconds', 'duration'], true) ? (int) $v : $v)->all()
                     : ($mentions !== [] ? ['mentions' => $mentions] : null),
             ]);
             if ($file !== null) {

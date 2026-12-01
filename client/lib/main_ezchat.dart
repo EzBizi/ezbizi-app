@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
+import 'core/issue_reporter.dart';
 import 'core/os_notifications.dart';
 import 'core/push_registration.dart';
 import 'core/session.dart';
@@ -25,12 +26,20 @@ import 'screens/phone/chat/chat_calls_list.dart';
 import 'screens/phone/chat/chat_tab.dart';
 import 'screens/phone/chat/chat_thread.dart';
 import 'screens/update_required_screen.dart';
+import 'widgets/broken_widget_card.dart';
 import 'widgets/delete_account_card.dart';
 import 'widgets/user_avatar.dart';
 
 Future<void> main() async {
+  IssueReporter.markLaunch();
   WidgetsFlutterBinding.ensureInitialized();
   await TokenStore.init();
+  // Errors reach the staff console as EzBizi's do; EzChat sent none before
+  // 12-01, so a grey chat on Jose's iPhone left no trace.
+  IssueReporter.install();
+  IssueReporter.module = 'ezchat';
+  // One widget that throws draws a card, not a grey screen.
+  BrokenWidgetCard.install();
   PushRegistration.app = 'ezchat';
   EzBiziTheme.isEzChat = true;
   // Accounts are made in EzBizi (an invitation); EzChat only signs in.
@@ -57,6 +66,7 @@ class _EzChatAppState extends State<EzChatApp> {
   @override
   void initState() {
     super.initState();
+    if (IssueReporter.installed) IssueReporter.instance.attach(_api);
     _session.addListener(_changed);
     _versionGate.addListener(_changed);
     installVersionGate(_versionGate);

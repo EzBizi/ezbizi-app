@@ -483,4 +483,20 @@ class ChatTest extends TestCase
         $this->assertSame($this->ana->name, $changes[0]['name']);
         $this->signedInAs($this->ana)->getJson("/api/v1/chat/chats/{$g}/changes")->assertNotFound();
     }
+
+    /** Jose's iPhone, 12-01: a voice note's seconds arrive as multipart text and are stored as a number. */
+    public function test_a_voice_note_keeps_its_seconds_as_a_number(): void
+    {
+        Storage::fake(config('filesystems.default'));
+        $chat = $this->direct($this->bar, $this->ana);
+        $sent = $this->signedInAs($this->bar)->post("/api/v1/chat/chats/{$chat}/messages", [
+            'file' => UploadedFile::fake()->create('voice.m4a', 20, 'audio/x-m4a'),
+            'kind' => 'voice',
+            'meta' => ['seconds' => '3'],
+        ], ['Accept' => 'application/json'])->assertCreated()->json('data');
+
+        $this->assertSame('voice', $sent['kind']);
+        $this->assertSame(3, $sent['meta']['seconds']);
+        $this->assertSame(3, ChatMessage::query()->withoutGlobalScopes()->find($sent['id'])->meta['seconds']);
+    }
 }

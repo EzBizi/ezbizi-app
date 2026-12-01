@@ -346,6 +346,64 @@ void main() {
     expect(find.byKey(const ValueKey('chat-exit-group')), findsOneWidget);
   });
 
+  // Jose's iPhone, 12-01: a voice note saved with its seconds as text ("3")
+  // threw `as int` and greyed the whole chat. Text or number, it draws; and
+  // a message that cannot be drawn says so in its place, the rest stays.
+  for (final seconds in <Object>['3', 3]) {
+    testWidgets(
+      'a sent voice note draws with seconds as ${seconds.runtimeType}',
+      (tester) async {
+        final fake = _Fake();
+        fake.thread.add({
+          ...fake.message('m-v', ''),
+          'kind': 'voice',
+          'body': null,
+          'meta': {'seconds': seconds},
+          'attachment': {
+            'id': 'a-1',
+            'name': 'voice.m4a',
+            'mime': 'audio/x-m4a',
+          },
+        });
+        await _pump(tester, fake, size: const Size(390, 800));
+        await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('chat-voice-play-a-1')),
+          findsOneWidget,
+        );
+        expect(find.text('0:03'), findsOneWidget);
+        expect(find.text("Couldn't show this message"), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('one message that cannot be drawn does not grey the chat', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    fake.thread.add({
+      ...fake.message('m-bad', ''),
+      'kind': 'voice',
+      'meta': 'not a map',
+      'attachment': {'id': 'a-2'},
+    });
+    await _pump(tester, fake, size: const Size(390, 800));
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-broken-m-bad')), findsOneWidget);
+    expect(find.text("Couldn't show this message"), findsOneWidget);
+    expect(
+      _inThread('Is the van back?'),
+      findsOneWidget,
+      reason: 'the rest stays',
+    );
+    expect(find.byKey(const ValueKey('chat-input')), findsOneWidget);
+    // Reported, so it reaches client_issues.
+    expect(tester.takeException(), isA<TypeError>());
+  });
+
   testWidgets('a new group picks people, then a name, and opens', (
     tester,
   ) async {
