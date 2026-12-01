@@ -565,7 +565,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'work_hours/Payroll': Tour(
+  'work_hours/Payroll/Weekly run': Tour(
     version: 1,
     steps: [
       TourStep(
