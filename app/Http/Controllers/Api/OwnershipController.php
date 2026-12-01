@@ -15,8 +15,10 @@ use Illuminate\Validation\Rule;
 /**
  * The ownership chart's data (Jose, 2026-11-03, design 175): who answers to
  * whom, who owns an area of a company or branch, and who owns each step of the
- * work. Reading is HR's `hr.view`; setting an owner is `company.edit`, at a place
- * the editor reaches. Who answers to whom is set on the person
+ * work. Reading is HR's `hr.view` (or People › Org chart); setting an owner is
+ * `hr.edit`, at a place the editor reaches. Company's grants went with the
+ * module (2026-12-01); every role that held company.edit also held hr.edit.
+ * Who answers to whom is set on the person
  * (PATCH hr/people/{user} reports_to_user_id).
  */
 class OwnershipController extends Controller
@@ -25,9 +27,9 @@ class OwnershipController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        // Company › Ownership and Processes draw this chart on their own tab
-        // grants (roles audit 2026-11-24); HR still reads it as before.
-        abort_unless(collect(['hr.view', 'hr.records.view', 'company.ownership.view', 'company.processes.view'])
+        // HR › People › Org chart draws this chart on its own tab grant
+        // (Company retired 2026-12-01); HR still reads it as before.
+        abort_unless(collect(['hr.view', 'hr.records.view', 'hr.org_chart.view'])
             ->contains(fn (string $key) => $request->user()->hasPermission($key)), 403, Refusal::permission('see the ownership chart')->message());
 
         $people = User::query()->where('is_active', true)
@@ -55,7 +57,7 @@ class OwnershipController extends Controller
     {
         $actor = $request->user();
         // HR › People › Org chart writes on hr.edit (the Company module is going, UI/UX 12-01).
-        abort_unless($actor->hasPermission('company.edit') || $actor->hasPermission('hr.edit'), 403, Refusal::permission('change who owns what')->message());
+        abort_unless($actor->hasPermission('hr.edit'), 403, Refusal::permission('change who owns what')->message());
 
         $input = $request->validate([
             'kind' => ['required', Rule::in(Ownership::KINDS)],

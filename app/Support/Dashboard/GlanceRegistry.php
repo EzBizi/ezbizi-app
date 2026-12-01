@@ -72,8 +72,6 @@ class GlanceRegistry
         'financials',
         // Task Board, on the end (2026-10-13).
         'tasks',
-        // Company (design 175, 2026-11-03).
-        'company',
         // Leaderboard (Trey, 2026-11-25).
         'leaderboard',
     ];

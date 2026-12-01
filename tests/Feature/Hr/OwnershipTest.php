@@ -58,12 +58,12 @@ class OwnershipTest extends TestCase
         $this->signedInAs($hr)->putJson('/api/v1/hr/ownership', ['kind' => 'process', 'key' => 'booking', 'user_id' => $owner->id])->assertOk();
     }
 
-    /** Audit 2026-11-27: an owner of the whole organization (no scope) needs organization reach, not just company.edit. */
+    /** Audit 2026-11-27: an owner of the whole organization (no scope) needs organization reach, not just hr.edit. */
     public function test_an_organization_wide_owner_needs_organization_reach(): void
     {
         $alpha = $this->provisionTenant('alpha');
         $owner = $this->userWithRole($alpha, 'Manager', ['jobs.view']);
-        $branchEditor = $this->userWithRole($alpha, 'Branch editor', ['company.edit'], onlyAt: $alpha['franchise']);
+        $branchEditor = $this->userWithRole($alpha, 'Branch editor', ['hr.edit'], onlyAt: $alpha['franchise']);
         $body = ['kind' => 'process', 'key' => 'job', 'user_id' => $owner->id];
 
         // Refused the way every out-of-reach scope is (ScopeReach::assertCovers:
