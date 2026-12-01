@@ -620,6 +620,9 @@ class ModuleServiceProvider extends ServiceProvider
                  * nobody notices until they are locked out of their own work.
                  */
                 tabs: [
+                    // My Info (design 218, Jose 2026-12-01): everyone's own record.
+                    // Every role holds it (2026_12_01_190000).
+                    new TabDefinition('my_info', 'My Info'),
                     new TabDefinition('dashboard', 'Dashboard'),
                     // Work Hours and Paid time off moved to the `work_hours`
                     // module on 2026-09-24 (Jose: "separate it from human

@@ -136,6 +136,8 @@ class _HrScreenState extends State<HrScreen> {
   /// panes or more draws them as pills under the bar. Panes keep their keys
   /// and their own grants, so roles, deep links and windows are unchanged.
   static const _groups = <(String, String, IconData)>[
+    // Everyone's own record (design 218, Jose 2026-12-01).
+    ('my_info', 'My Info', Icons.person_outline),
     ('dashboard', 'Dashboard', Icons.insights_outlined),
     ('people', 'People', Icons.folder_shared_outlined),
     ('hiring', 'Hiring', Icons.person_search_outlined),
@@ -150,6 +152,14 @@ class _HrScreenState extends State<HrScreen> {
   /// it, and its group.
   List<(String, String, IconData, Widget Function(), String, String)>
   get _declaredTabs => [
+    (
+      'my_info',
+      'My Info',
+      Icons.person_outline,
+      () => MyInfoTab(api: widget.api, session: widget.session),
+      'my_info',
+      'my_info',
+    ),
     (
       'dashboard',
       'Dashboard',

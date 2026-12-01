@@ -210,6 +210,47 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
+  // HR › Dashboard: My Info is the first tab since design 218.
+  'hr/Dashboard': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-period',
+        title: 'The period',
+        body: 'Day, week, month, quarter or year.',
+      ),
+      TourStep(
+        anchor: 'hr-right-now',
+        title: 'Right now',
+        body:
+            'Who is on the clock, who is away today, and what is due for '
+            'retaking.',
+      ),
+      TourStep(
+        anchor: 'hr-by-month',
+        title: 'Joined and left',
+        body: 'People who joined and left, month by month over the last year.',
+      ),
+    ],
+  ),
+  // HR › My Info (design 218): your own record.
+  'hr/My Info': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-record-header',
+        title: 'Your record',
+        body:
+            'Everything HR keeps about you. Your emergency contacts are yours '
+            'to keep up to date; ask HR to change anything else.',
+      ),
+      TourStep(
+        anchor: 'hr-vitals',
+        title: 'Vitals',
+        body: 'How to reach you, when you started and who you report to.',
+      ),
+    ],
+  ),
   'hr/People/Overview': Tour(
     version: 1,
     steps: [
@@ -229,9 +270,11 @@ const Map<String, Tour> operationsTours = {
             'onboarding or offboarding steps. Click one to go to it.',
       ),
       TourStep(
-        anchor: 'hr-overview-facts',
-        title: 'Facts',
-        body: 'When they started, their hours, phone and email to copy.',
+        anchor: 'hr-vitals',
+        title: 'Vitals',
+        body:
+            'How to reach them, when they started and for how long, their '
+            'stage, who they report to and who reports to them.',
       ),
       _recordSections,
     ],

@@ -296,6 +296,7 @@
             "label": "Human Resources",
             "parent": null,
             "tabs": [
+                "My Info",
                 "Dashboard",
                 "People",
                 "Candidates",
@@ -312,6 +313,10 @@
                 "Task lists": "Onboarding"
             },
             "grants": {
+                "My Info": [
+                    "hr.my_info.view",
+                    "hr.view"
+                ],
                 "Dashboard": [
                     "hr.dashboard.view",
                     "hr.view"
@@ -1251,6 +1256,7 @@
         "hr.delete",
         "hr.edit",
         "hr.invitations.view",
+        "hr.my_info.view",
         "hr.onboarding.view",
         "hr.pay.edit",
         "hr.pay.view",
