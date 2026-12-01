@@ -297,40 +297,51 @@
             "parent": null,
             "tabs": [
                 "Dashboard",
-                "Records",
-                "Contracts",
+                "People",
+                "Candidates",
                 "Invitations",
-                "Onboarding",
-                "Payroll",
-                "Recruiting"
+                "Joining",
+                "Task lists",
+                "Contracts",
+                "Payroll"
             ],
+            "within": {
+                "Candidates": "Hiring",
+                "Invitations": "Hiring",
+                "Joining": "Onboarding",
+                "Task lists": "Onboarding"
+            },
             "grants": {
                 "Dashboard": [
                     "hr.dashboard.view",
                     "hr.view"
                 ],
-                "Records": [
+                "People": [
                     "hr.records.view",
                     "hr.view"
                 ],
-                "Contracts": [
-                    "hr.contracts.view",
+                "Candidates": [
+                    "hr.recruiting.view",
                     "hr.view"
                 ],
                 "Invitations": [
                     "hr.invitations.view",
                     "hr.view"
                 ],
-                "Onboarding": [
+                "Joining": [
                     "hr.onboarding.view",
+                    "hr.view"
+                ],
+                "Task lists": [
+                    "hr.task_lists.view",
+                    "hr.view"
+                ],
+                "Contracts": [
+                    "hr.contracts.view",
                     "hr.view"
                 ],
                 "Payroll": [
                     "hr.payroll.view",
-                    "hr.view"
-                ],
-                "Recruiting": [
-                    "hr.recruiting.view",
                     "hr.view"
                 ]
             }
@@ -1240,6 +1251,7 @@
         "hr.records.view",
         "hr.recruiting.view",
         "hr.security.reset",
+        "hr.task_lists.view",
         "hr.view",
         "inspection.archive",
         "inspection.builder.view",

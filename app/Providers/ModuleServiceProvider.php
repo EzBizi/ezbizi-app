@@ -624,21 +624,25 @@ class ModuleServiceProvider extends ServiceProvider
                     // Work Hours and Paid time off moved to the `work_hours`
                     // module on 2026-09-24 (Jose: "separate it from human
                     // resources and make a new main tab called Work Hours").
-                    // Order is Mia's, 2026-10-02: Records, Contracts,
-                    // Invitations, Onboarding.
-                    new TabDefinition('records', 'Records'),
-                    new TabDefinition('contracts', 'Contracts'),
-                    new TabDefinition('invitations', 'Invitations'),
-                    new TabDefinition('onboarding', 'Onboarding'),
-                    // Jose, 2026-10-22: everyone with salary, W-4, dates, role
-                    // and contract in one table. New, so held by no role until
-                    // ticked; administrators by identity.
-                    new TabDefinition('payroll', 'Payroll'),
+                    // Design 217 (2026-12-01): grouped by the stage of
+                    // somebody's employment, replacing Mia's 2026-10-02 order.
+                    new TabDefinition('records', 'People'),
                     // Recruiting (design 201; Shoval, 2026-11-20): applicants,
-                    // interviews and spend. Its own tab grant, as every HR tab
-                    // (hr.view alone opens no tab); writes are hr.edit. New,
-                    // so held by no role until ticked; administrators hold it.
-                    new TabDefinition('recruiting', 'Recruiting'),
+                    // interviews and spend. Held by no role until ticked;
+                    // administrators hold it.
+                    new TabDefinition('recruiting', 'Candidates', within: 'Hiring'),
+                    new TabDefinition('invitations', 'Invitations', within: 'Hiring'),
+                    new TabDefinition('onboarding', 'Joining', within: 'Onboarding'),
+                    // The onboarding and offboarding lists (BambooHR #1, Jose
+                    // 2026-11-30); granted to every role holding Onboarding by
+                    // 2026_12_01_160000.
+                    new TabDefinition('task_lists', 'Task lists', within: 'Onboarding'),
+                    // Documents and Pay & benefits once their second pane ships.
+                    new TabDefinition('contracts', 'Contracts'),
+                    // Jose, 2026-10-22: everyone with salary, W-4, dates, role
+                    // and contract in one table. Held by no role until ticked;
+                    // administrators by identity.
+                    new TabDefinition('payroll', 'Payroll'),
                 ],
                 triggers: [
                     /*

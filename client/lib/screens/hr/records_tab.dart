@@ -20,6 +20,8 @@ import '../../core/timestamps.dart';
 import '../../core/ui_strings.dart';
 import '../../widgets/address_fields.dart';
 import '../../widgets/async_body.dart';
+import '../../widgets/copy_button.dart';
+import '../phone/call_tab.dart';
 import '../../widgets/calendar_day_field.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/load_more.dart';
@@ -747,20 +749,28 @@ bool _blank(Object? value) => (value?.toString() ?? '').trim().isEmpty;
 /// derives the live one each build (see `_active`), the shape hr_screen.dart's
 /// `_activeTab` set.
 List<(String, String, IconData)> _sectionsFor(Map<String, dynamic> person) => [
+  ('overview', 'Overview', Icons.dashboard_outlined),
   ('personal', 'Personal', Icons.badge_outlined),
-  ('contacts', 'Emergency contacts', Icons.contact_phone_outlined),
-  ('employment', 'Employment', Icons.work_outline),
-  if (person['pay_rates'] != null) ('pay', 'Pay', Icons.payments_outlined),
-  ('work', 'Work', Icons.schedule_outlined),
-  ('equipment', 'Equipment', Icons.handyman_outlined),
-  ('certifications', 'Certifications', Icons.workspace_premium_outlined),
-  ('onboarding', 'Onboarding', Icons.how_to_reg_outlined),
-  ('tasks', 'Tasks', Icons.checklist),
+  ('job', 'Job & pay', Icons.work_outline),
   ('timeoff', 'Time off', Icons.beach_access_outlined),
-  ('training', 'Training', Icons.school_outlined),
+  ('documents', 'Documents', Icons.folder_outlined),
+  ('onboarding', 'Onboarding', Icons.how_to_reg_outlined),
+  ('performance', 'Performance', Icons.school_outlined),
+  ('equipment', 'Equipment', Icons.handyman_outlined),
   ('notes', 'Notes', Icons.sticky_note_2_outlined),
   ('access', 'Access', Icons.lock_reset_outlined),
 ];
+
+/// Design 217: a section is one or more of the record's parts, each after
+/// its own heading (null: the section's own name says it). Pay is a part
+/// only for a reader the server sent pay to (`pay_rates` is null otherwise).
+const _sectionParts = <String, List<(String?, String)>>{
+  'personal': [(null, 'personal'), ('Emergency contacts', 'contacts')],
+  'job': [(null, 'employment'), ('Pay', 'pay'), ('Work schedule', 'work')],
+  'documents': [('Certifications', 'certifications')],
+  'onboarding': [(null, 'onboarding'), (null, 'tasks')],
+  'performance': [('Training', 'training')],
+};
 
 class _PersonRecord extends StatefulWidget {
   const _PersonRecord({
@@ -800,7 +810,7 @@ class _PersonRecordState extends State<_PersonRecord> {
   bool _loading = true;
   String? _error;
   Map<String, dynamic> _person = const {};
-  String _section = 'personal';
+  String _section = 'overview';
 
   /// Bumped on every reload, so a section's draft resets to what was saved
   /// rather than keeping the text somebody typed before the save.
@@ -1005,7 +1015,12 @@ class _PersonRecordState extends State<_PersonRecord> {
 
   /// The empty boxes in one section of the saved record, for its tab, so the
   /// number on the list can be found.
-  int _emptyIn(String section) => switch (section) {
+  int _emptyIn(String section) => [
+    for (final p in _sectionParts[section] ?? [(null, section)])
+      _emptyPart(p.$2),
+  ].fold(0, (a, b) => a + b);
+
+  int _emptyPart(String section) => switch (section) {
     'personal' => _personalBoxes.where((key) => _blank(_person[key])).length,
     'employment' => _blank(_person['started_on']) ? 1 : 0,
     // The lists that count when empty, by HrPeopleController::index's rule.
@@ -1037,66 +1052,372 @@ class _PersonRecordState extends State<_PersonRecord> {
     }
   }
 
+  /// Where they are in their time here (design 217, the stage bar). Leaving
+  /// lights when End employment ships (BambooHR #2).
+  String get _stage => _person['is_active'] == false
+      ? 'Former'
+      : ((_person['onboarding_missing'] as List?)?.isNotEmpty ?? false)
+      ? 'Onboarding'
+      : 'Active';
+
+  void _goTo(String section) => setState(() {
+    _section = section;
+    _typing = false;
+  });
+
+  /// Lead header A (Jose 2026-11-17, "this is how stuff should be all around
+  /// the app"): one identity row, then the stage said once as a bar.
   Widget _header(BuildContext context) {
     final theme = Theme.of(context);
     final roleName = (_person['role'] as Map<String, dynamic>?)?['name'];
-    final active = _person['is_active'] != false;
     final where = _RecordsTabState._where(_person);
+    final name = _person['name'] as String? ?? '';
+    final phone = (_person['phone'] as String?)?.trim() ?? '';
+    final stage = _stage;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+
+    final identity = Row(
+      children: [
+        if (widget.onBack != null)
+          IconButton(
+            tooltip: 'All people',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: widget.onBack,
+          ),
+        // Their photo, which HR can set (design 186, Jose 2026-11-06).
+        Tooltip(
+          message: _noEdit == null ? 'Change photo' : '',
+          child: InkWell(
+            key: const ValueKey('hr-photo'),
+            customBorder: const CircleBorder(),
+            onTap: _noEdit == null ? _changePhoto : null,
+            child: UserAvatar(
+              api: widget.api,
+              userId: widget.personId,
+              name: name,
+              radius: 22,
+              hasAvatar: _person['has_avatar'] == true,
+              version: _person['avatar_version']?.toString() ?? '',
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      style: theme.textTheme.titleLarge,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  CopyButton(name, what: 'name'),
+                ],
+              ),
+              Text(
+                [
+                  if (roleName is String) roleName else 'No role',
+                  if (where.isNotEmpty) where,
+                ].join(' · '),
+                style: theme.textTheme.bodySmall,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Tag(
+          stage,
+          key: const ValueKey('hr-record-stage'),
+          warn: stage != 'Active',
+        ),
+      ],
+    );
+
+    final actions = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (phone.isNotEmpty && widget.session.me != null)
+          OutlinedButton.icon(
+            key: const ValueKey('hr-record-call'),
+            onPressed: () => showSidePanel<void>(
+              context,
+              builder: (_) => SidePanel(
+                title: 'Call',
+                subtitle: phone,
+                scrollable: false,
+                child: CallTab(
+                  api: widget.api,
+                  session: widget.session,
+                  initialNumber: phone,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.call_outlined, size: 18),
+            label: const Text('Call'),
+          ),
+        if (stage == 'Onboarding')
+          FilledButton.icon(
+            key: const ValueKey('hr-record-primary'),
+            onPressed: () => _goTo('onboarding'),
+            icon: const Icon(Icons.how_to_reg_outlined, size: 18),
+            label: const Text('Finish onboarding'),
+          ),
+        PopupMenuButton<String>(
+          key: const ValueKey('hr-record-more'),
+          tooltip: 'More',
+          icon: const Icon(Icons.more_horiz),
+          onSelected: (v) => v == 'photo' ? _changePhoto() : _goTo(v),
+          itemBuilder: (_) => [
+            if (_noEdit == null)
+              const PopupMenuItem(value: 'photo', child: Text('Change photo')),
+            const PopupMenuItem(
+              value: 'access',
+              child: Text('Sign-in, password and access'),
+            ),
+            const PopupMenuItem(value: 'notes', child: Text('Notes')),
+          ],
+        ),
+      ],
+    );
 
     return Padding(
       key: const ValueKey('tour-hr-record-header'),
-      padding: EdgeInsets.fromLTRB(widget.onBack == null ? 24 : 8, 16, 24, 12),
-      child: Row(
+      padding: EdgeInsets.fromLTRB(widget.onBack == null ? 24 : 8, 14, 24, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.onBack != null)
-            IconButton(
-              tooltip: 'All people',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: widget.onBack,
-            ),
-          // Their photo, which HR can set (design 186, Jose 2026-11-06).
-          Tooltip(
-            message: _noEdit == null ? 'Change photo' : '',
-            child: InkWell(
-              key: const ValueKey('hr-photo'),
-              customBorder: const CircleBorder(),
-              onTap: _noEdit == null ? _changePhoto : null,
-              child: UserAvatar(
-                api: widget.api,
-                userId: widget.personId,
-                name: _person['name'] as String? ?? '',
-                radius: 24,
-                hasAvatar: _person['has_avatar'] == true,
-                version: _person['avatar_version']?.toString() ?? '',
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (narrow) ...[
+            identity,
+            const SizedBox(height: 8),
+            actions,
+          ] else
+            Row(
               children: [
-                Text(
-                  _person['name'] as String? ?? '',
-                  style: theme.textTheme.titleLarge,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  [
-                    if (roleName is String) roleName else 'No role',
-                    if (where.isNotEmpty) where,
-                  ].join(' · '),
-                  style: theme.textTheme.bodySmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                Expanded(child: identity),
+                const SizedBox(width: 12),
+                actions,
               ],
             ),
-          ),
-          Tag(active ? 'Active' : 'Inactive', warn: !active),
+          const SizedBox(height: 10),
+          _stageBar(context, stage),
         ],
       ),
     );
   }
+
+  /// Onboarding → Active → Leaving → Former, the one they are in lit and the
+  /// ones behind them ticked.
+  Widget _stageBar(BuildContext context, String stage) {
+    const stages = ['Onboarding', 'Active', 'Leaving', 'Former'];
+    final at = stages.indexOf(stage);
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme.labelMedium;
+    return Container(
+      key: const ValueKey('hr-record-stages'),
+      height: 30,
+      decoration: BoxDecoration(
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          for (final (i, s) in stages.indexed)
+            Expanded(
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: i == at ? scheme.secondaryContainer : null,
+                  border: i == 0
+                      ? null
+                      : Border(left: BorderSide(color: scheme.outlineVariant)),
+                ),
+                child: Text(
+                  i < at ? '$s ✓' : s,
+                  overflow: TextOverflow.ellipsis,
+                  style: text?.copyWith(
+                    fontWeight: i == at ? FontWeight.w700 : null,
+                    color: i == at
+                        ? scheme.onSecondaryContainer
+                        : i < at
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// What matters on the left, the facts on the right (Lead header A's
+  /// "What they asked" + facts grid).
+  Widget _overview(BuildContext context) {
+    final theme = Theme.of(context);
+    final missing = [
+      for (final m in (_person['onboarding_missing'] as List? ?? const []))
+        '$m',
+    ];
+    final warnDays = (_person['certification_warn_days'] as num?) ?? 60;
+    final today = DateTime.now();
+    final expiring = [
+      for (final c in _rows('certifications'))
+        if (DateTime.tryParse('${c['expires_on']}') case final at?)
+          if (at.difference(today).inDays <= warnDays) (c, at),
+    ];
+    final started = DateTime.tryParse('${_person['started_on']}');
+    final hours = switch (_person['hours_type']) {
+      'full_time' => 'Full time',
+      'part_time' => 'Part time',
+      _ => '',
+    };
+
+    final todo = Card(
+      key: const ValueKey('hr-overview-todo'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('What needs doing', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (missing.isNotEmpty)
+              _todoLine(
+                context,
+                const Tag('Missing', warn: true),
+                missing.join(', '),
+                () => _goTo('personal'),
+              ),
+            for (final (c, at) in expiring)
+              _todoLine(
+                context,
+                Tag(
+                  at.isBefore(today) ? 'Expired' : 'Expiring',
+                  warn: !at.isBefore(today),
+                  bad: at.isBefore(today),
+                ),
+                '${c['name'] ?? c['type'] ?? 'Certification'} · '
+                '${widget.formats.formatDate(at)}',
+                () => _goTo('documents'),
+              ),
+            HrOpenSteps(
+              key: ValueKey('open-steps-$_version'),
+              api: widget.api,
+              personId: widget.personId,
+              formats: widget.formats,
+              onOpen: () => _goTo('onboarding'),
+              nothingElse: missing.isEmpty && expiring.isEmpty,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final facts = Card(
+      key: const ValueKey('hr-overview-facts'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Facts', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            // Rows rather than RecordFacts: its LayoutBuilder cannot answer
+            // the IntrinsicHeight that keeps the two cards one height.
+            for (final (label, value, copy) in [
+              (
+                'Started',
+                started == null ? '' : widget.formats.formatDate(started),
+                false,
+              ),
+              ('Hours', hours, false),
+              ('Phone', (_person['phone'] as String?) ?? '', true),
+              ('Email', (_person['email'] as String?) ?? '', true),
+              (
+                'Role',
+                ((_person['role'] as Map?)?['name'] as String?) ?? '',
+                false,
+              ),
+              ('Where', _RecordsTabState._where(_person), false),
+            ])
+              if (value.trim().isNotEmpty)
+                Padding(
+                  key: ValueKey('fact-$label'),
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 80,
+                        child: Text(
+                          label,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(value, overflow: TextOverflow.ellipsis),
+                      ),
+                      if (copy) CopyButton(value, what: label.toLowerCase()),
+                    ],
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < 620
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [todo, const SizedBox(height: 12), facts],
+            )
+          : IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: todo),
+                  const SizedBox(width: 12),
+                  Expanded(child: facts),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _todoLine(
+    BuildContext context,
+    Widget tag,
+    String text,
+    VoidCallback onTap,
+  ) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          tag,
+          const SizedBox(width: 8),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    ),
+  );
 
   List<(String, String, IconData)> get _shown => _sectionsFor(_person);
 
@@ -1114,7 +1435,45 @@ class _PersonRecordState extends State<_PersonRecord> {
       if (row is Map) Map<String, dynamic>.from(row),
   ];
 
-  Widget _body(BuildContext context) => switch (_active) {
+  Widget _body(BuildContext context) {
+    if (_active == 'overview') return _overview(context);
+    final parts = [
+      for (final p in _sectionParts[_active] ?? [(null, _active)])
+        if (p.$2 != 'pay' || _person['pay_rates'] != null) p,
+    ];
+    if (parts.length == 1 && parts.single.$1 == null) {
+      return _part(context, parts.single.$2);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, (heading, key)) in parts.indexed) ...[
+          if (i > 0) const SizedBox(height: 28),
+          if (heading != null)
+            Padding(
+              key: _partKey(key),
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                heading,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          _part(context, key),
+        ],
+      ],
+    );
+  }
+
+  /// Literal keys, so a walkthrough can point at a heading.
+  static Key _partKey(String key) => switch (key) {
+    'contacts' => const ValueKey('record-part-contacts'),
+    'pay' => const ValueKey('record-part-pay'),
+    'work' => const ValueKey('record-part-work'),
+    'training' => const ValueKey('record-part-training'),
+    _ => ValueKey('record-part-$key'),
+  };
+
+  Widget _part(BuildContext context, String key) => switch (key) {
     'contacts' => _DetailList(
       key: ValueKey('contacts-$_version'),
       kind: _DetailKind.contacts,
@@ -1224,6 +1583,7 @@ class _PersonRecordState extends State<_PersonRecord> {
       api: widget.api,
       personId: widget.personId,
       refused: _noEdit,
+      formats: widget.formats,
     ),
     'timeoff' => _timeOff(context),
     'training' => TrainingCard(

@@ -166,7 +166,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Human Resources › Records ────────────────────────────────────────
-  'hr/Records': Tour(
+  'hr/People': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -210,7 +210,33 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
-  'hr/Records/Personal': Tour(
+  'hr/People/Overview': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-record-header',
+        title: 'Who this is',
+        body:
+            'Their role, where they work, Call, and the next step for them. '
+            'The bar beneath says where they are: onboarding, active, '
+            'leaving or gone.',
+      ),
+      TourStep(
+        anchor: 'hr-overview-todo',
+        title: 'What needs doing',
+        body:
+            'Missing details, certifications running out, and their open '
+            'onboarding or offboarding steps. Click one to go to it.',
+      ),
+      TourStep(
+        anchor: 'hr-overview-facts',
+        title: 'Facts',
+        body: 'When they started, their hours, phone and email to copy.',
+      ),
+      _recordSections,
+    ],
+  ),
+  'hr/People/Personal': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -231,18 +257,7 @@ const Map<String, Tour> operationsTours = {
         body: 'Type it, or pick it on the calendar.',
       ),
       TourStep(
-        anchor: 'tour-hr-record-header',
-        title: 'Who this is',
-        body: 'Their role, where they work, and whether they are active.',
-      ),
-      _recordSections,
-    ],
-  ),
-  'hr/Records/Emergency contacts': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'tour-hr-record-section',
+        anchor: 'record-part-contacts',
         title: 'Emergency contacts',
         body: 'Who to call for them: a name, how they are related, a phone.',
       ),
@@ -255,15 +270,15 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Employment': Tour(
+  'hr/People/Job & pay': Tour(
     version: 1,
     steps: [
       TourStep(
         anchor: 'tour-hr-record-section',
-        title: 'Employment',
+        title: 'Job & pay',
         body:
-            'Their role, whether they are active, when they started and '
-            'where they work.',
+            'Their role, whether they are active, when they started, where '
+            'they work, their pay and their schedule.',
       ),
       TourStep(
         anchor: 'tour-hr-record-role',
@@ -291,14 +306,8 @@ const Map<String, Tour> operationsTours = {
             'Everything beneath it comes with it. Moving them replaces where '
             'they were.',
       ),
-      _recordSections,
-    ],
-  ),
-  'hr/Records/Pay': Tour(
-    version: 1,
-    steps: [
       TourStep(
-        anchor: 'tour-hr-record-section',
+        anchor: 'record-part-pay',
         title: 'Pay',
         body:
             'Their pay rates. A raise is a new rate from a new date; the old '
@@ -309,15 +318,9 @@ const Map<String, Tour> operationsTours = {
         title: 'Add a pay rate',
         body: 'Hourly or salary, the amount, per what, and from when.',
       ),
-      _recordSections,
-    ],
-  ),
-  'hr/Records/Work': Tour(
-    version: 1,
-    steps: [
       TourStep(
-        anchor: 'tour-hr-record-section',
-        title: 'Work',
+        anchor: 'record-part-work',
+        title: 'Work schedule',
         body:
             'Their work schedule, and whether the lock screen applies to them.',
       ),
@@ -336,7 +339,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Equipment': Tour(
+  'hr/People/Equipment': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -356,7 +359,25 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Onboarding': Tour(
+  'hr/People/Documents': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-record-section',
+        title: 'Documents',
+        body:
+            'Their certifications and licences, with when each runs out. '
+            'Amber is running out soon, red has run out.',
+      ),
+      TourStep(
+        anchor: 'tour-hr-record-add',
+        title: 'Add one',
+        body: 'Its name, who issued it, its number and its dates.',
+      ),
+      _recordSections,
+    ],
+  ),
+  'hr/People/Onboarding': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -366,10 +387,17 @@ const Map<String, Tour> operationsTours = {
             'What they filled in and signed, one row per onboarding. Click one '
             'to read it in full.',
       ),
+      TourStep(
+        anchor: 'hr-person-tasks',
+        title: 'Steps',
+        body:
+            'Their onboarding and offboarding steps. Start copies a list onto '
+            'them; tick a step when it is done.',
+      ),
       _recordSections,
     ],
   ),
-  'hr/Records/Time off': Tour(
+  'hr/People/Time off': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -382,11 +410,11 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Training': Tour(
+  'hr/People/Performance': Tour(
     version: 1,
     steps: [
       TourStep(
-        anchor: 'tour-hr-record-section',
+        anchor: 'record-part-training',
         title: 'Training',
         body: 'What they have been assigned, started and passed.',
       ),
@@ -398,7 +426,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Notes': Tour(
+  'hr/People/Notes': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -414,7 +442,7 @@ const Map<String, Tour> operationsTours = {
       _recordSections,
     ],
   ),
-  'hr/Records/Access': Tour(
+  'hr/People/Access': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -428,8 +456,8 @@ const Map<String, Tour> operationsTours = {
     ],
   ),
   // An onboarding read from a record, on a narrow screen.
-  'hr/Records/Form': _onboardingForm,
-  'hr/Records/Contract': _onboardingContract,
+  'hr/People/Form': _onboardingForm,
+  'hr/People/Contract': _onboardingContract,
 
   // ── Human Resources › Contracts ──────────────────────────────────────
   'hr/Contracts': Tour(
@@ -472,7 +500,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Human Resources › Invitations ────────────────────────────────────
-  'hr/Invitations': Tour(
+  'hr/Hiring/Invitations': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -503,7 +531,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Human Resources › Onboarding ─────────────────────────────────────
-  'hr/Onboarding': Tour(
+  'hr/Onboarding/Joining': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -538,11 +566,31 @@ const Map<String, Tour> operationsTours = {
       _onboardingPaper,
     ],
   ),
-  'hr/Onboarding/Form': _onboardingForm,
-  'hr/Onboarding/Contract': _onboardingContract,
+  'hr/Onboarding/Joining/Form': _onboardingForm,
+  'hr/Onboarding/Joining/Contract': _onboardingContract,
+  // Onboarding and offboarding task lists (BambooHR #1; design 217).
+  'hr/Onboarding/Task lists': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'tour-hr-task-lists',
+        title: 'Task lists',
+        body:
+            'The steps copied onto a new hire when they accept their '
+            'invitation, or onto anyone with Start list on their record.',
+      ),
+      TourStep(
+        anchor: 'tour-hr-task-lists-add',
+        title: 'Add a step',
+        body:
+            'Name it, say who does it and when it is due, counted in days '
+            'from the start date or the last day.',
+      ),
+    ],
+  ),
 
   // ── Human Resources › Payroll ────────────────────────────────────────
-  'hr/Recruiting': Tour(
+  'hr/Hiring/Candidates': Tour(
     version: 1,
     steps: [
       TourStep(
