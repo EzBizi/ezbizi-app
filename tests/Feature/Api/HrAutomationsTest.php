@@ -644,6 +644,9 @@ class HrAutomationsTest extends TestCase
         $admin->postJson("/api/v1/hr/people/{$person->id}/tasks", ['kind' => 'onboarding', 'name' => 'Late', 'due_on' => now()->subDay()->toDateString()])->assertCreated();
         $this->artisan('ezbizi:hr-tasks-overdue')->assertSuccessful();
 
+        // End employment (BambooHR review #2).
+        $admin->postJson("/api/v1/hr/people/{$person->id}/end-employment", ['last_day' => today()->toDateString(), 'type' => 'resigned'])->assertOk();
+
         return $alpha;
     }
 

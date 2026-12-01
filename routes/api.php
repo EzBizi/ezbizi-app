@@ -2486,6 +2486,14 @@ Route::prefix('v1')
         // leans on: everybody may read their own paid time off, and `hr.view`
         // is what adds everybody else's. The controller makes that split —
         // see HrPeopleController::pto.
+        // End employment (UI spec 2026-12-01 §2); the controller asks UserPolicy::update.
+        Route::post('hr/people/{user}/end-employment', [\App\Http\Controllers\Api\HrEndEmploymentController::class, 'store']);
+        Route::delete('hr/people/{user}/end-employment', [\App\Http\Controllers\Api\HrEndEmploymentController::class, 'destroy']);
+        // My Info (Jose 12-01): everybody's own record, no HR grant needed.
+        Route::get('hr/me', [HrPeopleController::class, 'me']);
+        Route::post('hr/me/emergency-contacts', [HrPersonDetailsController::class, 'storeMine']);
+        Route::patch('hr/me/emergency-contacts/{id}', [HrPersonDetailsController::class, 'updateMine']);
+        Route::delete('hr/me/emergency-contacts/{id}', [HrPersonDetailsController::class, 'destroyMine']);
         // Onboarding and offboarding task lists (BambooHR review #1, 2026-11-30).
         // HrTasksController checks the grants: lists are hr.records.view/hr.edit,
         // a person's tasks follow UserPolicy, and an assignee may tick their own.
