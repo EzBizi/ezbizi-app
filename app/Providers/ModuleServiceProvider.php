@@ -4781,42 +4781,40 @@ class ModuleServiceProvider extends ServiceProvider
                     // permissions reports.builder.view / reports.experimental.view)
                     // stay, so no role loses a grant.
                     new TabDefinition('builder', 'Report Builder'),
-                    new TabDefinition('experimental', 'Performance'),
-                    // Each dispatcher as a card, ranked by AI's call score
-                    // (Jose, 2026-10-13). Granted to Administrator and Lead
-                    // Manager only (Jose: "right now only administrators and
-                    // lead manager").
-                    new TabDefinition('scoring', 'Scoring'),
-                    // Ad cost against jobs and profit (Jose, 2026-10-12); the
-                    // server also asks for profit_loss.view, its profit being
-                    // the P&L's margin.
-                    new TabDefinition('marketing', 'Marketing Reports'),
-                    // Facebook ad spend by campaign, state and category.
-                    new TabDefinition('meta', 'Meta'),
-                    // Thumbtack lead spend by category and branch (2026-10-13).
-                    new TabDefinition('thumbtack', 'Thumbtack'),
-                    // Every job created in the dates, with its Workiz and EzBizi ids (Jose, 2026-11-11).
-                    // Drawn inside one "Jobs" tab with its own strip (design 199,
-                    // Shoval 2026-11-18): Overview · Cancelled · Pending. Each
-                    // keeps its grant; "Jobs" is a group with none of its own.
+                    // Six groups (design 218, Jose 2026-12-01): Reports, Report
+                    // Builder, Team, Marketing, Jobs, Office. Each report keeps
+                    // its grant; a group has none of its own.
+                    //
+                    // Team: Performance, then each dispatcher as a card ranked by
+                    // AI's call score (Jose, 2026-10-13; Administrator and Lead
+                    // Manager only), then each tech's jobs and the AI's checks.
+                    new TabDefinition('experimental', 'Performance', within: 'Team'),
+                    new TabDefinition('scoring', 'Scoring', within: 'Team'),
+                    new TabDefinition('techs', 'Tech report', within: 'Team'),
+                    new TabDefinition('tech_checks', 'AI checks', within: 'Team'),
+                    // Marketing: ad cost against jobs and profit (Jose,
+                    // 2026-10-12; the server also asks for profit_loss.view),
+                    // Facebook ad spend, Thumbtack lead spend. Google Ads, a
+                    // child module, is drawn as a pill here too.
+                    new TabDefinition('marketing', 'All channels', within: 'Marketing'),
+                    new TabDefinition('meta', 'Meta', within: 'Marketing'),
+                    new TabDefinition('thumbtack', 'Thumbtack', within: 'Marketing'),
+                    // Jobs (design 199, Shoval 2026-11-18): every job created in
+                    // the dates (Jose, 2026-11-11), cancelled, pending, estimates.
                     new TabDefinition('jobs', 'Overview', within: 'Jobs'),
-                    // Jobs cancelled and jobs pending, by the business's own statuses (Shoval, 2026-11-18).
                     new TabDefinition('cancelled', 'Cancelled', within: 'Jobs'),
                     new TabDefinition('pending', 'Pending', within: 'Jobs'),
-                    // The rest of Shoval's operations reports (2026-11-18, design
-                    // 199), each its own grant, in three groups with no grant of
-                    // their own (server 3c06e5ea7).
                     new TabDefinition('estimates', 'Estimates', within: 'Jobs'),
-                    new TabDefinition('tasks', 'Tasks', within: 'Office'),
-                    new TabDefinition('complaints', 'Complaints', within: 'Office'),
+                    // Office: dispatch, tasks and the Workspace (pick a report,
+                    // preview, export, approve or send it; UI queue 157). Then
+                    // Complaints, Accounting weekly and Recruiting, until their
+                    // new homes (Customer Experience, Financials, HR) take them.
                     new TabDefinition('dispatch', 'Dispatch', within: 'Office'),
+                    new TabDefinition('tasks', 'Tasks', within: 'Office'),
+                    new TabDefinition('workspace', 'Workspace', within: 'Office'),
+                    new TabDefinition('complaints', 'Complaints', within: 'Office'),
                     new TabDefinition('accounting', 'Accounting weekly', within: 'Office'),
                     new TabDefinition('recruiting', 'Recruiting', within: 'Office'),
-                    new TabDefinition('techs', 'Tech report', within: 'Technicians'),
-                    new TabDefinition('tech_checks', 'AI checks', within: 'Technicians'),
-                    // Pick a report, preview it, export, approve or send it
-                    // (takeover row 10, UI queue 157, Jose 2026-10-29).
-                    new TabDefinition('workspace', 'Workspace'),
                 ],
                 actionRequires: [
                     'build' => ['reports.view'],

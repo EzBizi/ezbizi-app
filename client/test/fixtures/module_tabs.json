@@ -874,34 +874,40 @@
                 "Report Builder",
                 "Performance",
                 "Scoring",
-                "Marketing Reports",
+                "Tech report",
+                "AI checks",
+                "All channels",
                 "Meta",
                 "Thumbtack",
                 "Overview",
                 "Cancelled",
                 "Pending",
                 "Estimates",
-                "Tasks",
-                "Complaints",
                 "Dispatch",
+                "Tasks",
+                "Workspace",
+                "Complaints",
                 "Accounting weekly",
-                "Recruiting",
-                "Tech report",
-                "AI checks",
-                "Workspace"
+                "Recruiting"
             ],
             "within": {
+                "Performance": "Team",
+                "Scoring": "Team",
+                "Tech report": "Team",
+                "AI checks": "Team",
+                "All channels": "Marketing",
+                "Meta": "Marketing",
+                "Thumbtack": "Marketing",
                 "Overview": "Jobs",
                 "Cancelled": "Jobs",
                 "Pending": "Jobs",
                 "Estimates": "Jobs",
-                "Tasks": "Office",
-                "Complaints": "Office",
                 "Dispatch": "Office",
+                "Tasks": "Office",
+                "Workspace": "Office",
+                "Complaints": "Office",
                 "Accounting weekly": "Office",
-                "Recruiting": "Office",
-                "Tech report": "Technicians",
-                "AI checks": "Technicians"
+                "Recruiting": "Office"
             },
             "grants": {
                 "Reports": [
@@ -921,7 +927,15 @@
                     "reports.scoring.view",
                     "reports.view"
                 ],
-                "Marketing Reports": [
+                "Tech report": [
+                    "reports.techs.view",
+                    "reports.view"
+                ],
+                "AI checks": [
+                    "reports.tech_checks.view",
+                    "reports.view"
+                ],
+                "All channels": [
                     "profit_loss.view",
                     "reports.marketing.view",
                     "reports.view"
@@ -950,16 +964,20 @@
                     "reports.estimates.view",
                     "reports.view"
                 ],
+                "Dispatch": [
+                    "reports.dispatch.view",
+                    "reports.view"
+                ],
                 "Tasks": [
                     "reports.tasks.view",
                     "reports.view"
                 ],
+                "Workspace": [
+                    "reports.view",
+                    "reports.workspace.view"
+                ],
                 "Complaints": [
                     "reports.complaints.view",
-                    "reports.view"
-                ],
-                "Dispatch": [
-                    "reports.dispatch.view",
                     "reports.view"
                 ],
                 "Accounting weekly": [
@@ -969,18 +987,6 @@
                 "Recruiting": [
                     "reports.recruiting.view",
                     "reports.view"
-                ],
-                "Tech report": [
-                    "reports.techs.view",
-                    "reports.view"
-                ],
-                "AI checks": [
-                    "reports.tech_checks.view",
-                    "reports.view"
-                ],
-                "Workspace": [
-                    "reports.view",
-                    "reports.workspace.view"
                 ]
             }
         },

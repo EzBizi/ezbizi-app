@@ -99,16 +99,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
   DateTime get _today => DateSpan.single(widget.now()).from;
 
   /// The tabs that take a range; the list, Builder and Workspace do not.
-  static const _ranged = {
-    'Performance',
-    'Scoring',
-    'Marketing Reports',
-    'Meta',
-    'Thumbtack',
-    'Jobs',
-    'Office',
-    'Technicians',
+  static const _ranged = {'Team', 'Marketing', 'Jobs', 'Office'};
+
+  /// A group whose open pill draws its own range, or takes none.
+  bool _rangeOwnBar(String group) => switch (group) {
+    'Team' => (_subs['team'] ?? _savedSub('team')) == 'performance',
+    'Office' => (_subs['office'] ?? _savedSub('office')) == 'workspace',
+    _ => false,
   };
+
+  String? _savedSub(String name) =>
+      widget.session.me?.preferences['reports.${name}_tab'] as String?;
 
   /// Reports · Builder · Experimental. The builder is a DESTINATION now
   /// rather than a mode the list drops into, which is what Jose asked for and
@@ -172,6 +173,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
   /// (Bar, via Jose, 2026-10-12: a notification opens "the exact thing").
   String? _openCall;
 
+  /// The pill open in each group, as the groups report it: Performance and
+  /// Workspace draw no shared range bar.
+  final Map<String, String> _subs = {};
+
   @override
   void initState() {
     super.initState();
@@ -201,15 +206,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
     if (link?.type != 'call') return;
 
     final canExperiment = widget.session.me?.can('reports.build') ?? false;
-    final performance = _indexOf(
-      'Performance',
+    if (!_mayOpen('experimental')) return;
+    // _indexOf finds only the chips without a builder; Team has one.
+    final team = _chips(
       canBuildHere: canExperiment,
       canExperiment: canExperiment,
-    );
-    if (performance == null) return;
+    ).indexWhere((c) => c.$1 == 'Team');
+    if (team < 0) return;
 
-    _chip = performance;
+    _chip = team;
     _openCall = link!.id;
+    _subs['team'] = 'performance';
   }
 
   void _linkArrived() => setState(_takeLink);
@@ -373,7 +380,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             if (_ranged.contains(
                   _chip < labels.length ? labels[_chip].$1 : null,
                 ) &&
-                labels[_chip].$1 != 'Performance')
+                !_rangeOwnBar(labels[_chip].$1))
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: KeyedSubtree(
@@ -459,6 +466,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final me = widget.session.me;
     // Download a table as Excel or CSV (Merav, 2026-11-19).
     final canExport = me?.can('reports.export') ?? false;
+    final reachesProfit =
+        me?.reachableModules.any((m) => m.key == 'profit_loss') ?? false;
+    // Google Ads, a child module, is a pill in Marketing (design 218).
+    final (String, IconData, ModuleScreen)? googleAds = switch (me
+        ?.reachableModules
+        .where((m) => m.key == 'ads_performance')
+        .firstOrNull) {
+      final m? => switch (moduleScreens[m.key]) {
+        final screen? => (m.label, screen.icon, screen),
+        null => null,
+      },
+      null => null,
+    };
 
     return [
       /*
@@ -480,69 +500,145 @@ class _ReportsScreenState extends State<ReportsScreen> {
       if (_mayOpen('library')) ('Reports', Icons.list_alt_outlined, null),
       if (canBuildHere && _mayOpen('builder'))
         ('Report Builder', Icons.build_outlined, null),
-      // The tab alone (Jose, 2026-10-12: a Lead Manager given Performance
-      // could not see it, because it also asked for Build). What inside it
-      // changes data asks for Build itself: ExperimentalCallReport.canEdit.
-      if (_mayOpen('experimental'))
-        ('Performance', Icons.science_outlined, null),
-      // Each dispatcher as a card, ranked by AI's call score (Jose,
-      // 2026-10-13; UI queue 85). Its own grant: Administrator and Lead
-      // Manager only, for now (Jose).
-      if (_mayOpen('scoring'))
+      // Six groups (design 218, Jose 2026-12-01): Reports, Report Builder,
+      // Team, Marketing, Jobs, Office. Each group is drawn when any report in
+      // it is held, and shows a pill per report held.
+      //
+      // Team: the people's numbers. Performance is the tab alone (Jose,
+      // 2026-10-12): what inside it changes data asks for Build itself.
+      if (const [
+        'experimental',
+        'scoring',
+        'techs',
+        'tech_checks',
+      ].any(_mayOpen))
         (
-          'Scoring',
-          Icons.leaderboard_outlined,
-          () => ScoringReport(
-            api: widget.api,
-            span: _span,
-            formats: widget.session.me?.display ?? DisplayFormats.fallback,
-            canWeigh:
-                widget.session.me?.can('reports.scoring_weights') ?? false,
-            canCorrect: widget.session.me?.can('reports.handles') ?? false,
+          'Team',
+          Icons.groups_outlined,
+          () => _Family(
+            key: const ValueKey('family-team'),
+            session: widget.session,
+            name: 'team',
+            initial: _openCall == null ? null : 'performance',
+            onSub: (sub) => setState(() => _subs['team'] = sub),
+            tabs: [
+              if (_mayOpen('experimental'))
+                (
+                  'performance',
+                  'Performance',
+                  Icons.science_outlined,
+                  () => ExperimentalCallReport(
+                    // A new link starts the report over on that call.
+                    key: ValueKey('performance-$_openCall'),
+                    openCall: _openCall,
+                    span: _span,
+                    onSpan: _setSpan,
+                    // The same clock as the shared range.
+                    now: widget.now,
+                    api: widget.api,
+                    // Handles and Convert to booked: their own tick.
+                    canEdit: widget.session.me?.can('reports.handles') ?? false,
+                    formats:
+                        widget.session.me?.display ?? DisplayFormats.fallback,
+                  ),
+                ),
+              // Each dispatcher as a card, ranked by AI's call score (Jose,
+              // 2026-10-13; UI queue 85).
+              if (_mayOpen('scoring'))
+                (
+                  'scoring',
+                  'Scoring',
+                  Icons.leaderboard_outlined,
+                  () => ScoringReport(
+                    api: widget.api,
+                    span: _span,
+                    formats:
+                        widget.session.me?.display ?? DisplayFormats.fallback,
+                    canWeigh:
+                        widget.session.me?.can('reports.scoring_weights') ??
+                        false,
+                    canCorrect:
+                        widget.session.me?.can('reports.handles') ?? false,
+                  ),
+                ),
+              // Each tech's jobs and the AI's checks (design 199).
+              for (final (key, spec) in [
+                ('techs', techsSpec),
+                ('tech_checks', techChecksSpec),
+              ])
+                if (_mayOpen(key))
+                  (key, spec.title, spec.icon, () => _ops(spec, canExport)),
+            ],
           ),
         ),
-      // Ad cost against jobs and profit (Jose, 2026-10-12). Its profit is the
-      // P&L's margin, so it goes where the P&L can.
-      if (_mayOpen('marketing') &&
-          (me?.reachableModules.any((m) => m.key == 'profit_loss') ?? false))
+      // Marketing: what each channel cost and brought in. All channels is
+      // the ad cost against jobs and profit (Jose, 2026-10-12), whose profit
+      // is the P&L's margin, so it goes where the P&L can.
+      if ((_mayOpen('marketing') && reachesProfit) ||
+          _mayOpen('meta') ||
+          _mayOpen('thumbtack') ||
+          googleAds != null)
         (
-          // "Marketing Reports" (Jose, 2026-11-16): not the Marketing module.
-          'Marketing Reports',
+          'Marketing',
           Icons.campaign_outlined,
-          () => MarketingReport(
-            api: widget.api,
-            span: _span,
-            canExport: canExport,
-            formats: widget.session.me?.display ?? DisplayFormats.fallback,
-          ),
-        ),
-      // Facebook ad spend (Jose, 2026-10-12). Editing the campaign mapping
-      // asks for Build, as the server does.
-      if (_mayOpen('meta'))
-        (
-          'Meta',
-          Icons.campaign_outlined,
-          () => MetaAdsReport(
-            api: widget.api,
-            span: _span,
-            canExport: canExport,
-            canEdit: canBuildHere,
-            formats: widget.session.me?.display ?? DisplayFormats.fallback,
-            branches: widget.session.me == null
-                ? const []
-                : branchOptionsInView(widget.session.me!),
-          ),
-        ),
-      // Thumbtack lead spend (Jose, 2026-10-13).
-      if (_mayOpen('thumbtack'))
-        (
-          'Thumbtack',
-          Icons.request_quote_outlined,
-          () => ThumbtackReport(
-            api: widget.api,
-            span: _span,
-            canExport: canExport,
-            formats: widget.session.me?.display ?? DisplayFormats.fallback,
+          () => _Family(
+            key: const ValueKey('family-marketing'),
+            session: widget.session,
+            name: 'marketing',
+            onSub: (sub) => setState(() => _subs['marketing'] = sub),
+            tabs: [
+              if (_mayOpen('marketing') && reachesProfit)
+                (
+                  'marketing',
+                  'All channels',
+                  Icons.campaign_outlined,
+                  () => MarketingReport(
+                    api: widget.api,
+                    span: _span,
+                    canExport: canExport,
+                    formats:
+                        widget.session.me?.display ?? DisplayFormats.fallback,
+                  ),
+                ),
+              if (_mayOpen('meta'))
+                (
+                  'meta',
+                  'Meta',
+                  Icons.campaign_outlined,
+                  () => MetaAdsReport(
+                    api: widget.api,
+                    span: _span,
+                    canExport: canExport,
+                    canEdit: canBuildHere,
+                    formats:
+                        widget.session.me?.display ?? DisplayFormats.fallback,
+                    branches: widget.session.me == null
+                        ? const []
+                        : branchOptionsInView(widget.session.me!),
+                  ),
+                ),
+              if (_mayOpen('thumbtack'))
+                (
+                  'thumbtack',
+                  'Thumbtack',
+                  Icons.request_quote_outlined,
+                  () => ThumbtackReport(
+                    api: widget.api,
+                    span: _span,
+                    canExport: canExport,
+                    formats:
+                        widget.session.me?.display ?? DisplayFormats.fallback,
+                  ),
+                ),
+              // A child module, drawn as a pill here.
+              if (googleAds != null)
+                (
+                  'google_ads',
+                  googleAds.$1,
+                  googleAds.$2,
+                  () => googleAds.$3.build(widget.api, widget.session),
+                ),
+            ],
           ),
         ),
       // Jobs as a family (design 199, Shoval 2026-11-18): Overview (every
@@ -621,6 +717,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         'dispatch',
         'accounting',
         'recruiting',
+        'workspace',
       ].any(_mayOpen))
         (
           'Office',
@@ -630,11 +727,29 @@ class _ReportsScreenState extends State<ReportsScreen> {
             key: const ValueKey('family-office'),
             session: widget.session,
             name: 'office',
+            onSub: (sub) => setState(() => _subs['office'] = sub),
             tabs: [
               for (final (key, spec) in [
-                ('tasks', tasksSpec),
-                ('complaints', complaintsSpec),
                 ('dispatch', dispatchSpec),
+                ('tasks', tasksSpec),
+              ])
+                if (_mayOpen(key))
+                  (key, spec.title, spec.icon, () => _ops(spec, canExport)),
+              // Pick a report, preview it, export, approve or send it
+              // (takeover row 10, UI queue 157, Jose 2026-10-29).
+              if (_mayOpen('workspace'))
+                (
+                  'workspace',
+                  'Workspace',
+                  Icons.dashboard_customize_outlined,
+                  () =>
+                      ReportWorkspace(api: widget.api, session: widget.session),
+                ),
+              // Complaints, Accounting weekly and Recruiting leave for
+              // Customer Experience, Financials and HR (design 218) once
+              // their owners give them a tab there.
+              for (final (key, spec) in [
+                ('complaints', complaintsSpec),
                 ('accounting', accountingSpec),
                 ('recruiting', recruitingSpec),
               ])
@@ -643,37 +758,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ],
           ),
         ),
-      // Technicians (design 199): each tech's jobs and the AI's checks.
-      if (_mayOpen('techs') || _mayOpen('tech_checks'))
-        (
-          'Technicians',
-          Icons.engineering_outlined,
-          () => _Family(
-            // Its own state: two families in one place must not share it.
-            key: const ValueKey('family-techs'),
-            session: widget.session,
-            name: 'techs',
-            tabs: [
-              for (final (key, spec) in [
-                ('techs', techsSpec),
-                ('tech_checks', techChecksSpec),
-              ])
-                if (_mayOpen(key))
-                  (key, spec.title, spec.icon, () => _ops(spec, canExport)),
-            ],
-          ),
-        ),
-      // Pick a report, preview it, export, approve or send it (takeover
-      // row 10, UI queue 157, Jose 2026-10-29).
-      if (_mayOpen('workspace'))
-        (
-          'Workspace',
-          Icons.dashboard_customize_outlined,
-          () => ReportWorkspace(api: widget.api, session: widget.session),
-        ),
       if (me != null)
         for (final module in me.reachableModules)
-          if (module.parent == 'reports')
+          if (module.parent == 'reports' && module.key != 'ads_performance')
             if (moduleScreens[module.key] case final screen?)
               (
                 module.label,
@@ -1717,13 +1804,21 @@ class _Family extends StatefulWidget {
     required this.session,
     required this.name,
     required this.tabs,
+    this.initial,
+    this.onSub,
   });
 
   final Session session;
 
-  /// jobs, office or techs: its strip's key and its preference.
+  /// team, marketing, jobs or office: its strip's key and its preference.
   final String name;
   final List<(String, String, IconData, Widget Function())> tabs;
+
+  /// The pill to open on, over the saved one (a call link opens Performance).
+  final String? initial;
+
+  /// Told which pill is open, so the screen knows whether to draw the range.
+  final ValueChanged<String>? onSub;
 
   @override
   State<_Family> createState() => _FamilyState();
@@ -1733,7 +1828,9 @@ class _FamilyState extends State<_Family> {
   String get _pref => 'reports.${widget.name}_tab';
 
   late String _sub =
-      widget.session.me?.preferences[_pref] as String? ?? widget.tabs.first.$1;
+      widget.initial ??
+      widget.session.me?.preferences[_pref] as String? ??
+      widget.tabs.first.$1;
 
   @override
   Widget build(BuildContext context) {
@@ -1751,6 +1848,7 @@ class _FamilyState extends State<_Family> {
           selected: at,
           onSelected: (i) {
             setState(() => _sub = tabs[i].$1);
+            widget.onSub?.call(tabs[i].$1);
             widget.session.setPreference(_pref, tabs[i].$1);
           },
         ),
