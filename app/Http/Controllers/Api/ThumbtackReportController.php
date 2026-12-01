@@ -35,12 +35,10 @@ class ThumbtackReportController extends Controller
             ->where('leads.source', 'thumbtack')
             ->where('leads.is_test', false)
             // A lead no branch has claimed yet shows under "No branch" in its
-            // own company's views (all of A-1's had none, 2026-11-04), never in
+            // own company's view, not its branches' (all of A-1's had none, 2026-11-04), never in
             // another company's: EverDoors' view showed 16 A-1 rows (desk,
             // 11-30). One with no company too only the organization view shows.
-            ->when(ReportView::franchiseIds() !== null, fn ($w) => $w->where(fn ($w) => ReportView::whereInView($w, 'leads.franchise_id')
-                ->orWhere(fn ($w) => $w->whereNull('leads.franchise_id')
-                    ->whereIn('leads.company_id', DB::table('franchises')->whereIn('id', ReportView::franchiseIds())->select('company_id')))));
+            ->where(fn ($w) => ReportView::whereLeadInView($w, 'leads.franchise_id', 'leads.company_id'));
 
         $rows = $leads()
             ->leftJoin('franchises as f', 'f.id', '=', 'leads.franchise_id')
