@@ -43,12 +43,10 @@ class ReportBuilder extends StatefulWidget {
     super.key,
     required this.api,
     required this.onSaved,
-    this.editing,
   });
 
   final ApiClient api;
   final void Function(String id) onSaved;
-  final String? editing;
 
   /// The fields beside the report at this width and wider; narrower, stacked.
   static const double sideBySide = 900;
@@ -515,9 +513,13 @@ class _ReportBuilderState extends State<ReportBuilder> {
               children: [
                 Icon(open ? Icons.expand_more : Icons.chevron_right, size: 18),
                 const SizedBox(width: 4),
-                Text(
-                  resource['label'] as String? ?? key,
-                  style: theme.textTheme.titleSmall,
+                // Expanded: a long module name wraps inside the panel
+                // instead of running past its edge (Jose 12-01).
+                Expanded(
+                  child: Text(
+                    resource['label'] as String? ?? key,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
               ],
             ),
@@ -1054,7 +1056,12 @@ class _ReportBuilderState extends State<ReportBuilder> {
                 set(_Filter(filter.field, op ?? ops.first, null)),
           ),
         ),
-        value,
+        // A box keeps its own text: keyed by filter, field and condition, a
+        // changed filter starts from its own value, not the last one's.
+        KeyedSubtree(
+          key: ValueKey('builder-filter-$i-${filter.field.key}-${filter.op}'),
+          child: value,
+        ),
       ],
     );
   }

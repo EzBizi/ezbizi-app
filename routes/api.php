@@ -1035,7 +1035,7 @@ Route::get('v1/ui-strings', [UiStringsController::class, 'show'])
 
 // ── Authenticated ────────────────────────────────────────────────
 Route::prefix('v1')
-    ->middleware(['auth:sanctum', \App\Http\Middleware\ApplyViewAs::class, 'tenant', 'subscription', 'verified', 'two-factor', 'idle', 'api-key', 'bulk-read'])
+    ->middleware(['auth:sanctum', 'chat-token', \App\Http\Middleware\ApplyViewAs::class, 'tenant', 'subscription', 'verified', 'two-factor', 'idle', 'api-key', 'bulk-read'])
     ->group(function () {
 
         Route::post('auth/logout', [AuthController::class, 'logout']);
@@ -1089,6 +1089,7 @@ Route::prefix('v1')
         Route::get('project-board/jobs', [ProjectBoardController::class, 'jobs']);
         Route::patch('project-board/jobs/{job}/repair-team', [ProjectBoardController::class, 'repairTeam']);
         Route::get('project-board/repair-teams', [ProjectBoardController::class, 'repairTeamList']);
+        Route::get('project-board/repair-teams/jobs', [ProjectBoardController::class, 'repairTeamJobs']);
         Route::post('project-board/repair-teams', [ProjectBoardController::class, 'repairTeams']);
         Route::put('project-board/jobs/{job}/parts', [ProjectBoardController::class, 'parts']);
         Route::patch('project-board/jobs/{job}/cost', [ProjectBoardController::class, 'cost']);
@@ -1102,6 +1103,9 @@ Route::prefix('v1')
         Route::post('project-board/inbox/{job}', [ProjectInboxController::class, 'reply']);
         Route::patch('project-board/parts/{part}/reminder', [ProjectBoardController::class, 'partReminder']);
         Route::patch('project-board/jobs/{job}/proposal', [ProjectBoardController::class, 'updateProposal']);
+        Route::put('project-board/jobs/{job}/appointments', [ProjectBoardController::class, 'appointments']);
+        Route::get('project-board/jobs/{job}/review', [ProjectBoardController::class, 'review']);
+        Route::post('project-board/jobs/{job}/review', [ProjectBoardController::class, 'signOff']);
         Route::post('project-board/jobs/{job}/ready', [ProjectBoardController::class, 'ready']);
         Route::get('project-board/options', [ProjectBoardController::class, 'options']);
 
@@ -1219,8 +1223,13 @@ Route::prefix('v1')
         // drivers before {vehicle} so the literal path is not captured as an id
         Route::get('vehicles/drivers', [VehicleAssignmentsController::class, 'drivers']);
         // Fleet's General tab. Before `vehicles/{vehicle}`, same reason as drivers.
+        // Whole-fleet lists for Inventory › Fleet (design 218).
+        Route::get('fleet/assignments', [\App\Http\Controllers\Api\FleetListsController::class, 'assignments'])
+            ->middleware('permission:fleet_management.assignments.view');
+        Route::get('fleet/service', [\App\Http\Controllers\Api\FleetListsController::class, 'service'])
+            ->middleware('permission:fleet_management.service.view');
         Route::get('vehicles/summary', [FleetSummaryController::class, 'index'])
-            ->middleware('permission:fleet_management.general.view');
+            ->middleware('permission:fleet_management.vehicles.view');
         Route::post('vehicles/{vehicle}/assignments', [VehicleAssignmentsController::class, 'store']);
         Route::post('vehicles/{vehicle}/unassign', [VehicleAssignmentsController::class, 'unassign']);
         Route::post('vehicles/{vehicle}/ownership', [VehicleOwnershipController::class, 'store']);
@@ -2482,6 +2491,29 @@ Route::prefix('v1')
         // leans on: everybody may read their own paid time off, and `hr.view`
         // is what adds everybody else's. The controller makes that split —
         // see HrPeopleController::pto.
+        // End employment (UI spec 2026-12-01 §2); the controller asks UserPolicy::update.
+        Route::post('hr/people/{user}/end-employment', [\App\Http\Controllers\Api\HrEndEmploymentController::class, 'store']);
+        Route::delete('hr/people/{user}/end-employment', [\App\Http\Controllers\Api\HrEndEmploymentController::class, 'destroy']);
+        // My Info (Jose 12-01): everybody's own record, no HR grant needed.
+        Route::get('hr/me', [HrPeopleController::class, 'me']);
+        Route::post('hr/me/emergency-contacts', [HrPersonDetailsController::class, 'storeMine']);
+        Route::patch('hr/me/emergency-contacts/{id}', [HrPersonDetailsController::class, 'updateMine']);
+        Route::delete('hr/me/emergency-contacts/{id}', [HrPersonDetailsController::class, 'destroyMine']);
+        // Onboarding and offboarding task lists (BambooHR review #1, 2026-11-30).
+        // HrTasksController checks the grants: lists are hr.records.view/hr.edit,
+        // a person's tasks follow UserPolicy, and an assignee may tick their own.
+        Route::get('hr/task-templates', [\App\Http\Controllers\Api\HrTasksController::class, 'templates']);
+        Route::post('hr/task-templates', [\App\Http\Controllers\Api\HrTasksController::class, 'storeTemplate']);
+        Route::patch('hr/task-templates/{template}', [\App\Http\Controllers\Api\HrTasksController::class, 'updateTemplate']);
+        Route::delete('hr/task-templates/{template}', [\App\Http\Controllers\Api\HrTasksController::class, 'destroyTemplate']);
+        Route::get('hr/tasks/mine', [\App\Http\Controllers\Api\HrTasksController::class, 'mine']);
+        Route::patch('hr/tasks/{hrTask}', [\App\Http\Controllers\Api\HrTasksController::class, 'update']);
+        Route::delete('hr/tasks/{hrTask}', [\App\Http\Controllers\Api\HrTasksController::class, 'destroy']);
+        Route::middleware('permission:hr.records.view')->group(function () {
+            Route::get('hr/people/{user}/tasks', [\App\Http\Controllers\Api\HrTasksController::class, 'forPerson']);
+            Route::post('hr/people/{user}/tasks', [\App\Http\Controllers\Api\HrTasksController::class, 'store']);
+            Route::post('hr/people/{user}/tasks/start', [\App\Http\Controllers\Api\HrTasksController::class, 'start']);
+        });
         Route::get('hr/pto', [HrPeopleController::class, 'pto']);
         // The ownership chart (Jose, 2026-11-03, design 175). OwnershipController.
         Route::get('hr/ownership', [OwnershipController::class, 'index']);
@@ -2716,6 +2748,7 @@ Route::prefix('v1')
         // The list answers to Dashboard OR Composer, so its tab check lives in
         // NewslettersController::index rather than on the route.
         Route::get('newsletters', [NewslettersController::class, 'index']);
+        Route::get('newsletters/{newsletter}', [NewslettersController::class, 'show']);
 
         // Composer's own routes: everything that writes, previews or sends.
         Route::middleware('permission:newsletter.composer.view')->group(function () {
@@ -2887,7 +2920,12 @@ Route::prefix('v1')
         // for any chat the caller is not a member of.
         Route::middleware('permission:phone.chat.view')->group(function () {
             Route::get('chat/pulse', [ChatController::class, 'pulse']);
+            Route::post('chat/read-all', [ChatController::class, 'readAll']);
             Route::get('chat/contacts', [ChatController::class, 'contacts']);
+            Route::get('chat/blocks', [ChatController::class, 'blocks']);
+            Route::post('chat/blocks', [ChatController::class, 'block']);
+            Route::delete('chat/blocks/{user}', [ChatController::class, 'unblock']);
+            Route::post('chat/messages/{chatMessage}/report', [ChatController::class, 'report']);
             Route::get('chat/starred', [ChatController::class, 'starred']);
             Route::get('chat/search', [ChatController::class, 'search']);
             Route::get('chat/chats', [ChatController::class, 'index']);
@@ -2900,6 +2938,7 @@ Route::prefix('v1')
             Route::get('chat/chats/{chat}/messages', [ChatController::class, 'messages']);
             Route::post('chat/chats/{chat}/messages', [ChatController::class, 'send']);
             Route::get('chat/chats/{chat}/media', [ChatController::class, 'media']);
+            Route::get('chat/chats/{chat}/changes', [ChatController::class, 'changes']);
             Route::post('chat/chats/{chat}/members', [ChatController::class, 'addMembers']);
             Route::patch('chat/chats/{chat}/members/{user}', [ChatController::class, 'updateMember']);
             Route::delete('chat/chats/{chat}/members/{user}', [ChatController::class, 'removeMember']);
@@ -3451,6 +3490,11 @@ Route::prefix('v1')
         // above it, which is what keeps the two from colliding.
         Route::get('attachments', [AttachmentsController::class, 'index']);
         Route::post('attachments', [AttachmentsController::class, 'store']);
+        // A job's before/after portfolio (Jose's PM flow, 2026-11-23).
+        Route::get('jobs/{job}/portfolio', [\App\Http\Controllers\Api\JobPortfolioController::class, 'index']);
+        Route::patch('jobs/{job}/photos/{attachment}', [\App\Http\Controllers\Api\JobPortfolioController::class, 'label']);
+        Route::post('jobs/{job}/photos/{attachment}/web', [\App\Http\Controllers\Api\JobPortfolioController::class, 'approve']);
+        Route::delete('jobs/{job}/photos/{attachment}/web', [\App\Http\Controllers\Api\JobPortfolioController::class, 'withdraw']);
         Route::get('attachments/{attachment}', [AttachmentsController::class, 'show']);
         Route::delete('attachments/{attachment}', [AttachmentsController::class, 'destroy']);
 
@@ -3814,6 +3858,7 @@ Route::prefix('v1')
         // there is nothing to authorize beyond being signed in.
         Route::get('notifications', [NotificationsController::class, 'index']);
         Route::post('notifications/devices', [NotificationsController::class, 'registerDevice']);
+        Route::delete('notifications/devices', [NotificationsController::class, 'unregisterDevice']);
         Route::post('notifications/read-all', [NotificationsController::class, 'markAllRead']);
         Route::get('notifications/kinds', [NotificationsController::class, 'kinds']);
         Route::post('notifications/{notification}/read', [NotificationsController::class, 'markRead']);
@@ -3896,7 +3941,9 @@ Route::prefix('v1')
  * background beat should not be interrupted by either gate.
  */
 Route::prefix('v1')
-    ->middleware(['auth:sanctum', 'tenant'])
+    // `api-key`: a key reaching these is bound by its level and logged like
+    // everywhere else (audit 11-27: a read-only key could post heartbeats).
+    ->middleware(['auth:sanctum', 'chat-token', 'tenant', 'api-key'])
     ->group(function () {
         // Each agent route counts in its OWN bucket (the third throttle
         // argument). Unnamed, Laravel keys every throttle by user id alone,
@@ -4024,6 +4071,9 @@ Route::prefix('v1/staff')
         // The suggestion queue. Reads across every tenant on purpose — control
         // plane, behind the `staff` middleware, not `tenant`.
         Route::get('suggestions', [StaffSuggestionsController::class, 'index']);
+        // Chat messages people reported (App Review 1.2, 11-28).
+        Route::get('chat-reports', [\App\Http\Controllers\Api\StaffChatReportsController::class, 'index']);
+        Route::post('chat-reports/{report}/review', [\App\Http\Controllers\Api\StaffChatReportsController::class, 'review']);
         Route::post('suggestions/{suggestion}/decide', [StaffSuggestionsController::class, 'decide']);
         Route::post('suggestions/{suggestion}/progress', [StaffSuggestionsController::class, 'progress']);
         Route::get('suggestions/{suggestion}/files/{index}', [StaffSuggestionsController::class, 'file'])->whereNumber('index');

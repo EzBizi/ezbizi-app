@@ -69,6 +69,10 @@ class AuthorizationSweepTest extends TestCase
 
     /** Case (b) reaching a record that has no company/franchise/scope column; each carries its ruling, from the desk. */
     private const ORG_WIDE_B = [
+        // By design (Chat 2026-11-28, for the desk): Chat's colleagues are the whole
+        // organization, so unblocking one in a sibling company is allowed; it only
+        // deletes the caller's own chat_blocks row, never touching the user.
+        'DELETE api/v1/chat/blocks/{user} b' => 'status 200',
         // By design (desk ruling 2026-11-17)
         'DELETE api/v1/ai-assistance/manuals/{manual} b' => 'status 204',
         // By design (desk ruling 2026-11-17)
@@ -80,6 +84,8 @@ class AuthorizationSweepTest extends TestCase
         // By design (desk ruling 2026-11-17)
         'DELETE api/v1/ai-assistance/whatsapp-groups/{group} b' => 'status 204',
         // By design (desk ruling 2026-11-17)
+        // Onboarding/offboarding lists are organization-wide HR configuration (BambooHR #1).
+        'DELETE api/v1/hr/task-templates/{template} b' => 'status 200',
         'DELETE api/v1/hr/time-clock/reports/{report} b' => 'status 200',
         // By design (desk ruling 2026-11-17)
         'DELETE api/v1/inspections/codes/{inspection_code} b' => 'status 200',
@@ -121,6 +127,8 @@ class AuthorizationSweepTest extends TestCase
         // Desk: by design, build plan §5.2 [DECIDED] one person is one customer, readable org-wide
         'PATCH api/v1/customers/{customer} b' => 'status 200, body carries the record',
         // By design (desk ruling 2026-11-17)
+        // Onboarding/offboarding lists are organization-wide HR configuration (BambooHR #1).
+        'PATCH api/v1/hr/task-templates/{template} b' => 'status 200',
         'PATCH api/v1/hr/time-clock/reports/{report} b' => 'status 200',
         // By design (desk ruling 2026-11-17)
         'PATCH api/v1/inspections/codes/{inspection_code} b' => 'status 200, body carries the record',
@@ -173,6 +181,7 @@ class AuthorizationSweepTest extends TestCase
         'GET api/v1/email/mailboxes/{mailbox}/messages/{message}/file' => '404: abort(404) in the action, file or provider state the builder does not create',
         'GET api/v1/suggestions/{suggestion}/files/{index}' => '404: abort(404) in the action, file or provider state the builder does not create',
         'GET api/v1/chat/chats/{chat}' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
+        'GET api/v1/chat/chats/{chat}/changes' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
         'GET api/v1/chat/chats/{chat}/media' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
         'GET api/v1/chat/chats/{chat}/messages' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',
         'GET api/v1/chat/messages/{chatMessage}/info' => '404: Chat answers 404 to anyone who is not a member of the chat, the Administrator included (ChatController::member)',

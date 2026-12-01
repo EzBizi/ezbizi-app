@@ -12,8 +12,12 @@ import 'package:flutter/material.dart';
 import '../../../core/api_client.dart';
 import '../../../core/session.dart';
 import '../../../core/soft_keyboard.dart';
+import '../../../core/theme.dart';
 import '../../../widgets/side_panel.dart';
 import '../../../widgets/user_avatar.dart';
+import '../../../core/client_platform.dart';
+import '../../../core/os_notifications.dart';
+import 'chat_calls.dart';
 import 'chat_store.dart';
 import 'chat_thread.dart';
 
@@ -31,6 +35,37 @@ class ChatTab extends StatefulWidget {
 
   final ApiClient api;
   final Session session;
+
+  /// A chat to open, from a tapped push or desktop notification (`chat:{id}`).
+  /// The open Chat tab takes it and clears it; one mounted later takes it then.
+  static final ValueNotifier<String?> openRequest = ValueNotifier<String?>(
+    null,
+  );
+
+  /// `chat:{id}` (or `chat:{id}?call={call}`) → the chat id; anything else → null.
+  static String? chatOf(String? payload) =>
+      payload != null && payload.startsWith('chat:') && payload.length > 5
+      ? payload.substring(5).split('?').first
+      : null;
+
+  /// `chat:{id}?call={call}`: Answer on the phone's call screen → the call id.
+  static String? callOf(String? payload) {
+    if (chatOf(payload) == null) return null;
+    final q = payload!.indexOf('?');
+    if (q < 0) return null;
+    final call = Uri.splitQueryString(payload.substring(q + 1))['call'];
+    return call == null || call.isEmpty ? null : call;
+  }
+
+  /// A tapped chat notification: that chat open, and its call joined when
+  /// Answer was what was tapped.
+  static void openFromNotification(String? payload) {
+    final chat = chatOf(payload);
+    if (chat == null) return;
+    openRequest.value = chat;
+    final call = callOf(payload);
+    if (call != null) unawaited(ChatCalls.instance.answerById(call));
+  }
 
   @override
   State<ChatTab> createState() => _ChatTabState();
@@ -54,6 +89,10 @@ class _ChatTabState extends State<ChatTab> {
 
   // New group: who, then what it is called.
   final Set<String> _picked = {};
+  bool _creating = false;
+
+  bool get _showPreview =>
+      widget.session.me?.preferences['chat.show_preview'] != false;
   bool _naming = false;
   final _groupName = TextEditingController();
   String? _groupError;
@@ -61,7 +100,25 @@ class _ChatTabState extends State<ChatTab> {
   List<Json> _starred = const [];
 
   @override
+  void initState() {
+    super.initState();
+    ChatTab.openRequest.addListener(_requested);
+    _requested();
+    // The browser asks for notifications once somebody opens Chat: the moment
+    // they would want them, not at sign-in (Jose 11-27).
+    if (ClientPlatform.isWeb) unawaited(OsNotifications.enable());
+  }
+
+  void _requested() {
+    final id = ChatTab.openRequest.value;
+    if (id == null || !mounted) return;
+    ChatTab.openRequest.value = null;
+    _openChat(id);
+  }
+
+  @override
   void dispose() {
+    ChatTab.openRequest.removeListener(_requested);
     _store.dispose();
     _search.dispose();
     _groupName.dispose();
@@ -282,10 +339,11 @@ class _ChatTabState extends State<ChatTab> {
     String title, {
     VoidCallback? back,
     List<Widget> actions = const [],
+    bool large = false,
   }) {
     final theme = Theme.of(context);
     return SizedBox(
-      height: 56,
+      height: large ? 64 : 56,
       child: Row(
         children: [
           if (back != null)
@@ -299,9 +357,14 @@ class _ChatTabState extends State<ChatTab> {
           Expanded(
             child: Text(
               title,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              // A phone's list wears WhatsApp's large title (Jose, 11-28).
+              style:
+                  (large
+                          ? theme.textTheme.headlineMedium
+                          : theme.textTheme.titleLarge)
+                      ?.copyWith(
+                        fontWeight: large ? FontWeight.w700 : FontWeight.w600,
+                      ),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -334,7 +397,16 @@ class _ChatTabState extends State<ChatTab> {
                     },
                   ),
             filled: true,
+            // A pill, as WhatsApp's search (the theme's outline would win).
             border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(24),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
               borderSide: BorderSide.none,
             ),
@@ -357,6 +429,7 @@ class _ChatTabState extends State<ChatTab> {
             'unread' =>
               (c['unread'] as int? ?? 0) > 0 || c['marked_unread'] == true,
             'groups' => c['type'] == 'group',
+            'favorites' => c['favorite'] == true,
             // Chats tied to a job (design 213 B1; Chat 9820ac23a).
             'jobs' => c['job'] is Map,
             _ => true,
@@ -388,6 +461,7 @@ class _ChatTabState extends State<ChatTab> {
           _paneHeader(
             context,
             archived ? 'Archived' : 'Chats',
+            large: !archived && MediaQuery.sizeOf(context).width < 760,
             back: archived ? () => setState(() => _side = _Side.chats) : null,
             actions: archived
                 ? const []
@@ -414,18 +488,17 @@ class _ChatTabState extends State<ChatTab> {
                         } else if (v == 'archived') {
                           setState(() => _side = _Side.archived);
                         } else if (v == 'read') {
-                          for (final c in _store.chats) {
-                            if (c['marked_unread'] == true) {
-                              unawaited(
-                                _store.settings(c['id'] as String, {
-                                  'marked_unread': false,
-                                }),
-                              );
-                            }
-                          }
+                          unawaited(_store.readAll());
+                        } else if (v == 'blocked') {
+                          unawaited(showBlockedContacts(context, _store.api));
+                        } else if (v == 'preview') {
+                          widget.session.setPreference(
+                            'chat.show_preview',
+                            !_showPreview,
+                          );
                         }
                       },
-                      itemBuilder: (_) => const [
+                      itemBuilder: (_) => [
                         PopupMenuItem(value: 'group', child: Text('New group')),
                         PopupMenuItem(
                           value: 'starred',
@@ -439,6 +512,16 @@ class _ChatTabState extends State<ChatTab> {
                           value: 'read',
                           child: Text('Mark all read'),
                         ),
+                        PopupMenuItem(
+                          key: ValueKey('chat-menu-blocked'),
+                          value: 'blocked',
+                          child: Text('Blocked contacts'),
+                        ),
+                        CheckedPopupMenuItem(
+                          value: 'preview',
+                          checked: _showPreview,
+                          child: const Text('Message text in notifications'),
+                        ),
                       ],
                     ),
                   ],
@@ -451,11 +534,13 @@ class _ChatTabState extends State<ChatTab> {
                 key: const ValueKey('chat-filters'),
                 spacing: 8,
                 children: [
-                  for (final (key, label) in const [
+                  // WhatsApp's four; Jobs too where jobs exist (not EzChat).
+                  for (final (key, label) in [
                     ('all', 'All'),
                     ('unread', 'Unread'),
-                    ('jobs', 'Jobs'),
+                    ('favorites', 'Favorites'),
                     ('groups', 'Groups'),
+                    if (!EzBiziTheme.isEzChat) ('jobs', 'Jobs'),
                   ])
                     ChoiceChip(
                       key: ValueKey('chat-filter-$key'),
@@ -752,6 +837,10 @@ class _ChatTabState extends State<ChatTab> {
         c['pinned'] == true ? 'Unpin chat' : 'Pin chat',
       ),
       (
+        c['favorite'] == true ? 'unfavorite' : 'favorite',
+        c['favorite'] == true ? 'Remove from Favorites' : 'Add to Favorites',
+      ),
+      (
         (c['unread'] as int? ?? 0) > 0 || c['marked_unread'] == true
             ? 'read'
             : 'unread',
@@ -794,6 +883,8 @@ class _ChatTabState extends State<ChatTab> {
       'unmute' => {'mute_hours': 0},
       'pin' => {'pinned': true},
       'unpin' => {'pinned': false},
+      'favorite' => {'favorite': true},
+      'unfavorite' => {'favorite': false},
       'read' => {'marked_unread': false},
       'unread' => {'marked_unread': true},
       'clear' => {'clear': true},
@@ -976,21 +1067,29 @@ class _ChatTabState extends State<ChatTab> {
                 key: const ValueKey('chat-group-create'),
                 icon: const Icon(Icons.check),
                 label: const Text('Create group'),
-                onPressed: () async {
-                  final r = await widget.api.post('/chat/chats', {
-                    'name': _groupName.text.trim(),
-                    'user_ids': _picked.toList(),
-                  });
-                  if (!mounted) return;
-                  if (!r.ok || r.data is! Map) {
-                    setState(() => _groupError = r.reason);
-                    return;
-                  }
-                  _groupName.clear();
-                  _groupError = null;
-                  await _store.load();
-                  _openChat((r.data as Map)['id'] as String);
-                },
+                // One group per tap: a double tap made two (audit 11-27).
+                onPressed: _creating
+                    ? null
+                    : () async {
+                        setState(() => _creating = true);
+                        try {
+                          final r = await widget.api.post('/chat/chats', {
+                            'name': _groupName.text.trim(),
+                            'user_ids': _picked.toList(),
+                          });
+                          if (!mounted) return;
+                          if (!r.ok || r.data is! Map) {
+                            setState(() => _groupError = r.reason);
+                            return;
+                          }
+                          _groupName.clear();
+                          _groupError = null;
+                          await _store.load();
+                          _openChat((r.data as Map)['id'] as String);
+                        } finally {
+                          if (mounted) setState(() => _creating = false);
+                        }
+                      },
               ),
             ),
           ],

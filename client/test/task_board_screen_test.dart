@@ -7,6 +7,7 @@ import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/screens/task_board_screen.dart';
 import 'package:ezbizi_client/widgets/side_panel.dart';
+import 'package:ezbizi_client/widgets/list_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -85,6 +86,8 @@ void main() {
         final body = request.body.isEmpty ? null : jsonDecode(request.body);
         if (request.method != 'GET') log.add((request.method, path, body));
 
+        // A preference saved (the phone home's recently visited) is taken.
+        if (path == '/me/preferences') return json({'data': body});
         if (path.endsWith('/me')) {
           return json({
             'data': {
@@ -594,13 +597,53 @@ void main() {
     );
   });
 
-  testWidgets('on a phone each task is a card with its status in words', (
-    tester,
-  ) async {
+  testWidgets('row 70: on a phone the board title opens the Task Board home: '
+      'greeting, recently visited (the board just opened), workspaces', (tester) async {
+    await pumpBoard(tester, size: const Size(390, 844));
+    await tester.tap(find.byKey(const ValueKey('tasks-boards')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tasks-phone-home')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Good (morning|afternoon|evening)')), findsOneWidget);
+    expect(find.text('Recently visited'), findsOneWidget);
+    expect(find.text('Workspaces'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('row 71: a phone header is one line (board ▾, view, +, ⋯) '
+      'and the ⋯ opens a bottom sheet', (tester) async {
+    await pumpBoard(tester, size: const Size(390, 844));
+    final row = tester.getCenter(find.byKey(const ValueKey('tasks-boards'))).dy;
+    for (final k in ['tasks-view-picker', 'tasks-new-task', 'board-menu']) {
+      expect(tester.getCenter(find.byKey(Key(k))).dy, moreOrLessEquals(row, epsilon: 4), reason: k);
+    }
+    expect(row, lessThan(80), reason: 'nothing stacked above it');
+    await tester.tap(find.byKey(const Key('board-menu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('board-menu-sheet')), findsOneWidget);
+    // Help moved off the header into the sheet (row 71), not lost.
+    expect(find.byKey(const Key('tab-help-tour-item')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('row 70: a phone has one header line and a floating pill; '
+      'its search opens the search line', (tester) async {
+    await pumpBoard(tester, size: const Size(390, 844));
+    expect(find.byKey(const Key('tasks-phone-pill')), findsOneWidget);
+    expect(find.byKey(const Key('tasks-quick-boards')), findsNothing);
+    expect(find.byType(ListSearch), findsNothing);
+    await tester.tap(find.byKey(const Key('tasks-pill-search')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ListSearch), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('row 70: a phone shows Monday\'s dense table, name pinned, '
+      'status in words, no drag handle or pick box', (tester) async {
     await pumpBoard(tester, size: const Size(390, 844));
 
-    expect(find.text('OWNER'), findsNothing);
     expect(find.byKey(const ValueKey('task-t2')), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('task-t2'))).height, lessThan(48));
+    expect(find.byKey(const ValueKey('task-pick-t2')), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('task-t2')),

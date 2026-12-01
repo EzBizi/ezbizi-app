@@ -11,6 +11,16 @@ import 'task_board_sensitive.dart';
 
 typedef PlanTask = Map<String, dynamic>;
 
+/// Row 79 (Jose 11-30, the techs): a calendar item reads name · Workiz job #
+/// · person ("Jeff Robine · #24987 · Yhav"). The number goes after the
+/// title's first part; no number, the title as it is.
+String calendarLabel(String title, String? workizId) {
+  final id = (workizId ?? '').trim().replaceFirst(RegExp(r'^#'), '');
+  if (id.isEmpty || title.contains(id)) return title;
+  final parts = title.split(' · ');
+  return [parts.first, '#$id', ...parts.skip(1)].join(' · ');
+}
+
 DateTime? planDay(Object? v) => v is String && v.length >= 10
     ? DateTime.tryParse(v.substring(0, 10))
     : null;
@@ -25,8 +35,14 @@ String _short(DateTime d) =>
 
 /// A task as a small coloured chip; it carries its status's colour.
 class _Chip extends StatelessWidget {
-  const _Chip({required this.task, required this.colour, required this.onTap});
+  const _Chip({
+    required this.task,
+    required this.colour,
+    required this.onTap,
+    this.label,
+  });
 
+  final String? label;
   final PlanTask task;
   final Color colour;
   final VoidCallback onTap;
@@ -47,7 +63,7 @@ class _Chip extends StatelessWidget {
             border: Border(left: BorderSide(color: colour, width: 3)),
           ),
           child: Text(
-            taskTitle(task),
+            label ?? taskTitle(task),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall,
@@ -74,7 +90,11 @@ class TaskBoardCalendar extends StatefulWidget {
     this.daysOf,
     this.header,
     this.columnLabel = 'Due',
+    this.labelOf,
   });
+
+  /// What an item reads; its title by default (row 79 adds the Workiz #).
+  final String Function(PlanTask)? labelOf;
 
   /// The days a task sits on: its date column's day, or every day of a
   /// timeline's span. Due by default.
@@ -225,7 +245,11 @@ class _TaskBoardCalendarState extends State<TaskBoardCalendar> {
     key: ValueKey('plan-row-${t['id']}'),
     dense: true,
     leading: Container(width: 4, height: 28, color: widget.colourOf(t)),
-    title: Text(taskTitle(t), maxLines: 1, overflow: TextOverflow.ellipsis),
+    title: Text(
+      widget.labelOf?.call(t) ?? taskTitle(t),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
     onTap: () => widget.onOpen(t),
     trailing: widget.canEdit
         ? TextButton(
@@ -247,18 +271,18 @@ class _TaskBoardCalendarState extends State<TaskBoardCalendar> {
     final DateTime start;
     final int count;
     if (_week) {
-      start = _anchor.subtract(Duration(days: _anchor.weekday - 1));
+      start = _plusDays(_anchor, -(_anchor.weekday - 1));
       count = 7;
     } else {
       final first = DateTime(_anchor.year, _anchor.month);
-      start = first.subtract(Duration(days: first.weekday - 1));
+      start = _plusDays(first, -(first.weekday - 1));
       final last = DateTime(_anchor.year, _anchor.month + 1, 0);
-      final end = last.add(Duration(days: 7 - last.weekday));
-      count = end.difference(start).inDays + 1;
+      final end = _plusDays(last, 7 - last.weekday);
+      count = _daysBetween(start, end) + 1;
     }
     void step(int dir) => setState(() {
       _anchor = _week
-          ? _anchor.add(Duration(days: 7 * dir))
+          ? _plusDays(_anchor, 7 * dir)
           : DateTime(_anchor.year, _anchor.month + dir);
     });
 
@@ -429,6 +453,7 @@ class _TaskBoardCalendarState extends State<TaskBoardCalendar> {
   Widget _draggable(PlanTask t) {
     final chip = _Chip(
       task: t,
+      label: widget.labelOf?.call(t),
       colour: widget.colourOf(t),
       onTap: () => widget.onOpen(t),
     );
@@ -524,8 +549,8 @@ class _TaskBoardTimelineState extends State<TaskBoardTimeline> {
 
     final dayW = _scales[_scale]!;
     final today = _today();
-    var first = today.subtract(const Duration(days: 7));
-    var last = today.add(const Duration(days: 60));
+    var first = _plusDays(today, -(7));
+    var last = _plusDays(today, 60);
     for (final g in widget.groups) {
       for (final t in widget.tasksIn(g['id'])) {
         final r = _range(t);
@@ -534,17 +559,17 @@ class _TaskBoardTimelineState extends State<TaskBoardTimeline> {
         if (r.$2.isAfter(last)) last = r.$2;
       }
     }
-    final days = last.difference(first).inDays + 1;
+    final days = _daysBetween(first, last) + 1;
     final width = days * dayW;
     const nameW = 200.0, rowH = 34.0;
-    double x(DateTime d) => d.difference(first).inDays * dayW;
+    double x(DateTime d) => _daysBetween(first, d) * dayW;
 
     Widget bar(PlanTask t) {
       final r = _range(t);
       if (r == null) return const SizedBox(height: rowH);
       final d = _drag?.id == t['id'] ? _drag! : null;
-      final from = r.$1.add(Duration(days: d?.move ?? 0));
-      var to = r.$2.add(Duration(days: (d?.move ?? 0) + (d?.grow ?? 0)));
+      final from = _plusDays(r.$1, d?.move ?? 0);
+      var to = _plusDays(r.$2, (d?.move ?? 0) + (d?.grow ?? 0));
       if (to.isBefore(from)) to = from;
       final late = r.$2.isBefore(today) && !(widget.isDone?.call(t) ?? false);
       final colour = late ? theme.colorScheme.error : widget.colourOf(t);
@@ -562,7 +587,7 @@ class _TaskBoardTimelineState extends State<TaskBoardTimeline> {
         }
       }
 
-      final barW = (to.difference(from).inDays + 1) * dayW;
+      final barW = (_daysBetween(from, to) + 1) * dayW;
       final range = from == to ? _short(from) : '${_short(from)}–${_short(to)}';
       // A short bar wore a clipped "Nov" (hands-on QA 11-16): its dates go
       // beside it instead, as Monday does.
@@ -802,3 +827,12 @@ class _TaskBoardTimelineState extends State<TaskBoardTimeline> {
 
   double _px = 0;
 }
+
+/// Calendar days, not 24-hour spans: a local DST change makes a day 23 or 25 hours (audit 11-27).
+DateTime _plusDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
+
+int _daysBetween(DateTime a, DateTime b) => DateTime.utc(
+  b.year,
+  b.month,
+  b.day,
+).difference(DateTime.utc(a.year, a.month, a.day)).inDays;

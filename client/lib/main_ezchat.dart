@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
+import 'core/os_notifications.dart';
 import 'core/push_registration.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
@@ -22,7 +23,10 @@ import 'screens/login_screen.dart';
 import 'screens/phone/chat/chat_calls.dart';
 import 'screens/phone/chat/chat_calls_list.dart';
 import 'screens/phone/chat/chat_tab.dart';
+import 'screens/phone/chat/chat_thread.dart';
 import 'screens/update_required_screen.dart';
+import 'widgets/delete_account_card.dart';
+import 'widgets/user_avatar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,6 +35,7 @@ Future<void> main() async {
   EzBiziTheme.isEzChat = true;
   // Accounts are made in EzBizi (an invitation); EzChat only signs in.
   LoginScreen.showCreateAccount = false;
+  LoginScreen.chatOnly = true;
   runApp(const EzChatApp());
 }
 
@@ -85,7 +90,7 @@ class _EzChatAppState extends State<EzChatApp> {
       return UpdateRequiredScreen(
         notice: blocked,
         onTryAgain: () => _versionGate.value = null,
-        onSignOut: _session.signedIn ? _session.signOut : null,
+        onSignOut: _session.signedIn ? _session.logOut : null,
       );
     }
     if (!_session.restored) {
@@ -117,6 +122,23 @@ class _EzChatHomeState extends State<EzChatHome> {
   void initState() {
     super.initState();
     if (!ClientPlatform.isWeb) unawaited(PushRegistration.start(widget.api));
+    // A tapped push or desktop notification opens its chat (Jose 11-27).
+    OsNotifications.onClick = _tapped;
+    unawaited(OsNotifications.listenForPushTaps());
+    if (!ClientPlatform.isWeb) unawaited(OsNotifications.enable());
+  }
+
+  void _tapped(String? payload) {
+    final chat = ChatTab.chatOf(payload);
+    if (chat == null || !mounted) return;
+    setState(() => _tab = 0);
+    ChatTab.openFromNotification(payload);
+  }
+
+  @override
+  void dispose() {
+    if (OsNotifications.onClick == _tapped) OsNotifications.onClick = null;
+    super.dispose();
   }
 
   @override
@@ -129,27 +151,10 @@ class _EzChatHomeState extends State<EzChatHome> {
     return Scaffold(
       bottomNavigationBar: !mayChat || _inChat
           ? null
-          : NavigationBar(
+          : _PillBar(
               key: const ValueKey('ezchat-bar'),
-              selectedIndex: _tab,
-              onDestinationSelected: (i) => setState(() => _tab = i),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.chat_bubble_outline),
-                  selectedIcon: Icon(Icons.chat_bubble),
-                  label: 'Chats',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.call_outlined),
-                  selectedIcon: Icon(Icons.call),
-                  label: 'Calls',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
-                  label: 'You',
-                ),
-              ],
+              index: _tab,
+              onTap: (i) => setState(() => _tab = i),
             ),
       body: SafeArea(
         child: mayChat
@@ -163,7 +168,14 @@ class _EzChatHomeState extends State<EzChatHome> {
                   ),
                   // Built when first opened, so it reads fresh calls then.
                   if (_tab == 1)
-                    ChatCallsList(api: widget.api)
+                    ChatCallsList(
+                      api: widget.api,
+                      // The (i) on a call opens its chat, on the Chats tab.
+                      onOpenChat: (id) {
+                        setState(() => _tab = 0);
+                        ChatTab.openFromNotification('chat:$id');
+                      },
+                    )
                   else
                     const SizedBox(),
                   _You(session: widget.session),
@@ -191,7 +203,7 @@ class _EzChatHomeState extends State<EzChatHome> {
                       ),
                       const SizedBox(height: 16),
                       TextButton(
-                        onPressed: widget.session.signOut,
+                        onPressed: widget.session.logOut,
                         child: Text('Sign out ${me.name}'),
                       ),
                     ],
@@ -204,6 +216,82 @@ class _EzChatHomeState extends State<EzChatHome> {
 }
 
 /// You: who is signed in, light or dark, and signing out.
+/// Chats · Calls · You as a floating pill, as WhatsApp's bar on iOS.
+class _PillBar extends StatelessWidget {
+  const _PillBar({super.key, required this.index, required this.onTap});
+
+  final int index;
+  final ValueChanged<int> onTap;
+
+  static const _items = [
+    (Icons.chat_bubble_outline, Icons.chat_bubble, 'Chats'),
+    (Icons.call_outlined, Icons.call, 'Calls'),
+    (Icons.person_outline, Icons.person, 'You'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+        child: Material(
+          color: scheme.surfaceContainerHigh,
+          elevation: 3,
+          shadowColor: scheme.shadow.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(36),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              children: [
+                for (final (i, item) in _items.indexed)
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(30),
+                      onTap: () => onTap(i),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: i == index
+                              ? scheme.secondaryContainer
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              i == index ? item.$2 : item.$1,
+                              color: i == index
+                                  ? scheme.onSecondaryContainer
+                                  : scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              item.$3,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: i == index
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _You extends StatelessWidget {
   const _You({required this.session});
 
@@ -218,21 +306,61 @@ class _You extends StatelessWidget {
       key: const ValueKey('ezchat-you'),
       padding: const EdgeInsets.all(16),
       children: [
-        Text('You', style: theme.textTheme.headlineSmall),
-        const SizedBox(height: 12),
-        Card(
-          margin: EdgeInsets.zero,
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: theme.colorScheme.primaryContainer,
-              foregroundColor: theme.colorScheme.onPrimaryContainer,
-              child: Text(me.name.isEmpty ? '?' : me.name[0].toUpperCase()),
-            ),
-            title: Text(me.name),
-            subtitle: Text(me.email),
+        Text(
+          'You',
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 16),
+        // A big photo with the online dot, name and email under it (WhatsApp's
+        // You tab, Jose's reference 11-28).
+        Center(
+          child: Stack(
+            children: [
+              UserAvatar(
+                key: const ValueKey('ezchat-you-photo'),
+                api: session.api,
+                userId: me.id,
+                name: me.name,
+                hasAvatar: me.hasAvatar,
+                radius: 52,
+              ),
+              Positioned(
+                right: 4,
+                bottom: 4,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: theme.colorScheme.surface,
+                      width: 3,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
+        Text(
+          me.name,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Text(
+          me.email,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 20),
         Card(
           margin: EdgeInsets.zero,
           child: SwitchListTile(
@@ -248,11 +376,41 @@ class _You extends StatelessWidget {
         const SizedBox(height: 12),
         Card(
           margin: EdgeInsets.zero,
+          child: SwitchListTile(
+            key: const ValueKey('ezchat-show-preview'),
+            secondary: const Icon(Icons.notifications_outlined),
+            title: const Text('Show message text in notifications'),
+            value: session.me?.preferences['chat.show_preview'] != false,
+            onChanged: (on) => session.setPreference('chat.show_preview', on),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            key: const ValueKey('ezchat-blocked'),
+            leading: const Icon(Icons.block),
+            title: const Text('Blocked contacts'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showBlockedContacts(context, session.api),
+          ),
+        ),
+        const SizedBox(height: 12),
+        // Delete my account, above Sign out (App Review 5.1.1(v), 11-30):
+        // EzBizi's own card, so the password, DELETE and sole-admin rules match.
+        DeleteAccountCard(
+          key: const ValueKey('ezchat-delete-account'),
+          api: session.api,
+          session: session,
+        ),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
           child: ListTile(
             key: const ValueKey('ezchat-sign-out'),
             leading: const Icon(Icons.logout),
             title: Text('Sign out ${me.name}'),
-            onTap: session.signOut,
+            onTap: session.logOut,
           ),
         ),
       ],

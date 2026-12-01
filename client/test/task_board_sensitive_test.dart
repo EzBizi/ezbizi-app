@@ -16,6 +16,8 @@ import 'package:http/testing.dart';
 /// Sensitive tasks (Jose, 2026-11-12): a lock on the row and the drawer,
 /// "Unlock with authenticator" → a code → the content for 5 minutes, then
 /// locked again; mark/unmark in the task menu; locked Gallery tiles.
+var openLocked = false;
+
 void main() {
   setUp(() {
     store.debugStoreDirOverride = Directory.systemTemp.createTempSync('tbs');
@@ -120,7 +122,8 @@ void main() {
           });
         }
         if (path == '/tasks/t1/unlock') {
-          if ((body as Map)['code'] != '123456') {
+          if ((body as Map)['code'] != '123456' &&
+              !(openLocked && body['code'] == null)) {
             return json({
               'message': 'That code did not verify.',
               'code': 'authenticator_code_invalid',
@@ -192,6 +195,22 @@ void main() {
     expect(log.last.$1, 'PATCH');
     expect(log.last.$2, '/tasks/t2');
     expect(log.last.$3, {'sensitive': true});
+  });
+
+  testWidgets('row 75: a role allowed to open locked items unlocks with no '
+      'code, and the code panel never shows', (tester) async {
+    openLocked = true;
+    addTearDown(() => openLocked = false);
+    await pumpBoard(tester);
+    await tester.tap(find.byKey(const ValueKey('task-open-t1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('task-unlock')));
+    await settle(tester);
+    expect(find.byKey(const Key('sensitive-unlock-code')), findsNothing);
+    expect(log.last.$3, isEmpty);
+    expect(find.text('Chase PIN 4321'), findsOneWidget);
+    await tester.pump(const Duration(minutes: 5, seconds: 1));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the drawer is locked until a code, then locks again', (

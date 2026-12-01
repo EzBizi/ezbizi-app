@@ -551,6 +551,13 @@ class TaskWriter
             $at = $position === null ? count($ids) : max(0, min($position, count($ids)));
             array_splice($ids, $at, 0, [$task->id]);
 
+            // Desk 11-29: off a Monday board onto one with none (Merav's copy moved to a person
+            // board): archived on Monday and unlinked, never left behind there (recorded while the
+            // task still reads the board it is leaving).
+            if (isset($fields['board_id']) && str_starts_with((string) $task->external_ref, 'monday:')
+                && ! str_starts_with((string) $board->external_ref, 'monday:')) {
+                app(MondayOutbox::class)->record($task, ['leave']);
+            }
             $task->fill($fields);
             $this->audit->logChange('task.moved', $task, $actor);
             $task->save();
@@ -589,7 +596,59 @@ class TaskWriter
             $input['assignee_user_ids'] = $this->ownerIds($task);
         }
 
-        return $this->create($group->board, $input, $actor);
+        $copy = $this->create($group->board, $input, $actor);
+        $map = $this->copyFiles($task, $copy, $actor);
+        // A Files cell on the same board points at the copy's own files, not the original's.
+        if ($sameBoard && $map !== []) {
+            foreach ($copy->values()->with('column')->get() as $v) {
+                if ($v->column?->type === 'files') {
+                    $ids = json_decode((string) SensitiveTasks::open($v->value_text), true) ?: [];
+                    $text = json_encode(array_values(array_map(fn ($id) => $map[$id] ?? $id, $ids)));
+                    $v->forceFill(['value_text' => SensitiveTasks::isSealed($v->value_text) ? SensitiveTasks::seal($text) : $text])->saveQuietly();
+                }
+            }
+        }
+
+        return $copy;
+    }
+
+    /**
+     * Merav 11-29 (row 72): a duplicate carries its files. Every file on the
+     * original's updates is copied, bytes and all, onto one update on the copy,
+     * so deleting a file on one task never touches the other's.
+     *
+     * @return array<string, string> original attachment id => its copy's id
+     */
+    private function copyFiles(Task $from, Task $to, ?User $actor): array
+    {
+        $files = Attachment::query()->where('attachable_type', 'task_updates')
+            ->whereIn('attachable_id', TaskUpdate::query()->where('task_id', $from->id)->select('id'))
+            ->orderBy('created_at')->get();
+        if ($files->isEmpty()) {
+            return [];
+        }
+        $store = app(\App\Support\Files\FileStore::class);
+        $update = TaskUpdate::query()->create([
+            'organization_id' => $to->organization_id, 'task_id' => $to->id,
+            'user_id' => $actor?->id ?? $from->created_by_user_id,
+            'body' => (fn (string $b) => $to->sensitive ? SensitiveTasks::seal($b) : $b)('Files copied from "'.$from->title.'"'),
+        ]);
+        $map = [];
+        foreach ($files as $a) {
+            $bytes = $store->contents((string) $a->path, $a->disk);
+            if ($bytes === null) {
+                continue; // gone on the disk: nothing to copy
+            }
+            $copy = $a->replicate(['attachable_id']);
+            $copy->attachable_id = $update->id;
+            $copy->forceFill([
+                'path' => $store->putContents($bytes, dirname((string) $a->path), pathinfo((string) $a->path, PATHINFO_EXTENSION) ?: 'bin', $a->disk),
+                'uploaded_by_user_id' => $actor?->id ?? $a->uploaded_by_user_id,
+            ])->save();
+            $map[(string) $a->id] = (string) $copy->id;
+        }
+
+        return $map;
     }
 
     /** Undo a delete: the task and the subtasks that went with it. */
@@ -701,7 +760,7 @@ class TaskWriter
                     if (Gate::forUser($user)->check('view', $task)) {
                         app(NotificationDispatcher::class)->dispatch(
                             title: $actor->name.' deleted an update on '.$task->title, body: null,
-                            subject: $task, onlyTo: $user, kind: 'task.update_deleted', source: 'tasks',
+                            subject: $task, onlyTo: $user, kind: 'task.update_deleted', source: 'tasks', actor: $actor,
                         );
                     }
                 }
@@ -783,6 +842,10 @@ class TaskWriter
 
         if (array_key_exists('assignee_user_id', $input)) {
             $primary = $input['assignee_user_id'];
+            // The same check as a list (audit 11-27): a lone id may not name somebody who cannot own a task here.
+            if ($primary !== null && $primary !== '' && ! app(TaskBoards::class)->assignable($board)->pluck('id')->map(fn ($id) => (string) $id)->contains((string) $primary)) {
+                throw ValidationException::withMessages(['assignee_user_id' => $board->isPrivate() ? 'Add this person to this board first.' : 'This person cannot own a task on this board.']);
+            }
 
             return $primary === null || $primary === ''
                 ? []
@@ -820,7 +883,7 @@ class TaskWriter
         // and not again for a linked twin.
         $new = array_values(array_diff($ids, $had, [$actor?->getKey()]));
         if ($new !== [] && ! $this->quiet && ! $this->syncing) {
-            DB::afterCommit(fn () => self::tellAssigned($task, $new));
+            DB::afterCommit(fn () => self::tellAssigned($task, $new, $actor));
         }
     }
 
@@ -836,7 +899,10 @@ class TaskWriter
     {
         $org = Organization::query()->withoutGlobalScopes()->find($update->organization_id);
 
-        return $org === null ? 0 : app(TenantContext::class)->run($org, function () use ($update, $skip) {
+        // The poster, for the bell's avatar.
+        $poster = $update->user_id === null ? null : User::query()->find($update->user_id);
+
+        return $org === null ? 0 : app(TenantContext::class)->run($org, function () use ($update, $skip, $poster) {
             $task = Task::query()->with('board')->find($update->task_id);
             if ($task === null) {
                 return 0;
@@ -877,7 +943,7 @@ class TaskWriter
                             default => $who.' posted on '.$task->title,
                         },
                         body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) \App\Support\NotesMarkup::plain((string) $update->body)), 160),
-                        subject: $task, onlyTo: $user, kind: $kind, source: 'tasks',
+                        subject: $task, onlyTo: $user, kind: $kind, source: 'tasks', actor: $poster,
                     );
                 }
             }
@@ -901,7 +967,7 @@ class TaskWriter
         return app(NotificationDispatcher::class)->dispatch(
             title: $by->name.' liked your update on '.$task->title,
             body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) \App\Support\NotesMarkup::plain((string) SensitiveTasks::open($update->body))), 160),
-            subject: $task, onlyTo: $author, kind: 'task.reaction', source: 'tasks',
+            subject: $task, onlyTo: $author, kind: 'task.reaction', source: 'tasks', actor: $by,
         );
     }
 
@@ -930,7 +996,7 @@ class TaskWriter
                     $told += app(NotificationDispatcher::class)->dispatch(
                         title: $who.' mentioned you',
                         body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) \App\Support\NotesMarkup::plain((string) $update->body)), 160),
-                        subject: $task, onlyTo: $user, source: 'mention', kind: 'task.mentioned',
+                        subject: $task, onlyTo: $user, source: 'mention', kind: 'task.mentioned', actor: $update->user_id === null ? null : User::query()->find($update->user_id),
                     );
                 }
             }
@@ -940,18 +1006,18 @@ class TaskWriter
     }
 
     /** @param  string[]  $userIds */
-    public static function tellAssigned(Task $task, array $userIds): int
+    public static function tellAssigned(Task $task, array $userIds, ?User $by = null): int
     {
         // After commit a command may have left its tenant: tell in the task's.
         $org = Organization::query()->withoutGlobalScopes()->find($task->organization_id);
 
-        return $org === null ? 0 : app(TenantContext::class)->run($org, function () use ($task, $userIds) {
+        return $org === null ? 0 : app(TenantContext::class)->run($org, function () use ($task, $userIds, $by) {
             $told = 0;
             foreach (User::query()->whereKey($userIds)->get() as $user) {
                 $told += app(NotificationDispatcher::class)->dispatch(
                     title: 'New task: '.$task->title,
                     body: 'On '.($task->board?->name ?? 'the Task Board'),
-                    subject: $task, onlyTo: $user, kind: 'task.assigned',
+                    subject: $task, onlyTo: $user, kind: 'task.assigned', actor: $by,
                 );
             }
 
@@ -1225,7 +1291,11 @@ class TaskWriter
                 // Files already on the task (its attachments), by id.
                 $ids = is_array($value) && array_is_list($value) ? array_values(array_unique(array_map('strval', $value))) : null;
                 $ok = $ids !== null && $ids !== [] && count($ids) <= 50
-                    && Attachment::query()->whereIn('id', $ids)->count() === count($ids);
+                    // Only files on this board's task updates (audit 11-27: any id showed another record's file name).
+                    && Attachment::query()->whereIn('id', $ids)->where('attachable_type', 'task_updates')
+                        ->whereIn('attachable_id', TaskUpdate::query()->select('id')
+                            ->whereIn('task_id', Task::withTrashed()->where('board_id', $board->id)->select('id')))
+                        ->count() === count($ids);
                 $why = 'A list of files added to this task.';
                 $row['value_text'] = $ok ? json_encode($ids) : null;
                 break;

@@ -45,8 +45,12 @@ class ReportsModuleTest extends TestCase
             'handles',
             'library.view',
             'builder.view',
+            // Six groups since design 218 (2026-12-01): Team, Marketing, Jobs,
+            // Office, in that order.
             'experimental.view',
             'scoring.view',
+            'techs.view',
+            'tech_checks.view',
             'marketing.view',
             'meta.view',
             'thumbtack.view',
@@ -54,14 +58,12 @@ class ReportsModuleTest extends TestCase
             'cancelled.view',
             'pending.view',
             'estimates.view',
-            'tasks.view',
-            'complaints.view',
             'dispatch.view',
+            'tasks.view',
+            'workspace.view',
+            'complaints.view',
             'accounting.view',
             'recruiting.view',
-            'techs.view',
-            'tech_checks.view',
-            'workspace.view',
         ], $module->actions);
     }
 
@@ -82,7 +84,9 @@ class ReportsModuleTest extends TestCase
 
         // Renamed by Jose, 2026-10-06 ("Builder to report builder", "new name for experimental");
         // Scoring added 2026-10-13 (Administrators and Lead Managers).
-        $this->assertSame(['Reports', 'Report Builder', 'Performance', 'Scoring', 'Marketing Reports', 'Meta', 'Thumbtack', 'Overview', 'Cancelled', 'Pending', 'Estimates', 'Tasks', 'Complaints', 'Dispatch', 'Accounting weekly', 'Recruiting', 'Tech report', 'AI checks', 'Workspace'], $labels);
+        // Six groups (design 218, 2026-12-01); "Marketing Reports" became
+        // "All channels" inside Marketing.
+        $this->assertSame(['Reports', 'Report Builder', 'Performance', 'Scoring', 'Tech report', 'AI checks', 'All channels', 'Meta', 'Thumbtack', 'Overview', 'Cancelled', 'Pending', 'Estimates', 'Dispatch', 'Tasks', 'Workspace', 'Complaints', 'Accounting weekly', 'Recruiting'], $labels);
     }
 
     /**

@@ -209,7 +209,10 @@ class RolesApiTest extends TestCase
         //            endpoint asks for `manage`; the screen drew neither without it.
         //   memberships  the Dashboard counts the members list, which is
         //            `memberships.members.view` on the server.
-        $argued = ['ai_assistance', 'company', 'estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'work_hours'];
+        //   training  Knowledge's Library tab reads AI Assistance's library
+        //            (design 218, 2026-12-01).
+        // company retired into HR › People › Org chart (design 219).
+        $argued = ['ai_assistance', 'estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'training', 'work_hours'];
 
         $declaring = [];
 
@@ -408,21 +411,21 @@ class RolesApiTest extends TestCase
         $this->assertSame(app(ModuleRegistry::class)->allPermissionKeys(), $administrator['permissions']);
     }
 
-    /** UI queue 111: the role cards draw who holds each role. */
-    public function test_each_role_names_up_to_eight_of_its_holders_alphabetically(): void
+    /** UI queue 111 + Jose 11-30: "Who has it" lists every holder. */
+    public function test_each_role_names_every_holder_alphabetically_with_status(): void
     {
         $alpha = $this->provisionTenant('Alpha');
         $crew  = $this->userWithRole($alpha, 'Crew 05');
         $this->userWithRole($alpha, 'Zed');
 
-        // Nine holders written out of order, so neither the cap nor the order
-        // can come out right by accident.
+        // Nine holders written out of order, one deactivated, so neither the
+        // old cap of eight nor the order can come out right by accident.
         $this->inTenant($alpha['org'], function () use ($alpha, $crew) {
             foreach ([9, 3, 1, 7, 2, 8, 4, 6] as $n) {
                 User::create([
                     'organization_id' => $alpha['org']->id, 'role_id' => $crew->role_id,
                     'name' => sprintf('Crew %02d', $n), 'email' => "crew{$n}@alpha.test",
-                    'password' => 'a-real-password', 'is_active' => true,
+                    'password' => 'a-real-password', 'is_active' => $n !== 9,
                 ]);
             }
         });
@@ -432,12 +435,18 @@ class RolesApiTest extends TestCase
         $crewRole = $listed->firstWhere('name', 'Crew 05');
         $this->assertSame(9, $crewRole['user_count']);
         $this->assertSame(
-            ['Crew 01', 'Crew 02', 'Crew 03', 'Crew 04', 'Crew 05', 'Crew 06', 'Crew 07', 'Crew 08'],
+            ['Crew 01', 'Crew 02', 'Crew 03', 'Crew 04', 'Crew 05', 'Crew 06', 'Crew 07', 'Crew 08', 'Crew 09'],
             array_column($crewRole['people'], 'name'),
         );
         $this->assertSame($crew->id, $crewRole['people'][4]['id']);
+        // The count includes the deactivated holder, and so does the list.
+        $this->assertFalse($crewRole['people'][8]['is_active']);
+        $this->assertTrue($crewRole['people'][0]['is_active']);
+        $this->assertIsArray($crewRole['people'][0]['assigned']);
 
-        $this->assertSame([['id' => $alpha['admin']->id, 'name' => 'Alpha Admin']], $listed->firstWhere('is_administrator', true)['people']);
+        $admin = $listed->firstWhere('is_administrator', true)['people'];
+        $this->assertSame([$alpha['admin']->id], array_column($admin, 'id'));
+        $this->assertSame(['Alpha Admin'], array_column($admin, 'name'));
         $this->assertSame(['Zed'], array_column($listed->firstWhere('name', 'Zed')['people'], 'name'));
     }
 

@@ -10,6 +10,7 @@ import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/search_picker.dart';
 import '../../widgets/side_panel.dart';
+import '../../widgets/placeholder_text.dart';
 
 /// Customers › Memberships › Promotions (Jose, 2026-11-06, 2026-11-09).
 ///
@@ -72,7 +73,7 @@ class _MembershipsPromotionsState extends State<MembershipsPromotions> {
   final _unticked = <String>{};
   final _search = TextEditingController();
 
-  final _body = TextEditingController();
+  final _body = PlaceholderTextController(known: _promotionTokens);
   final _testTo = TextEditingController();
 
   /// The Leads tab the answers land in; empty keeps them in Promotions.
@@ -224,6 +225,7 @@ class _MembershipsPromotionsState extends State<MembershipsPromotions> {
       _optedOut = (data['opted_out'] as num?)?.toInt() ?? 0;
       _loaded = true;
       _unticked.clear();
+      _prunePicks();
       if (!_canPicture) {
         _picture = null;
         _picturePath = null;
@@ -384,6 +386,22 @@ class _MembershipsPromotionsState extends State<MembershipsPromotions> {
       ],
     ],
   );
+
+  /// After a reload, keep only the picks the new range still offers (audit
+  /// 11-27: a hidden picker's pick still filtered the list).
+  void _prunePicks() {
+    final jobs = [
+      for (final r in _rows)
+        for (final j in (r['jobs'] as List? ?? const [])) j as Map,
+    ];
+    _branches.retainAll(_rows.map((r) => '${r['franchise'] ?? ''}').toSet());
+    _types.retainAll(jobs.map((j) => '${j['type'] ?? ''}').toSet());
+    _services.retainAll(jobs.expand((j) => _strings(j['services'])).toSet());
+    _jobTags.retainAll(jobs.expand((j) => _strings(j['tags'])).toSet());
+    _customerTags.retainAll(
+      _rows.expand((r) => _strings(r['customer_tags'])).toSet(),
+    );
+  }
 
   Widget _filters(ThemeData theme) {
     final jobs = [
@@ -606,7 +624,10 @@ class _MembershipsPromotionsState extends State<MembershipsPromotions> {
         .trim()
         .replaceAll('{first_name}', '${first?['first_name'] ?? 'there'}')
         .replaceAll('{company}', '${first?['company'] ?? ''}');
-    return body.toUpperCase().contains('STOP') ? body : '$body\n\n$_footer';
+    // Same rule as SmsConsent::saysHowToStop (audit 11-27).
+    return RegExp(r'\b(reply|text|txt|send|respond)\b[^.\n]{0,20}\bstop\b', caseSensitive: false).hasMatch(body)
+        ? body
+        : '$body\n\n$_footer';
   }
 
   Future<void> _addPicture() async {
@@ -918,10 +939,12 @@ class _MembershipsPromotionsState extends State<MembershipsPromotions> {
             maxLines: 6,
             maxLength: 600,
             onChanged: (_) => _changed(() {}),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Message',
-              helperText:
-                  '{first_name} and {company} are filled in for each customer.',
+              helper: PlaceholderText(
+                '{first_name} and {company} are filled in for each customer.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ),
           Text(
@@ -1316,8 +1339,10 @@ class _PhoneMock extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 4),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(radius),
-                            child: Image.memory(
-                              Uint8List.fromList(picture!.bytes),
+                            child: Image(
+                              image: _pictureImages[picture!] ??= MemoryImage(
+                                Uint8List.fromList(picture!.bytes),
+                              ),
                               fit: BoxFit.cover,
                             ),
                           ),
@@ -1349,3 +1374,10 @@ class _PhoneMock extends StatelessWidget {
     );
   }
 }
+
+/// One decoded image per picked picture: a fresh byte copy on every rebuild
+/// re-decoded it on every keystroke (audit 11-27).
+final _pictureImages = Expando<MemoryImage>();
+
+/// What Promotions::send fills in.
+const _promotionTokens = ['{first_name}', '{company}'];

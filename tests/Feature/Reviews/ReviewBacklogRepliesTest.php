@@ -83,4 +83,32 @@ class ReviewBacklogRepliesTest extends TestCase
         $this->assertNotNull(Review::withoutGlobalScopes()->find($gone->id)->removed_at);
         $this->assertStringContainsString('unclaimed', (string) ReviewReply::withoutGlobalScopes()->where('review_id', $unclaimed->id)->value('failure_reason'));
     }
+
+    /** Health sweep 11-30: a re-verified listing has a new location id; remote_name 404s, the current location takes the reply. */
+    public function test_a_reply_to_a_moved_listing_goes_to_its_current_location(): void
+    {
+        config(['services.business_profile.client_id' => 'cid', 'services.business_profile.client_secret' => 'cs']);
+        $t = $this->provisionTenant('Alpha');
+        $review = $this->inTenant($t['org'], function () use ($t) {
+            $conn = \App\Models\SocialConnection::create(['organization_id' => $t['org']->id, 'scope_type' => 'organization',
+                'scope_id' => $t['org']->id, 'provider' => 'google_business_profile', 'remote_id' => 'accounts/1', 'display_name' => 'GBP']);
+            $conn->connect(['refresh_token' => 'rt']);
+            $conn->save();
+            $review = Review::create(['organization_id' => $t['org']->id, 'connection_id' => $conn->id, 'remote_name' => 'accounts/1/locations/730/reviews/K',
+                'location_name' => 'accounts/1/locations/784', 'reviewer_name' => 'Dana', 'rating' => 5, 'reviewed_at' => now()]);
+            $review->forceFill(['review_key' => 'K'])->save();
+
+            return $review;
+        });
+        \Illuminate\Support\Facades\Http::fake([
+            'oauth2.googleapis.com/*' => \Illuminate\Support\Facades\Http::response(['access_token' => 'at', 'expires_in' => 3600]),
+            '*/locations/730/reviews/K/reply' => \Illuminate\Support\Facades\Http::response(['error' => ['code' => 404]], 404),
+            '*/locations/784/reviews/K/reply' => \Illuminate\Support\Facades\Http::response(['comment' => 'ok']),
+        ]);
+
+        $this->inTenant($t['org'], fn () => app(BusinessProfileReviews::class)->publish(
+            new ReviewReply(['organization_id' => $t['org']->id, 'review_id' => $review->id, 'body' => 'Thanks!'])));
+
+        \Illuminate\Support\Facades\Http::assertSent(fn ($r) => str_ends_with($r->url(), '/locations/784/reviews/K/reply'));
+    }
 }

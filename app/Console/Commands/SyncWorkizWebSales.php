@@ -89,11 +89,10 @@ class SyncWorkizWebSales extends Command
             ], $rows));
 
             // Each sale onto the EzBizi job its Workiz job became (the mirror keys a job by its UUID).
-            DB::table('workiz_records as r')
+            \App\Support\Workiz\WorkizRecords::linkJobs(DB::table('workiz_records as r')
                 ->join('workiz_jobs as j', fn ($join) => $join->on('j.franchise_id', '=', 'r.franchise_id')
                     ->whereRaw("j.remote_id = JSON_UNQUOTE(JSON_EXTRACT(r.payload, '$.job_uuid'))"))
-                ->where('r.franchise_id', $franchise->getKey())->where('r.type', self::TYPE)->whereNull('r.job_id')->whereNotNull('j.job_id')
-                ->update(['r.job_id' => DB::raw('`j`.`job_id`')]);
+                ->where('r.franchise_id', $franchise->getKey())->where('r.type', self::TYPE)->whereNull('r.job_id')->whereNotNull('j.job_id'));
         }
 
         return $count;

@@ -46,38 +46,55 @@ class PerformancePeople
      */
     public function report(CarbonImmutable $start, CarbonImmutable $end, ?string $connection = null, ?array $branches = null): array
     {
+        return $this->read[serialize([app(TenantContext::class)->id(), auth()->id(), $start->toIso8601String(), $end->toIso8601String(), $connection, $branches])] ??= $this->reconciled($start, $end, $connection, $branches);
+    }
+
+    /**
+     * The calls left out as training (CallReconciliation::withoutTraining), for
+     * Scoring's scored calls, which are read from the transcripts, not from here.
+     *
+     * @return list<string> call ids
+     */
+    public function trainingCalls(CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        return $this->report($start, $end)['training_calls'] ?? [];
+    }
+
+    /** @var array<string, array{people: list<array<string, mixed>>, calls: list<array<string, mixed>>, training_calls?: list<string>}> */
+    private array $read = [];
+
+    /**
+     * The reconciliation as Performance shows it, with when Workiz was last read
+     * (workiz_synced_at) and the days the phones could not be read (calls_unread).
+     *
+     * @param  list<string>|null  $branches
+     */
+    private function reconciled(CarbonImmutable $start, CarbonImmutable $end, ?string $connection, ?array $branches): array
+    {
         $this->calls->only($connection);
         try {
-            return $this->read[serialize([app(TenantContext::class)->id(), auth()->id(), $start->toIso8601String(), $end->toIso8601String(), $connection, $branches])] ??= $this->reconciled($start, $end, $branches);
+            if (! $this->calls->configured()) {
+                return ['people' => [], 'calls' => [], 'training_calls' => [], 'calls_unread' => [], 'workiz_synced_at' => null];
+            }
         } finally {
             $this->calls->only(null);
         }
-    }
-
-    /** @var array<string, array{people: list<array<string, mixed>>, calls: list<array<string, mixed>>}> */
-    private array $read = [];
-
-    /** @param  list<string>|null  $branches */
-    private function reconciled(CarbonImmutable $start, CarbonImmutable $end, ?array $branches): array
-    {
-        if (! $this->calls->configured()) {
-            return ['people' => [], 'calls' => []];
-        }
 
         // Jobs created as every report counts them, less the tags left out (2026-11-10).
-        $jobs = $this->workiz->allAccounts() !== []
-            ? ReportJobs::created(collect($this->workiz->storedAll($start->subDays(ReportView::lookbackDays())->toDateString(), $branches)['jobs']))->all()
-            : [];
+        $stored = $this->workiz->allAccounts() !== []
+            ? $this->workiz->storedAll($start->subDays(ReportView::lookbackDays())->toDateString(), $branches)
+            : ['jobs' => [], 'synced_at' => null];
+        [$calls, $unread] = $this->calls->inView($start, $end, true, $connection);
 
         $report = $this->reconcile->forRange(
-            $this->calls->forPeriod($start, $end, outbound: true),
-            $jobs,
+            $calls,
+            ReportJobs::created(collect($stored['jobs']))->all(),
             $start->toDateString(),
             $end->toDateString(),
             CallReportConversion::query()->whereBetween('call_started_at', [$start->utc(), $end->utc()])->pluck('call_id')->all(),
             CallReportDispatcherTag::query()->pluck('tag', 'person')->all(),
         );
 
-        return ['people' => $report['people'], 'calls' => $report['calls']];
+        return $report + ['calls_unread' => $unread, 'workiz_synced_at' => $stored['synced_at']];
     }
 }

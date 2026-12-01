@@ -221,10 +221,7 @@ Future<void> _pumpScreen(
     ),
   );
   await tester.pumpAndSettle();
-
-  // General opens first now; these tests are about the register.
-  await tester.tap(find.text('Vehicles'));
-  await tester.pumpAndSettle();
+  // Vehicles is the first pill since design 218 (Fleet's General retired).
 }
 
 MockClientHandler _handler({

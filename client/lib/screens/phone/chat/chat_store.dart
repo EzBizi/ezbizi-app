@@ -11,7 +11,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../../core/api_client.dart';
+import '../../../core/push_registration.dart';
 import '../../../widgets/side_panel.dart';
+import 'chat_alerts.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -78,7 +80,12 @@ class ChatStore extends ChangeNotifier with WidgetsBindingObserver {
     if (_pulsing || _disposed) return;
     _pulsing = true;
     try {
-      final r = await api.get('/chat/pulse');
+      final viewing = ChatAlerts.viewing;
+      final device = PushRegistration.token;
+      final r = await api.get('/chat/pulse', {
+        if (viewing != null && device != null) 'viewing': viewing,
+        if (viewing != null && device != null) 'device': device,
+      });
       if (_disposed || !r.ok || r.data is! Map) return;
       final data = r.data as Map;
       final rev = (data['rev'] ?? '').toString();
@@ -94,9 +101,10 @@ class ChatStore extends ChangeNotifier with WidgetsBindingObserver {
       final typingChanged = nextTyping.toString() != typing.toString();
       typing = nextTyping;
       if (rev != _rev) {
-        _rev = rev;
         tick++;
-        await load();
+        // The rev is spent only once the list really reloaded; a failed read
+        // tries again on the next beat instead of leaving the list stale.
+        if (await load()) _rev = rev;
       } else if (typingChanged) {
         notifyListeners();
       }
@@ -105,9 +113,9 @@ class ChatStore extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> load() async {
+  Future<bool> load() async {
     final r = await api.get('/chat/chats');
-    if (_disposed) return;
+    if (_disposed) return false;
     loaded = true;
     if (r.ok && r.data is List) {
       chats = [
@@ -119,6 +127,13 @@ class ChatStore extends ChangeNotifier with WidgetsBindingObserver {
       error = r.reason;
     }
     notifyListeners();
+    return r.ok;
+  }
+
+  /// "Mark all read": one request; the list reloads with the counts cleared.
+  Future<void> readAll() async {
+    final r = await api.post('/chat/read-all', {});
+    if (r.ok && !_disposed) await load();
   }
 
   Future<void> loadContacts() async {

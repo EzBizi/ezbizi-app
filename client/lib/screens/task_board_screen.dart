@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import '../widgets/cell_tap.dart';
 import '../widgets/lazy_menu_anchor.dart';
 import '../widgets/people_search_list.dart';
@@ -27,6 +28,7 @@ import '../widgets/async_body.dart';
 import '../widgets/colour_field.dart';
 import '../widgets/search_picker.dart';
 import '../widgets/side_panel.dart';
+import '../widgets/tab_help.dart';
 import '../widgets/status_pill.dart';
 import 'task_board_activity.dart';
 import 'task_board_automate.dart';
@@ -36,6 +38,7 @@ import 'task_board_columns.dart';
 import 'task_board_files.dart';
 import 'task_board_gallery.dart';
 import 'task_board_live.dart';
+import 'task_board_settings.dart';
 import '../widgets/list_filters.dart';
 import '../widgets/list_toolbar.dart';
 import '../widgets/formatted_notes.dart';
@@ -70,6 +73,18 @@ class TaskBoardScreen extends StatefulWidget {
 
   /// Under this the table's fixed columns leave the task's name no room.
   static const double tableAbove = 760;
+
+  /// Below this a phone: Monday's dense table with the name pinned (row 70).
+  static const double phoneTableBelow = 600;
+
+  /// A phone, upright or on its side (Mobile review 11-30: sideways, 923
+  /// wide, drew the desktop layout): narrow, or a touch device whose short
+  /// side is a phone's.
+  static bool phone(BuildContext context, double width) =>
+      width < phoneTableBelow ||
+      (MediaQuery.sizeOf(context).shortestSide < phoneTableBelow &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS));
 
   @override
   State<TaskBoardScreen> createState() => _TaskBoardScreenState();
@@ -324,8 +339,13 @@ Object? _ownerId(_Json task) {
 String _dayLabel(DateTime? day, DisplayFormats formats) {
   if (day == null) return '';
   final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  return switch (day.difference(today).inDays) {
+  // Calendar days in UTC: a DST day is 23 or 25 hours (audit 11-27).
+  final today = DateTime.utc(now.year, now.month, now.day);
+  return switch (DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+  ).difference(today).inDays) {
     0 => 'Today',
     1 => 'Tomorrow',
     -1 => 'Yesterday',
@@ -494,6 +514,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   @override
   void dispose() {
     _live?.cancel();
+    for (final t in _soon) {
+      t.cancel();
+    }
     WidgetsBinding.instance.removeObserver(this);
     DeepLinks.pending.removeListener(_takeLink);
     _rangeFocus.dispose();
@@ -557,7 +580,23 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     final at = _boards.indexWhere((b) => b['id'] == boardId);
     if (at >= 0 && _board?['id'] != boardId) await _open(at);
     // A mention or reply's bell opens the thread at that update (Jennine 11-24).
-    if (mounted) _openTaskById(link.id, update: link.update);
+    if (!mounted || _openTaskById(link.id, update: link.update)) return;
+    // Beyond the loaded page (audit 11-27): open the panel from the fetched task.
+    final data = res.body['data'];
+    if (data is Map) {
+      await _openTask(
+        Map<String, dynamic>.from(data),
+        updatesOnly: link.update != null,
+        focusUpdate: link.update,
+      );
+    }
+  }
+
+  /// Opens a task wherever it is: this board's list, else fetched by its link.
+  Future<void> _openAnywhere(String id) async {
+    if (_openTaskById(id)) return;
+    DeepLinks.open(DeepLink(module: 'tasks', type: 'task', id: id));
+    await _takeLink();
   }
 
   /// Where the last board opened is kept: per person, per place in view.
@@ -595,7 +634,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
 
   Future<void> _open(int index) async {
     final id = _boards[index]['id'];
-    if (id is String) store.writeItem(_lastKey, id, persist: true);
+    if (id is String) {
+      store.writeItem(_lastKey, id, persist: true);
+      // The phone home's "Recently visited" (row 70); a phone is where it shows.
+      if (mounted &&
+          TaskBoardScreen.phone(context, MediaQuery.sizeOf(context).width)) {
+        _visited(id);
+      }
+    }
     setState(() {
       _selected = index;
       _error = null;
@@ -879,11 +925,26 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
 
   /// Drag and drop: [id] lands in [groupId] at [position] (null = the end).
   /// A picked row carries every picked row with it, in board order.
-  Future<void> _moveTo(String id, Object? groupId, int? position) async {
-    if (groupId == null) return;
-    final ids = _picked.contains(id) && _picked.length > 1
+  /// True when every row moved.
+  Future<bool> _moveTo(String id, Object? groupId, int? position) async {
+    if (groupId == null) return false;
+    final all = _picked.contains(id) && _picked.length > 1
         ? _inBoardOrder(_picked)
         : [id];
+    // A rolled-up row lives on its branch's board; this board's group id would
+    // move it here (audit 11-27). It is reordered on its own board.
+    final ids = [
+      for (final one in all)
+        if (_tasks
+                .where((t) => t['id'] == one)
+                .firstOrNull?['rolled_up_from'] ==
+            null)
+          one,
+    ];
+    if (ids.length < all.length) {
+      _say('A row from a branch board moves on its own board');
+      if (ids.isEmpty) return false;
+    }
     String? failed;
     for (final (n, one) in ids.indexed) {
       final res = await widget.api.patch('/tasks/$one/move', {
@@ -892,10 +953,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       });
       if (!res.ok) failed ??= res.reason;
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     if (ids.length > 1) setState(_picked.clear);
     if (failed != null) _say(failed);
     await _load();
+    return failed == null && ids.length == all.length;
   }
 
   /// A task dropped on another board in the tree: the end of its first
@@ -909,8 +971,10 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (!res.ok) return _say(res.reason);
     final groups = ((res.body['data'] as Map?)?['groups'] as List?) ?? const [];
     if (groups.isEmpty) return _say('That board has no group to put it in.');
-    await _moveTo(id, (groups.first as Map)['id'], null);
-    if (mounted) _say('Moved to ${_boards[index]['name'] ?? 'that board'}');
+    // "Moved" only when it did (audit 11-27); a failure already said why.
+    if (await _moveTo(id, (groups.first as Map)['id'], null) && mounted) {
+      _say('Moved to ${_boards[index]['name'] ?? 'that board'}');
+    }
   }
 
   /// [ids] in the order the board lists them, group by group.
@@ -981,10 +1045,16 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         key: const Key('task-undo'),
         label: 'Undo',
         onPressed: () async {
+          // Failures are said, not swallowed (audit 11-27).
+          var failed = 0;
           for (final id in gone) {
-            await widget.api.post('/tasks/$id/restore', const {});
+            if (!(await widget.api.post('/tasks/$id/restore', const {})).ok) {
+              failed++;
+            }
           }
-          if (mounted) await _load();
+          if (!mounted) return;
+          if (failed > 0) _say('$failed could not be restored');
+          await _load();
         },
       ),
     );
@@ -1025,11 +1095,13 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         _say('Archived; restore it from the board menu › Archived items');
         await _load();
       case 'top':
-        await widget.api.patch('/tasks/$id/move', {
+        final moved = await widget.api.patch('/tasks/$id/move', {
           'group_id': t['group_id'],
           'position': 0,
         });
-        if (mounted) await _load();
+        if (!mounted) return;
+        if (!moved.ok) _say(moved.reason);
+        await _load();
       case 'sensitive':
         await _toggleSensitive(t);
     }
@@ -1246,7 +1318,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         if (mounted) _say('Name copied');
       case 'copy-link':
         await Clipboard.setData(
-          ClipboardData(text: '${Uri.base.origin}/tasks/$id'),
+          ClipboardData(text: '${_appOrigin()}/tasks/$id'),
         );
         if (mounted) _say('Link copied');
       case 'below':
@@ -1352,11 +1424,17 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         if (values == null) return;
         extra = {'values': values};
       case 'duplicate':
+        var failed = 0;
         for (final id in ids) {
-          await widget.api.post('/tasks/$id/copy', const {});
+          if (!(await widget.api.post('/tasks/$id/copy', const {})).ok) {
+            failed++;
+          }
         }
         if (!mounted) return;
         setState(_picked.clear);
+        if (failed > 0) {
+          _say('$failed of ${ids.length} could not be duplicated');
+        }
         return _load();
       case 'move':
       case 'copy':
@@ -1640,7 +1718,41 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       ColourField.parse(group['colour'] as String? ?? '') ??
       Theme.of(context).colorScheme.outline;
 
-  void _replace(_Json task) => setState(() {
+  /// Row 76 (Adeline 11-30): a write here often sets off a rule (Done moves
+  /// the item to the Done group). Look again shortly after, not at the next
+  /// 10-second tick.
+  void _soonAfterWrite() {
+    for (final t in _soon) {
+      t.cancel();
+    }
+    _soon = [
+      for (final s in const [3, 8])
+        Timer(Duration(seconds: s), () {
+          if (mounted) _catchUp();
+        }),
+    ];
+  }
+
+  List<Timer> _soon = const [];
+
+  /// The toolbar's Refresh (row 76): the board read again, where it is.
+  bool _refreshing = false;
+  Future<void> _refresh() async {
+    if (_refreshing || _board == null) return;
+    setState(() => _refreshing = true);
+    try {
+      await _open(_selected);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  void _replace(_Json task) {
+    _soonAfterWrite();
+    _replaceRow(task);
+  }
+
+  void _replaceRow(_Json task) => setState(() {
     final tasks = _tasks.toList();
     final at = tasks.indexWhere((t) => t['id'] == task['id']);
     // A write's reply does not say the row is rolled up; the old row does.
@@ -2532,7 +2644,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       final on = picked.contains(id);
       if (on == shown.contains(id)) continue;
       if (id.startsWith('b:')) {
-        why ??= await _setBuiltin(id.substring(2), {'visible': on});
+        // Every change is tried; `??=` skipped the rest after one failure (audit 11-27).
+        final failed = await _setBuiltin(id.substring(2), {'visible': on});
+        why ??= failed;
       } else {
         own = true;
         final r = await widget.api.patch(
@@ -2771,6 +2885,15 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     _boards = (res.body['data'] as List).cast<_Json>();
     final at = _boards.indexWhere((b) => b['id'] == id);
     await _open(at < 0 ? 0 : at);
+  }
+
+  /// Board settings… (rows 62/69): height, frozen, Kanban, colour rules.
+  Future<void> _editSettings() async {
+    final saved = await showSidePanel<bool>(
+      context,
+      builder: (_) => BoardSettingsPanel(api: widget.api, board: _board!),
+    );
+    if (saved == true && mounted) await _load();
   }
 
   Future<void> _editStatuses() async {
@@ -3073,6 +3196,10 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     return LayoutBuilder(
       builder: (context, constraints) {
         final cards = constraints.maxWidth < TaskBoardScreen.tableAbove;
+        // Row 70 (Jose 11-27, "identical as Monday"): a phone gets Monday's
+        // dense table, the name pinned and the columns sliding under it.
+        _phoneTable = TaskBoardScreen.phone(context, constraints.maxWidth);
+        _phoneWidth = constraints.maxWidth;
 
         // One page colour behind the picker, toolbar and table: the canvas
         // on the table alone left a band above it (Jose 11-24).
@@ -3084,7 +3211,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_boards.isNotEmpty) _picker(context, phone: cards),
+              if (_boards.isNotEmpty && !_phoneTable)
+                _picker(context, phone: cards),
               Expanded(
                 child: AsyncBody(
                   loading: _loading,
@@ -3098,7 +3226,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                             _toolbar(context, phone: cards),
                             // UI pass 11-16: on the toolbar line a phone's search
                             // was 110 wide and read "Se…". Its own line instead.
-                            if (MediaQuery.sizeOf(context).width < 600)
+                            if (MediaQuery.sizeOf(context).width < 600 &&
+                                (!_phoneTable || _phoneSearch))
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   16,
@@ -3109,7 +3238,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                                 child: _search(),
                               ),
                             Expanded(
-                              child: switch (_view) {
+                              child: _withPhonePill(context, switch (_view) {
                                 'kanban' => _kanbanView(context, narrow: cards),
                                 'calendar' => _calendarView(phone: cards),
                                 'timeline' => _timelineView(phone: cards),
@@ -3120,8 +3249,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                                   formats: _formats,
                                   onOpenTask: _openTaskById,
                                 ),
-                                _ => _tableView(context, cards: cards),
-                              },
+                                _ => _tableView(
+                                  context,
+                                  cards: cards && !_phoneTable,
+                                ),
+                              }),
                             ),
                           ],
                         ),
@@ -3177,26 +3309,220 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   );
 
   /// The phone's boards tree in place of the board, with its own way back.
-  Widget _choosingPane(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
-        child: Row(
-          children: [
-            IconButton(
-              key: const Key('tasks-boards-back'),
-              tooltip: 'Back to the board',
-              icon: const Icon(Icons.arrow_back),
-              onPressed: () => setState(() => _choosing = false),
+  static const _recentKey = 'task_board.recent';
+
+  /// [{id, at}] newest first, at most 8: the boards this person opened.
+  List<Map<String, dynamic>> get _recent => [
+    for (final r
+        in (widget.session.me?.preferences[_recentKey] as List?) ?? const [])
+      if (r is Map && r['id'] is String) Map<String, dynamic>.from(r),
+  ];
+
+  void _visited(String id) {
+    final next = [
+      {'id': id, 'at': DateTime.now().toUtc().toIso8601String()},
+      for (final r in _recent)
+        if (r['id'] != id) r,
+    ].take(8).toList();
+    widget.session.setPreference(_recentKey, next);
+  }
+
+  List<String> get _favoriteIds => [
+    for (final f
+        in (widget.session.me?.preferences['task_board.favorites'] as List?) ??
+            const [])
+      '$f',
+  ];
+
+  void _toggleFavorite(String id) {
+    final now = _favoriteIds;
+    now.contains(id) ? now.remove(id) : now.add(id);
+    widget.session.setPreference('task_board.favorites', now);
+    setState(() {});
+  }
+
+  static String _ago(String? iso) {
+    final at = iso == null ? null : DateTime.tryParse(iso);
+    if (at == null) return '';
+    final d = DateTime.now().toUtc().difference(at.toUtc());
+    if (d.inMinutes < 1) return 'just now';
+    if (d.inHours < 1) return '${d.inMinutes} min ago';
+    if (d.inDays < 1) return '${d.inHours} h ago';
+    return '${d.inDays} d ago';
+  }
+
+  String _boardTitle(_Json b) =>
+      b['kind'] == 'user' &&
+          b['section'] != 'shared' &&
+          b['section'] != 'everyone'
+      ? 'My board'
+      : '${b['name'] ?? 'Board'}';
+
+  /// Row 70: the Task Board's phone landing, Monday's Home: a greeting,
+  /// favorites as cards, recently visited, then every board (workspaces).
+  Widget _phoneHome(BuildContext context) {
+    final theme = Theme.of(context);
+    final byId = {for (final (i, b) in _boards.indexed) '${b['id']}': (i, b)};
+    final favs = [for (final id in _favoriteIds) ?byId[id]];
+    final recent = [
+      for (final r in _recent)
+        if (byId[r['id']] case final hit?) (hit.$1, hit.$2, '${r['at']}'),
+    ].take(4).toList();
+    final hour = DateTime.now().hour;
+    final first = (widget.session.me?.name ?? '').split(' ').first;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    void go(int i) {
+      setState(() => _choosing = false);
+      _open(i);
+    }
+
+    return Column(
+      key: const Key('tasks-phone-home'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(
+            '${hour < 12
+                ? 'Good morning'
+                : hour < 18
+                ? 'Good afternoon'
+                : 'Good evening'}${first.isEmpty ? '' : ', $first'}',
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
-            Text('Boards', style: Theme.of(context).textTheme.titleMedium),
-          ],
+          ),
         ),
-      ),
-      Expanded(child: _tree(docked: false)),
-    ],
-  );
+        if (favs.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+            child: Text('My favorites', style: theme.textTheme.titleSmall),
+          ),
+          SizedBox(
+            height: 84,
+            child: ListView(
+              key: const Key('tasks-home-favorites'),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: [
+                for (final (i, b) in favs)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: SizedBox(
+                      width: 150,
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        child: InkWell(
+                          key: ValueKey('tasks-home-fav-${b['id']}'),
+                          onTap: () => go(i),
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.table_chart_outlined,
+                                  size: 18,
+                                ),
+                                const Spacer(),
+                                Text(
+                                  _boardTitle(b),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (recent.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+            child: Text('Recently visited', style: theme.textTheme.titleSmall),
+          ),
+          for (final (i, b, at) in recent)
+            ListTile(
+              key: ValueKey('tasks-home-recent-${b['id']}'),
+              dense: true,
+              leading: const Icon(Icons.table_chart_outlined),
+              title: Text(
+                _boardTitle(b),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text('Visited ${_ago(at)}', style: muted),
+              trailing: IconButton(
+                key: ValueKey('tasks-home-star-${b['id']}'),
+                tooltip: 'Favorite',
+                icon: Icon(
+                  _favoriteIds.contains('${b['id']}')
+                      ? Icons.star
+                      : Icons.star_border,
+                  color: _favoriteIds.contains('${b['id']}')
+                      ? EzBiziTheme.boardPalette[3]
+                      : null,
+                ),
+                onPressed: () => _toggleFavorite('${b['id']}'),
+              ),
+              onTap: () => go(i),
+            ),
+        ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+          child: Text('Workspaces', style: theme.textTheme.titleSmall),
+        ),
+        Expanded(child: _tree(docked: false)),
+      ],
+    );
+  }
+
+  Widget _choosingPane(BuildContext context) => _phoneTable
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: IconButton(
+                key: const Key('tasks-boards-back'),
+                tooltip: 'Back to the board',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() => _choosing = false),
+              ),
+            ),
+            Expanded(child: _phoneHome(context)),
+          ],
+        )
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: const Key('tasks-boards-back'),
+                    tooltip: 'Back to the board',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => setState(() => _choosing = false),
+                  ),
+                  Text(
+                    'Boards',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+            Expanded(child: _tree(docked: false)),
+          ],
+        );
 
   /// [My Board] [<Company> Board] (Jose, 2026-10-26), lit when theirs is
   /// open. Every other board is in the tree; on a phone the board's title ▾
@@ -3212,7 +3538,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
           )
         : Text(text);
-    final buttons = quick.isEmpty
+    final buttons = quick.isEmpty || _phoneTable
         ? null
         : SegmentedButton<int>(
             key: const Key('tasks-quick-boards'),
@@ -3329,9 +3655,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     required double pickerWidth,
     bool phone = false,
   }) {
-    if (!segments && !phone) {
+    if (!segments && (!phone || _phoneTable)) {
       // A narrow desktop: one button and a menu, not a side panel for five
-      // choices (hands-on QA 11-16).
+      // choices (hands-on QA 11-16). A phone: the icon alone (row 71).
       final (_, label, icon) = _viewChoices.firstWhere(
         (c) => c.$1 == _view,
         orElse: () => _viewChoices.first,
@@ -3352,18 +3678,25 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
               child: Text(name),
             ),
         ],
-        builder: (context, menu, _) => OutlinedButton.icon(
-          key: const Key('tasks-view-picker'),
-          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-          icon: Icon(icon, size: 18),
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label),
-              const Icon(Icons.arrow_drop_down, size: 20),
-            ],
-          ),
-        ),
+        builder: (context, menu, _) => _phoneTable
+            ? IconButton(
+                key: const Key('tasks-view-picker'),
+                tooltip: 'View: $label',
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                icon: Icon(icon),
+              )
+            : OutlinedButton.icon(
+                key: const Key('tasks-view-picker'),
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                icon: Icon(icon, size: 18),
+                label: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(label),
+                    const Icon(Icons.arrow_drop_down, size: 20),
+                  ],
+                ),
+              ),
       );
     }
     if (!segments) {
@@ -3472,6 +3805,15 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           count: 0,
           onTap: _quickFilters,
         ),
+      // Row 76 (Jose 11-30): a Refresh as well as the live board.
+      if (_board != null)
+        (
+          key: 'refresh',
+          icon: _refreshing ? Icons.hourglass_top : Icons.refresh,
+          label: 'Refresh',
+          count: 0,
+          onTap: () => unawaited(_refresh()),
+        ),
     ];
     MenuItemButton actionItem(ListToolbarAction a) => MenuItemButton(
       key: ValueKey('tasks-more-${a.key}'),
@@ -3507,6 +3849,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         // Chevel 11-24: the search is first, so it is the last thing a
         // narrow line gives up; narrower there rather than gone.
         final line = <(Widget, List<Widget>)>[
+          if (_phoneTable && _boards.isNotEmpty)
+            (_phoneBoardTitle(context), const []),
           if (searchOnLine)
             (
               box.maxWidth < 900
@@ -3586,7 +3930,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                       padding: const EdgeInsets.only(right: 4),
                       child: invite,
                     ),
-                  if (folded.isNotEmpty || board.isNotEmpty)
+                  if (_phoneTable && (folded.isNotEmpty || board.isNotEmpty))
+                    IconButton(
+                      key: const Key('board-menu'),
+                      tooltip: 'More',
+                      icon: const Icon(Icons.more_horiz),
+                      onPressed: () => _moreSheet([...folded, ...board]),
+                    )
+                  else if (folded.isNotEmpty || board.isNotEmpty)
                     MenuAnchor(
                       menuChildren: [
                         ...folded,
@@ -3610,6 +3961,73 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       },
     );
   }
+
+  /// Row 71: the board title ▾ on a phone's one toolbar line; it opens the
+  /// Task Board home (favorites, recent, every board).
+  Widget _phoneBoardTitle(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: _phoneWidth * 0.5),
+    child: TextButton.icon(
+      key: const ValueKey('tasks-boards'),
+      iconAlignment: IconAlignment.end,
+      icon: const Icon(Icons.arrow_drop_down),
+      onPressed: () => setState(() => _choosing = true),
+      label: Text(
+        _boardTitle(_boards[_selected]),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+
+  /// Row 71: the ⋯ as a bottom sheet on a phone. A tap on an item closes it
+  /// after the item runs; a submenu (Group by) opens in place.
+  Future<void> _moreSheet(List<Widget> items) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheet) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(sheet).height * 0.7,
+      ),
+      child: ListView(
+        key: const Key('board-menu-sheet'),
+        shrinkWrap: true,
+        children: [
+          // Help and the how-to video, off the phone's header (row 71).
+          TabHelpItems(
+            module: 'tasks',
+            // The server's name for the tab, never a literal.
+            label:
+                widget.session.me?.modules
+                    ?.where((m) => m.key == 'tasks')
+                    .firstOrNull
+                    ?.label ??
+                '',
+            api: widget.api,
+            session: widget.session,
+            onPicked: () => Navigator.of(sheet).pop(),
+          ),
+          for (final w in items)
+            if (w is MenuItemButton)
+              Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerUp: (_) => Future.microtask(() {
+                  if (sheet.mounted && Navigator.of(sheet).canPop()) {
+                    Navigator.of(sheet).pop();
+                  }
+                }),
+                child: w,
+              )
+            else
+              w,
+        ],
+      ),
+    ),
+  );
 
   /// "Group by" as a submenu of the ⋯.
   Widget _groupByItem() {
@@ -3672,7 +4090,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   }
 
   /// Import: tasks pasted one per line (a spreadsheet's first column comes
-  /// across the same way), each added to the board's first group.
+  /// across the same way), each added to Open Tasks.
   Future<void> _import(Object? groupId) async {
     final box = TextEditingController();
     final lines = await showSidePanel<List<String>>(
@@ -3689,7 +4107,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             onPressed: () => Navigator.of(panel).pop(
               box.text
                   .split('\n')
-                  .map((l) => l.split('\t').first.split(',').first.trim())
+                  // Tabs only: a title keeps its commas (audit 11-27).
+                  .map((l) => l.split('\t').first.trim())
                   .where((t) => t.isNotEmpty)
                   .toList(),
             ),
@@ -3701,7 +4120,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           children: [
             const Text(
               'Paste one task per line, or copy a column from a spreadsheet. '
-              'Each line becomes a task in the first group.',
+              'Each line becomes a task in Open Tasks.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -3743,15 +4162,16 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   /// Monday's "New task" split button: the task opens its add box in the
   /// first group; the arrow offers a new group (Jose 11-13).
   Widget _newTaskButton({bool compact = false}) {
-    final first = _groups(_board!).where((g) => g['id'] != null).firstOrNull;
+    final first = _openTasksGroup;
     if (compact) {
       // A phone's line: the + alone; New group and Import stay on the
       // board's "Add group" and the desktop.
-      return IconButton.filled(
+      return IconButton.filledTonal(
         key: const Key('tasks-new-task'),
+        visualDensity: VisualDensity.compact,
         tooltip: 'New task',
         onPressed: first == null
-            ? null
+            ? () => _newTaskOpen(null)
             : _view != 'table'
             ? () => _newTaskOpen(first['id'])
             : () => setState(() {
@@ -3773,7 +4193,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             ),
           ),
           onPressed: first == null
-              ? null
+              ? () => _newTaskOpen(null)
               : _view != 'table'
               // No add line outside Table: the task is made and opens to be
               // named (hands-on QA 11-16: New task vanished off Table).
@@ -3798,13 +4218,12 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
               }),
               child: const Text('New group'),
             ),
-            if (first != null)
-              MenuItemButton(
-                key: const Key('tasks-import'),
-                leadingIcon: const Icon(Icons.upload_file_outlined, size: 18),
-                onPressed: () => _import(first['id']),
-                child: const Text('Import'),
-              ),
+            MenuItemButton(
+              key: const Key('tasks-import'),
+              leadingIcon: const Icon(Icons.upload_file_outlined, size: 18),
+              onPressed: () => _import(first?['id']),
+              child: const Text('Import'),
+            ),
           ],
           builder: (context, menu, _) => FilledButton(
             key: const Key('tasks-new-more'),
@@ -3969,7 +4388,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             people: _people,
             onOpenTask: (id) {
               Navigator.of(context).maybePop();
-              _openTaskById(id);
+              _openAnywhere(id);
             },
           ),
         ),
@@ -3986,9 +4405,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             formats: _formats,
             onOpenTask: (id) async {
               Navigator.of(context).maybePop();
-              if (_openTaskById(id)) return;
-              DeepLinks.open(DeepLink(module: 'tasks', type: 'task', id: id));
-              await _takeLink();
+              await _openAnywhere(id);
             },
           ),
         ),
@@ -4005,9 +4422,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             formats: _formats,
             onOpenTask: (id) async {
               Navigator.of(context).maybePop();
-              if (_openTaskById(id)) return;
-              DeepLinks.open(DeepLink(module: 'tasks', type: 'task', id: id));
-              await _takeLink();
+              await _openAnywhere(id);
             },
           ),
         ),
@@ -4054,6 +4469,13 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           leadingIcon: const Icon(Icons.label_outline, size: 18),
           onPressed: _editStatuses,
           child: const Text('Statuses…'),
+        ),
+      if (_canEdit)
+        MenuItemButton(
+          key: const Key('tasks-board-settings'),
+          leadingIcon: const Icon(Icons.tune, size: 18),
+          onPressed: _editSettings,
+          child: const Text('Board settings…'),
         ),
       // Assignee mode (Jose, 2026-11-09, monday's NW board).
       if (manage)
@@ -4190,13 +4612,26 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     child: Text(_inviteLabel),
   );
 
+  /// Where the toolbar's New task and Import put a task (Jose, ruled three
+  /// times: never the board's first group, which on a Monday board is
+  /// "Company Info"; 11-30, Ryan's job landed there): the "Open Tasks" group.
+  /// A board without one gets it made by the server, at the end, on the
+  /// first task: the toolbar then makes the task and opens it.
+  _Json? get _openTasksGroup => _groups(_board!)
+      .where(
+        (g) =>
+            g['id'] != null &&
+            '${g['name'] ?? ''}'.trim().toLowerCase() == 'open tasks',
+      )
+      .firstOrNull;
+
   /// New task in the ⋯, when the line has no room for the button.
   Widget _newTaskItem() {
-    final first = _groups(_board!).where((g) => g['id'] != null).firstOrNull;
+    final first = _openTasksGroup;
     return MenuItemButton(
       key: const Key('tasks-more-new-task'),
       leadingIcon: const Icon(Icons.add, size: 18),
-      onPressed: first == null ? null : () => _newTaskOpen(first['id']),
+      onPressed: () => _newTaskOpen(first?['id']),
       child: const Text('New task'),
     );
   }
@@ -4308,7 +4743,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             16,
             10,
             16,
-            _picked.isNotEmpty && !cards ? 96 : 24,
+            _picked.isNotEmpty && !cards ? 96 : (_phoneTable ? 120 : 24),
           ),
           sliver: SliverMainAxisGroup(
             slivers: [
@@ -4448,11 +4883,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                                 '${group['name']}',
                                 key: ValueKey('task-group-title-$fold'),
                                 // A phone wraps a long name to two lines (phone 6).
-                                maxLines: cards ? 2 : 1,
+                                maxLines: cards || _phoneTable ? 2 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   color: ink,
-                                  fontSize: cards ? 18 : 20,
+                                  fontSize: cards || _phoneTable ? 18 : 20,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -4781,7 +5216,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       : _builtinDefaults.keys.toList().indexOf(key);
 
   /// A column's width: being dragged, saved by this person, or the default.
-  double _w(String key) =>
+  double _w(String key) => key == 'task' && _phoneTable
+      ? (_phoneWidth * 0.56).clamp(170.0, 260.0)
+      : _wSaved(key);
+
+  double _wSaved(String key) =>
       _dragWidths[key] ??
       _savedWidths()[_widthSlot(key)] ??
       _baseWidths[key] ??
@@ -5040,6 +5479,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         height: 30,
         child: PinnedRow(
           sideways: _sideways,
+          pinned: _pinnedCount,
           stretch: false,
           edge: theme.dividerColor,
           children: [
@@ -5116,6 +5556,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         height: 28,
         child: PinnedRow(
           sideways: _sideways,
+          pinned: _pinnedCount,
           edge: theme.dividerColor,
           children: [
             const SizedBox(width: 6),
@@ -5195,6 +5636,97 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     );
   }
 
+  /// Set by [_screen] each layout: a phone shows Monday's dense table (row 70).
+  bool _phoneTable = false;
+
+  /// The phone pill's search: the search line shows while this is on.
+  bool _phoneSearch = false;
+
+  /// Monday's floating bottom pill on a phone (row 70): search, quick
+  /// filters and the board's own filter/sort/hide, one tap each.
+  Widget _withPhonePill(BuildContext context, Widget view) {
+    if (!_phoneTable || _board == null) return view;
+    final theme = Theme.of(context);
+    final actions = [
+      ..._listToolbar().actions(context),
+      (
+        key: 'quick',
+        icon: Icons.bolt_outlined,
+        label: 'Quick filters',
+        count: 0,
+        onTap: _quickFilters,
+      ),
+    ];
+    Widget icon(
+      Key key,
+      IconData i,
+      String tip,
+      VoidCallback onTap, {
+      bool on = false,
+    }) => IconButton(
+      key: key,
+      tooltip: tip,
+      isSelected: on,
+      onPressed: onTap,
+      icon: Icon(i),
+    );
+    return Stack(
+      children: [
+        Positioned.fill(child: view),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 12,
+          child: Center(
+            child: Material(
+              key: const Key('tasks-phone-pill'),
+              elevation: 6,
+              shape: const StadiumBorder(),
+              color: theme.colorScheme.surfaceContainerHigh,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    icon(
+                      const Key('tasks-pill-search'),
+                      Icons.search,
+                      'Search',
+                      () => setState(() => _phoneSearch = !_phoneSearch),
+                      on: _phoneSearch,
+                    ),
+                    for (final a in actions)
+                      Badge(
+                        isLabelVisible: a.count > 0,
+                        label: Text('${a.count}'),
+                        child: icon(
+                          Key('tasks-pill-${a.key}'),
+                          a.icon,
+                          a.label,
+                          a.onTap,
+                          on: a.count > 0,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  double _phoneWidth = 400;
+
+  void _rowLongPress(_Json t) {
+    final box = context.findRenderObject() as RenderBox?;
+    final at = box == null
+        ? Offset.zero
+        : box.localToGlobal(box.size.center(Offset.zero));
+    _rowRightClick(t, at);
+  }
+
   Widget _row(BuildContext context, _Json t, Color colour, {bool sub = false}) {
     final theme = Theme.of(context);
     final owners = _ownerNames(t);
@@ -5203,67 +5735,100 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     final late = _late(t, _board);
     bool shown(String key) => _builtinShown(_board, key);
 
-    return _cellBorder(
-      context,
-      InkWell(
-        key: ValueKey('task-${t['id']}'),
-        // Only Open and the Updates icon open the panel, as on Monday
-        // (suggestion 01a209bc, Chaim); the name renames in place.
-        onTap: null,
-        hoverColor: Colors.transparent,
-        onSecondaryTapDown: sub
-            ? null
-            : (d) => _rowRightClick(t, d.globalPosition),
-        child: _RowShade(
-          key: ValueKey('task-shade-${t['id']}'),
-          selected: _openId == t['id'],
-          ghost: _draggingId == t['id'],
-          child: _pickTint(
-            context,
-            '${t['id']}',
-            SizedBox(
-              height: 38,
-              // The colour strip and the Task cell stay put when the row
-              // scrolls sideways (QA 11-16, #26).
-              child: PinnedRow(
-                sideways: _sideways,
-                edge: theme.dividerColor,
-                children: [
-                  Container(
-                    width: 6,
-                    color: sub ? colour.withValues(alpha: 0.4) : colour,
-                  ),
-                  SizedBox(
-                    width: _w('task'),
-                    child: Padding(
-                      padding: EdgeInsets.only(left: sub ? 34 : 2, right: 10),
-                      child: Row(
-                        children: [
-                          if (!sub && _canEdit) ...[
-                            SizedBox(width: 18, child: _dragHandle(context, t)),
-                            SizedBox(
-                              width: 32,
-                              // A toggle, not a Checkbox: the board's own
-                              // checkbox columns are the Checkboxes on a row.
-                              child: IconButton(
-                                key: ValueKey('task-pick-${t['id']}'),
-                                tooltip: 'Select',
-                                padding: EdgeInsets.zero,
-                                iconSize: 18,
-                                isSelected: _picked.contains(t['id']),
-                                icon: const Icon(Icons.check_box_outline_blank),
-                                selectedIcon: const Icon(Icons.check_box),
-                                onPressed: () => _pick(t['id'] as String),
-                              ),
+    final row = InkWell(
+      key: ValueKey('task-${t['id']}'),
+      // Only Open and the Updates icon open the panel, as on Monday
+      // (suggestion 01a209bc, Chaim); the name renames in place.
+      onTap: null,
+      hoverColor: Colors.transparent,
+      onSecondaryTapDown: sub
+          ? null
+          : (d) => _rowRightClick(t, d.globalPosition),
+      // A phone has no right button: a long press opens the same menu (row 70).
+      // Row 73: where the row can be dragged, a long press picks it up
+      // (and, unmoved on a phone, still opens this menu).
+      onLongPress: sub || !_phoneTable || _canEdit
+          ? null
+          : () => _rowLongPress(t),
+      child: _RowShade(
+        key: ValueKey('task-shade-${t['id']}'),
+        selected: _openId == t['id'],
+        ghost: _draggingId == t['id'],
+        child: _pickTint(
+          context,
+          '${t['id']}',
+          SizedBox(
+            // A phone row is one 44 pt tap target (Mobile review 11-30).
+            height: _phoneTable ? 44 : rowHeightFor(_board),
+            // The colour strip and the Task cell stay put when the row
+            // scrolls sideways (QA 11-16, #26).
+            child: PinnedRow(
+              sideways: _sideways,
+              pinned: _pinnedCount,
+              edge: theme.dividerColor,
+              children: [
+                Container(
+                  width: 6,
+                  color: sub ? colour.withValues(alpha: 0.4) : colour,
+                ),
+                SizedBox(
+                  width: _w('task'),
+                  child: Padding(
+                    padding: EdgeInsets.only(left: sub ? 34 : 2, right: 10),
+                    child: Row(
+                      children: [
+                        if (!sub && _canEdit && !_phoneTable) ...[
+                          SizedBox(width: 18, child: _dragHandle(context, t)),
+                          SizedBox(
+                            width: 32,
+                            // A toggle, not a Checkbox: the board's own
+                            // checkbox columns are the Checkboxes on a row.
+                            child: IconButton(
+                              key: ValueKey('task-pick-${t['id']}'),
+                              tooltip: 'Select',
+                              padding: EdgeInsets.zero,
+                              iconSize: 18,
+                              isSelected: _picked.contains(t['id']),
+                              icon: const Icon(Icons.check_box_outline_blank),
+                              selectedIcon: const Icon(Icons.check_box),
+                              onPressed: () => _pick(t['id'] as String),
                             ),
-                          ],
-                          if (!sub) SizedBox(width: 32, child: _rowMenu(t)),
-                          if (!sub) _subtaskToggle(t),
-                          Flexible(
-                            // Jose 11-24: the name edits in the same card as
-                            // every other cell, not in a field in the row.
-                            child: _nameCell(t, theme, sub: sub),
                           ),
+                        ],
+                        if (!sub && !_phoneTable)
+                          SizedBox(width: 32, child: _rowMenu(t)),
+                        if (!sub && !_phoneTable) _subtaskToggle(t),
+                        Flexible(
+                          // Jose 11-24: the name edits in the same card as
+                          // every other cell, not in a field in the row.
+                          // A phone gives the name the cell: a tap opens
+                          // the task, as on Monday (Mobile review 11-30).
+                          child: _phoneTable
+                              ? InkWell(
+                                  key: ValueKey('task-phone-open-${t['id']}'),
+                                  onTap: () => _openTask(t),
+                                  child: SizedBox(
+                                    height: 44,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        taskTitle(t),
+                                        key: ValueKey('task-name-${t['id']}'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              fontWeight: sub
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : _nameCell(t, theme, sub: sub),
+                        ),
+                        if (!_phoneTable)
                           IconButton(
                             key: ValueKey('task-open-${t['id']}'),
                             tooltip: 'Open',
@@ -5272,203 +5837,211 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                             onPressed: () => _openTask(t),
                             icon: const Icon(Icons.open_in_full),
                           ),
-                          if (t['rolled_up_from'] case final Map from)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: Text(
-                                '${from['board_name']}',
-                                key: ValueKey('task-from-${t['id']}'),
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                        if (t['rolled_up_from'] case final Map from)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Text(
+                              '${from['board_name']}',
+                              key: ValueKey('task-from-${t['id']}'),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                          if (!sub) _subtaskCountChip(context, t),
-                        ],
-                      ),
+                          ),
+                        if (!sub) _subtaskCountChip(context, t),
+                      ],
                     ),
                   ),
-                  ..._inOrder({
-                    if (shown('creator'))
-                      'creator': _cell(
-                        context,
-                        _w('creator'),
-                        _creatorCell(context, t),
+                ),
+                ..._inOrder({
+                  if (shown('creator'))
+                    'creator': _cell(
+                      context,
+                      _w('creator'),
+                      _creatorCell(context, t),
+                    ),
+                  if (shown('owner'))
+                    'owner': _cell(
+                      context,
+                      _w('owner'),
+                      _canEdit
+                          ? _ownerMenu(t, _ownerFaces(t, owners))
+                          : _ownerFaces(t, owners),
+                    ),
+                  if (shown('status'))
+                    'status': SizedBox(
+                      width: _w('status'),
+                      child: _statusCell(context, t),
+                    ),
+                  if (shown('created'))
+                    'created': _cell(
+                      context,
+                      _w('created'),
+                      Text(
+                        _createdLabel(t['created_at'], _formats),
+                        key: ValueKey('task-created-${t['id']}'),
+                        maxLines: 1,
                       ),
-                    if (shown('owner'))
-                      'owner': _cell(
-                        context,
-                        _w('owner'),
-                        _canEdit
-                            ? _ownerMenu(t, _ownerFaces(t, owners))
-                            : _ownerFaces(t, owners),
-                      ),
-                    if (shown('status'))
-                      'status': SizedBox(
-                        width: _w('status'),
-                        child: _statusCell(context, t),
-                      ),
-                    if (shown('created'))
-                      'created': _cell(
-                        context,
-                        _w('created'),
-                        Text(
-                          _createdLabel(t['created_at'], _formats),
-                          key: ValueKey('task-created-${t['id']}'),
-                          maxLines: 1,
-                        ),
-                      ),
-                    if (shown('due'))
-                      'due': _cell(
-                        context,
-                        _w('due'),
-                        _dueCell(
-                          t,
-                          t['due_on'] == null
-                              ? const EmptyCellIcon(
-                                  Icons.calendar_today_outlined,
-                                )
-                              : Text(
-                                  _dueLabel(t['due_on'], _formats),
-                                  maxLines: 1,
-                                  style: late
-                                      ? TextStyle(
-                                          color: theme.colorScheme.error,
-                                          fontWeight: FontWeight.w700,
-                                        )
-                                      : null,
-                                ),
-                        ),
-                      ),
-                    for (final c in boardColumns(_board))
-                      'c:${c.id}': c.type == 'status'
-                          ? _rangeCell(
-                              t,
-                              c,
-                              SizedBox(
-                                width: _w('c:${c.id}'),
-                                child: ColumnCell(
-                                  column: c,
-                                  value: columnValue(t, c),
-                                  taskDone: _isDone(_board, t),
-                                  people: _people,
-                                  formats: _formats,
-                                  onChanged: _canEdit
-                                      ? (v) => _setValue(t, c.id, v)
-                                      : null,
-                                  onAddOption: _canEdit
-                                      ? (label) => _addOption(c, label)
-                                      : null,
-                                  onEditOptions: _canEdit
-                                      ? () => _editColumn(c)
-                                      : null,
-                                  onMenu: _statusMenu,
-                                  api: widget.api,
-                                  onAutoAssign: _canEdit && c.type == 'status'
-                                      ? () => _suggestLabel(t, c.id)
-                                      : null,
-                                ),
+                    ),
+                  if (shown('due'))
+                    'due': _cell(
+                      context,
+                      _w('due'),
+                      _dueCell(
+                        t,
+                        t['due_on'] == null
+                            ? const EmptyCellIcon(Icons.calendar_today_outlined)
+                            : Text(
+                                _dueLabel(t['due_on'], _formats),
+                                maxLines: 1,
+                                style: late
+                                    ? TextStyle(
+                                        color: theme.colorScheme.error,
+                                        fontWeight: FontWeight.w700,
+                                      )
+                                    : null,
                               ),
-                            )
-                          : _rangeCell(
-                              t,
-                              c,
-                              _cell(
-                                context,
-                                _w('c:${c.id}'),
-                                ColumnCell(
-                                  column: c,
-                                  value: columnValue(t, c),
-                                  taskDone: _isDone(_board, t),
-                                  people: _people,
-                                  formats: _formats,
-                                  onChanged: _canEdit
-                                      ? (v) => _setValue(t, c.id, v)
-                                      : null,
-                                  onAddOption: _canEdit
-                                      ? (label) => _addOption(c, label)
-                                      : null,
-                                  onEditOptions: _canEdit
-                                      ? () => _editColumn(c)
-                                      : null,
-                                  onMenu: _statusMenu,
-                                  api: widget.api,
-                                  boardId: '${_board!['id']}',
-                                  onFilter: () =>
-                                      _filterTo(c.id, _valueOf(c.id, t)),
-                                  // Dependency: this board's other tasks; Connect
-                                  // starts from them too.
-                                  tasks:
-                                      c.type == 'connect' ||
-                                          c.type == 'dependency'
-                                      ? [
-                                          for (final o in _tasks)
-                                            if (o['id'] != t['id'])
-                                              ('${o['id']}', taskTitle(o)),
-                                        ]
-                                      : null,
-                                  onAddFile: _canEdit && c.type == 'files'
-                                      ? () => _addFileTo(t, c)
-                                      : null,
-                                  onAutoAssign: _canEdit && c.type == 'status'
-                                      ? () => _suggestLabel(t, c.id)
-                                      : null,
-                                ),
+                      ),
+                    ),
+                  for (final c in boardColumns(_board))
+                    'c:${c.id}': c.type == 'status'
+                        ? _rangeCell(
+                            t,
+                            c,
+                            SizedBox(
+                              width: _w('c:${c.id}'),
+                              child: ColumnCell(
+                                column: c,
+                                value: columnValue(t, c),
+                                taskDone: _isDone(_board, t),
+                                people: _people,
+                                formats: _formats,
+                                onChanged: _canEdit
+                                    ? (v) => _setValue(t, c.id, v)
+                                    : null,
+                                onAddOption: _canEdit
+                                    ? (label) => _addOption(c, label)
+                                    : null,
+                                onEditOptions: _canEdit
+                                    ? () => _editColumn(c)
+                                    : null,
+                                onMenu: _statusMenu,
+                                api: widget.api,
+                                onAutoAssign: _canEdit && c.type == 'status'
+                                    ? () => _suggestLabel(t, c.id)
+                                    : null,
                               ),
                             ),
-                    if (shown('about'))
-                      'about': _cell(
+                          )
+                        : _rangeCell(
+                            t,
+                            c,
+                            _cell(
+                              context,
+                              _w('c:${c.id}'),
+                              ColumnCell(
+                                column: c,
+                                value: columnValue(t, c),
+                                taskDone: _isDone(_board, t),
+                                people: _people,
+                                formats: _formats,
+                                onChanged: _canEdit
+                                    ? (v) => _setValue(t, c.id, v)
+                                    : null,
+                                onAddOption: _canEdit
+                                    ? (label) => _addOption(c, label)
+                                    : null,
+                                onEditOptions: _canEdit
+                                    ? () => _editColumn(c)
+                                    : null,
+                                onMenu: _statusMenu,
+                                api: widget.api,
+                                boardId: '${_board!['id']}',
+                                onFilter: () =>
+                                    _filterTo(c.id, _valueOf(c.id, t)),
+                                // Dependency: this board's other tasks; Connect
+                                // starts from them too.
+                                tasks:
+                                    c.type == 'connect' ||
+                                        c.type == 'dependency'
+                                    ? [
+                                        for (final o in _tasks)
+                                          if (o['id'] != t['id'])
+                                            ('${o['id']}', taskTitle(o)),
+                                      ]
+                                    : null,
+                                onAddFile: _canEdit && c.type == 'files'
+                                    ? () => _addFileTo(t, c)
+                                    : null,
+                                onAutoAssign: _canEdit && c.type == 'status'
+                                    ? () => _suggestLabel(t, c.id)
+                                    : null,
+                              ),
+                            ),
+                          ),
+                  if (shown('about'))
+                    'about': _cell(
+                      context,
+                      _w('about'),
+                      _linkedCell(context, t, about),
+                    ),
+                  if (shown('updates'))
+                    // The cell opens the thread alone (Jose 11-23, Monday's).
+                    'updates': InkWell(
+                      key: ValueKey('task-updates-cell-${t['id']}'),
+                      onTap: () => _openTask(t, updatesOnly: true),
+                      child: _cell(
                         context,
-                        _w('about'),
-                        _linkedCell(context, t, about),
-                      ),
-                    if (shown('updates'))
-                      // The cell opens the thread alone (Jose 11-23, Monday's).
-                      'updates': InkWell(
-                        key: ValueKey('task-updates-cell-${t['id']}'),
-                        onTap: () => _openTask(t, updatesOnly: true),
-                        child: _cell(
-                          context,
-                          _w('updates'),
-                          updates == 0
-                              ? const SizedBox.shrink()
-                              : Row(
-                                  children: [
-                                    unreadNotesBadge(
-                                      Icon(
-                                        Icons.chat_bubble_outline,
-                                        size: 14,
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                      t['unread_notes'],
-                                      key: ValueKey('task-unread-${t['id']}'),
+                        _w('updates'),
+                        updates == 0
+                            ? const SizedBox.shrink()
+                            : Row(
+                                children: [
+                                  unreadNotesBadge(
+                                    Icon(
+                                      Icons.chat_bubble_outline,
+                                      size: 14,
+                                      color: theme.colorScheme.onSurfaceVariant,
                                     ),
-                                    // Jose 11-24: the red unread count or the
-                                    // plain total, never both.
-                                    if ((t['unread_notes'] as num? ?? 0) ==
-                                        0) ...[
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '$updates',
-                                        key: ValueKey(
-                                          'task-updates-count-${t['id']}',
-                                        ),
+                                    t['unread_notes'],
+                                    key: ValueKey('task-unread-${t['id']}'),
+                                  ),
+                                  // Jose 11-24: the red unread count or the
+                                  // plain total, never both.
+                                  if ((t['unread_notes'] as num? ?? 0) ==
+                                      0) ...[
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '$updates',
+                                      key: ValueKey(
+                                        'task-updates-count-${t['id']}',
                                       ),
-                                    ],
+                                    ),
                                   ],
-                                ),
-                        ),
+                                ],
+                              ),
                       ),
-                  }),
-                  // Under the headings' +, so every column lines up.
-                  if (_canEdit) SizedBox(width: _widths.add),
-                ],
-              ),
+                    ),
+                }),
+                // Under the headings' +, so every column lines up.
+                if (_canEdit) SizedBox(width: _widths.add),
+              ],
             ),
           ),
         ),
       ),
+    );
+    return _cellBorder(
+      context,
+      sub || !_canEdit
+          ? row
+          : _taskDraggable(
+              context,
+              t,
+              key: ValueKey('task-row-drag-${t['id']}'),
+              longPress: true,
+              child: row,
+            ),
     );
   }
 
@@ -5476,7 +6049,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   /// included (Jose 11-17); see-through, so status colours still show.
   Widget _pickTint(BuildContext context, String id, Widget child) =>
       !_picked.contains(id)
-      ? child
+      ? _ruleTint(id, child)
       : Stack(
           children: [
             child,
@@ -5492,6 +6065,22 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
             ),
           ],
         );
+
+  /// The colour strip and the name, plus the board's frozen columns
+  /// (rows 62/69); a phone keeps just the name, it has no room for more.
+  int get _pinnedCount => _phoneTable ? 2 : 2 + frozenColumns(_board);
+
+  /// A colour rule's tint behind the row (rows 62/69, conditional colouring).
+  Widget _ruleTint(String id, Widget child) {
+    final t = _tasks.where((x) => x['id'] == id).firstOrNull;
+    final c = t == null ? null : ruleColour(_board, t);
+    if (c == null) return child;
+    return DecoratedBox(
+      key: ValueKey('task-rule-tint-$id'),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.22)),
+      child: child,
+    );
+  }
 
   /// [cells] in the board's saved column order (Jose 11-17: "reorder
   /// columns... ideally by dragging them"); the map's order is the default.
@@ -5691,7 +6280,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   Future<void> _goToTask(String boardId, String taskId) async {
     final at = _boards.indexWhere((b) => b['id'] == boardId);
     if (at >= 0 && _board?['id'] != boardId) await _open(at);
-    if (mounted) _openTaskById(taskId);
+    if (mounted) await _openAnywhere(taskId);
   }
 
   /// Due, edited where it is like any date column.
@@ -5819,7 +6408,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         // Plain text that only looks like JSON.
       }
     } else if (c.type == 'number' || c.type == 'currency') {
-      value = num.tryParse(text.trim());
+      value = num.tryParse(text.trim().replaceAll(RegExp(r'[,$\s]'), ''));
+      // Text that is not a number never clears the range (audit 11-27).
+      if (value == null && text.trim().isNotEmpty) {
+        return _say('Not a number: nothing pasted');
+      }
     } else if (c.type == 'checkbox') {
       value = text.trim() == 'true';
     }
@@ -6030,40 +6623,10 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
 
   Widget _dragHandle(BuildContext context, _Json t) {
     final theme = Theme.of(context);
-    return Draggable<String>(
+    return _taskDraggable(
+      context,
+      t,
       key: ValueKey('task-drag-${t['id']}'),
-      data: t['id'] as String,
-      onDragStarted: () {
-        _dragCancelled = false;
-        HardwareKeyboard.instance.addHandler(_dragKey);
-        setState(() => _draggingId = t['id'] as String?);
-      },
-      onDragUpdate: (d) => _autoScroll(d.globalPosition),
-      onDragEnd: (_) {
-        HardwareKeyboard.instance.removeHandler(_dragKey);
-        setState(() => _draggingId = null);
-      },
-      // A lifted, tilted card, as Monday's (design 200, 4).
-      feedback: Transform.rotate(
-        angle: -0.025,
-        child: Material(
-          elevation: 10,
-          borderRadius: BorderRadius.circular(8),
-          color: EzBiziTheme.boardRowHover(context),
-          child: Container(
-            width: 320,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Text(
-              _picked.contains(t['id']) && _picked.length > 1
-                  ? '${_picked.length} tasks'
-                  : taskTitle(t),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ),
-        ),
-      ),
       child: MouseRegion(
         cursor: SystemMouseCursors.grab,
         child: Icon(
@@ -6075,14 +6638,100 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     );
   }
 
+  /// Where a long-press drag began, and whether it went anywhere (row 73).
+  double _dragTravel = 0;
+  // A long press's drag reports no updates: the pointer itself is measured.
+  bool get _dragMoved => _dragTravel > 12;
+
+  /// A task picked up by its handle, or (Jose 11-30, row 73) by a long press
+  /// anywhere on its row. On a phone a long press that never moves opens the
+  /// row's menu, as before.
+  Widget _taskDraggable(
+    BuildContext context,
+    _Json t, {
+    required Key key,
+    required Widget child,
+    bool longPress = false,
+  }) {
+    final theme = Theme.of(context);
+    void started() {
+      _dragCancelled = false;
+      HardwareKeyboard.instance.addHandler(_dragKey);
+      setState(() => _draggingId = t['id'] as String?);
+    }
+
+    void updated(DragUpdateDetails d) {
+      _autoScroll(d.globalPosition);
+    }
+
+    void ended(DraggableDetails d) {
+      HardwareKeyboard.instance.removeHandler(_dragKey);
+      setState(() => _draggingId = null);
+    }
+
+    // A lifted, tilted card, as Monday's (design 200, 4).
+    final feedback = Transform.rotate(
+      angle: -0.025,
+      child: Material(
+        elevation: 10,
+        borderRadius: BorderRadius.circular(8),
+        color: EzBiziTheme.boardRowHover(context),
+        child: Container(
+          width: 320,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Text(
+            _picked.contains(t['id']) && _picked.length > 1
+                ? '${_picked.length} tasks'
+                : taskTitle(t),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ),
+      ),
+    );
+    final drag = longPress
+        ? LongPressDraggable<String>(
+            key: key,
+            data: t['id'] as String,
+            onDragStarted: started,
+            onDragUpdate: updated,
+            onDragEnd: ended,
+            feedback: feedback,
+            child: child,
+          )
+        : Draggable<String>(
+            key: key,
+            data: t['id'] as String,
+            onDragStarted: started,
+            onDragUpdate: updated,
+            onDragEnd: ended,
+            feedback: feedback,
+            child: child,
+          );
+    return Listener(
+      onPointerDown: (_) => _dragTravel = 0,
+      onPointerMove: (e) => _dragTravel += e.delta.distance,
+      // Here, not in onDragEnd, which a row rebuilt mid-drag never hears (row 39).
+      onPointerUp: (_) {
+        if (longPress && _phoneTable && !_dragMoved && _draggingId == t['id']) {
+          _rowLongPress(t);
+        }
+      },
+      child: drag,
+    );
+  }
+
   /// A row (or a group's header) a dragged task can be dropped on: it takes
   /// that row's place in the group, or the end of the group.
   Widget _dropOn(String? groupId, int? position, Widget child) {
     if (!_canEdit || groupId == null) return child;
     return DragTarget<String>(
+      // A drag that never went anywhere drops nothing (row 73: a still long
+      // press on a phone opens the row menu instead).
       onWillAcceptWithDetails: (d) => !_dragCancelled,
       onAcceptWithDetails: (d) {
-        if (!_dragCancelled) _moveTo(d.data, groupId, position);
+        if (!_dragCancelled && _dragMoved) _moveTo(d.data, groupId, position);
       },
       builder: (context, hovering, _) => hovering.isEmpty
           ? child
@@ -6223,7 +6872,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     final (done, total) = _subtaskCount(t);
     if (total == 0) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    return Padding(
+    final chip = Padding(
       padding: const EdgeInsets.only(left: 8),
       child: Container(
         key: ValueKey('task-subtask-count-${t['id']}'),
@@ -6239,6 +6888,16 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           ),
         ),
       ),
+    );
+    if (!_phoneTable) return chip;
+    return InkWell(
+      key: ValueKey('task-subtask-count-tap-${t['id']}'),
+      onTap: () => setState(
+        () => _expanded.contains(t['id'])
+            ? _expanded.remove(t['id'])
+            : _expanded.add(t['id'] as String),
+      ),
+      child: SizedBox(height: 44, child: Center(child: chip)),
     );
   }
 
@@ -6688,6 +7347,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       colourOf: _planColour,
       onOpen: _openTask,
       columnLabel: '${col['title']}',
+      // Row 79: the board's Workiz job column, when it has one.
+      labelOf: (t) {
+        final workiz = boardColumns(
+          _board,
+        ).where((c) => c.name.toLowerCase().contains('workiz')).firstOrNull;
+        final v = workiz == null ? null : (t['values'] as Map?)?[workiz.id];
+        return calendarLabel(taskTitle(t), v?.toString());
+      },
       daysOf: (t) {
         if (id == 'due') return [?planDay(t['due_on'])];
         final v = (t['values'] as Map?)?[id];
@@ -6779,21 +7446,47 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   }
 
   Widget _kanbanView(BuildContext context, {required bool narrow}) {
+    // Rows 62/69 (Monday's Kanban settings): columns by Status or by any
+    // label column, and empty columns hidden when the board says so.
+    final kanban = (boardSettings(_board)['kanban'] as Map?) ?? const {};
+    final by = boardColumns(
+      _board,
+    ).where((c) => c.id == kanban['by'] && c.options.isNotEmpty).firstOrNull;
+    final lanes = by == null
+        ? _statuses(_board)
+        : [
+            for (final o in by.options)
+              if (!o.retired)
+                (
+                  id: o.id,
+                  name: o.label,
+                  colour: o.colour,
+                  done: false,
+                  retired: false,
+                ),
+          ];
+    String? laneOf(_Json t) =>
+        by == null ? _statusOf(t) : (t['values'] as Map?)?[by.id]?.toString();
     final columns = [
-      for (final s in _statuses(_board))
-        _kanbanColumn(
-          context,
-          s,
-          narrow: narrow,
-          _tasks
-              .where(
-                (t) =>
-                    t['parent_task_id'] == null &&
-                    _statusOf(t) == s.id &&
-                    _matches(t),
-              )
-              .toList(),
-        ),
+      for (final s in lanes)
+        if (_tasks
+                .where(
+                  (t) =>
+                      t['parent_task_id'] == null &&
+                      laneOf(t) == s.id &&
+                      _matches(t),
+                )
+                .toList()
+            case final tasks
+            when tasks.isNotEmpty || kanban['hide_empty'] != true)
+          _kanbanColumn(
+            context,
+            s,
+            narrow: narrow,
+            tasks,
+            laneOf: laneOf,
+            onDrop: by == null ? null : (t, id) => _setValue(t, by.id, id),
+          ),
     ];
 
     // A card dragged onto another column takes that status (hands-on QA
@@ -6817,13 +7510,16 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     _Status status,
     List<_Json> tasks, {
     bool narrow = false,
+    String? Function(_Json)? laneOf,
+    void Function(_Json, String)? onDrop,
   }) {
     final theme = Theme.of(context);
     return DragTarget<String>(
       onWillAcceptWithDetails: (d) => _canEdit,
       onAcceptWithDetails: (d) {
         final t = _tasks.where((x) => x['id'] == d.data).firstOrNull;
-        if (t != null && _statusOf(t) != status.id) _setStatus(t, status.id);
+        if (t == null || (laneOf ?? _statusOf)(t) == status.id) return;
+        onDrop != null ? onDrop(t, status.id) : _setStatus(t, status.id);
       },
       builder: (context, hovering, _) => DecoratedBox(
         key: ValueKey('kanban-${status.id}'),
@@ -7329,6 +8025,32 @@ class _TaskPanelState extends State<_TaskPanel> {
   /// One update as Monday's card (Chaim 11-24): its words (long ones folded
   /// to six lines, Read more), Like, Reply and the seen count; its replies
   /// under it, each with the same card, and a reply box when Reply is open.
+  /// Row 70 (Monday's phone app): on a phone an update is a chat bubble,
+  /// your own in the primary tint. Wider screens keep the plain card.
+  Widget _bubble(BuildContext context, _Json u, Widget child) {
+    if (MediaQuery.sizeOf(context).width >= TaskBoardScreen.phoneTableBelow) {
+      return child;
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final mine = u['can_edit'] == true;
+    return Container(
+      key: ValueKey('task-update-bubble-${u['id']}'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: mine
+            ? scheme.primaryContainer.withValues(alpha: 0.6)
+            : scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(mine ? 14 : 4),
+          topRight: const Radius.circular(14),
+          bottomLeft: const Radius.circular(14),
+          bottomRight: const Radius.circular(14),
+        ),
+      ),
+      child: child,
+    );
+  }
+
   Widget _updateCard(BuildContext context, _Json u) {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall?.copyWith(
@@ -7357,42 +8079,46 @@ class _TaskPanelState extends State<_TaskPanel> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text:
-                            '${(u['author'] as Map?)?['name'] ?? 'Somebody'}  ',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(
-                        text: formatStamp(
-                          u['created_at'],
-                          '',
-                          formats: widget.formats,
+            child: _bubble(
+              context,
+              u,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text:
+                              '${(u['author'] as Map?)?['name'] ?? 'Monday user'}  ',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        style: muted,
-                      ),
-                      if (u['edited_at'] != null)
-                        TextSpan(text: '  · Edited', style: muted),
+                        TextSpan(
+                          text: formatStamp(
+                            u['created_at'],
+                            '',
+                            formats: widget.formats,
+                          ),
+                          style: muted,
+                        ),
+                        if (u['edited_at'] != null)
+                          TextSpan(text: '  · Edited', style: muted),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  // Selectable, to copy as is (Merav via Jose 11-19).
+                  if ('${u['body'] ?? ''}'.isNotEmpty)
+                    _clamped(u, _withChecklist(context, u)),
+                  TaskAttachments(
+                    api: widget.api,
+                    attachments: [
+                      for (final a in (u['attachments'] as List? ?? const []))
+                        if (a is Map) Map<String, dynamic>.from(a),
                     ],
                   ),
-                ),
-                const SizedBox(height: 2),
-                // Selectable, to copy as is (Merav via Jose 11-19).
-                if ('${u['body'] ?? ''}'.isNotEmpty)
-                  _clamped(u, _withChecklist(context, u)),
-                TaskAttachments(
-                  api: widget.api,
-                  attachments: [
-                    for (final a in (u['attachments'] as List? ?? const []))
-                      if (a is Map) Map<String, dynamic>.from(a),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           if (u['can_edit'] == true || u['can_delete'] == true)
@@ -8036,7 +8762,7 @@ class _TaskPanelState extends State<_TaskPanel> {
           key: const Key('task-copy-link'),
           onPressed: () async {
             await Clipboard.setData(
-              ClipboardData(text: '${Uri.base.origin}/tasks/${widget.taskId}'),
+              ClipboardData(text: '${_appOrigin()}/tasks/${widget.taskId}'),
             );
             if (context.mounted) {
               ScaffoldMessenger.of(
@@ -8449,24 +9175,6 @@ class _TaskPanelState extends State<_TaskPanel> {
                   ),
           if (_thread == 'activity') _activityList(muted),
           if (_thread == 'updates') ...[
-            if (updates.isEmpty)
-              Text('Nothing written here yet.', style: muted),
-            for (final u in updates.where((x) => x['parent_id'] == null)) ...[
-              _updateCard(context, u),
-              _updateFooter(context, u),
-              for (final r in updates.where((x) => x['parent_id'] == u['id']))
-                Padding(
-                  padding: const EdgeInsets.only(left: 36),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _updateCard(context, r),
-                      _updateFooter(context, r, reply: true),
-                    ],
-                  ),
-                ),
-              if (_replyTo == u['id']) _replyBox(context, u),
-            ],
             if (_canEdit) ...[
               const SizedBox(height: 4),
               MentionField(
@@ -8548,6 +9256,33 @@ class _TaskPanelState extends State<_TaskPanel> {
                 ],
               ),
             ],
+            const SizedBox(height: 12),
+            if (updates.isEmpty)
+              Text('Nothing written here yet.', style: muted),
+            // Brian 11-30 (row 78), as Monday: newest update first, the
+            // composer above them; replies oldest first under their update.
+            for (final u in _byTime(
+              updates.where((x) => x['parent_id'] == null),
+              newestFirst: true,
+            )) ...[
+              _updateCard(context, u),
+              _updateFooter(context, u),
+              for (final r in _byTime(
+                updates.where((x) => x['parent_id'] == u['id']),
+                newestFirst: false,
+              ))
+                Padding(
+                  padding: const EdgeInsets.only(left: 36),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _updateCard(context, r),
+                      _updateFooter(context, r, reply: true),
+                    ],
+                  ),
+                ),
+              if (_replyTo == u['id']) _replyBox(context, u),
+            ],
           ],
           if (!widget.updatesOnly) ...[
             // Who made it is a field above; the footer keeps when.
@@ -8565,6 +9300,22 @@ class _TaskPanelState extends State<_TaskPanel> {
       ],
     );
   }
+}
+
+/// [updates] by when they were written; ties keep their order.
+List<Map<String, dynamic>> _byTime(
+  Iterable<dynamic> updates, {
+  required bool newestFirst,
+}) {
+  final list = updates.cast<Map<String, dynamic>>().toList();
+  int at(Map<String, dynamic> u) =>
+      DateTime.tryParse('${u['created_at'] ?? ''}')?.millisecondsSinceEpoch ??
+      0;
+  mergeSort(
+    list,
+    compare: (a, b) => newestFirst ? at(b) - at(a) : at(a) - at(b),
+  );
+  return list;
 }
 
 /// A column heading's sort arrow: shown while sorted, and faintly on hover
@@ -8885,3 +9636,9 @@ Widget _formatShortcuts(FormattedNotesController c, Widget child) =>
       },
       child: child,
     );
+
+/// The web app's origin for a shared link: this page's on web; app.ezbizi.com on a native
+/// build, where Uri.base is a file: URI whose origin throws (audit 11-27).
+String _appOrigin() => Uri.base.isScheme('http') || Uri.base.isScheme('https')
+    ? Uri.base.origin
+    : 'https://app.ezbizi.com';

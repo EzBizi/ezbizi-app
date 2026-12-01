@@ -39,9 +39,26 @@ final class ChatPulse
         }
     }
 
+    /** Move one person's revision: a change only they see (blocking someone). */
+    public function bumpUser(string $userId): void
+    {
+        Cache::put("chat:rev:{$userId}", (string) Str::ulid(), now()->addDays(7));
+    }
+
     public function rev(string $userId): string
     {
         return (string) Cache::get("chat:rev:{$userId}", '0');
+    }
+
+    /** This handset (its push token) has this chat on screen, for a few seconds. */
+    public function viewing(string $deviceToken, string $chatId): void
+    {
+        Cache::put('chat:viewing:'.sha1($deviceToken), $chatId, now()->addSeconds(12));
+    }
+
+    public function isViewing(string $deviceToken, string $chatId): bool
+    {
+        return Cache::get('chat:viewing:'.sha1($deviceToken)) === $chatId;
     }
 
     public function seen(string $userId): void

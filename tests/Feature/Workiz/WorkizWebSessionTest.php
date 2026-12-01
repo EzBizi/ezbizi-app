@@ -67,6 +67,19 @@ class WorkizWebSessionTest extends TestCase
         $this->postJson($link, ['cookies' => $this->cookies()])->assertStatus(422)->assertJsonPath('message', WorkizWebSession::EXPIRED);
     }
 
+    /** Desk 11-30: another company's Workiz session sent to this company's link never replaces this company's login. */
+    public function test_a_different_workiz_login_does_not_replace_this_companys(): void
+    {
+        Http::fake(['app.workiz.com/root/home' => Http::response('<script>var accountId = "98765";</script>')]);
+        $this->postJson($this->link(), ['cookies' => $this->cookies()])->assertOk();
+
+        $theirs = ['sendajob_sessid' => 'sess-other', 'sendajob_user' => base64_encode('userid_777001')] + $this->cookies();
+        $this->postJson($this->link(), ['cookies' => $theirs])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'different Workiz login'));
+
+        $row = $this->inTenant($this->t['org'], fn () => SocialConnection::query()->where('provider', SocialProvider::WorkizWeb->value)->sole());
+        $this->assertSame(['sess-abc', '406487'], [$row->credentials['cookies']['sendajob_sessid'], $row->credentials['user_id']]);
+    }
+
     /** Roles & Permissions, 2026-10-20: a link is good once. A replayed one cannot re-point the reports. */
     public function test_a_link_works_once(): void
     {
@@ -147,6 +160,19 @@ class WorkizWebSessionTest extends TestCase
         Http::assertSent(fn (Request $r) => str_contains($r->url(), 'getPaymentsReport') && $r['date_query'] === '19.10.26_20.10.26'
             && $r->hasHeader('User-Id', '406487') && $r->hasHeader('Account-Id', '98765') && $r->hasHeader('Origin', 'https://app.workiz.com'));
         Http::assertNotSent(fn (Request $r) => str_contains($r->url(), 'franchiseLogin'));
+    }
+
+    /** 11-30: the login lapsed 11-20 and nobody knew for 10 days. Admins are told once, on the way into expired. */
+    public function test_admins_are_told_once_when_the_login_expires(): void
+    {
+        $this->connected();
+        Http::fake(['app.workiz.com/*' => Http::response('Session Expired')]);
+
+        $this->artisan('ezbizi:workiz-web-payments')->assertSuccessful();
+        $this->artisan('ezbizi:workiz-web-payments')->assertSuccessful();
+
+        $this->assertSame(1, $this->inTenant($this->t['org'], fn () => \App\Models\Notification::query()->where('source', 'workiz_web_expired')->distinct()->count('title')));
+        $this->assertSame(1, $this->inTenant($this->t['org'], fn () => \App\Models\Notification::query()->where('source', 'workiz_web_expired')->count()));
     }
 
     public function test_a_dead_session_marks_the_card_and_reads_nothing_more(): void

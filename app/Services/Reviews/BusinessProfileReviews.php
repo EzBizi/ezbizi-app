@@ -232,6 +232,20 @@ class BusinessProfileReviews
      *
      * @throws RuntimeException with a sentence fit to show somebody
      */
+    /**
+     * The review under the listing's current location, tried when remote_name 404s.
+     * A re-verified listing gets a new location id and remote_name keeps the old one
+     * (health sweep 11-30: 60 EverDoors Hartford replies, 730777267864362395 -> 7848517178737957316).
+     */
+    public static function replyTarget(Review $review): string
+    {
+        $location = (string) $review->location_name;
+
+        return str_starts_with($location, 'accounts/') && $review->review_key !== null
+            ? rtrim($location, '/').'/reviews/'.$review->review_key
+            : (string) $review->remote_name;
+    }
+
     public function publish(ReviewReply $reply): void
     {
         $review = $reply->review;
@@ -247,12 +261,18 @@ class BusinessProfileReviews
         $token = GoogleToken::forConnection($connection, 'business_profile');
 
         try {
-            $response = Http::withToken($token)
-                ->timeout(self::TIMEOUT)
-                ->put(
-                    BusinessProfileOAuth::LEGACY_V4.'/'.ltrim($review->remote_name, '/').'/reply',
-                    ['comment' => $reply->body],
-                );
+            // Two writers (A1 Leads, the owner on Google): never PUT over a reply someone else already posted.
+            $live = Http::withToken($token)->timeout(self::TIMEOUT)->get(BusinessProfileOAuth::LEGACY_V4.'/'.ltrim(self::replyTarget($review), '/'));
+            $theirs = trim((string) $live->json('reviewReply.comment'));
+            if ($theirs !== '' && $theirs !== trim((string) $reply->body) && $reply->published_at === null) { // an edit of our own published reply may replace it
+                throw new RuntimeException('Google already has a different reply to this review. Nothing was published.');
+            }
+            $put = fn (string $name) => Http::withToken($token)->timeout(self::TIMEOUT)
+                ->put(BusinessProfileOAuth::LEGACY_V4.'/'.ltrim($name, '/').'/reply', ['comment' => $reply->body]);
+            $response = $put((string) $review->remote_name);
+            if ($response->status() === 404 && self::replyTarget($review) !== $review->remote_name) {
+                $response = $put(self::replyTarget($review));
+            }
         } catch (ConnectionException) {
             throw new RuntimeException('Google did not answer while sending the reply.');
         }
@@ -448,8 +468,19 @@ class BusinessProfileReviews
         $body = trim((string) ($reply['comment'] ?? ''));
         $mine = $review->reply()->first();
 
-        if ($body === '' || ($mine !== null && $mine->drafted_by !== ReviewReply::BY_GOOGLE)) {
+        if ($body === '' || ($mine !== null && $mine->status === ReviewReply::STATUS_PUBLISHED && $mine->drafted_by !== ReviewReply::BY_GOOGLE)) {
             return;
+        }
+        // Someone else (the owner on Google, A1 Leads) already answered: Google's reply stands and our
+        // unsent draft must never be PUT over it. The draft is kept in the audit log (idea from A1 Leads 4ece94f5).
+        // A person's draft stays (Jose 10-16, InterimReviewRepliesTest); publish() then refuses to overwrite.
+        if ($mine !== null && $mine->drafted_by === ReviewReply::BY_PERSON) {
+            return;
+        }
+        if ($mine !== null && $mine->drafted_by !== ReviewReply::BY_GOOGLE) {
+            app(\App\Support\Audit\AuditLogger::class)->log('review.draft_superseded', $review,
+                metadata: ['draft' => $mine->body, 'drafted_by' => $mine->drafted_by, 'status' => $mine->status]);
+            $mine->failure_reason = null;
         }
 
         ($mine ?? new ReviewReply(['organization_id' => $review->organization_id, 'review_id' => $review->getKey()]))

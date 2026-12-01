@@ -77,6 +77,13 @@ final class WorkizWebSession
             return 'That is not a signed-in Workiz session. Sign in at app.workiz.com first, then send it.';
         }
 
+        // A different Workiz person than this company's login is another company's
+        // session (Desk 11-30: an Everdoors capture must never replace A-1's).
+        $held = (string) (($connection->credentials ?? [])['user_id'] ?? '');
+        if ($held !== '' && $held !== $user) {
+            return 'This is a different Workiz login than the one this company uses. Send it from the Integrations page of the company it belongs to.';
+        }
+
         // A signed-out session is sent to /login; never followed.
         $home = Http::withoutRedirecting()->withHeaders(['Cookie' => self::cookieHeader($cookies)])->timeout(30)->get(self::ORIGIN.'/root/home');
         $account = preg_match('/accountId["\']?\s*[:=]\s*["\']?(\d+)/', $home->body(), $a) ? $a[1] : null;
@@ -118,7 +125,13 @@ final class WorkizWebSession
         };
 
         if (trim($response->body()) === 'Session Expired' || $response->status() === 401 || $response->redirect()) {
+            $was = $connection->getOriginal('status');
             $connection->forceFill(['status' => 'expired', 'status_reason' => self::EXPIRED])->save();
+
+            // Told once, on the way into expired (11-20..11-30 it lapsed silently for 10 days).
+            if ($was !== 'expired') {
+                self::tellAdmins($connection);
+            }
 
             return ['data' => null, 'refused' => self::EXPIRED];
         }
@@ -143,6 +156,22 @@ final class WorkizWebSession
         return ['data' => $response->json() ?? $response->body(), 'refused' => null];
     }
 
+    private static function tellAdmins(SocialConnection $connection): void
+    {
+        $org = \App\Models\Organization::query()->withoutGlobalScopes()->find($connection->organization_id);
+
+        if ($org === null) {
+            return;
+        }
+
+        app(\App\Support\Tenancy\TenantContext::class)->run($org, fn () => app(\App\Support\Notifications\NotificationDispatcher::class)->dispatch(
+            title: 'Workiz web login expired',
+            body: 'EzBizi can no longer read Workiz reports (profit, costs, payments). Sign in to Workiz in Chrome, then press Sign in again on the Workiz web login card in Integrations.',
+            subject: $connection, source: 'workiz_web_expired', urgent: true,
+            roleIds: \App\Models\Role::query()->where('name', \App\Models\Role::ADMINISTRATOR)->pluck('id')->all(),
+        ));
+    }
+
     /**
      * The accounts this login reaches: 'main' plus each sub-account by its
      * Workiz id, with its name.
@@ -150,6 +179,19 @@ final class WorkizWebSession
      * @return array<string, string>
      */
     public static function accounts(SocialConnection $connection): array
+    {
+        // Under the login's own lock (audit 11-27: switching to master unlocked let a
+        // concurrent sub-account read land master data under a branch).
+        try {
+            return Cache::lock('workiz-web:'.$connection->getKey(), 300)->block(120, fn () => self::listAccounts($connection));
+        } catch (LockTimeoutException) {
+            // Busy: the caller's own inAccount() then meets the same lock and says BUSY.
+            return ['main' => 'Main account'];
+        }
+    }
+
+    /** @return array<string, string> */
+    private static function listAccounts(SocialConnection $connection): array
     {
         // Back to the master first: a session left inside a sub-account (a read
         // cut short, or the person's own switching) lists no accounts at all

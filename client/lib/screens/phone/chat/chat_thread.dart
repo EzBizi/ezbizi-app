@@ -16,14 +16,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/api_client.dart';
 import '../../../core/files.dart';
 import '../../../core/session.dart';
 import '../../../core/soft_keyboard.dart';
 import '../../../widgets/side_panel.dart';
+import '../../../core/theme.dart';
 import '../../../core/timestamps.dart';
 import '../../../widgets/user_avatar.dart';
 import '../recording_player.dart';
 import 'chat_job_link.dart';
+import 'chat_alerts.dart';
 import 'chat_calls.dart';
 import 'chat_store.dart';
 import 'chat_tab.dart' show ReceiptTicks, confirmClear, pickMuteHours;
@@ -90,19 +93,6 @@ class _ChatThreadState extends State<ChatThread> {
   double _holdDx = 0;
   static const _cancelAt = -80.0;
 
-  /// One tap sends, for a technician with their hands busy (design 213 B1).
-  static const quickReplies = [
-    'On my way',
-    'Running late',
-    'Done',
-    'Need parts',
-  ];
-
-  Future<void> _quick(String text) async {
-    _text.text = text;
-    await _send();
-  }
-
   void _letGo({bool cancelled = false}) {
     if (!_holding) return;
     final cancel = cancelled || _holdDx < _cancelAt;
@@ -135,6 +125,8 @@ class _ChatThreadState extends State<ChatThread> {
     final c = _chat;
     _unreadAtOpen = (c?['unread'] as int?) ?? 0;
     store.addListener(_storeMoved);
+    // On screen: its messages make no OS notification while the app is in front.
+    ChatAlerts.visibleChat = widget.chatId;
     _scroll.addListener(_scrolled);
     _text.addListener(() => setState(() {}));
     final jump = ChatThread.jumpTo;
@@ -144,6 +136,7 @@ class _ChatThreadState extends State<ChatThread> {
 
   @override
   void dispose() {
+    if (ChatAlerts.visibleChat == widget.chatId) ChatAlerts.visibleChat = null;
     store.removeListener(_storeMoved);
     _scroll.dispose();
     _text.dispose();
@@ -195,6 +188,30 @@ class _ChatThreadState extends State<ChatThread> {
     });
     if (around != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(around));
+      // The window around a jumped-to message stops short of the newest; page
+      // forward so no newer messages are silently missing (audit 11-27).
+      if (r.ok) await _fillForward();
+    }
+  }
+
+  Future<void> _fillForward() async {
+    for (var page = 0; page < 20 && _messages.isNotEmpty; page++) {
+      final r = await store.api.get('/chat/chats/${widget.chatId}/messages', {
+        'limit': '60',
+        'after': _messages.last['sent_at'] as String,
+      });
+      if (!mounted || !r.ok) return;
+      final next = _rows(r.data);
+      if (next.isEmpty) return;
+      final have = {for (final m in _messages) m['id']};
+      setState(
+        () => _messages = [
+          ..._messages,
+          for (final m in next)
+            if (!have.contains(m['id'])) m,
+        ],
+      );
+      if (next.length < 60) return;
     }
   }
 
@@ -211,11 +228,17 @@ class _ChatThreadState extends State<ChatThread> {
     final oldestFresh = fresh.isEmpty
         ? null
         : fresh.first['sent_at'] as String?;
+    bool isPending(Json m) => '${m['id']}'.startsWith('pending-');
+    final pending = [
+      for (final m in _messages)
+        if (isPending(m)) m,
+    ];
     setState(() {
       _messages = [
         for (final m in _messages)
-          if (oldestFresh == null ||
-              (m['sent_at'] as String).compareTo(oldestFresh) < 0)
+          if (!isPending(m) &&
+              (oldestFresh == null ||
+                  (m['sent_at'] as String).compareTo(oldestFresh) < 0))
             m,
         ...fresh,
       ];
@@ -226,6 +249,8 @@ class _ChatThreadState extends State<ChatThread> {
               oldestFresh == null ||
               (m['sent_at'] as String).compareTo(oldestFresh) < 0)
             byId[m['id']] ?? m,
+        // Still sending, or failed: mine to keep until it lands or I act.
+        ...pending,
       ];
     });
   }
@@ -300,7 +325,15 @@ class _ChatThreadState extends State<ChatThread> {
       final r = await store.api.patch('/chat/messages/${editing['id']}', {
         'body': body,
       });
-      if (!r.ok) _snack(r.reason);
+      if (!r.ok) {
+        // Refused: back into the composer, still editing, nothing lost.
+        if (mounted && _text.text.isEmpty) {
+          setState(() => _editing = editing);
+          _text.text = body;
+        }
+        _snack(r.reason);
+        return;
+      }
       await _refresh();
       return;
     }
@@ -330,15 +363,28 @@ class _ChatThreadState extends State<ChatThread> {
       _messages = [..._messages, temp];
     });
     _toBottom();
+    final mentions = [
+      for (final e in _mentions.entries)
+        if (body.contains('@${e.key}')) e.value,
+    ];
+    _mentions.clear();
     final r = await store.api.post('/chat/chats/${widget.chatId}/messages', {
       'body': body,
       'reply_to_id': ?reply?['id'],
+      if (mentions.isNotEmpty) 'mentions': mentions,
     });
     if (!mounted) return;
     setState(() {
       final i = _messages.indexOf(temp);
       if (r.ok && r.data is Map) {
         if (i >= 0) _messages[i] = Json.from(r.data as Map);
+      } else if (_text.text.isEmpty) {
+        // Not sent: the words go back into the composer to send again
+        // (audit 11-27), with the reply they were for.
+        _messages.remove(temp);
+        _text.text = body;
+        _replyTo ??= reply;
+        _snack(r.reason);
       } else {
         temp['status'] = 'failed';
         _snack(r.reason);
@@ -587,7 +633,83 @@ class _ChatThreadState extends State<ChatThread> {
         await _download(m);
       case 'delete':
         await _delete(m);
+      case 'report':
+        await _report(m);
     }
+  }
+
+  /// Report (App Review 1.2): to the organization's administrators and
+  /// EzBizi; optionally blocks the sender too, as WhatsApp's "Report and block".
+  Future<void> _report(Json m) async {
+    final sender = '${m['sender_name'] ?? 'this colleague'}';
+    var reason = 'harassment';
+    var block = false;
+    final go = await showSidePanel<bool>(
+      context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, set) => ChatPanel(
+          title: const Text('Report message'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Your administrators and EzBizi will see this message, who '
+                'sent it and that you reported it. $sender is not told.',
+              ),
+              const SizedBox(height: 8),
+              RadioGroup<String>(
+                groupValue: reason,
+                onChanged: (v) => set(() => reason = v ?? reason),
+                child: const Column(
+                  children: [
+                    RadioListTile(
+                      value: 'harassment',
+                      title: Text('Harassment or bullying'),
+                    ),
+                    RadioListTile(
+                      value: 'inappropriate',
+                      title: Text('Inappropriate content'),
+                    ),
+                    RadioListTile(value: 'spam', title: Text('Spam')),
+                    RadioListTile(
+                      value: 'other',
+                      title: Text('Something else'),
+                    ),
+                  ],
+                ),
+              ),
+              CheckboxListTile(
+                key: const ValueKey('chat-report-block'),
+                value: block,
+                title: Text('Also block $sender'),
+                onChanged: (v) => set(() => block = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialog).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const ValueKey('chat-report-send'),
+              onPressed: () => Navigator.of(dialog).pop(true),
+              child: const Text('Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (go != true) return;
+    final r = await store.api.post('/chat/messages/${m['id']}/report', {
+      'reason': reason,
+      'block': block,
+    });
+    if (!mounted) return;
+    _snack(r.ok ? (block ? 'Reported and blocked' : 'Reported') : r.reason);
+    if (r.ok && block) await store.load();
+    await _refresh();
   }
 
   List<(String, String, IconData)> _actionsFor(Json m) {
@@ -615,6 +737,8 @@ class _ChatThreadState extends State<ChatThread> {
       ),
       if (editable) ('edit', 'Edit', Icons.edit_outlined),
       if (mine) ('info', 'Message info', Icons.info_outline),
+      if (!mine && !['call', 'system'].contains(m['kind']))
+        ('report', 'Report', Icons.flag_outlined),
       ('delete', 'Delete', Icons.delete_outline),
     ];
   }
@@ -858,9 +982,88 @@ class _ChatThreadState extends State<ChatThread> {
   // ── build ──────────────────────────────────────────────────────
 
   bool get _iAmAdmin => _infoData?['i_am_admin'] == true;
+
+  /// @mentions picked while typing: the name as written => the person's id.
+  final Map<String, String> _mentions = {};
+
+  /// The `@part` just before the cursor in a group, or null.
+  String? get _mentionQuery {
+    if (_chat?['type'] != 'group') return null;
+    final sel = _text.selection;
+    final upTo = sel.isValid && sel.isCollapsed
+        ? _text.text.substring(0, sel.baseOffset)
+        : _text.text;
+    final m = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(upTo);
+    return m?.group(1);
+  }
+
+  /// WhatsApp's list above the composer: the group's people matching what
+  /// follows the @; picking one writes their name.
+  Widget _mentionPicker(ThemeData theme) {
+    final q = _mentionQuery;
+    if (q == null) return const SizedBox.shrink();
+    final me = widget.session.me?.id;
+    final people = [
+      for (final m in (_infoData?['members'] as List? ?? const []))
+        if (m is Map &&
+            m['id'] != me &&
+            '${m['name']}'.toLowerCase().contains(q.toLowerCase()))
+          m,
+    ];
+    if (people.isEmpty) return const SizedBox.shrink();
+    return Material(
+      key: const ValueKey('chat-mention-picker'),
+      color: theme.colorScheme.surfaceContainerHigh,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 220),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final p in people)
+              ListTile(
+                key: ValueKey('chat-mention-${p['id']}'),
+                dense: true,
+                leading: UserAvatar(
+                  api: store.api,
+                  userId: p['id'] as String,
+                  name: '${p['name']}',
+                  radius: 14,
+                ),
+                title: Text('${p['name']}'),
+                onTap: () => _pickMention(p),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pickMention(Map p) {
+    final name = '${p['name']}';
+    final sel = _text.selection;
+    final at = sel.isValid ? sel.baseOffset : _text.text.length;
+    final before = _text.text.substring(0, at);
+    final start = before.lastIndexOf('@');
+    if (start < 0) return;
+    final text =
+        '${_text.text.substring(0, start)}@$name ${_text.text.substring(at)}';
+    _mentions[name] = p['id'] as String;
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: start + name.length + 2),
+    );
+    setState(() {});
+  }
+
   Json? _infoData;
 
+  int? _infoAskedAt;
+
+  /// Once per change of the chat list, not on every rebuild (audit 11-27): a
+  /// failed read is asked again on the next change, not every frame.
   Future<void> _loadInfo() async {
+    if (_infoAskedAt == store.tick) return;
+    _infoAskedAt = store.tick;
     final r = await store.api.get('/chat/chats/${widget.chatId}');
     if (!mounted || !r.ok || r.data is! Map) return;
     setState(() => _infoData = Json.from(r.data as Map));
@@ -882,6 +1085,7 @@ class _ChatThreadState extends State<ChatThread> {
           _searching = true;
         }),
         onCall: () => unawaited(_call()),
+        onVideoCall: () => unawaited(_call(video: true)),
         phone: widget.phone,
         onJump: (id) => setState(() {
           _info = false;
@@ -917,10 +1121,18 @@ class _ChatThreadState extends State<ChatThread> {
             child: Row(
               children: [
                 if (widget.phone)
-                  IconButton(
-                    tooltip: 'Back',
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: widget.onBack,
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6, right: 4),
+                    child: IconButton.filledTonal(
+                      tooltip: 'Back',
+                      icon: Icon(
+                        defaultTargetPlatform == TargetPlatform.iOS
+                            ? Icons.arrow_back_ios_new
+                            : Icons.arrow_back,
+                        size: 20,
+                      ),
+                      onPressed: widget.onBack,
+                    ),
                   )
                 else
                   const SizedBox(width: 12),
@@ -962,29 +1174,92 @@ class _ChatThreadState extends State<ChatThread> {
                     ),
                   ),
                 ),
-                IconButton(
-                  key: const ValueKey('chat-video-call'),
-                  tooltip: 'Video call',
-                  icon: const Icon(Icons.videocam_outlined),
-                  onPressed: () => unawaited(_call(video: true)),
-                ),
-                IconButton(
-                  key: const ValueKey('chat-call'),
-                  tooltip: 'Voice call',
-                  icon: const Icon(Icons.call_outlined),
-                  onPressed: () => unawaited(_call()),
-                ),
-                IconButton(
-                  tooltip: 'Search',
-                  icon: const Icon(Icons.search),
-                  onPressed: () => setState(() => _searching = !_searching),
-                ),
+                // A phone: one pill, video with voice in its dropdown, as
+                // WhatsApp on iOS (Jose's reference, 11-28). A desk keeps both.
+                if (widget.phone)
+                  PopupMenuButton<String>(
+                    key: const ValueKey('chat-call-menu'),
+                    tooltip: 'Call',
+                    onSelected: (v) => unawaited(_call(video: v == 'video')),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'video',
+                        child: ListTile(
+                          leading: Icon(Icons.videocam_outlined),
+                          title: Text('Video call'),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'voice',
+                        child: ListTile(
+                          leading: Icon(Icons.call_outlined),
+                          title: Text('Voice call'),
+                        ),
+                      ),
+                    ],
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.videocam_outlined,
+                            color: theme.colorScheme.onSecondaryContainer,
+                          ),
+                          Icon(
+                            Icons.keyboard_arrow_down,
+                            size: 18,
+                            color: theme.colorScheme.onSecondaryContainer,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else ...[
+                  IconButton(
+                    key: const ValueKey('chat-video-call'),
+                    tooltip: 'Video call',
+                    icon: const Icon(Icons.videocam_outlined),
+                    onPressed: () => unawaited(_call(video: true)),
+                  ),
+                  IconButton(
+                    key: const ValueKey('chat-call'),
+                    tooltip: 'Voice call',
+                    icon: const Icon(Icons.call_outlined),
+                    onPressed: () => unawaited(_call()),
+                  ),
+                  IconButton(
+                    tooltip: 'Search',
+                    icon: const Icon(Icons.search),
+                    onPressed: () => setState(() => _searching = !_searching),
+                  ),
+                ],
                 PopupMenuButton<String>(
                   tooltip: 'Menu',
                   icon: const Icon(Icons.more_vert),
                   onSelected: (v) async {
                     if (v == 'info') setState(() => _info = true);
+                    if (v == 'search') {
+                      setState(() => _searching = !_searching);
+                    }
                     if (v == 'close') widget.onBack();
+                    if (v == 'block' || v == 'unblock') {
+                      await setChatBlock(
+                        context,
+                        store,
+                        '${chat?['user_id']}',
+                        '${chat?['name']}',
+                        v == 'block',
+                      );
+                      return;
+                    }
                     if (v == 'clear' && await confirmClear(context)) {
                       await store.settings(widget.chatId, {'clear': true});
                       await _load();
@@ -1012,6 +1287,11 @@ class _ChatThreadState extends State<ChatThread> {
                     }
                   },
                   itemBuilder: (_) => [
+                    if (widget.phone)
+                      const PopupMenuItem(
+                        value: 'search',
+                        child: Text('Search'),
+                      ),
                     PopupMenuItem(
                       value: 'info',
                       child: Text(
@@ -1029,7 +1309,9 @@ class _ChatThreadState extends State<ChatThread> {
                       ),
                     ),
                     // Only someone who may see jobs links one (Chat).
-                    if (widget.session.me?.can('jobs.view') ?? false)
+                    // EzChat's token reaches chat only, never Jobs.
+                    if (!EzBiziTheme.isEzChat &&
+                        (widget.session.me?.can('jobs.view') ?? false))
                       PopupMenuItem(
                         key: const ValueKey('chat-menu-job'),
                         value: 'job',
@@ -1041,6 +1323,15 @@ class _ChatThreadState extends State<ChatThread> {
                       value: 'clear',
                       child: Text('Clear chat'),
                     ),
+                    // WhatsApp's Block, in a 1:1 chat's menu (App Review 1.2).
+                    if (chat?['type'] == 'direct' && chat?['user_id'] != null)
+                      PopupMenuItem(
+                        key: const ValueKey('chat-menu-block'),
+                        value: chat?['blocked'] == true ? 'unblock' : 'block',
+                        child: Text(
+                          chat?['blocked'] == true ? 'Unblock' : 'Block',
+                        ),
+                      ),
                     if (!widget.phone)
                       const PopupMenuItem(
                         value: 'close',
@@ -1056,6 +1347,7 @@ class _ChatThreadState extends State<ChatThread> {
         const Divider(height: 1),
         Expanded(child: _messagesArea(theme)),
         if (_replyTo != null || _editing != null) _replyPreview(theme),
+        _mentionPicker(theme),
         _composer(theme),
         if (_emoji)
           SizedBox(
@@ -1195,12 +1487,18 @@ class _ChatThreadState extends State<ChatThread> {
     for (var i = _messages.length - 1; i >= 0; i--) {
       final m = _messages[i];
       final prev = i > 0 ? _messages[i - 1] : null;
+      final next = i < _messages.length - 1 ? _messages[i + 1] : null;
       final sameSender =
           prev != null &&
           prev['sender_id'] == m['sender_id'] &&
           prev['kind'] != 'system' &&
           _sameDay(prev, m);
-      items.add(_bubble(theme, m, first: !sameSender));
+      final sameAsNext =
+          next != null &&
+          next['sender_id'] == m['sender_id'] &&
+          next['kind'] != 'system' &&
+          _sameDay(m, next);
+      items.add(_bubble(theme, m, first: !sameSender, last: !sameAsNext));
       if (i == firstUnread && firstUnread > 0) {
         items.add(_unreadDivider(theme, _unreadAtOpen));
       }
@@ -1225,8 +1523,12 @@ class _ChatThreadState extends State<ChatThread> {
     return Stack(
       children: [
         Positioned.fill(
-          child: ColoredBox(
-            color: theme.colorScheme.surfaceContainerLowest,
+          child: CustomPaint(
+            key: const ValueKey('chat-wallpaper'),
+            painter: ChatWallpaper(
+              background: theme.colorScheme.surfaceContainerLowest,
+              ink: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+            ),
             child: ListView.builder(
               key: const ValueKey('chat-messages'),
               controller: _scroll,
@@ -1310,7 +1612,12 @@ class _ChatThreadState extends State<ChatThread> {
     ),
   );
 
-  Widget _bubble(ThemeData theme, Json m, {required bool first}) {
+  Widget _bubble(
+    ThemeData theme,
+    Json m, {
+    required bool first,
+    bool last = true,
+  }) {
     final id = m['id'] as String;
     final key = _keys.putIfAbsent(id, GlobalKey.new);
 
@@ -1328,6 +1635,7 @@ class _ChatThreadState extends State<ChatThread> {
       key: key,
       message: m,
       first: first,
+      last: last,
       group: _chat?['type'] == 'group',
       highlighted: _highlight == id,
       phone: widget.phone,
@@ -1400,6 +1708,26 @@ class _ChatThreadState extends State<ChatThread> {
   Widget _composer(ThemeData theme) {
     final chat = _chat;
     final onlyAdmins = _infoData?['only_admins_send'] == true && !_iAmAdmin;
+    if (chat != null && chat['blocked'] == true) {
+      return Container(
+        key: const ValueKey('chat-blocked-bar'),
+        color: theme.colorScheme.surfaceContainer,
+        padding: const EdgeInsets.all(12),
+        alignment: Alignment.center,
+        child: TextButton(
+          onPressed: () => unawaited(
+            setChatBlock(
+              context,
+              store,
+              '${chat['user_id']}',
+              '${chat['name']}',
+              false,
+            ),
+          ),
+          child: Text('You blocked ${chat['name']}. Tap to unblock.'),
+        ),
+      );
+    }
     if (chat == null || onlyAdmins) {
       return Container(
         color: theme.colorScheme.surfaceContainer,
@@ -1472,7 +1800,6 @@ class _ChatThreadState extends State<ChatThread> {
     }
 
     final hasText = _text.text.trim().isNotEmpty;
-    final quick = widget.phone && !hasText && _editing == null && _mayWrite;
     return _holdable(
       Container(
         color: theme.colorScheme.surfaceContainer,
@@ -1483,36 +1810,9 @@ class _ChatThreadState extends State<ChatThread> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (quick)
-                SingleChildScrollView(
-                  key: const ValueKey('chat-quick-replies'),
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-                  child: Row(
-                    children: [
-                      for (final q in quickReplies)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ActionChip(
-                            key: ValueKey('chat-quick-$q'),
-                            label: Text(q),
-                            onPressed: () => unawaited(_quick(q)),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IconButton(
-                    key: const ValueKey('chat-emoji'),
-                    tooltip: 'Emoji',
-                    icon: Icon(
-                      _emoji ? Icons.keyboard : Icons.emoji_emotions_outlined,
-                    ),
-                    onPressed: () => setState(() => _emoji = !_emoji),
-                  ),
                   PopupMenuButton<String>(
                     key: const ValueKey('chat-attach'),
                     tooltip: 'Attach',
@@ -1572,9 +1872,21 @@ class _ChatThreadState extends State<ChatThread> {
                         onTap: () => setState(() => _emoji = false),
                         decoration: InputDecoration(
                           isDense: true,
-                          hintText: 'Type a message',
+                          hintText: widget.phone ? null : 'Type a message',
                           filled: true,
                           fillColor: theme.colorScheme.surface,
+                          // The sticker / emoji button sits inside the field,
+                          // as WhatsApp (Jose's reference, 11-28).
+                          suffixIcon: IconButton(
+                            key: const ValueKey('chat-emoji'),
+                            tooltip: 'Emoji',
+                            icon: Icon(
+                              _emoji
+                                  ? Icons.keyboard
+                                  : Icons.sticky_note_2_outlined,
+                            ),
+                            onPressed: () => setState(() => _emoji = !_emoji),
+                          ),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 10,
@@ -1621,10 +1933,10 @@ class _ChatThreadState extends State<ChatThread> {
                       child: IconButton.filled(
                         key: const ValueKey('chat-mic'),
                         tooltip: 'Record a voice message (or hold to talk)',
-                        iconSize: widget.phone ? 26 : null,
+                        iconSize: widget.phone ? 24 : null,
                         style: widget.phone
                             ? IconButton.styleFrom(
-                                minimumSize: const Size(52, 52),
+                                minimumSize: const Size(44, 44),
                               )
                             : null,
                         icon: const Icon(Icons.mic),
@@ -1665,11 +1977,98 @@ String _size(int bytes) {
 
 // ── one bubble ─────────────────────────────────────────────────────
 
+/// The little hook at the bottom of the last bubble in a run (WhatsApp iOS).
+class BubbleTail extends CustomPainter {
+  const BubbleTail({required this.color, required this.mine});
+
+  final Color color;
+  final bool mine;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final path = mine
+        ? (Path()
+            ..moveTo(0, 0)
+            ..quadraticBezierTo(2, h - 2, w, h)
+            ..lineTo(0, h)
+            ..close())
+        : (Path()
+            ..moveTo(w, 0)
+            ..quadraticBezierTo(w - 2, h - 2, 0, h)
+            ..lineTo(w, h)
+            ..close());
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(BubbleTail old) => old.color != color || old.mine != mine;
+}
+
+/// The chat background: a faint scatter of line icons on the surface, as
+/// WhatsApp's doodle wallpaper. Drawn, not an image: it follows the theme.
+class ChatWallpaper extends CustomPainter {
+  const ChatWallpaper({required this.background, required this.ink});
+
+  final Color background;
+  final Color ink;
+
+  static const _icons = [
+    Icons.chat_bubble_outline,
+    Icons.build_outlined,
+    Icons.home_outlined,
+    Icons.local_shipping_outlined,
+    Icons.call_outlined,
+    Icons.star_border,
+    Icons.favorite_border,
+    Icons.schedule,
+    Icons.photo_camera_outlined,
+    Icons.emoji_emotions_outlined,
+    Icons.local_fire_department_outlined,
+    Icons.handyman_outlined,
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    const step = 64.0;
+    var n = 0;
+    for (var y = 0.0; y < size.height + step; y += step) {
+      final shift = (y ~/ step).isOdd ? step / 2 : 0.0;
+      for (var x = -shift; x < size.width + step; x += step) {
+        final icon = _icons[n++ % _icons.length];
+        final tp = TextPainter(
+          text: TextSpan(
+            text: String.fromCharCode(icon.codePoint),
+            style: TextStyle(
+              fontFamily: icon.fontFamily,
+              package: icon.fontPackage,
+              fontSize: 22,
+              color: ink,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        canvas.save();
+        canvas.translate(x + 20, y + 20);
+        canvas.rotate(((n * 37) % 60 - 30) * math.pi / 180);
+        tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+        canvas.restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(ChatWallpaper old) =>
+      old.background != background || old.ink != ink;
+}
+
 class _Bubble extends StatefulWidget {
   const _Bubble({
     super.key,
     required this.message,
     required this.first,
+    this.last = true,
     required this.group,
     required this.highlighted,
     required this.phone,
@@ -1685,6 +2084,10 @@ class _Bubble extends StatefulWidget {
 
   final Json message;
   final bool first;
+
+  /// The last of a run from one person: it carries the tail, and in a group
+  /// the sender's photo beside it (WhatsApp on iOS).
+  final bool last;
   final bool group;
   final bool highlighted;
   final bool phone;
@@ -1800,23 +2203,21 @@ class _BubbleState extends State<_Bubble> {
       ..._payload(theme),
     ];
 
+    final paint = widget.highlighted
+        ? Color.alphaBlend(scheme.tertiary.withValues(alpha: 0.25), fill)
+        : fill;
+    // In a group, others' messages leave room for their photo.
+    final avatarRoom = widget.group && !mine ? 38.0 : 0.0;
     Widget bubble = Container(
       constraints: BoxConstraints(maxWidth: maxW),
-      margin: EdgeInsets.only(
-        left: mine ? 48 : 10,
-        right: mine ? 10 : 48,
-        top: widget.first ? 6 : 1,
-      ),
-      padding: const EdgeInsets.fromLTRB(9, 6, 9, 5),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
       decoration: BoxDecoration(
-        color: widget.highlighted
-            ? Color.alphaBlend(scheme.tertiary.withValues(alpha: 0.25), fill)
-            : fill,
+        color: paint,
         borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(!mine && widget.first ? 2 : 10),
-          topRight: Radius.circular(mine && widget.first ? 2 : 10),
-          bottomLeft: const Radius.circular(10),
-          bottomRight: const Radius.circular(10),
+          topLeft: const Radius.circular(16),
+          topRight: const Radius.circular(16),
+          bottomLeft: Radius.circular(!mine && widget.last ? 4 : 16),
+          bottomRight: Radius.circular(mine && widget.last ? 4 : 16),
         ),
         boxShadow: [
           BoxShadow(
@@ -1838,6 +2239,41 @@ class _BubbleState extends State<_Bubble> {
         ),
       ),
     );
+    bubble = Padding(
+      padding: EdgeInsets.only(
+        left: mine ? 48 : 10 + avatarRoom,
+        right: mine ? 10 : 48,
+        top: widget.first ? 6 : 1,
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          bubble,
+          if (widget.last)
+            Positioned(
+              bottom: 0,
+              left: mine ? null : -6,
+              right: mine ? -6 : null,
+              child: CustomPaint(
+                size: const Size(10, 14),
+                painter: BubbleTail(color: paint, mine: mine),
+              ),
+            ),
+          if (avatarRoom > 0 && widget.last && m['sender_id'] != null)
+            Positioned(
+              bottom: 0,
+              left: -avatarRoom,
+              child: UserAvatar(
+                key: ValueKey('chat-sender-photo-${m['id']}'),
+                api: widget.store.api,
+                userId: '${m['sender_id']}',
+                name: '${m['sender_name'] ?? ''}',
+                radius: 15,
+              ),
+            ),
+        ],
+      ),
+    );
 
     if (reactions.isNotEmpty) {
       bubble = Column(
@@ -1851,7 +2287,7 @@ class _BubbleState extends State<_Bubble> {
             offset: const Offset(0, -4),
             child: Padding(
               padding: EdgeInsets.only(
-                left: mine ? 0 : 20,
+                left: mine ? 0 : 20 + avatarRoom,
                 right: mine ? 20 : 0,
               ),
               child: Wrap(
@@ -2108,7 +2544,17 @@ class _BubbleState extends State<_Bubble> {
       if (parts.isNotEmpty) parts.add(const SizedBox(height: 4));
       parts.add(
         Text.rich(
-          TextSpan(children: richText(caption, theme)),
+          TextSpan(
+            children: richText(
+              caption,
+              theme,
+              mentions: [
+                for (final x
+                    in ((m['meta'] as Map?)?['mentions'] as List? ?? const []))
+                  if (x is Map) '${x['name']}',
+              ],
+            ),
+          ),
           style: theme.textTheme.bodyLarge,
         ),
       );
@@ -2118,11 +2564,22 @@ class _BubbleState extends State<_Bubble> {
 }
 
 /// WhatsApp formatting: *bold*, _italic_, ~strike~, ```mono```, and links.
-List<InlineSpan> richText(String text, ThemeData theme) {
+List<InlineSpan> richText(
+  String text,
+  ThemeData theme, {
+  List<String> mentions = const [],
+}) {
+  // Longest first, so "@Ana Maria" wins over "@Ana".
+  final names = [...mentions.where((n) => n.isNotEmpty)]
+    ..sort((a, b) => b.length.compareTo(a.length));
+  final mention = names.isEmpty
+      ? ''
+      : '|(@(?:${names.map(RegExp.escape).join('|')}))';
   final pattern = RegExp(
     // Markers only at word edges, as WhatsApp: Estimate_Elm_St stays plain.
     r'(```[\s\S]+?```)|(?<!\w)(\*[^*\n]+\*)(?!\w)|(?<!\w)(_[^_\n]+_)(?!\w)'
-    r'|(?<!\w)(~[^~\n]+~)(?!\w)|(https?://[^\s]+)',
+    r'|(?<!\w)(~[^~\n]+~)(?!\w)|(https?://[^\s]+)'
+    '$mention',
   );
   final spans = <InlineSpan>[];
   var at = 0;
@@ -2150,6 +2607,17 @@ List<InlineSpan> richText(String text, ThemeData theme) {
         TextSpan(
           text: s.substring(1, s.length - 1),
           style: const TextStyle(fontStyle: FontStyle.italic),
+        ),
+      );
+    } else if (names.isNotEmpty && match.group(6) != null) {
+      // @mention: bold, in the theme's colour, as WhatsApp.
+      spans.add(
+        TextSpan(
+          text: s,
+          style: TextStyle(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       );
     } else if (match.group(4) != null) {
@@ -2509,6 +2977,134 @@ Future<String?> _emojiDialog(BuildContext context, {bool quickFirst = false}) =>
 
 // ── contact / group info ───────────────────────────────────────────
 
+/// Block or unblock a colleague (App Review 1.2). Blocking asks first, as
+/// WhatsApp: their messages, calls and notifications stop reaching you.
+Future<bool> setChatBlock(
+  BuildContext context,
+  ChatStore store,
+  String userId,
+  String name,
+  bool block,
+) async {
+  if (block) {
+    final ok = await showSidePanel<bool>(
+      context,
+      builder: (dialog) => ChatPanel(
+        title: Text('Block $name?'),
+        content: const Text(
+          'Blocked contacts can no longer call you or send you messages. '
+          'They are not told.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('chat-block-confirm'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+  }
+  final r = block
+      ? await store.api.post('/chat/blocks', {'user_id': userId})
+      : await store.api.delete('/chat/blocks/$userId');
+  if (context.mounted) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          r.ok ? (block ? '$name blocked' : '$name unblocked') : r.reason,
+        ),
+      ),
+    );
+  }
+  if (r.ok) await store.load();
+  return r.ok;
+}
+
+/// Chat settings › Blocked contacts: who I blocked, each with Unblock.
+/// The chat list follows through the pulse, which the unblock moves.
+Future<void> showBlockedContacts(BuildContext context, ApiClient api) {
+  return showSidePanel<void>(
+    context,
+    builder: (dialog) => _BlockedContacts(api: api),
+  );
+}
+
+class _BlockedContacts extends StatefulWidget {
+  const _BlockedContacts({required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<_BlockedContacts> createState() => _BlockedContactsState();
+}
+
+class _BlockedContactsState extends State<_BlockedContacts> {
+  List<Json>? _rows;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final r = await widget.api.get('/chat/blocks');
+    if (!mounted) return;
+    setState(() {
+      _rows = [
+        for (final u in (r.ok ? r.data as List? : null) ?? const [])
+          if (u is Map) Json.from(u),
+      ];
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    return ChatPanel(
+      title: const Text('Blocked contacts'),
+      content: SizedBox(
+        width: 380,
+        child: rows == null
+            ? const Center(child: CircularProgressIndicator())
+            : rows.isEmpty
+            ? const Text('You have not blocked anyone.')
+            : ListView(
+                key: const ValueKey('chat-blocked-list'),
+                shrinkWrap: true,
+                children: [
+                  for (final u in rows)
+                    ListTile(
+                      leading: const Icon(Icons.block),
+                      title: Text('${u['name']}'),
+                      trailing: TextButton(
+                        key: ValueKey('chat-unblock-${u['id']}'),
+                        onPressed: () async {
+                          await widget.api.delete('/chat/blocks/${u['id']}');
+                          await _load();
+                        },
+                        child: const Text('Unblock'),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Done'),
+        ),
+      ],
+    );
+  }
+}
+
 class ChatInfoPane extends StatefulWidget {
   const ChatInfoPane({
     super.key,
@@ -2520,6 +3116,7 @@ class ChatInfoPane extends StatefulWidget {
     required this.onLeft,
     required this.onSearch,
     required this.onCall,
+    this.onVideoCall,
     required this.onJump,
     this.phone = false,
   });
@@ -2534,6 +3131,7 @@ class ChatInfoPane extends StatefulWidget {
   final VoidCallback onLeft;
   final VoidCallback onSearch;
   final VoidCallback onCall;
+  final VoidCallback? onVideoCall;
   final ValueChanged<String> onJump;
 
   @override
@@ -2542,6 +3140,7 @@ class ChatInfoPane extends StatefulWidget {
 
 class _ChatInfoPaneState extends State<ChatInfoPane> {
   Json? _info;
+  String _section = 'members';
   String? _error;
   String? _gallery; // media | docs | starred
   List<Json> _galleryRows = const [];
@@ -2802,19 +3401,26 @@ class _ChatInfoPaneState extends State<ChatInfoPane> {
       height: 60,
       child: Row(
         children: [
-          IconButton(
-            tooltip: 'Close',
-            icon: Icon(
-              _gallery != null || widget.phone ? Icons.arrow_back : Icons.close,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: IconButton.filledTonal(
+              tooltip: 'Close',
+              icon: Icon(
+                _gallery != null || widget.phone
+                    ? Icons.arrow_back
+                    : Icons.close,
+                size: 20,
+              ),
+              onPressed: () {
+                if (_gallery != null) {
+                  setState(() => _gallery = null);
+                } else {
+                  widget.onClose();
+                }
+              },
             ),
-            onPressed: () {
-              if (_gallery != null) {
-                setState(() => _gallery = null);
-              } else {
-                widget.onClose();
-              }
-            },
           ),
+          const SizedBox(width: 4),
           Text(switch (_gallery) {
             'media' => 'Media',
             'docs' => 'Docs',
@@ -2877,259 +3483,365 @@ class _ChatInfoPaneState extends State<ChatInfoPane> {
       ),
     );
 
+    final heroCard = card([
+      const SizedBox(height: 20),
+      Center(
+        child: group
+            ? const CircleAvatar(
+                radius: 56,
+                child: Icon(Icons.groups, size: 56),
+              )
+            : UserAvatar(
+                api: widget.store.api,
+                userId: '${info['user_id']}',
+                name: '${info['name']}',
+                radius: 56,
+              ),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Flexible(
+            child: Text(
+              '${info['name']}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (group && admin)
+            IconButton(
+              tooltip: 'Edit group name',
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              onPressed: () => _editText('name', 'Group name'),
+            ),
+        ],
+      ),
+      Text(
+        group
+            ? 'Group · ${members.length} members'
+            : '${members.firstWhere((m) => m['id'] != me, orElse: () => {})['email'] ?? ''}',
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(height: 16),
+      // WhatsApp's row of round actions (Jose's reference, 11-28).
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _action(theme, Icons.call_outlined, 'Voice', widget.onCall),
+          if (widget.onVideoCall != null)
+            _action(
+              theme,
+              Icons.videocam_outlined,
+              'Video',
+              widget.onVideoCall!,
+            ),
+          _action(theme, Icons.search, 'Search', widget.onSearch),
+        ],
+      ),
+      const SizedBox(height: 16),
+    ]);
+
+    final descriptionCard = card([
+      ListTile(
+        title: Text(
+          (info['description'] ?? '').toString().isEmpty
+              ? (admin ? 'Add group description' : 'No description')
+              : '${info['description']}',
+        ),
+        trailing: admin ? const Icon(Icons.edit_outlined, size: 18) : null,
+        onTap: admin
+            ? () => _editText('description', 'Group description', max: 500)
+            : null,
+      ),
+    ]);
+
+    final mediaCard = card([
+      ListTile(
+        leading: const Icon(Icons.photo_library_outlined),
+        title: const Text('Media'),
+        trailing: Text('${info['media_count'] ?? 0}'),
+        onTap: () => unawaited(_openGallery('media')),
+      ),
+      ListTile(
+        leading: const Icon(Icons.description_outlined),
+        title: const Text('Docs'),
+        onTap: () => unawaited(_openGallery('docs')),
+      ),
+      ListTile(
+        leading: const Icon(Icons.star_outline),
+        title: const Text('Starred messages'),
+        trailing: Text('${info['starred_count'] ?? 0}'),
+        onTap: () => unawaited(_openGallery('starred')),
+      ),
+    ]);
+
+    final muteCard = card([
+      SwitchListTile(
+        key: const ValueKey('chat-info-mute'),
+        secondary: const Icon(Icons.notifications_off_outlined),
+        title: const Text('Mute notifications'),
+        value: info['muted'] == true,
+        onChanged: (on) async {
+          final hours = on ? await pickMuteHours(context) : 0;
+          if (hours == null) return;
+          await widget.store.settings(widget.chatId, {'mute_hours': hours});
+          await _load();
+        },
+      ),
+      SwitchListTile(
+        key: const ValueKey('chat-info-favorite'),
+        secondary: const Icon(Icons.favorite_border),
+        title: const Text('Favorite'),
+        value: info['favorite'] == true,
+        onChanged: (on) async {
+          await widget.store.settings(widget.chatId, {'favorite': on});
+          await _load();
+        },
+      ),
+      if (group && admin)
+        SwitchListTile(
+          secondary: const Icon(Icons.campaign_outlined),
+          title: const Text('Only admins can send messages'),
+          value: info['only_admins_send'] == true,
+          onChanged: (on) => _patch({'only_admins_send': on}),
+        ),
+    ]);
+
+    final membersCard = card([
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Text(
+          '${members.length} members',
+          style: theme.textTheme.titleSmall,
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: TextField(
+          key: const ValueKey('chat-members-search'),
+          controller: _memberSearch,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            isDense: true,
+            hintText: 'Search members',
+            prefixIcon: Icon(Icons.search, size: 20),
+          ),
+        ),
+      ),
+      if (admin)
+        ListTile(
+          key: const ValueKey('chat-add-members'),
+          leading: const CircleAvatar(child: Icon(Icons.person_add_alt)),
+          title: const Text('Add members'),
+          onTap: () => unawaited(_addMembers()),
+        ),
+      for (final m in shownMembers)
+        ListTile(
+          key: _memberKeys.putIfAbsent(m['id'], GlobalKey.new),
+          leading: UserAvatar(
+            api: widget.store.api,
+            userId: '${m['id']}',
+            name: '${m['name']}',
+            radius: 20,
+          ),
+          title: Text(m['id'] == me ? 'You' : '${m['name']}'),
+          // The role line, as WhatsApp's "about" (Jose's reference, 11-28).
+          subtitle: Text(
+            [
+              if ((m['role'] ?? '').toString().isNotEmpty) '${m['role']}',
+              if (m['online'] == true) 'online',
+            ].join(' · '),
+          ),
+          trailing: m['is_admin'] == true
+              ? Text(
+                  'Admin',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                )
+              : null,
+          onTap: () => unawaited(_memberMenu(m, _rowAt(m['id']))),
+        ),
+      ListTile(
+        key: const ValueKey('chat-member-changes'),
+        leading: const Icon(Icons.format_list_bulleted),
+        title: const Text('View member changes'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => unawaited(_memberChanges()),
+      ),
+    ]);
+
+    final dangerCard = card([
+      ListTile(
+        leading: Icon(
+          Icons.cleaning_services_outlined,
+          color: theme.colorScheme.error,
+        ),
+        title: Text(
+          'Clear chat',
+          style: TextStyle(color: theme.colorScheme.error),
+        ),
+        onTap: () async {
+          if (!await confirmClear(context)) return;
+          await widget.store.settings(widget.chatId, {'clear': true});
+          widget.onClose();
+        },
+      ),
+      // WhatsApp's Block, in a direct chat's info (App Review 1.2).
+      if (!group && info['user_id'] != null)
+        ListTile(
+          key: const ValueKey('chat-block'),
+          leading: Icon(Icons.block, color: theme.colorScheme.error),
+          title: Text(
+            info['blocked'] == true
+                ? 'Unblock ${info['name']}'
+                : 'Block ${info['name']}',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+          onTap: () async {
+            await setChatBlock(
+              context,
+              widget.store,
+              '${info['user_id']}',
+              '${info['name']}',
+              info['blocked'] != true,
+            );
+            if (mounted) await _load();
+          },
+        ),
+      // An automatic group follows the role: nobody exits it.
+      if (group && info['auto'] != true)
+        ListTile(
+          key: const ValueKey('chat-exit-group'),
+          leading: Icon(Icons.logout, color: theme.colorScheme.error),
+          title: Text(
+            'Exit group',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+          onTap: () => unawaited(_leave()),
+        ),
+    ]);
+
+    // A group splits into Members · Media · Settings, as WhatsApp; a
+    // contact's info stays one page.
+    final sections = !group
+        ? [heroCard, mediaCard, muteCard, dangerCard]
+        : [
+            heroCard,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Center(
+                child: SegmentedButton<String>(
+                  key: const ValueKey('chat-info-sections'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'members', label: Text('Members')),
+                    ButtonSegment(value: 'media', label: Text('Media')),
+                    ButtonSegment(value: 'settings', label: Text('Settings')),
+                  ],
+                  selected: {_section},
+                  onSelectionChanged: (v) => setState(() => _section = v.first),
+                ),
+              ),
+            ),
+            ...switch (_section) {
+              'media' => [mediaCard],
+              'settings' => [descriptionCard, muteCard, dangerCard],
+              _ => [membersCard],
+            },
+          ];
+
     return Material(
       color: theme.colorScheme.surfaceContainerLowest,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Material(color: theme.colorScheme.surface, child: header),
-          Expanded(
-            child: ListView(
-              children: [
-                card([
-                  const SizedBox(height: 20),
-                  Center(
-                    child: group
-                        ? const CircleAvatar(
-                            radius: 56,
-                            child: Icon(Icons.groups, size: 56),
-                          )
-                        : UserAvatar(
-                            api: widget.store.api,
-                            userId: '${info['user_id']}',
-                            name: '${info['name']}',
-                            radius: 56,
-                          ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          '${info['name']}',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.headlineSmall,
-                        ),
-                      ),
-                      if (group && admin)
-                        IconButton(
-                          tooltip: 'Edit group name',
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          onPressed: () => _editText('name', 'Group name'),
-                        ),
-                    ],
-                  ),
-                  Text(
-                    group
-                        ? 'Group · ${members.length} members'
-                        : '${members.firstWhere((m) => m['id'] != me, orElse: () => {})['email'] ?? ''}',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (!group)
-                        _action(
-                          theme,
-                          Icons.call_outlined,
-                          'Voice',
-                          widget.onCall,
-                        ),
-                      _action(theme, Icons.search, 'Search', widget.onSearch),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                ]),
-                if (group)
-                  card([
-                    ListTile(
-                      title: Text(
-                        (info['description'] ?? '').toString().isEmpty
-                            ? (admin
-                                  ? 'Add group description'
-                                  : 'No description')
-                            : '${info['description']}',
-                      ),
-                      trailing: admin
-                          ? const Icon(Icons.edit_outlined, size: 18)
-                          : null,
-                      onTap: admin
-                          ? () => _editText(
-                              'description',
-                              'Group description',
-                              max: 500,
-                            )
-                          : null,
-                    ),
-                  ]),
-                card([
-                  ListTile(
-                    leading: const Icon(Icons.photo_library_outlined),
-                    title: const Text('Media'),
-                    trailing: Text('${info['media_count'] ?? 0}'),
-                    onTap: () => unawaited(_openGallery('media')),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.description_outlined),
-                    title: const Text('Docs'),
-                    onTap: () => unawaited(_openGallery('docs')),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.star_outline),
-                    title: const Text('Starred messages'),
-                    trailing: Text('${info['starred_count'] ?? 0}'),
-                    onTap: () => unawaited(_openGallery('starred')),
-                  ),
-                ]),
-                card([
-                  SwitchListTile(
-                    key: const ValueKey('chat-info-mute'),
-                    secondary: const Icon(Icons.notifications_off_outlined),
-                    title: const Text('Mute notifications'),
-                    value: info['muted'] == true,
-                    onChanged: (on) async {
-                      final hours = on ? await pickMuteHours(context) : 0;
-                      if (hours == null) return;
-                      await widget.store.settings(widget.chatId, {
-                        'mute_hours': hours,
-                      });
-                      await _load();
-                    },
-                  ),
-                  if (group && admin)
-                    SwitchListTile(
-                      secondary: const Icon(Icons.campaign_outlined),
-                      title: const Text('Only admins can send messages'),
-                      value: info['only_admins_send'] == true,
-                      onChanged: (on) => _patch({'only_admins_send': on}),
-                    ),
-                ]),
-                if (group)
-                  card([
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                      child: Text(
-                        '${members.length} members',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: TextField(
-                        key: const ValueKey('chat-members-search'),
-                        controller: _memberSearch,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          hintText: 'Search members',
-                          prefixIcon: Icon(Icons.search, size: 20),
-                        ),
-                      ),
-                    ),
-                    if (admin)
+          Expanded(child: ListView(children: sections)),
+        ],
+      ),
+    );
+  }
+
+  /// WhatsApp's "View member changes": who was added, removed or left.
+  Future<void> _memberChanges() async {
+    final r = await widget.store.api.get(
+      '/chat/chats/${widget.chatId}/changes',
+    );
+    if (!mounted) return;
+    final rows = [
+      for (final c in (r.ok ? r.data as List? : null) ?? const [])
+        if (c is Map) Json.from(c),
+    ];
+    final me = widget.session.me!.id;
+    String who(Object? id, Object? name) =>
+        id == me ? 'You' : '${name ?? 'Someone'}';
+    await showSidePanel<void>(
+      context,
+      builder: (dialog) => ChatPanel(
+        title: const Text('Member changes'),
+        content: SizedBox(
+          width: 380,
+          child: rows.isEmpty
+              ? const Text('No member changes yet.')
+              : ListView(
+                  key: const ValueKey('chat-member-changes-list'),
+                  shrinkWrap: true,
+                  children: [
+                    for (final c in rows)
                       ListTile(
-                        key: const ValueKey('chat-add-members'),
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.person_add_alt),
-                        ),
-                        title: const Text('Add members'),
-                        onTap: () => unawaited(_addMembers()),
+                        dense: true,
+                        title: Text(switch (c['event']) {
+                          'created' =>
+                            '${who(c['by_id'], c['by'])} created the group',
+                          'added' =>
+                            '${who(c['by_id'], c['by'])} added ${who(c['user_id'], c['name'])}',
+                          'removed' =>
+                            '${who(c['by_id'], c['by'])} removed ${who(c['user_id'], c['name'])}',
+                          _ => '${who(c['by_id'], c['by'])} left',
+                        }),
+                        subtitle: Text('${c['at'] ?? ''}'.split('T').first),
                       ),
-                    for (final m in shownMembers)
-                      ListTile(
-                        key: _memberKeys.putIfAbsent(m['id'], GlobalKey.new),
-                        leading: UserAvatar(
-                          api: widget.store.api,
-                          userId: '${m['id']}',
-                          name: '${m['name']}',
-                          radius: 20,
-                        ),
-                        title: Text(m['id'] == me ? 'You' : '${m['name']}'),
-                        subtitle: Text(
-                          m['online'] == true
-                              ? 'online'
-                              : '${m['email'] ?? ''}',
-                        ),
-                        trailing: m['is_admin'] == true
-                            ? Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primaryContainer,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  'Group admin',
-                                  style: theme.textTheme.labelSmall,
-                                ),
-                              )
-                            : null,
-                        onTap: () => unawaited(_memberMenu(m, _rowAt(m['id']))),
-                      ),
-                  ]),
-                card([
-                  ListTile(
-                    leading: Icon(
-                      Icons.cleaning_services_outlined,
-                      color: theme.colorScheme.error,
-                    ),
-                    title: Text(
-                      'Clear chat',
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                    onTap: () async {
-                      if (!await confirmClear(context)) return;
-                      await widget.store.settings(widget.chatId, {
-                        'clear': true,
-                      });
-                      widget.onClose();
-                    },
-                  ),
-                  if (group)
-                    ListTile(
-                      key: const ValueKey('chat-exit-group'),
-                      leading: Icon(
-                        Icons.logout,
-                        color: theme.colorScheme.error,
-                      ),
-                      title: Text(
-                        'Exit group',
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                      onTap: () => unawaited(_leave()),
-                    ),
-                ]),
-              ],
-            ),
+                  ],
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(),
+            child: const Text('Done'),
           ),
         ],
       ),
     );
   }
 
+  /// A round action with its label under it (WhatsApp's info row).
   Widget _action(
     ThemeData theme,
     IconData icon,
     String label,
     VoidCallback onTap,
   ) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 6),
-    child: OutlinedButton(
-      onPressed: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [Icon(icon), const SizedBox(height: 4), Text(label)],
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton.filledTonal(
+          tooltip: label,
+          iconSize: 26,
+          style: IconButton.styleFrom(minimumSize: const Size(60, 60)),
+          icon: Icon(icon),
+          onPressed: onTap,
         ),
-      ),
+        const SizedBox(height: 6),
+        Text(label, style: theme.textTheme.labelLarge),
+      ],
     ),
   );
 

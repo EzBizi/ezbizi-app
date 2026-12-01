@@ -15,6 +15,32 @@ import 'package:http/testing.dart';
 void main() {
   tearDown(() => Files.debugOnDownload = null);
 
+  // One Payroll (design 218, Jose 2026-12-01): HR's people-and-rates table
+  // is a pill beside the weekly run.
+  testWidgets('Payroll draws Weekly run and People & rates as pills', (
+    tester,
+  ) async {
+    await _pump(tester, _Stub(), people: true);
+    final pills = find.byKey(const ValueKey('work-hours-payroll-pills'));
+    expect(pills, findsOneWidget);
+    expect(
+      find.descendant(of: pills, matching: find.text('Weekly run')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: pills, matching: find.text('People & rates')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('with the weekly run alone there are no pills', (tester) async {
+    await _pump(tester, _Stub());
+    expect(
+      find.byKey(const ValueKey('work-hours-payroll-pills')),
+      findsNothing,
+    );
+  });
+
   testWidgets('the week, its figures, and the week stepper', (tester) async {
     final stub = _Stub();
     await _pump(tester, stub);
@@ -308,6 +334,7 @@ Future<void> _pump(
   WidgetTester tester,
   _Stub stub, {
   bool payroll = true,
+  bool people = false,
   Size size = const Size(1400, 900),
 }) async {
   tester.view.physicalSize = size;
@@ -325,6 +352,10 @@ Future<void> _pump(
                 'work_hours.view',
                 'work_hours.approval.view',
                 if (payroll) 'work_hours.payroll',
+                if (people) ...[
+                  'work_hours.people_rates.view',
+                  'hr.payroll.view',
+                ],
               ],
             },
           });

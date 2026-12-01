@@ -161,6 +161,14 @@ class SensitiveTasksTest extends TestCase
         $this->assertNull($tile['thumbnail_url']);
         $this->assertNull($tile['url']);
         $this->assertSame([], $this->api()->getJson("/api/v1/task-boards/{$this->board->id}/attachments?type=file")->json('data'));
+
+        // The updates feed (audit 11-27): the notice, no body, no file names or links.
+        $feed = $this->api()->getJson('/api/v1/task-updates')->assertOk();
+        $this->noSecret($feed->getContent());
+        $mine = collect($feed->json('data'))->where('task_id', $this->task);
+        $this->assertNotEmpty($mine);
+        $this->assertSame([[]], $mine->pluck('attachments')->unique()->values()->all());
+        $this->assertSame([SensitiveTasks::NOTICE], $mine->pluck('body')->unique()->values()->all());
         $this->assertSame(0, $this->reveals());
     }
 
@@ -193,6 +201,24 @@ class SensitiveTasksTest extends TestCase
         // The board list never reveals, so it never logs.
         $this->api()->getJson("/api/v1/task-boards/{$this->board->id}")->assertOk();
         $this->assertSame(4, $this->reveals());
+    }
+
+    /** Row 75 (Jose 11-30): a role ticked "Open locked items without the authenticator" needs no code; the unlock is still audited. */
+    public function test_a_role_with_open_locked_unlocks_without_a_code_and_others_still_need_one(): void
+    {
+        $eve = $this->userWithRole($this->t, 'Lead Manager', ['tasks.view', 'tasks.edit', 'tasks.open_locked']);
+        $plain = $this->userWithRole($this->t, 'Dispatcher', ['tasks.view', 'tasks.edit']);
+
+        $this->signedInAs($plain)->postJson("/api/v1/tasks/{$this->task}/unlock", [])->assertStatus(422);
+        // Administrator holds every key by implication, but not this one.
+        $this->api()->postJson("/api/v1/tasks/{$this->task}/unlock", [])->assertStatus(422);
+        $this->assertSame(0, $this->reveals());
+
+        $open = $this->signedInAs($eve)->postJson("/api/v1/tasks/{$this->task}/unlock", [])->assertOk()->json('data');
+        $this->assertSame(self::SECRET, $open['values'][$this->login]);
+        $this->assertSame(1, $this->reveals());
+        $this->assertSame('permission', $this->inTenant($this->t['org'], fn () => AuditEvent::query()
+            ->where('action', 'task.sensitive_unlocked')->where('actor_id', $eve->id)->sole()->metadata['by'] ?? null));
     }
 
     public function test_the_step_up_lapses_after_five_minutes_and_can_be_ended(): void

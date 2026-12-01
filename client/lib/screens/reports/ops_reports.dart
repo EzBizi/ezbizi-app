@@ -154,14 +154,24 @@ class _OpsReportState extends State<OpsReport> {
     if (_query.isNotEmpty) 'q': _query,
   };
 
+  bool _paging = false;
+  int _loads = 0;
+
   Future<void> _load({bool more = false}) async {
+    // One page at a time, and only the newest load lands: a second "Show
+    // more" added its page twice, and an older filter's answer replaced a
+    // newer one (audit 2026-11-27).
+    if (more && _paging) return;
+    final ticket = more ? _loads : ++_loads;
+    if (more) setState(() => _paging = true);
     final response = await widget.api.get(_spec.path, {
       ..._filters,
       if (_spec.paged) 'offset': '${more ? _rows.length : 0}',
       if (_spec.paged) 'limit': '$_page',
     });
-    if (!mounted) return;
+    if (!mounted || ticket != _loads) return;
     setState(() {
+      _paging = false;
       if (!response.ok) {
         _error = response.message;
         return;
@@ -245,9 +255,11 @@ class _OpsReportState extends State<OpsReport> {
 
   Future<void> _drill(OpsRow row) async {
     final tech = row['tech'] == null ? 'none' : '${row['tech']}';
+    final open = OpenDestination.of(context);
     await showSidePanel<void>(
       context,
       builder: (_) => _TechChecksPanel(
+        open: open,
         api: widget.api,
         span: widget.span,
         formats: widget.formats,
@@ -330,7 +342,7 @@ class _OpsReportState extends State<OpsReport> {
               Center(
                 child: OutlinedButton(
                   key: ValueKey('${_spec.key}-more'),
-                  onPressed: () => _load(more: true),
+                  onPressed: _paging ? null : () => _load(more: true),
                   child: Text(
                     'Show ${formatCount((count - _rows.length).clamp(0, _page))} more '
                     'of ${formatCount(count - _rows.length)}',
@@ -404,11 +416,18 @@ Map<String, dynamic> _fig(OpsRow data, String key) =>
     ((data['figures'] as Map?)?[key] as Map?)?.cast<String, dynamic>() ??
     const {};
 
-void _openJob(BuildContext context, OpsRow row) {
+/// [open] is the shell's, read before a panel opened: a panel's route sits
+/// outside the shell, where OpenDestination is not (audit 2026-11-27: a job
+/// tapped there closed the panel and opened nothing).
+void _openJob(
+  BuildContext context,
+  OpsRow row, {
+  void Function(String id)? open,
+}) {
   final id = row['job_id'];
   if (id == null) return;
   DeepLinks.open(DeepLink(module: 'jobs', type: 'job', id: '$id'));
-  OpenDestination.of(context)?.call('jobs');
+  (open ?? OpenDestination.of(context))?.call('jobs');
 }
 
 // ── The eight ───────────────────────────────────────────────────────
@@ -871,9 +890,9 @@ List<GridColumn> _checkColumns(OpsRow? rules) => [
     'No ETA call',
     numeric: true,
     help:
-        'No call or text to the client in the ${rules?['eta_hours'] ?? 'N'} '
-        "hours before the start. Calls from a technician's own phone are not "
-        'seen.',
+        'No call or text to the client from ${rules?['eta_hours'] ?? 'N'} h '
+        "before the start to ${rules?['eta_after_hours'] ?? 'N'} h after it. "
+        "Calls from a technician's own phone are not seen.",
   ),
   GridColumn(
     'Closed late',
@@ -932,8 +951,9 @@ final techChecksSpec = OpsSpec(
   footnote: (d) {
     final rules = (d['rules'] as Map?) ?? const {};
     return 'Click a technician to see the jobs behind each count. Rules '
-        '(Settings › Lists › Technician check rules): an ETA call in the '
-        '${rules['eta_hours'] ?? 'N'} h before the start, closed within '
+        '(Settings › Lists › Technician check rules): an ETA call from '
+        '${rules['eta_hours'] ?? 'N'} h before the start to '
+        '${rules['eta_after_hours'] ?? 'N'} h after it, closed within '
         '${rules['close_hours'] ?? 'N'} h, at least '
         '${rules['min_photos'] ?? 'N'} photos.';
   },
@@ -960,13 +980,20 @@ final techsSpec = OpsSpec(
           (a, r) => a + (((r as Map)['revenue_minor'] as num?) ?? 0),
         ),
       ),
-      help: 'A job with two technicians counts on both rows, and here.',
+      help:
+          'Workiz totals of the done jobs scheduled in these dates. A job '
+          'two technicians share is split between them, as Period splits it.',
     ),
   ],
   columns: [
     const GridColumn('Technician', pinned: true),
     const GridColumn('Jobs', numeric: true, main: true),
-    const GridColumn('Revenue', numeric: true, main: true),
+    const GridColumn(
+      'Revenue',
+      numeric: true,
+      main: true,
+      help: "This technician's share of their done jobs' Workiz totals.",
+    ),
     const GridColumn('Complaints', numeric: true),
     const GridColumn(
       'Redo',
@@ -993,6 +1020,7 @@ final techsSpec = OpsSpec(
 
 class _TechChecksPanel extends StatefulWidget {
   const _TechChecksPanel({
+    required this.open,
     required this.api,
     required this.span,
     required this.formats,
@@ -1002,6 +1030,7 @@ class _TechChecksPanel extends StatefulWidget {
     required this.rules,
   });
 
+  final void Function(String id)? open;
   final ApiClient api;
   final DateSpan span;
   final DisplayFormats formats;
@@ -1114,7 +1143,7 @@ class _TechChecksPanelState extends State<_TechChecksPanel> {
                       ? null
                       : () {
                           Navigator.of(context).maybePop();
-                          _openJob(context, j);
+                          _openJob(context, j, open: widget.open);
                         },
                 ),
               ),

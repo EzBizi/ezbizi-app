@@ -4068,3 +4068,121 @@ box) over the 10 LIVE pages ok - 4 terms, none present (control `ezbizi` hit all
 0651-0655 live, 0 folded or rolled back. Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of
 15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 56,465
 all with `remote_id`. No new publisher. chats 8, chat_messages 22.
+
+## 2026-11-27: 0.0.0656-0.0.0665 live, and `/privacy/` said notifications were only about work assigned to you
+
+Production web is 0.0.0665 at `b201db3cd`; `/download/windows.json` reads 0.0.0665 at `b201db3cd`. Before the edit all
+10 live pages contained their WP post_content (method of 11-15). www `/ezbizi-api.json` byte-identical to the app's
+`/api/v1/openapi.json`.
+
+- **One edit, WP page 8 `/privacy/`** (pre-edit copies `~/ezb-wp-bak-20261127/page-8-before-push.html` and
+  `page-8-head-before-push.html` on the websites box; purged; live on www, bare 301s to it). Chat pushes (since 0647)
+  and, new in this window, an APNs VoIP push that rings a Chat call carrying the caller's name, chat id and call id,
+  plus FCM data-only Chat messages. Was: "Notifications, so EzBizi can tell you about something assigned to you" and
+  Apple/Google "carries its title and text". Now: "...something assigned to you, **a Chat message, or a Chat call
+  ringing for you**" and "...wake an app that is not open; **a Chat call that rings a phone also carries the caller's
+  name.**" Ids are not named (not personal data). Last updated 25 → 27 November, `_ezb_head` `dateModified` moved with it.
+- No sentence moves for: telematics/dashcam tables and routes dropped (no live page ever named them); `api.x.ai`
+  removed (Grok still runs through the CLI, `/privacy/` names xAI, still true); SMS sign-in codes now US/Canada only and
+  rate-limited (`/terms/` describes what the codes are for, no coverage claim); EzChat password-only chat token (no page
+  claims every sign-in needs an authenticator); Training excluded from Performance (Training is on the do-not list);
+  customer erasure now includes WhatsApp messages (`/delete-account/` makes no exclusion claim). 0 new hosts, scopes,
+  processors, public routes, Google/Meta writes; `app/Support/Social` 13 files changed, 0 added.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split, Python, on the
+box) over the 10 LIVE pages ok - 4 terms, none present (control `ezbizi` hit all 10), re-run after the edit ok. Stores:
+Play `200`; Apple `resultCount` 1, 0.0631. EzChat: Play 404, Apple `resultCount` 0.
+
+**Desk (11-28, ~00:00 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-27-desk-reply.md`):
+0656, 0657, 0658, 0661, 0665 live (0659/0660/0662/0663/0664 folded after failed gates), nothing rolled back.
+Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of 15, Scheduled Jobs Triplex Group 80 / 0
+elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 56,601 all with `remote_id`. No new publisher.
+chats 17, chat_messages 26. Plaid 0/0/0.
+
+## 2026-11-28: 0.0.0666-0.0.0668 live, nothing on the site went false
+
+Production `/download/windows.json` reads 0.0.0668 at `137d944a0`. All 10 live pages contain their WP post_content
+(method of 11-15); the only WP change since 11-27 is that day's page 8 push edit (`post_modified_gmt` 2026-11-28
+00:08). www `/ezbizi-api.json` byte-identical to the app's `/api/v1/openapi.json`.
+
+`b201db3cd..137d944a0` is 37 files: Chat WhatsApp-style UI and favourites (`chat_members.favorite_at`), Chat **Report a
+message / Block a colleague** (App Review 1.2; `chat_blocks`, `chat_reports`), Task Board phone header, test clock pins.
+0 new hosts (only `app.ezbizi.com`), 0 composer/pubspec changes, 0 `app/Support/Social` changes; new routes all
+authenticated (5 chat, 2 staff `chat-reports`). No sentence moves.
+- **Chat reports go to EzBizi:** `chat_reports.body` copies the reported message's text (kept if the sender deletes it),
+  the org's administrators are notified, and EzBizi platform staff review it (`StaffChatReportsController`). `/privacy/`
+  makes no claim about who sees Chat messages or about EzBizi staff access, so nothing goes false. **Trigger:** any
+  sentence saying Chat is seen only by its members, or about EzBizi staff access, must mention reports.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split, Python, on the
+box) over the 10 LIVE pages ok - 4 terms, none present (control `ezbizi` hit all 10). Stores: Play `200`; Apple
+`resultCount` 1, 0.0631. EzChat: Play 404, Apple `resultCount` 0.
+
+**Desk (11-29, ~00:15 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-28-desk-reply.md`, `7903c759d`):
+0666, 0667, 0668 live, 0 folded or rolled back. Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group
+6 of 15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads
+56,604 all with `remote_id`. No new publisher. chats 17, chat_messages 26, chat_blocks 0, chat_reports 0 (registered
+as personal data). Plaid 0/0/0. (`2e4595d2d` is an empty commit left by a failed edit; ignore it.)
+
+## 2026-11-29: 0.0.0669-0.0.0670 live, nothing on the site went false
+
+Production `/download/windows.json` reads 0.0.0670 at `f39477bc6`. All 10 live pages contain their WP post_content
+(method of 11-15); no WP page modified since the 11-27 page 8 push edit (`post_modified_gmt` 2026-11-28 00:08). www
+`/ezbizi-api.json` byte-identical to the app's `/api/v1/openapi.json`.
+
+`137d944a0..f39477bc6` is 10 files, all Task Board (duplicate copies attachments; a Monday task moved to a board with
+no Monday board is archived there and unlinked) plus release notes and this file. 0 migrations, routes, hosts, scopes,
+composer/pubspec or `app/Support/Social` changes. No live page names Task Board. No sentence moves.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split) over the 10 LIVE
+pages ok - 4 terms, none present (control `ezbizi` hit all 10). Stores: Play `200`; Apple `resultCount` 1, 0.0631.
+EzChat: Play 404, Apple `resultCount` 0.
+
+**Desk (11-29, ~17:00 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-29-desk-reply.md`, `204894bec`):
+0669, 0670 live, 0 folded or rolled back. Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of
+15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 56,685 all
+with `remote_id`. No new publisher. chats 17, chat_messages 26, chat_blocks 0, chat_reports 0. Only new external write
+is a Monday item archive (existing integration; no live page names Monday).
+
+## 2026-11-30: 0.0.0671-0.0.0679 live, and EzChat listed on Google Play while `/privacy/` and `/delete-account/` named only EzBizi
+
+Production `/download/windows.json` reads 0.0.0679 at `6fb4010b0`. Before the edit all 10 live pages contained their WP
+post_content (method of 11-15). www `/ezbizi-api.json` byte-identical to the app's `/api/v1/openapi.json`.
+
+- **The 11-25 EzChat trigger fired:** `com.ezbizi.ezchat` is now public on Play ("EzChat by EzBizi", `200`; a bogus id
+  returns `404`, so the control holds); Apple `resultCount` still 0. Two edits (pre-edit copies
+  `~/ezb-wp-bak-20261130/page-{8,5}-before.html` and `-head-before.html` on the websites box; purged bare + www; live,
+  read back on both hosts):
+  - WP page 8 `/privacy/` scope: "...and in the Android and iPhone apps**, including EzChat, the chat app that signs in
+    to the same account.**" Rest of the page already true for it (Chat notifications, mic/camera for Chat calls).
+  - WP page 5 `/delete-account/`: "whether you use the Android app**, EzChat,** the desktop app, or the web app".
+    Email deletion covers it (one account). **Deliberately not added:** EzChat's in-app *You › Delete my account*
+    (`29ffcb62e`, in 0679) — which build Play serves was not measured. Add it the day that is known.
+  - Last updated 30 November on both; `_ezb_head` `dateModified` moved with them.
+- No sentence moves for the rest of `f39477bc6..b10e833bd` (191 commits): Project Management appointments
+  (`jobs.appointments` JSON: time, crew, items), PM review/sign-off, job portfolio photo approve-for-web (before/after
+  photos on tenant sites already in `/privacy/` since 11-23), Schedule book-from-slot (scheduling row stays unwritten),
+  missed-call text only from a settled read, instant automation delivery, Reports, Task Board, Monday author backfill.
+  0 new hosts, 0 `app/Support/Social` changes, `config/services.php` only a Whisper lock path; 9 new routes, all in the
+  authenticated group.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split) over the 10
+LIVE pages ok - 4 terms, none present (control `ezbizi` hit all 10), re-run after the edit ok. Stores: Play `200`;
+Apple `resultCount` 1, 0.670. EzChat: Play `200` (listed), Apple `resultCount` 0.
+
+**Desk (12-01, ~00:10 UTC), recorded as given** (`docs/agents/done/website-daily-2026-11-30-desk-reply.md`, `5c433e637`):
+live 0680 at `b10e833bd`; 0671, 0672, 0675, 0677, 0678, 0679, 0680 deployed, 0673/0674/0676 folded, 0 rolled back.
+0 new hosts, scopes, processors, public routes, Google/Meta writes. Training 59/83/12, `phone_ring_groups` 6, numbers
+resolving to a group 6 of 15, Scheduled Jobs Triplex Group 80 / 0 elsewhere (all unchanged; scheduling row stays
+unwritten). LSA leads 57,014 all with `remote_id`. No new publisher. chats 23, chat_messages 49, chat_blocks 1,
+chat_reports 2.
+- **Second edit from the desk's answer, WP page 8 `/privacy/`** (pre-edit copies `~/ezb-wp-bak-20261201/` on the
+  websites box; purged; live on bare + www). Approved Before/After pairs from *project* jobs
+  (`JobPortfolioController::approve`) now feed the same public `v1/web/plugin/before-after` widget as inspection pairs.
+  Was: "before-and-after photos from its own job inspections"; now "**from its own jobs and job inspections**". The rest
+  of the paragraph was re-read against `PluginController::beforeAfter` and holds for the new path: per-pair approval
+  with the no-faces/no-house-numbers check, town and state only, re-encoded copy without EXIF. Last updated 1 December,
+  `dateModified` moved with it. Forbidden-terms re-run ok - 4.
+- No sentence moves for `jobs.appointments` / `jobs.pm_review` (internal job data; `/privacy/` lists no job columns),
+  `tasks.open_locked` for Lead Manager (audited), missed-call text fix (rule off), 965 RingCentral duplicates folded
+  into their LSA twins, org-wide texts from the company number.

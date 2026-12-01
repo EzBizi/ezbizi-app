@@ -27,7 +27,7 @@ class OwnershipController extends Controller
     {
         // Company › Ownership and Processes draw this chart on their own tab
         // grants (roles audit 2026-11-24); HR still reads it as before.
-        abort_unless(collect(['hr.view', 'company.ownership.view', 'company.processes.view'])
+        abort_unless(collect(['hr.view', 'hr.records.view', 'company.ownership.view', 'company.processes.view'])
             ->contains(fn (string $key) => $request->user()->hasPermission($key)), 403, Refusal::permission('see the ownership chart')->message());
 
         $people = User::query()->where('is_active', true)
@@ -54,7 +54,8 @@ class OwnershipController extends Controller
     public function update(Request $request): JsonResponse
     {
         $actor = $request->user();
-        abort_unless($actor->hasPermission('company.edit'), 403, Refusal::permission('change who owns what')->message());
+        // HR › People › Org chart writes on hr.edit (the Company module is going, UI/UX 12-01).
+        abort_unless($actor->hasPermission('company.edit') || $actor->hasPermission('hr.edit'), 403, Refusal::permission('change who owns what')->message());
 
         $input = $request->validate([
             'kind' => ['required', Rule::in(Ownership::KINDS)],
@@ -63,8 +64,13 @@ class OwnershipController extends Controller
             'scope_id' => ['required_with:scope_type', 'nullable', 'uuid'],
             'user_id' => ['present', 'nullable', 'uuid', Rule::exists('users', 'id')->where('organization_id', $actor->organization_id)],
         ]);
+        // No scope is the whole organization: only someone who reaches the
+        // organization may set its owners, not any company editor (audit
+        // 2026-11-27).
         if (! empty($input['scope_type'])) {
             $this->reach->assertCovers($actor, $input['scope_type'], $input['scope_id']);
+        } else {
+            $this->reach->assertCovers($actor, 'organization', $actor->organization_id);
         }
 
         $where = ['kind' => $input['kind'], 'key' => $input['key'],

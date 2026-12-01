@@ -89,6 +89,10 @@ class SocialNetworkOAuthTest extends TestCase
         $this->assertStringContainsString('state=', $url);
         $this->assertStringContainsString('redirect_uri=', $url);
         $this->assertStringNotContainsString('ads:', $url);
+        // TikTok always shows its permission screen, Connect and Reconnect alike.
+        if ($network === 'tiktok') {
+            $this->assertStringContainsString('disable_auto_auth=1', $url);
+        }
         // Facebook asks for messaging since Messenger enquiries became Leads
         // (2026-09-28); when Facebook was posting-only this asserted the
         // opposite. No other network may ask for a Page permission.

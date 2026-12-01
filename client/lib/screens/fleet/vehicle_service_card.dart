@@ -16,12 +16,17 @@ class VehicleServiceCard extends StatefulWidget {
     required this.session,
     required this.vehicle,
     required this.onReload,
+    this.startLogging = false,
   });
 
   final ApiClient api;
   final Session session;
   final Map<String, dynamic> vehicle;
   final Future<void> Function() onReload;
+
+  /// Opened from Inventory › Fleet › Service's "Log service": the form is
+  /// already open (design 218).
+  final bool startLogging;
 
   @override
   State<VehicleServiceCard> createState() => _VehicleServiceCardState();
@@ -55,6 +60,7 @@ class _VehicleServiceCardState extends State<VehicleServiceCard> {
   void initState() {
     super.initState();
     _occurredOn.text = fleetToday();
+    _logging = widget.startLogging && _canEdit;
   }
 
   @override
@@ -122,6 +128,11 @@ class _VehicleServiceCardState extends State<VehicleServiceCard> {
     }
 
     setState(() => _logging = false);
+    // Emptied once saved, so the next entry does not start as a copy of
+    // this one and get saved twice (audit 2026-11-27).
+    for (final c in [_odometer, _performedBy, _notes, _nextOn, _nextMiles]) {
+      c.clear();
+    }
     await widget.onReload();
   }
 
@@ -188,6 +199,7 @@ class _VehicleServiceCardState extends State<VehicleServiceCard> {
           if (visit['id'] != null) ...[
             const SizedBox(height: 8),
             VehiclePapers(
+              key: ValueKey('papers-${visit['id']}'),
               api: widget.api,
               attachableType: 'vehicle_service_visits',
               attachableId: visit['id'] as String,

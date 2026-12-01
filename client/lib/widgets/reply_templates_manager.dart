@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
 import '../core/theme.dart';
+import 'placeholder_text.dart';
 import 'status_pill.dart';
 
 /// Leads > Manage > Templates: the canned replies beside Send, one list per
@@ -220,16 +221,8 @@ class _ManagerState extends State<ReplyTemplatesManager> {
   });
 
   /// At the cursor, or at the end when the message was never touched.
-  void _insert(String code) {
-    final text = _draftOf(_companyId!)[_open].text;
-    final at = text.selection.isValid
-        ? text.selection
-        : TextSelection.collapsed(offset: text.text.length);
-    text.value = TextEditingValue(
-      text: text.text.replaceRange(at.start, at.end, code),
-      selection: TextSelection.collapsed(offset: at.start + code.length),
-    );
-  }
+  void _insert(String code) =>
+      insertPlaceholder(_draftOf(_companyId!)[_open].text, code);
 
   Future<void> _save() async {
     final id = _companyId!;
@@ -632,6 +625,8 @@ class _ManagerState extends State<ReplyTemplatesManager> {
           key: const ValueKey('template-name'),
           controller: d.name,
           enabled: _mayEdit,
+          // Held while saving: what was typed then was dropped (audit 11-27).
+          readOnly: _saving,
           maxLength: 40,
           decoration: const InputDecoration(
             labelText: 'Button name',
@@ -643,6 +638,8 @@ class _ManagerState extends State<ReplyTemplatesManager> {
           key: const ValueKey('template-text'),
           controller: d.text,
           enabled: _mayEdit,
+          // Held while saving: what was typed then was dropped (audit 11-27).
+          readOnly: _saving,
           minLines: 4,
           maxLines: 12,
           maxLength: 2000,
@@ -806,7 +803,10 @@ class _Draft {
   _Draft(String name, String text, VoidCallback onChange)
     : id = _next++,
       name = TextEditingController(text: name),
-      text = _CodesController(text) {
+      text = PlaceholderTextController(
+        text: text,
+        known: [for (final c in templateCodes) c.code],
+      ) {
     this.name.addListener(onChange);
     this.text.addListener(onChange);
   }
@@ -815,54 +815,10 @@ class _Draft {
 
   final int id;
   final TextEditingController name;
-  final _CodesController text;
+  final PlaceholderTextController text;
 
   void dispose() {
     name.dispose();
     text.dispose();
-  }
-}
-
-/// The message field, with each code it knows drawn as a highlighted word so
-/// it reads as something that will be filled in.
-class _CodesController extends TextEditingController {
-  _CodesController(String text) : super(text: text);
-
-  static final _code = RegExp(
-    r'\{\{(greeting|company|missing|availability)\}\}',
-  );
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    if (withComposing && value.isComposingRangeValid) {
-      return super.buildTextSpan(
-        context: context,
-        style: style,
-        withComposing: withComposing,
-      );
-    }
-    final colours = ToneColours.of(context, Tone.info);
-    final spans = <TextSpan>[];
-    var at = 0;
-    for (final m in _code.allMatches(text)) {
-      if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
-      spans.add(
-        TextSpan(
-          text: m[0],
-          style: TextStyle(
-            backgroundColor: colours.fill,
-            color: colours.ink,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      );
-      at = m.end;
-    }
-    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
-    return TextSpan(style: style, children: spans);
   }
 }

@@ -584,11 +584,43 @@ class _QrCodesTabState extends State<QrCodesTab> {
         ? PopupMenuButton<String>(
             key: ValueKey('qr-more:${code.id}'),
             tooltip: 'More for “${code.name}”',
-            onSelected: (_) => setState(() {
-              _pausing = code.id;
-              _editing = null;
-            }),
+            onSelected: (choice) async {
+              // The picture in the middle, also in Preview (Jose, 2026-11-30).
+              if (choice == 'upload') {
+                await _uploadPicture(code);
+              } else if (choice == QrCodeRow.logoPicture ||
+                  choice == QrCodeRow.noPicture) {
+                await _setPicture(code, choice);
+              } else {
+                _pausing = code.id;
+                _editing = null;
+              }
+              if (mounted) setState(() {});
+            },
             itemBuilder: (context) => [
+              CheckedPopupMenuItem<String>(
+                key: ValueKey('qr-menu-logo:${code.id}'),
+                value: QrCodeRow.logoPicture,
+                checked: code.centerImage == QrCodeRow.logoPicture,
+                child: const Text('Company logo in the middle'),
+              ),
+              CheckedPopupMenuItem<String>(
+                key: ValueKey('qr-menu-none:${code.id}'),
+                value: QrCodeRow.noPicture,
+                checked: code.centerImage == QrCodeRow.noPicture,
+                child: const Text('No picture'),
+              ),
+              CheckedPopupMenuItem<String>(
+                key: ValueKey('qr-menu-upload:${code.id}'),
+                value: 'upload',
+                checked: code.centerImage == QrCodeRow.uploadedPicture,
+                child: Text(
+                  code.centerImage == QrCodeRow.uploadedPicture
+                      ? 'Your picture · change…'
+                      : 'Upload a picture…',
+                ),
+              ),
+              const PopupMenuDivider(),
               PopupMenuItem<String>(
                 key: ValueKey('qr-deactivate:${code.id}'),
                 value: 'deactivate',

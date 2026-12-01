@@ -86,9 +86,11 @@ final class ListRegistry
             // The source a job gets from the line its client dialed (Jose, 2026-11-16).
             new ListDefinition(
                 key: 'jobs.sources_by_line', label: 'Job source by line dialed', module: 'jobs',
-                columns: [['key' => 'line', 'label' => 'Line: a number, or the end of its name (- PPC)'], ['key' => 'source', 'label' => 'Workiz job source']],
+                columns: [['key' => 'line', 'label' => 'Line: a number, or the end of its name (- PPC)'], ['key' => 'source', 'label' => 'Workiz job source'],
+                    ['key' => 'company', 'label' => 'Company (optional): only its jobs']],
                 help: 'Used by the automation step "Set job sources from the line dialed". A number matches that line; '
-                    .'anything else matches a line whose name ends with it. The source must be on the branch\'s own Workiz list.',
+                    .'anything else matches a line whose name ends with it. The source must be on the branch\'s own Workiz list. '
+                    .'A row naming a company applies only to that company\'s jobs, before any row that names none.',
                 editPermission: 'jobs.edit',
             ),
             // Which Workiz job sources Google Ads pays for (Reports' Marketing).
@@ -99,7 +101,8 @@ final class ListRegistry
                 defaults: array_map(fn (string $source) => ['key' => $source, 'value' => ['source' => $source, 'channel' => MarketingReport::PAID[$source]]],
                     array_keys(MarketingReport::PAID)),
                 help: 'The job sources your ads pay for: lsa for Google Local Services, ppc for Google Search, meta for '
-                    .'Facebook. Marketing puts that channel\'s cost against them, and Local Services leads count toward the lsa one. '
+                    .'Facebook. Marketing puts that channel\'s cost against them; two sources on one channel share it by branch, '
+                    .'the one the branch books taking it. '
                     .'A source a sub company sells (Angi Sweep) names that company: its own accounts pay for it, each on the branch '
                     .'whose code ends its name (Report locations: "AngiSweep - CT" is Connecticut); channel blank is every channel.',
                 editPermission: 'reports.settings',
@@ -156,9 +159,11 @@ final class ListRegistry
                 key: 'reports.tech_check_rules', label: 'Technician check rules', module: 'reports',
                 columns: [['key' => 'rule', 'label' => 'Rule'], ['key' => 'value', 'label' => 'Value']],
                 defaults: [['key' => 'eta_hours', 'value' => ['rule' => 'eta_hours', 'value' => 3]],
+                    ['key' => 'eta_after_hours', 'value' => ['rule' => 'eta_after_hours', 'value' => 3]],
                     ['key' => 'close_hours', 'value' => ['rule' => 'close_hours', 'value' => 12]],
                     ['key' => 'min_photos', 'value' => ['rule' => 'min_photos', 'value' => 3]]],
-                help: 'eta_hours: a call or text to the client this many hours before the start counts as the ETA call. close_hours: a job '
+                help: 'eta_hours and eta_after_hours: a call or text to the client from eta_hours before the start to eta_after_hours after it '
+                    .'(the arrival window, Jose 12-01) counts as the ETA call. close_hours: a job '
                     .'closed later than this many hours after its start is closed late. min_photos: fewer photos than this is too few.',
                 editPermission: 'reports.settings',
             ),

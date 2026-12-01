@@ -230,7 +230,8 @@ void main() {
     }
     expect(
       find.byTooltip(
-        'Booking rate: booked out of the new-client calls they answered.',
+        'Booking rate: booked out of the new-client calls they answered. '
+        'Jobs tagged Training, and their calls, are left out.',
       ),
       findsOneWidget,
     );
@@ -1717,6 +1718,27 @@ void main() {
     expect(find.text('Sources · 2 Workiz accounts'), findsOneWidget);
     // The accounts themselves are not on the page.
     expect(find.byType(InputChip), findsNothing);
+  });
+
+  testWidgets('a day the phones could not be read is said above the tabs', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      width: 1400,
+      report: () => {
+        ..._withAccounts(southAnswered: true),
+        'calls_unread': ['2026-11-30'],
+      },
+    );
+
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('call-report-problem')),
+        matching: find.textContaining('Calls not read for 2026-11-30'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('no line when every account answered', (tester) async {

@@ -134,7 +134,7 @@ class ApiKeysAndMcpTest extends TestCase
     public function test_mcp_calls_meet_the_owners_permissions(): void
     {
         $t = $this->provisionTenant();
-        $can = $this->keyFor($this->userWithRole($t, 'Fleet', ['fleet_management.general.view', 'api_keys.view']));
+        $can = $this->keyFor($this->userWithRole($t, 'Fleet', ['fleet_management.vehicles.view', 'api_keys.view']));
         $cannot = $this->keyFor($this->userWithRole($t, 'Nothing', ['api_keys.view']));
 
         $this->assertFalse($this->callApi($can, ['method' => 'GET', 'path' => 'vehicles/summary'])['isError']);
@@ -186,6 +186,27 @@ class ApiKeysAndMcpTest extends TestCase
         $editor = $this->userWithRole($t, 'Editor', ['api_keys.edit']);
         $this->signedInAs($editor)->getJson('/api/v1/me/api-keys')->assertJsonPath('allowed_levels', ['viewer', 'editor']);
         $this->signedInAs($editor)->postJson('/api/v1/me/api-keys', ['name' => 'x', 'level' => 'full'])->assertForbidden();
+    }
+
+    public function test_reach_is_the_role_capped_by_the_key_level(): void
+    {
+        $t = $this->provisionTenant();
+        $user = $this->userWithRole($t, 'Desk', ['api_keys.edit', 'customers.view', 'customers.edit']);
+        foreach (['viewer', 'editor'] as $level) {
+            $this->signedInAs($user)->postJson('/api/v1/me/api-keys', ['name' => $level, 'level' => $level])->assertCreated();
+        }
+
+        $keys = collect($this->signedInAs($user)->getJson('/api/v1/me/api-keys')->assertOk()->json('api_keys'))->keyBy('name');
+        $access = fn (string $name) => collect($keys[$name]['reach'])->flatMap(fn ($m) => collect($m['tabs'])->pluck('access'))->unique()->values()->all();
+        $modules = fn (string $name) => collect($keys[$name]['reach'])->pluck('module')->all();
+
+        // Same role, same modules; only the key level differs.
+        $this->assertContains('customers', $modules('viewer'));
+        $this->assertSame($modules('viewer'), $modules('editor'));
+        $this->assertSame(['read'], $access('viewer'));
+        $this->assertContains('edit', $access('editor'));
+        // The role lacks Fleet, so no key of this person reaches it.
+        $this->assertNotContains('fleet', $modules('editor'));
     }
 
     public function test_an_editor_key_edits_but_cannot_delete(): void
@@ -494,5 +515,60 @@ class ApiKeysAndMcpTest extends TestCase
         foreach (array_keys($spec['paths']) as $path) {
             $this->assertDoesNotMatchRegularExpression('#^/(auth|staff|mcp|me/api-keys|me/sessions)(/|$)#', $path);
         }
+    }
+
+    /** Audit 11-27: the monitoring agent group skipped `api-key`. */
+    public function test_a_viewer_key_cannot_post_monitoring_heartbeats(): void
+    {
+        $t = $this->provisionTenant();
+        $key = $this->keyFor($t['admin']);
+
+        $this->withToken($key)->postJson('/api/v1/monitoring/heartbeat', [
+            'device_key' => 'dk-1', 'platform' => 'windows', 'capabilities' => ['activity'],
+        ])->assertForbidden()->assertJsonPath('code', 'api_key_read_only');
+
+        // The control: a session still beats.
+        $this->app['auth']->forgetGuards();
+        $this->signedInAs($t['admin'])->postJson('/api/v1/monitoring/heartbeat', [
+            'device_key' => 'dk-1', 'platform' => 'windows', 'capabilities' => ['activity'],
+        ])->assertNoContent();
+    }
+
+    /** Audit 11-27: `before` alone skipped rows sharing the boundary second. */
+    public function test_activity_pages_through_rows_that_share_a_second(): void
+    {
+        $t = $this->provisionTenant();
+        $key = $this->keyFor($t['admin']);
+        $this->travelTo(now()->startOfSecond());
+        foreach (range(1, 5) as $_) {
+            $this->withToken($key)->getJson('/api/v1/me')->assertOk();
+        }
+        $this->app['auth']->forgetGuards();
+
+        $all = $this->signedInAs($t['admin'])->getJson('/api/v1/api-keys/activity')->json('activity');
+        $requests = array_values(array_filter($all, fn ($r) => $r['action'] === 'api_key.request'));
+        $this->assertCount(5, $requests);
+
+        $cursor = $requests[1];
+        $rest = $this->signedInAs($t['admin'])->getJson('/api/v1/api-keys/activity?'.http_build_query([
+            'before' => $cursor['at'], 'before_id' => $cursor['id'],
+        ]))->json('activity');
+        $this->assertSame(array_column(array_slice($requests, 2), 'id'),
+            array_column(array_values(array_filter($rest, fn ($r) => $r['action'] === 'api_key.request')), 'id'));
+    }
+
+    /** Audit 11-27: "Changes only" must be decided over every row, not the latest 200. */
+    public function test_changes_only_is_filtered_by_the_server(): void
+    {
+        $t = $this->provisionTenant();
+        $key = $this->keyFor($t['admin'], 'write');
+        $this->withToken($key)->patchJson('/api/v1/me/preferences', ['preferences' => ['appearance.theme' => 'dark']])->assertOk();
+        foreach (range(1, 3) as $_) {
+            $this->withToken($key)->getJson('/api/v1/me')->assertOk();
+        }
+        $this->app['auth']->forgetGuards();
+
+        $rows = $this->signedInAs($t['admin'])->getJson('/api/v1/api-keys/activity?changes_only=1')->json('activity');
+        $this->assertSame(['PATCH'], array_values(array_unique(array_filter(array_column($rows, 'method')))));
     }
 }

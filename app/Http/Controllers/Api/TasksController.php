@@ -136,7 +136,9 @@ class TasksController extends Controller
             'scheduled_for' => $u->scheduled_for?->toIso8601String(),
             // A reply threaded under its update needs no "↳ " mark of its own.
             'body' => $u->parent_update_id !== null ? (string) preg_replace('/^↳ /u', '', (string) SensitiveTasks::open($u->body)) : (string) SensitiveTasks::open($u->body),
-            'author' => $u->user ? ['id' => $u->user->id, 'name' => $u->sender_label ?? $u->user->name] : null,
+            // Row 77: a Monday writer with no account here shows by their Monday name.
+            'author' => $u->user ? ['id' => $u->user->id, 'name' => $u->sender_label ?? $u->user->name]
+                : ($u->sender_label !== null ? ['id' => null, 'name' => $u->sender_label] : null),
             'created_at' => $u->created_at?->toIso8601String(),
             'edited_at' => $u->edited_at?->toIso8601String(),
             // Row 43: its author edits; its author or an Administrator deletes.
@@ -737,10 +739,11 @@ class TasksController extends Controller
             ->latest('task_updates.created_at')->limit(50)->get();
 
         return response()->json([
-            'data' => $rows->map(fn (TaskUpdate $u) => self::presentUpdate($u) + [
+            // A sensitive task's update shows the notice, with no body and no files (array_replace: `+` keeps the left's keys).
+            'data' => $rows->map(fn (TaskUpdate $u) => array_replace(self::presentUpdate($u) + [
                 'task_id' => $u->task_id, 'task' => (string) $u->getAttribute('task_title'),
                 'board_id' => $u->getAttribute('task_board_id'), 'board' => (string) ($boards[$u->getAttribute('task_board_id')] ?? ''),
-            ] + ($u->getAttribute('task_sensitive') ? ['body' => SensitiveTasks::NOTICE] : []))->values(),
+            ], $u->getAttribute('task_sensitive') ? ['body' => SensitiveTasks::NOTICE, 'attachments' => []] : []))->values(),
             'meta' => ['boards' => $counts->map(fn ($c, $b) => ['id' => $b, 'name' => (string) ($boards[$b] ?? ''), 'count' => (int) $c])->values()],
         ]);
     }
@@ -838,6 +841,14 @@ class TasksController extends Controller
             $memo->set($key, TaskColumn::query()->where('board_id', $task->board_id)->where('type', 'mirror')->get());
         }
         $columns = $memo->get($key);
+        $seeable = function () use ($memo): array {
+            if (! $memo->has('task-mirrors:seeable')) {
+                $me = request()->user();
+                $memo->set('task-mirrors:seeable', $me === null ? [] : app(TaskBoards::class)->visibleTo($me)->pluck('id')->all());
+            }
+
+            return $memo->get('task-mirrors:seeable');
+        };
         $out = [];
         foreach ($columns as $c) {
             $through = $c->settings['connect_column_id'] ?? null;
@@ -846,7 +857,8 @@ class TasksController extends Controller
             $ids = $link ? (json_decode((string) SensitiveTasks::open($link->value_text), true) ?: []) : [];
             $out[$c->id] = ! $target || $ids === [] ? [] : TaskColumnValue::query()->with('column')
                 ->whereIn('task_id', $ids)->where('column_id', $target)
-                ->whereHas('task', fn ($q) => $q->where('sensitive', false))->get()
+                // Only tasks on boards this person can open (audit 11-27).
+                ->whereHas('task', fn ($q) => $q->where('sensitive', false)->whereIn('board_id', $seeable()))->get()
                 ->map(fn ($v) => ColumnConverter::words($v->column, $v))->filter()->values()->all();
         }
 

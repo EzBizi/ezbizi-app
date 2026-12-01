@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/module_screens.dart';
+import '../core/permissions.dart';
 import '../core/session.dart';
 import '../widgets/tab_bar_like.dart';
+import 'ai_assistance/tech_tabs.dart';
+import 'ai_assistance_screen.dart' show LibraryTab;
 import 'training/dashboard_list.dart';
 import 'training/learn_shelves.dart';
 import 'training/settings_tab.dart';
@@ -66,15 +70,36 @@ class _TrainingScreenState extends State<TrainingScreen> {
   /// slot conditionally swapped for a placeholder — the same shape HR's own
   /// `_tabs` uses for Clock in–out — so a viewer without a permission never
   /// has that chip at all, rather than one that opens onto a 403.
+  bool _may(String key) =>
+      widget.session.me?.permissions.contains(key) ?? false;
+
+  /// Knowledge (design 218, Jose 2026-12-01): Learn, then the child modules
+  /// drawn here (Guidelines), then the AI Library, Progress and Settings.
+  /// Progress is the old Dashboard tab under its new name.
   List<(String, IconData, Widget Function())> get _tabs => [
     (
       'Learn',
       Icons.menu_book_outlined,
       () => LearnShelves(api: widget.api, session: widget.session),
     ),
+    for (final module
+        in widget.session.me?.reachableModules ?? const <ModuleAccess>[])
+      if (module.parent == 'training')
+        if (moduleScreens[module.key] case final screen?)
+          (
+            module.label,
+            screen.icon,
+            () => screen.build(widget.api, widget.session),
+          ),
+    if (_may('training.library.view') && _libraryPanes.isNotEmpty)
+      (
+        'Library',
+        Icons.local_library_outlined,
+        () => _Library(panes: _libraryPanes),
+      ),
     if (_canMonitor)
       (
-        'Dashboard',
+        'Progress',
         Icons.query_stats_outlined,
         () => TrainingDashboard(api: widget.api, session: widget.session),
       ),
@@ -85,6 +110,41 @@ class _TrainingScreenState extends State<TrainingScreen> {
         () => TrainingSettingsTab(api: widget.api, session: widget.session),
       ),
   ];
+
+  /// The AI Assistance library lists this person may read, as pills.
+  List<(String, IconData, Widget Function())> get _libraryPanes {
+    final edit = widget.session.me?.can('ai_assistance.manage') ?? false;
+    return [
+      if (_may('ai_assistance.library.view'))
+        (
+          'Articles',
+          Icons.menu_book_outlined,
+          () => LibraryTab(
+            api: widget.api,
+            session: widget.session,
+            canEdit: edit,
+          ),
+        ),
+      if (_may('ai_assistance.manuals.view'))
+        (
+          'Manuals',
+          Icons.picture_as_pdf_outlined,
+          () => ManualsTab(api: widget.api, canEdit: edit),
+        ),
+      if (_may('ai_assistance.parts.view'))
+        (
+          'Parts',
+          Icons.build_outlined,
+          () => PartsTab(api: widget.api, canEdit: edit),
+        ),
+      if (_may('ai_assistance.answers.view'))
+        (
+          'Answers',
+          Icons.fact_check_outlined,
+          () => AnswersTab(api: widget.api, canEdit: edit),
+        ),
+    ];
+  }
 
   void _select(int tab) => setState(() {
     _tab = tab;
@@ -118,6 +178,45 @@ class _TrainingScreenState extends State<TrainingScreen> {
                       : const SizedBox.shrink(),
                 ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Knowledge › Library: the AI Assistance lists as pills, one at a time.
+class _Library extends StatefulWidget {
+  const _Library({required this.panes});
+
+  final List<(String, IconData, Widget Function())> panes;
+
+  @override
+  State<_Library> createState() => _LibraryState();
+}
+
+class _LibraryState extends State<_Library> {
+  int _at = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final panes = widget.panes;
+    final at = _at.clamp(0, panes.length - 1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (panes.length > 1)
+          TabBarLike(
+            key: const ValueKey('knowledge-library-pills'),
+            level: TabLevel.secondary,
+            labels: [for (final p in panes) (p.$1, p.$2)],
+            selected: at,
+            onSelected: (i) => setState(() => _at = i),
+          ),
+        Expanded(
+          child: KeyedSubtree(
+            key: ValueKey(panes[at].$1),
+            child: panes[at].$3(),
           ),
         ),
       ],

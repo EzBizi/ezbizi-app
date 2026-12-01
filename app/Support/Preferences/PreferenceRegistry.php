@@ -159,8 +159,21 @@ class PreferenceRegistry
             'reports.office_tab' => [
                 'label' => 'Reports › Office tab',
                 'type' => 'enum',
-                'default' => 'tasks',
-                'options' => ['tasks', 'complaints', 'dispatch', 'accounting', 'recruiting'],
+                'default' => 'dispatch',
+                'options' => ['dispatch', 'tasks', 'workspace', 'complaints', 'accounting', 'recruiting'],
+            ],
+            // Team and Marketing (design 218, Jose 2026-12-01).
+            'reports.team_tab' => [
+                'label' => 'Reports › Team tab',
+                'type' => 'enum',
+                'default' => 'performance',
+                'options' => ['performance', 'scoring', 'techs', 'tech_checks'],
+            ],
+            'reports.marketing_tab' => [
+                'label' => 'Reports › Marketing tab',
+                'type' => 'enum',
+                'default' => 'marketing',
+                'options' => ['marketing', 'meta', 'thumbtack', 'google_ads'],
             ],
             'reports.techs_tab' => [
                 'label' => 'Reports › Technicians tab',
@@ -411,6 +424,15 @@ class PreferenceRegistry
              * is his "default should be 30 - 70". The client still keeps both
              * panes above their pixel floors whatever share is stored.
              */
+            // WhatsApp's "Show preview" (desk 11-27): off, a chat push says
+            // who wrote but not what.
+            'chat.show_preview' => [
+                'label' => 'Show message text in chat notifications',
+                'type' => 'bool',
+                'default' => true,
+                'help' => 'Off: a notification says who wrote, or which group, but not the message.',
+            ],
+
             // Chat's list pane (Communication > Chat), in pixels.
             'chat.list_width' => [
                 'label' => 'Chat list width',

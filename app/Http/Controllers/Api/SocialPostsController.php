@@ -608,7 +608,7 @@ class SocialPostsController extends Controller
         } else {
             if ($file !== null) {
                 $bytes = (string) file_get_contents($file->getRealPath());
-                $extension = strtolower($file->getClientOriginalExtension());
+                $extension = strtolower((string) $file->extension());
             } else {
                 $item = NewsletterAccess::visible(SocialLibraryItem::query(), $user)->find($data['library_item'])
                     ?? throw ValidationException::withMessages(['library_item' => 'That picture is no longer in the library for this view.']);
@@ -1067,9 +1067,28 @@ class SocialPostsController extends Controller
             'connection_status' => $connection?->status,
             'sent_at' => $target->sent_at?->toIso8601String(),
             'url' => $target->url,
+            // Why there is no "View on" link, in a few words; null when there is one.
+            'link_reason' => self::linkReason($target, $connection, $this->inboxTarget($target, $connection)),
             // The server's answer, so the Delete button never drifts from what works.
             'can_delete' => $target->status === SocialPostTarget::STATUS_SENT
                 && Publishers::for($connection?->providerEnum()) instanceof DeletesPosts,
         ];
+    }
+
+    /** Why a destination has no live link to open; null when it has one. */
+    public static function linkReason(SocialPostTarget $target, ?SocialConnection $connection, bool $inbox = false): ?string
+    {
+        $network = $connection?->providerLabel() ?: 'The network';
+
+        return match ($target->status) {
+            SocialPostTarget::STATUS_SENT => $target->url !== null && $target->url !== '' ? null
+                // TikTok posts stay SELF_ONLY until its audit passes: no public page yet.
+                : ($connection?->providerEnum() === SocialProvider::TikTok ? 'Visible after TikTok approves EzBizi'
+                : ($inbox ?'In the '.$network.' drafts, not public yet' : $network." didn't return a link")),
+            SocialPostTarget::STATUS_FAILED => 'Failed',
+            SocialPostTarget::STATUS_REMOVED => 'Deleted from '.$network,
+            SocialPostTarget::STATUS_DISAPPROVED => 'Not approved',
+            default => 'Not published yet',
+        };
     }
 }

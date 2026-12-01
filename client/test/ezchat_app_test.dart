@@ -93,6 +93,11 @@ void main() {
             'data': {'rev': 'r', 'typing': <String, Object>{}},
           });
         }
+        if (p.endsWith('/me/deletion')) {
+          return _json({
+            'data': {'may_delete': true},
+          });
+        }
         if (p.endsWith('/chat/calls')) {
           return _json({
             'data': [
@@ -126,6 +131,9 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byKey(const ValueKey('ezchat-calls')), findsOneWidget);
+    // WhatsApp's Calls tab (Jose, 11-28): round Call and Video first.
+    expect(find.byKey(const ValueKey('ezchat-calls-Call')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ezchat-calls-Video')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('ezchat-call-k1')),
       findsOneWidget,
@@ -135,8 +143,79 @@ void main() {
     await tester.tap(find.text('You'));
     await tester.pump();
     expect(find.byKey(const ValueKey('ezchat-you')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ezchat-sign-out')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ezchat-you-photo')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ezchat-blocked')), findsOneWidget);
+    // App Review 5.1.1(v), desk 11-30: Delete my account, above Sign out.
+    await tester.pump();
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('ezchat-sign-out')),
+      find.byKey(const ValueKey('ezchat-you')),
+      const Offset(0, -200),
+    );
+    expect(find.byKey(const ValueKey('ezchat-delete-account')), findsOneWidget);
+    final delete = find.widgetWithText(OutlinedButton, 'Delete my account');
+    expect(tester.widget<OutlinedButton>(delete).onPressed, isNotNull);
+    expect(
+      tester.getTopLeft(delete).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('ezchat-sign-out'))).dy,
+      ),
+      reason: 'above Sign out',
+    );
     await tester.pumpWidget(const SizedBox());
+  });
+
+  /// Audit 11-27: EzChat's sign-out revokes the server token, not only the
+  /// local copy (the push withdrawal is PushRegistration.unregister's, tested
+  /// with it).
+  test('sign-out tells the server', () async {
+    final posts = <String>[];
+    final api = ApiClient(
+      client: MockClient((r) async {
+        if (r.method == 'POST') posts.add(r.url.path);
+        return _json({'message': 'ok'});
+      }),
+    );
+    addTearDown(TokenStore.clear);
+    await Session(api).logOut();
+    expect(posts.where((p) => p.endsWith('/auth/logout')), hasLength(1));
+  });
+
+  /// Jose 11-27: EzChat signs in with email and password only; it says so,
+  /// and the server hands back a chat-only token.
+  testWidgets('the EzChat sign-in asks for a chat-only token', (tester) async {
+    LoginScreen.chatOnly = true;
+    addTearDown(() => LoginScreen.chatOnly = false);
+    Object? body;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = ApiClient(
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/auth/login')) {
+          body = jsonDecode(r.body);
+          return _json({'message': 'no'}, 401);
+        }
+        return _json({'message': 'no'}, 404);
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(
+          api: api,
+          session: Session(api),
+          onCreateAccount: () {},
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextFormField).first, 'bar@example.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'pw-123456');
+    await tester.tap(find.byType(FilledButton).first);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    expect((body as Map?)?['app'], 'ezchat');
   });
 
   /// The Android pass of EzChat (2026-11-25): "a reset link is on its way"

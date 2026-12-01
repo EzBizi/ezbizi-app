@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../core/job_money.dart';
 import '../../core/numbers.dart';
 import '../../core/phone_numbers.dart';
+import '../../core/theme.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/date_range_picker.dart';
 import '../../widgets/empty_state.dart';
@@ -82,15 +83,25 @@ class _JobsReportState extends State<JobsReport> {
     if (widget.span != old.span) _load();
   }
 
+  bool _paging = false;
+  int _loads = 0;
+
   /// The first page afresh, or [more] the next one under it.
   Future<void> _load({bool more = false}) async {
+    // One page at a time, and only the newest load lands: a second "Show
+    // more" added its page twice, and an older filter's answer replaced a
+    // newer one (audit 2026-11-27).
+    if (more && _paging) return;
+    final ticket = more ? _loads : ++_loads;
+    if (more) setState(() => _paging = true);
     final response = await widget.api.get('/reports/jobs', {
       ..._filters,
       'offset': '${more ? _rows.length : 0}',
       'limit': '$_page',
     });
-    if (!mounted) return;
+    if (!mounted || ticket != _loads) return;
     setState(() {
+      _paging = false;
       if (!response.ok) {
         _error = response.message;
         return;
@@ -143,7 +154,8 @@ class _JobsReportState extends State<JobsReport> {
     ]);
   }
 
-  /// A filter's choices with how many jobs each has; 'none' is the jobs with none.
+  /// A filter's choices with how many jobs each has; 'none' is the jobs with none,
+  /// 'online' those booked online (Jose 11-30).
   Map<String, String> _choices(String key, String none, [String? name]) => {
     for (final c in (_data?[key] as List? ?? const []))
       '${c['value']}':
@@ -151,6 +163,8 @@ class _JobsReportState extends State<JobsReport> {
               ? none
               : name == null
               ? c['value']
+              : c['value'] == 'online'
+              ? 'Booked online'
               : _line(c['value'], c[name])} '
           '(${formatCount((c['count'] as num).toInt())})',
   };
@@ -198,9 +212,14 @@ class _JobsReportState extends State<JobsReport> {
       formatPhoneNumber(toE164('${number ?? ''}') ?? '${number ?? ''}');
 
   static const _grossHelp =
-      "Each job's Workiz total: its line items after discounts, plus tax. "
-      'Every job in the list counts, cancelled ones too. Not net: Workiz '
-      'jobs carry no costs.';
+      "The job's Workiz total: its line items after discounts, plus tax. "
+      'Not net: Workiz jobs carry no costs.';
+
+  // Jose 11-30: Marketing's "Sales (jobs done)" and this differed with no
+  // word why. This counts by booking, whatever happened to the job since.
+  static const _bookedHelp =
+      'Workiz total incl. tax of every job created in these dates, '
+      'cancelled and pending included.';
 
   /// What "Without duplicates" left out, as the server counted it.
   static String _duplicatesHelp(Object? kinds) {
@@ -251,8 +270,11 @@ class _JobsReportState extends State<JobsReport> {
     _text(r['branch']),
     _text(r['service_area']),
     _text(r['source']),
+    // Jose 11-30: no call, booked online: say so, and the channel; same column.
     r['dialed'] == null
-        ? const GridCell.none()
+        ? r['online'] == null
+              ? const GridCell.none()
+              : GridCell('Booked online · ${r['online']}', tone: Tone.info)
         : GridCell(_line(r['dialed'], r['dialed_name'])),
     r['called_at'] == null
         ? const GridCell.none()
@@ -349,12 +371,21 @@ class _JobsReportState extends State<JobsReport> {
               // Jose: "specify what total means like gross, net etc".
               OverviewFigure(
                 key: const ValueKey('jobs-gross'),
-                label: 'Gross, incl. tax',
+                label: 'Booked value',
                 value: formatMoney(
                   (((data['total'] as num?) ?? 0) * 100).round(),
                 ),
-                help: _grossHelp,
+                help: _bookedHelp,
               ),
+              if (data['total_not_canceled'] is num)
+                OverviewFigure(
+                  key: const ValueKey('jobs-not-canceled'),
+                  label: 'Booked, not cancelled',
+                  value: formatMoney(
+                    ((data['total_not_canceled'] as num) * 100).round(),
+                  ),
+                  help: 'The same, cancelled jobs left out.',
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -378,7 +409,7 @@ class _JobsReportState extends State<JobsReport> {
             Center(
               child: OutlinedButton(
                 key: const ValueKey('jobs-more'),
-                onPressed: () => _load(more: true),
+                onPressed: _paging ? null : () => _load(more: true),
                 child: Text(
                   'Show ${formatCount((count - _rows.length).clamp(0, _page))} more '
                   'of ${formatCount(count - _rows.length)}',
@@ -389,12 +420,14 @@ class _JobsReportState extends State<JobsReport> {
           const SizedBox(height: 12),
           Text(
             data['calls_read'] == false
-                ? 'The phone system could not be read, so Number dialed '
-                      'shows only the calls Workiz tied to a job.'
+                ? 'The phone system could not be read for every day (it was '
+                      'limiting requests), so Number dialed misses some calls. '
+                      'Open the report again in a minute.'
                 : 'Number dialed is the line the client called: the call '
                       'Workiz tied to the job, else the client\'s last call '
                       'in the week before it was booked. Called at is when '
-                      'that call started.',
+                      'that call started. Booked online: no call, and the '
+                      "job's lead came in online; Called at is when it did.",
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

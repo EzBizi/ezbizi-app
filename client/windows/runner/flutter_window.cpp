@@ -16,9 +16,12 @@
 #include "monitoring_screenshot.h"
 #include "monitoring_specs.h"
 #include "platform_task.h"
+#include "taskbar_badge.h"
 #include "watchdog.h"
+#include "webview_guard.h"
 
 namespace {
+constexpr UINT_PTR kWebViewGuardTimer = 0xEB12;
 
 constexpr char kMonitoringScreenshotChannel[] =
     "com.ezbizi.app/monitoring_screenshot";
@@ -136,6 +139,11 @@ bool FlutterWindow::OnCreate() {
       });
 
   watchdog_channel_ = RegisterWatchdogChannel(flutter_controller_->engine());
+  // A stray WebView2 window eating clicks (Natalie 11-30): checked every 30s.
+  SetTimer(GetHandle(), kWebViewGuardTimer, 30000, nullptr);
+  // Chat's unread count on the taskbar button (taskbar_badge.h).
+  taskbar_badge_channel_ =
+      RegisterTaskbarBadgeChannel(flutter_controller_->engine(), GetHandle());
 
   window_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
@@ -262,6 +270,18 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case WM_TIMER:
+      if (wparam == kWebViewGuardTimer) {
+        WebViewGuardCheck(watchdog_channel_.get());
+        return 0;
+      }
+      break;
+    case WM_EXITSIZEMOVE:
+      WebViewGuardCheck(watchdog_channel_.get());
+      break;
+    case WM_ACTIVATE:
+      if (LOWORD(wparam) != WA_INACTIVE) WebViewGuardCheck(watchdog_channel_.get());
+      break;
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;

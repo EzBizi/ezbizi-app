@@ -89,6 +89,11 @@ class ReviewBacklogReplies extends Command
 
                             return;
                         }
+                        if (str_contains($e->getMessage(), 'already has a different reply')) {
+                            $this->line("Review {$review->id}: already answered on Google, next sync imports it");
+
+                            return;
+                        }
                         if (str_contains($e->getMessage(), 'unclaimed')) {
                             $review->reply()->update(['status' => ReviewReply::STATUS_FAILED, 'failure_reason' => 'Google: this listing is unclaimed; claim it before replying.']);
                             $this->line("Review {$review->id}: listing unclaimed, skipped");

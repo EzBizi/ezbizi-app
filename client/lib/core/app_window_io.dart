@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'token_store.dart';
@@ -71,5 +72,41 @@ Future<void> setTitle(String title) async {
     await windowManager.setTitle(title);
   } catch (_) {
     // A title is not worth a crash; tests have no window.
+  }
+}
+
+bool get canPin => Platform.isWindows || Platform.isMacOS;
+
+/// The pin is a file in this computer's app folder: there or not.
+Future<File> _pinFile() async =>
+    File('${(await getApplicationSupportDirectory()).path}/keep_on_top');
+
+Future<bool> readPin() async {
+  if (!canPin) return false;
+  try {
+    return await (await _pinFile()).exists();
+  } catch (_) {
+    return false; // No folder (a test): not pinned.
+  }
+}
+
+Future<void> savePin(bool on) async {
+  if (!canPin) return;
+  try {
+    final f = await _pinFile();
+    on
+        ? await f.writeAsString('1')
+        : (await f.exists() ? await f.delete() : null);
+  } catch (_) {
+    // Not remembered; the window is still pinned for this run.
+  }
+}
+
+Future<void> applyPin(bool on) async {
+  if (!canPin) return;
+  try {
+    await windowManager.setAlwaysOnTop(on);
+  } catch (_) {
+    // A test has no window.
   }
 }

@@ -2,23 +2,34 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Attachment;
 use App\Models\Chat;
+use App\Models\ChatBlock;
 use App\Models\ChatMember;
 use App\Models\ChatMessage;
+use App\Models\ChatReport;
 use App\Models\DeviceToken;
+use App\Models\Job;
+use App\Models\Notification;
+use App\Models\Organization;
+use App\Models\PhoneConnection;
 use App\Models\User;
 use App\Support\Chat\ChatCalls;
 use App\Support\Chat\ChatPulse;
 use App\Support\Files\AttachmentUploader;
+use App\Support\Files\FileStore;
 use App\Support\Files\UploadLimits;
+use App\Support\Notifications\ApnsSender;
 use App\Support\Notifications\PushSender;
 use App\Support\Settings\SettingsResolver;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -59,6 +70,7 @@ class ChatController extends Controller
     {
         $me = $request->user();
         $online = $this->pulse->online(User::query()->where('is_active', true)->pluck('id')->all());
+        $blocked = $this->blocked($me->id);
 
         $rows = User::query()
             ->where('is_active', true)
@@ -72,6 +84,7 @@ class ChatController extends Controller
                 'email' => $u->email,
                 'online' => in_array($u->id, $online, true),
                 'last_seen' => $this->pulse->lastSeen($u->id),
+                'blocked' => in_array($u->id, $blocked, true),
             ])->values();
 
         return response()->json(['data' => $rows]);
@@ -86,14 +99,7 @@ class ChatController extends Controller
         $mine = ChatMember::query()->where('user_id', $me->id)->whereNull('left_at')->get()->keyBy('chat_id');
         $chats = Chat::query()->whereIn('id', $mine->keys())->with(['activeMembers.user:id,name', 'job.customer:id,city'])->get();
 
-        $unread = ChatMessage::query()
-            ->join('chat_members as m', fn ($j) => $j->on('m.chat_id', '=', 'chat_messages.chat_id')->where('m.user_id', $me->id))
-            ->whereIn('chat_messages.chat_id', $mine->keys())
-            ->where(fn ($q) => $q->whereNull('chat_messages.sender_id')->orWhere('chat_messages.sender_id', '!=', $me->id))
-            ->whereNull('chat_messages.deleted_at')
-            ->whereNotIn('chat_messages.kind', ['system'])
-            ->whereRaw('chat_messages.created_at > COALESCE(m.read_at, ?)', ['1970-01-01'])
-            ->whereRaw('chat_messages.created_at > COALESCE(m.cleared_at, ?)', ['1970-01-01'])
+        $unread = ChatMessage::unreadFor($me->id, $mine->keys()->all())
             ->groupBy('chat_messages.chat_id')
             ->select('chat_messages.chat_id', DB::raw('COUNT(*) as n'))
             ->pluck('n', 'chat_id');
@@ -109,6 +115,7 @@ class ChatController extends Controller
                 'unread' => (int) ($unread[$chat->id] ?? 0),
                 'marked_unread' => $member->marked_unread,
                 'pinned' => $member->pinned_at !== null,
+                'favorite' => $member->favorite_at !== null,
                 'archived' => $member->archived_at !== null,
                 'muted' => $member->isMuted(),
                 'activity_at' => ($last?->created_at ?? $chat->created_at)?->toIso8601ZuluString('microsecond'),
@@ -197,7 +204,7 @@ class ChatController extends Controller
     {
         $me = $request->user();
         $member = $this->member($chat, $me);
-        $chat->load('activeMembers.user:id,name,email');
+        $chat->load(['activeMembers.user:id,name,email,role_id', 'activeMembers.user.role:id,name']);
         $online = $this->pulse->online($chat->activeMembers->pluck('user_id')->all());
 
         return response()->json(['data' => [
@@ -205,10 +212,12 @@ class ChatController extends Controller
             'description' => $chat->description,
             'only_admins_send' => $chat->only_admins_send,
             'created_at' => $chat->created_at?->toIso8601String(),
-            'i_am_admin' => $member->is_admin,
+            // An automatic group's admins are the organization's administrators.
+            'i_am_admin' => $chat->auto_key !== null ? $me->isAdministrator() : $member->is_admin,
             'muted' => $member->isMuted(),
             'muted_until' => $member->muted_until?->toIso8601String(),
             'pinned' => $member->pinned_at !== null,
+            'favorite' => $member->favorite_at !== null,
             'archived' => $member->archived_at !== null,
             'media_count' => $this->visible($chat, $member)->whereIn('kind', ['image', 'video', 'file', 'audio'])->count(),
             'starred_count' => $this->visible($chat, $member)->whereJsonContains('starred_by', $me->id)->count(),
@@ -216,11 +225,34 @@ class ChatController extends Controller
                 'id' => $m->user_id,
                 'name' => $m->user?->name,
                 'email' => $m->user?->email,
+                // The role line under a member's name (WhatsApp's "about").
+                'role' => $m->user?->role?->name,
                 'is_admin' => $m->is_admin,
                 'online' => in_array($m->user_id, $online, true),
                 'last_seen' => $this->pulse->lastSeen($m->user_id),
             ])->sortBy(fn ($m) => [$m['id'] !== $me->id, ! $m['is_admin'], $m['name']])->values(),
         ]]);
+    }
+
+    /** GET chat/chats/{chat}/changes — WhatsApp's "View member changes": who joined, was added, removed or left. */
+    public function changes(Request $request, Chat $chat): JsonResponse
+    {
+        $me = $request->user();
+        $this->member($chat, $me);
+        $rows = $chat->messages()->where('kind', 'system')->with('sender:id,name')
+            ->latest('created_at')->limit(200)->get()
+            ->filter(fn (ChatMessage $m) => in_array($m->meta['event'] ?? null, ['created', 'added', 'removed', 'left'], true))
+            ->map(fn (ChatMessage $m) => [
+                'id' => $m->id,
+                'event' => $m->meta['event'] ?? null,
+                'by_id' => $m->sender_id,
+                'by' => $m->sender?->name,
+                'user_id' => $m->meta['user_id'] ?? null,
+                'name' => $m->meta['name'] ?? null,
+                'at' => $m->created_at?->toIso8601ZuluString(),
+            ])->values();
+
+        return response()->json(['data' => $rows]);
     }
 
     /** PATCH chat/chats/{chat} — group name, description, who may send (admins). */
@@ -264,12 +296,12 @@ class ChatController extends Controller
     }
 
     /** A job the caller may see, by id; 404 for one they may not. */
-    private function jobFor(Request $request, ?string $id): ?\App\Models\Job
+    private function jobFor(Request $request, ?string $id): ?Job
     {
         if ($id === null || $id === '') {
             return null;
         }
-        $job = \App\Models\Job::query()->find($id);
+        $job = Job::query()->find($id);
         abort_if($job === null || $request->user()->cannot('view', $job), Response::HTTP_NOT_FOUND, 'That job is not one you can see.');
 
         return $job;
@@ -294,7 +326,7 @@ class ChatController extends Controller
         }
         $this->pulse->bump($chat);
 
-        return $this->show($request, $chat);
+        return $this->showOrOk($request, $chat);
     }
 
     /** PATCH chat/chats/{chat}/members/{user} — make or dismiss an admin. */
@@ -307,23 +339,37 @@ class ChatController extends Controller
         $row->forceFill(['is_admin' => $input['is_admin']])->save();
         $this->pulse->bump($chat);
 
-        return $this->show($request, $chat);
+        return $this->showOrOk($request, $chat);
+    }
+
+    /** An administrator outside an automatic group changed it: nothing of theirs to show. */
+    private function showOrOk(Request $request, Chat $chat): JsonResponse
+    {
+        $in = $chat->members()->where('user_id', $request->user()->id)->whereNull('left_at')->exists();
+
+        return $in ? $this->show($request, $chat) : response()->json(['ok' => true]);
     }
 
     /** DELETE chat/chats/{chat}/members/{user} — an admin removes someone, or you leave. */
     public function removeMember(Request $request, Chat $chat, string $user): JsonResponse
     {
         $me = $request->user();
-        $member = $this->member($chat, $me);
-        abort_unless($chat->type === 'group', Response::HTTP_UNPROCESSABLE_ENTITY, 'You cannot leave a direct chat; archive or clear it instead.');
-        abort_unless($user === $me->id || $member->is_admin, Response::HTTP_FORBIDDEN, 'Only group admins can remove people.');
+        if ($chat->auto_key !== null) {
+            // Nobody leaves an automatic group or removes from it, but an administrator.
+            $this->adminOfGroup($chat, $me);
+        } else {
+            $member = $this->member($chat, $me);
+            abort_unless($chat->type === 'group', Response::HTTP_UNPROCESSABLE_ENTITY, 'You cannot leave a direct chat; archive or clear it instead.');
+            abort_unless($user === $me->id || $member->is_admin, Response::HTTP_FORBIDDEN, 'Only group admins can remove people.');
+        }
 
         $row = $chat->activeMembers()->where('user_id', $user)->firstOrFail();
         $row->forceFill(['left_at' => now(), 'is_admin' => false])->save();
         $this->system($chat, $me, $user === $me->id ? 'left' : 'removed', ['user_id' => $user, 'name' => $row->user?->name]);
 
         // A group never loses its last admin: the longest-standing member takes over.
-        if (! $chat->activeMembers()->where('is_admin', true)->exists()) {
+        // An automatic group has none; the administrators look after it.
+        if ($chat->auto_key === null && ! $chat->activeMembers()->where('is_admin', true)->exists()) {
             $chat->activeMembers()->oldest()->first()?->forceFill(['is_admin' => true])->save();
         }
         $this->pulse->bump($chat, also: [$user]);
@@ -338,6 +384,7 @@ class ChatController extends Controller
         $member = $this->member($chat, $me);
         $input = $request->validate([
             'pinned' => ['sometimes', 'boolean'],
+            'favorite' => ['sometimes', 'boolean'],
             'archived' => ['sometimes', 'boolean'],
             // Hours; 0 unmutes, -1 is "always".
             'mute_hours' => ['sometimes', 'integer', 'min:-1', 'max:8760'],
@@ -353,6 +400,9 @@ class ChatController extends Controller
         if (array_key_exists('pinned', $input)) {
             $member->pinned_at = $input['pinned'] ? now() : null;
         }
+        if (array_key_exists('favorite', $input)) {
+            $member->favorite_at = $input['favorite'] ? now() : null;
+        }
         if (array_key_exists('archived', $input)) {
             $member->archived_at = $input['archived'] ? now() : null;
         }
@@ -360,12 +410,17 @@ class ChatController extends Controller
             $hours = $input['mute_hours'];
             $member->muted_until = match (true) {
                 $hours === 0 => null,
-                $hours < 0 => Carbon::create(2100),
+                // "Always": the furthest a TIMESTAMP column holds (2038); 2100 was refused.
+                $hours < 0 => Carbon::create(2038, 1, 1),
                 default => now()->addHours($hours),
             };
         }
         if (array_key_exists('marked_unread', $input)) {
             $member->marked_unread = $input['marked_unread'];
+            // "Mark as read" reads what is there, so the count clears too.
+            if (! $input['marked_unread']) {
+                $this->readUpToLatest($chat, $member);
+            }
         }
         if (! empty($input['clear'])) {
             $member->cleared_at = now();
@@ -374,6 +429,34 @@ class ChatController extends Controller
         $this->pulse->bump($chat, only: [$me->id]);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** POST chat/read-all — "Mark all read": every chat of mine, read up to now. */
+    public function readAll(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        $members = ChatMember::query()->where('user_id', $me->id)->whereNull('left_at')->with('chat')->get();
+        foreach ($members as $member) {
+            if ($member->chat === null) {
+                continue;
+            }
+            $member->marked_unread = false;
+            $this->readUpToLatest($member->chat, $member);
+            $member->save();
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** My read and delivered marks moved to the chat's latest message; the senders see blue ticks. */
+    private function readUpToLatest(Chat $chat, ChatMember $member): void
+    {
+        $latest = $chat->messages()->max('created_at');
+        if ($latest !== null && ($member->read_at === null || $member->read_at->lt(Carbon::parse($latest)))) {
+            $member->forceFill(['delivered_at' => $latest, 'read_at' => $latest]);
+            $this->pulse->bump($chat);
+            $this->nativeNote([$member->user_id], ['type' => 'chat_read', 'chat_id' => $chat->id]);
+        }
     }
 
     /** POST chat/chats/{chat}/typing — "typing…" / "recording audio…" for six seconds. */
@@ -392,6 +475,13 @@ class ChatController extends Controller
         $me = $request->user();
         $this->pulse->seen($me->id);
         $chatIds = ChatMember::query()->where('user_id', $me->id)->whereNull('left_at')->pluck('chat_id')->all();
+        // This handset has this chat on screen: its pushes for it stay quiet
+        // there, and only there (WhatsApp; desk 11-27).
+        $viewing = $request->query('viewing');
+        $device = $request->query('device');
+        if (is_string($viewing) && in_array($viewing, $chatIds, true) && is_string($device) && $device !== '' && strlen($device) <= 255) {
+            $this->pulse->viewing($device, $viewing);
+        }
 
         return response()->json(['data' => [
             'rev' => $this->pulse->rev($me->id),
@@ -435,12 +525,16 @@ class ChatController extends Controller
 
         $latest = $chat->messages()->max('created_at');
         if ($latest !== null) {
+            $wasUnread = $member->read_at === null || $member->read_at->lt(Carbon::parse($latest));
             $member->forceFill([
                 'delivered_at' => $latest,
                 'read_at' => $latest,
                 'marked_unread' => false,
             ])->save();
             $this->pulse->bump($chat);
+            if ($wasUnread) {
+                $this->nativeNote([$me->id], ['type' => 'chat_read', 'chat_id' => $chat->id]);
+            }
         }
 
         $receipts = $this->receipts($chat, $me);
@@ -460,6 +554,7 @@ class ChatController extends Controller
         $me = $request->user();
         $member = $this->member($chat, $me);
         $this->mayWrite($chat, $member);
+        $this->notBlocking($chat, $me);
 
         if ($request->hasFile('file') || $request->has('file')) {
             $limits->assertUploadArrived($request, 'file');
@@ -469,6 +564,9 @@ class ChatController extends Controller
             'body' => ['nullable', 'string', 'max:65000'],
             'kind' => ['nullable', 'in:text,image,video,audio,voice,file,call'],
             'reply_to_id' => ['nullable', 'uuid'],
+            // @mentions in a group (desk 11-27): ids of members named in the text.
+            'mentions' => ['nullable', 'array', 'max:50'],
+            'mentions.*' => ['uuid'],
             'meta' => ['nullable', 'array'],
             'meta.status' => ['nullable', 'in:answered,missed,declined,failed'],
             'meta.duration' => ['nullable', 'integer', 'min:0', 'max:86400'],
@@ -506,7 +604,16 @@ class ChatController extends Controller
             abort_if($replyTo === null, Response::HTTP_UNPROCESSABLE_ENTITY, 'That message is no longer in this chat.');
         }
 
-        $message = DB::transaction(function () use ($chat, $me, $kind, $body, $replyTo, $input, $file, $uploader) {
+        // Only people in this group, never myself; kept with their names so the
+        // bubble can highlight them as they were called when it was sent.
+        $mentions = [];
+        if ($chat->type === 'group' && $kind === 'text' && ! empty($input['mentions'])) {
+            $mentions = $chat->activeMembers()->with('user:id,name')
+                ->whereIn('user_id', array_unique($input['mentions']))->where('user_id', '!=', $me->id)->get()
+                ->map(fn (ChatMember $m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values()->all();
+        }
+
+        $message = DB::transaction(function () use ($chat, $me, $kind, $body, $replyTo, $input, $file, $uploader, $mentions) {
             $message = ChatMessage::query()->create([
                 'organization_id' => $chat->organization_id,
                 'chat_id' => $chat->id,
@@ -516,7 +623,7 @@ class ChatController extends Controller
                 'reply_to_id' => $replyTo?->id,
                 'meta' => $kind === 'call' || $kind === 'voice'
                     ? array_filter($input['meta'] ?? [], fn ($v) => $v !== null)
-                    : null,
+                    : ($mentions !== [] ? ['mentions' => $mentions] : null),
             ]);
             if ($file !== null) {
                 $uploader->upload($me, $message, $file, 'chat_messages');
@@ -613,9 +720,9 @@ class ChatController extends Controller
                 $chatMessage->forceFill(['body' => null, 'deleted_at' => now(), 'reactions' => null, 'meta' => ['deleted_by' => $me->id]])->save();
                 $chatMessage->attachments()->get()->each(function ($a) {
                     // Bytes shared with a forwarded copy stay until the last row naming them goes.
-                    $shared = \App\Models\Attachment::query()->where('path', $a->path)->whereKeyNot($a->id)->exists();
+                    $shared = Attachment::query()->where('path', $a->path)->whereKeyNot($a->id)->exists();
                     if (! $shared) {
-                        app(\App\Support\Files\FileStore::class)->delete($a->path, $a->disk);
+                        app(FileStore::class)->delete($a->path, $a->disk);
                     }
                     $a->delete();
                 });
@@ -747,6 +854,7 @@ class ChatController extends Controller
         $me = $request->user();
         $member = $this->member($chat, $me);
         $this->mayWrite($chat, $member);
+        $this->notBlocking($chat, $me);
         $video = $request->boolean('video');
         $connection = $this->calls->connection();
         abort_if($connection === null, Response::HTTP_CONFLICT,
@@ -816,6 +924,7 @@ class ChatController extends Controller
             $row->forceFill(['meta' => $meta])->save();
         });
         $this->calls->silence($chatMessage, $chat->type === 'direct' ? null : [$me->id]);
+        $this->nativeNote([$me->id], ['type' => 'chat_call_end', 'chat_id' => $chat->id, 'call_id' => $chatMessage->id, 'reason' => 'answered_elsewhere']);
         $this->pulse->bump($chat);
 
         return $this->callAnswer($connection, $me, $chatMessage->fresh(), $chat);
@@ -870,6 +979,27 @@ class ChatController extends Controller
             $row->forceFill(['meta' => $meta])->save();
         });
         $this->calls->silence($call);
+        // Stop the ring on every handset, the caller's other ones too.
+        $this->nativeNote($call->chat->members()->pluck('user_id')->all(), [
+            'type' => 'chat_call_end', 'chat_id' => $call->chat_id, 'call_id' => $call->id,
+            'reason' => match ($status) {
+                'missed' => 'missed', 'answered' => 'answered_elsewhere', default => 'cancelled'
+            },
+        ]);
+
+        // Nobody answered: "Missed voice call" on everyone else's phone.
+        $call->refresh();
+        if ($status === 'missed' && ($call->meta['status'] ?? null) === 'missed') {
+            $chat = $call->chat;
+            $others = $chat->activeMembers()->where('user_id', '!=', $call->sender_id)->pluck('user_id')->all();
+            if ($others !== []) {
+                $from = $call->sender?->name ?? 'Someone';
+                $this->push($others, $chat->type === 'group' ? (string) $chat->name : $from,
+                    ($chat->type === 'group' ? $from.': ' : '').$this->callLine($call), $chat->organization_id, $chat->id, hidden: null,
+                    native: ['type' => 'chat_message', 'message_id' => $call->id, 'sender' => $from, 'body' => $this->callLine($call),
+                        'is_group' => $chat->type === 'group' ? '1' : '0', 'sent_at' => (string) $call->created_at->getTimestampMs()]);
+            }
+        }
     }
 
     private function callChat(ChatMessage $call, User $me): Chat
@@ -881,7 +1011,7 @@ class ChatController extends Controller
         return $chat;
     }
 
-    private function callAnswer(\App\Models\PhoneConnection $connection, User $me, ChatMessage $call, Chat $chat, int $status = Response::HTTP_OK): JsonResponse
+    private function callAnswer(PhoneConnection $connection, User $me, ChatMessage $call, Chat $chat, int $status = Response::HTTP_OK): JsonResponse
     {
         return response()->json(['data' => [
             'call_id' => $call->id,
@@ -900,7 +1030,7 @@ class ChatController extends Controller
 
     // ── helpers ──────────────────────────────────────────────────
 
-    /** @param callable(\Illuminate\Database\Eloquent\Builder): void $narrow */
+    /** @param callable(Builder): void $narrow */
     private function across(Request $request, callable $narrow): JsonResponse
     {
         $me = $request->user();
@@ -911,6 +1041,7 @@ class ChatController extends Controller
             ->whereNull('deleted_at')
             ->where(fn ($q) => $q->whereNull('hidden_for')->orWhereJsonDoesntContain('hidden_for', $me->id))
             ->with(['sender:id,name', 'attachments', 'chat.activeMembers.user:id,name']);
+        $this->withoutBlocked($query, $me->id);
         $narrow($query);
 
         $rows = $query->latest('created_at')->limit(100)->get()
@@ -923,11 +1054,150 @@ class ChatController extends Controller
         return response()->json(['data' => $rows->values()]);
     }
 
+    // ── block and report (App Review 1.2, 11-28) ─────────────────
+
+    /**
+     * The people this person blocked, read once per request. Kept on the
+     * request, not on $this: the route reuses one controller instance.
+     *
+     * @return string[]
+     */
+    private function blocked(string $userId): array
+    {
+        $memo = request()->attributes;
+        $key = "chat.blocked.{$userId}";
+        if (! $memo->has($key)) {
+            $memo->set($key, ChatBlock::blockedBy($userId));
+        }
+
+        return $memo->get($key);
+    }
+
+    /** Messages and calls from people this person blocked are not theirs to see; system lines stay. */
+    private function withoutBlocked(Builder $q, string $userId): void
+    {
+        $blocked = $this->blocked($userId);
+        if ($blocked !== []) {
+            $q->where(fn ($q) => $q->where('chat_messages.kind', 'system')->orWhereNull('chat_messages.sender_id')->orWhereNotIn('chat_messages.sender_id', $blocked));
+        }
+    }
+
+    /** A direct chat with someone I blocked takes no messages or calls until I unblock (WhatsApp). */
+    private function notBlocking(Chat $chat, User $me): void
+    {
+        if ($chat->type !== 'direct') {
+            return;
+        }
+        $other = $chat->activeMembers()->where('user_id', '!=', $me->id)->value('user_id');
+        abort_if($other !== null && in_array($other, $this->blocked($me->id), true),
+            Response::HTTP_FORBIDDEN, 'You blocked this contact. Unblock them to send a message or call.');
+    }
+
+    /** GET chat/blocks: the colleagues I blocked. */
+    public function blocks(Request $request): JsonResponse
+    {
+        $ids = $this->blocked($request->user()->id);
+
+        return response()->json(['data' => User::query()->whereKey($ids)->orderBy('name')->get(['id', 'name'])
+            ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name])->values()]);
+    }
+
+    /** POST chat/blocks {user_id}: their messages, calls and notifications stop reaching me. */
+    public function block(Request $request): JsonResponse
+    {
+        $me = $request->user();
+        $id = (string) $request->validate(['user_id' => ['required', 'uuid']])['user_id'];
+        abort_if($id === $me->id, Response::HTTP_UNPROCESSABLE_ENTITY, 'You cannot block yourself.');
+        abort_if(User::query()->whereKey($id)->doesntExist(), Response::HTTP_NOT_FOUND);
+
+        $this->blockPerson($me, $id);
+
+        return response()->json(['ok' => true], Response::HTTP_CREATED);
+    }
+
+    private function blockPerson(User $me, string $id): void
+    {
+        ChatBlock::query()->firstOrCreate(
+            ['user_id' => $me->id, 'blocked_user_id' => $id],
+            ['organization_id' => $me->organization_id]);
+        request()->attributes->remove("chat.blocked.{$me->id}");
+        $this->calls->silenceFrom($me->id, $id);
+        $this->pulse->bumpUser($me->id);
+    }
+
+    /** DELETE chat/blocks/{user}: unblock. */
+    public function unblock(Request $request, string $user): JsonResponse
+    {
+        $me = $request->user();
+        $user = User::query()->whereKey($user)->firstOrFail()->id;
+        ChatBlock::query()->where('user_id', $me->id)->where('blocked_user_id', $user)->delete();
+        $this->pulse->bumpUser($me->id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * POST chat/messages/{chatMessage}/report {reason, note?, block?}: to the
+     * organization's administrators (a pop-up) and to EzBizi (Development,
+     * Chat reports), with the text as it is now. `block` also blocks the sender.
+     */
+    public function report(Request $request, ChatMessage $chatMessage): JsonResponse
+    {
+        $me = $request->user();
+        $member = $this->member($chatMessage->chat, $me);
+        abort_unless($this->visible($chatMessage->chat, $member)->whereKey($chatMessage->id)->exists(), Response::HTTP_NOT_FOUND);
+        $input = $request->validate([
+            'reason' => ['required', 'in:'.implode(',', ChatReport::REASONS)],
+            'note' => ['nullable', 'string', 'max:1000'],
+            'block' => ['nullable', 'boolean'],
+        ]);
+        abort_if($chatMessage->sender_id === null || $chatMessage->sender_id === $me->id || $chatMessage->kind === 'system',
+            Response::HTTP_UNPROCESSABLE_ENTITY, 'Only a message from someone else can be reported.');
+
+        $report = ChatReport::query()->updateOrCreate(
+            ['chat_message_id' => $chatMessage->id, 'reporter_id' => $me->id],
+            [
+                'organization_id' => $chatMessage->organization_id,
+                'sender_id' => $chatMessage->sender_id,
+                'reason' => $input['reason'],
+                'note' => $input['note'] ?? null,
+                'body' => $chatMessage->body ?? $this->preview($chatMessage),
+                'reviewed_at' => null,
+                'reviewed_by' => null,
+            ]);
+
+        if ($report->wasRecentlyCreated) {
+            $sender = $chatMessage->sender?->name ?? 'a colleague';
+            $admins = User::query()->where('is_active', true)->whereKeyNot($me->id)->with('role')->get()
+                ->filter(fn (User $u) => $u->isAdministrator());
+            if ($admins->isNotEmpty()) {
+                Notification::insert($admins->map(fn (User $u) => [
+                    'id' => (string) Str::uuid7(),
+                    'organization_id' => $chatMessage->organization_id,
+                    'user_id' => $u->id,
+                    'source' => 'alert',
+                    'title' => Str::limit("Chat report: {$me->name} reported a message from {$sender} ({$input['reason']})", 250, '…'),
+                    'body' => Str::limit((string) $report->body, 500, '…'),
+                    'subject_type' => ChatReport::class,
+                    'subject_id' => $report->id,
+                    'created_at' => now(),
+                ])->values()->all());
+            }
+        }
+
+        if ($request->boolean('block')) {
+            $this->blockPerson($me, (string) $chatMessage->sender_id);
+        }
+
+        return response()->json(['ok' => true], Response::HTTP_CREATED);
+    }
+
     /** What this member can see in a chat: after their clear, not hidden by them, and not before they joined a group. */
-    private function visible(Chat $chat, ChatMember $member): \Illuminate\Database\Eloquent\Builder
+    private function visible(Chat $chat, ChatMember $member): Builder
     {
         $q = ChatMessage::query()->where('chat_id', $chat->id)
             ->where(fn ($q) => $q->whereNull('hidden_for')->orWhereJsonDoesntContain('hidden_for', $member->user_id));
+        $this->withoutBlocked($q, $member->user_id);
         if ($member->cleared_at !== null) {
             $q->where('created_at', '>', $this->ts($member->cleared_at));
         }
@@ -949,8 +1219,16 @@ class ChatController extends Controller
         return $member;
     }
 
-    private function adminOfGroup(Chat $chat, User $me): ChatMember
+    private function adminOfGroup(Chat $chat, User $me): ?ChatMember
     {
+        // An automatic group follows the role (ChatAutoGroups); only an
+        // administrator changes who is in it (Jose, 11-27).
+        if ($chat->auto_key !== null) {
+            abort_unless($me->isAdministrator(), Response::HTTP_FORBIDDEN, 'This group follows the role by itself; only an administrator changes it.');
+
+            return $chat->members()->where('user_id', $me->id)->whereNull('left_at')->first();
+        }
+
         $member = $this->member($chat, $me);
         abort_unless($chat->type === 'group', Response::HTTP_UNPROCESSABLE_ENTITY, 'A direct chat has no members to manage.');
         abort_unless($member->is_admin, Response::HTTP_FORBIDDEN, 'Only group admins can do that.');
@@ -995,32 +1273,122 @@ class ChatController extends Controller
         $chat->members()->whereNotNull('archived_at')->where(fn ($q) => $q->whereNull('muted_until')->orWhere('muted_until', '<', now()))->update(['archived_at' => null]);
         $this->pulse->bump($chat);
 
-        $recipients = $chat->activeMembers()->with('user:id,name')->where('user_id', '!=', $message->sender_id)->get()
-            ->reject(fn (ChatMember $m) => $m->isMuted());
-        $absent = array_diff($recipients->pluck('user_id')->all(), $this->pulse->online($recipients->pluck('user_id')->all()));
-        if ($absent === []) {
-            return;
-        }
-
         $sender = $message->sender?->name ?? 'Someone';
         $title = $chat->type === 'group' ? (string) $chat->name : $sender;
         $line = ($chat->type === 'group' ? $sender.': ' : '').$this->preview($message);
-        $this->push($absent, $title, $line, $chat->organization_id);
+
+        // A ringing call reaches every phone, muted chat or not, whatever else is open.
+        if ($message->kind === 'call' && ($message->meta['status'] ?? null) === 'ringing') {
+            $everyone = $chat->activeMembers()->where('user_id', '!=', $message->sender_id)->pluck('user_id')
+                ->diff(ChatBlock::blockersOf((string) $message->sender_id))->values()->all();
+            if ($everyone !== []) {
+                $this->push($everyone, $title, $line, $chat->organization_id, $chat->id, urgent: true, hidden: null,
+                    native: ['type' => 'chat_call', 'call_id' => $message->id, 'sender' => $sender,
+                        'video' => ($message->meta['video'] ?? false) ? '1' : '0', 'is_group' => $chat->type === 'group' ? '1' : '0'],
+                    ttl: 30);
+            }
+
+            return;
+        }
+
+        // Every phone of everyone not muting it, open elsewhere or not; only a
+        // handset with this chat on screen stays quiet (see push()).
+        // A mention reaches a person who muted the group (WhatsApp).
+        $mentioned = array_column((array) ($message->meta['mentions'] ?? []), 'id');
+        $recipients = $chat->activeMembers()->where('user_id', '!=', $message->sender_id)->get()
+            ->reject(fn (ChatMember $m) => $m->isMuted() && ! in_array($m->user_id, $mentioned, true))->pluck('user_id')
+            ->diff(ChatBlock::blockersOf((string) $message->sender_id))->values()->all();
+        if ($recipients === []) {
+            return;
+        }
+
+        $this->push($recipients, $title, $line, $chat->organization_id, $chat->id, native: [
+            'type' => 'chat_message', 'message_id' => $message->id, 'sender' => $sender,
+            'body' => $this->preview($message), 'is_group' => $chat->type === 'group' ? '1' : '0',
+            'sent_at' => (string) $message->created_at->getTimestampMs(),
+        ]);
     }
 
     /** @param string[] $userIds push to these people's devices, after the response is sent */
-    private function push(array $userIds, string $title, string $line, string $organization): void
+    /**
+     * A push per person: tapping it opens the chat (`chat:{id}`, read by the
+     * app as it reads the bell's rows), one stack per chat, and the icon's
+     * badge is everything they have not read (WhatsApp, Jose 11-27). `urgent`
+     * uses Android's urgent channel: an incoming call.
+     */
+    private function push(array $userIds, string $title, string $line, string $organization, string $chatId, bool $urgent = false, ?string $hidden = 'New message', array $native = [], ?int $ttl = null): void
     {
         $userIds = array_values($userIds);
-        dispatch(function () use ($userIds, $title, $line, $organization) {
+        dispatch(function () use ($userIds, $title, $line, $organization, $chatId, $urgent, $hidden, $native, $ttl) {
             $push = app(PushSender::class);
-            $org = \App\Models\Organization::query()->find($organization);
+            $org = Organization::query()->find($organization);
             if (! $push->configured() || $org === null || ! app(SettingsResolver::class)->get('notifications.push_enabled', $org)) {
                 return;
             }
+            $pulse = app(ChatPulse::class);
+            $prefs = User::query()->withoutGlobalScopes()->whereIn('id', $userIds)->pluck('preferences', 'id')
+                ->map(fn ($p) => is_array($p) ? $p : (array) json_decode((string) $p, true))->all();
             DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get()
+                // Not the handset with this very chat open.
+                ->reject(fn (DeviceToken $d) => ! $urgent && $pulse->isViewing($d->token, $chatId))
                 ->groupBy('user_id')
-                ->each(fn (Collection $devices) => $push->send($devices, $title, $line));
+                ->each(function (Collection $devices, string $userId) use ($push, $title, $line, $chatId, $urgent, $hidden, $prefs, $native, $ttl) {
+                    $chats = ChatMember::query()->withoutGlobalScopes()->where('user_id', $userId)->whereNull('left_at')->pluck('chat_id')->all();
+                    // "Show preview" off: who wrote, never what (a call line is not private).
+                    $private = $hidden !== null && (($prefs[$userId] ?? [])['chat.show_preview'] ?? true) === false;
+                    $badge = ChatMessage::unreadFor($userId, $chats)->count();
+                    // A handset that draws Chat itself (Android, 11-27) gets the data;
+                    // the rest get a ready notification.
+                    [$draws, $plain] = $devices->partition(fn (DeviceToken $d) => $native !== [] && $d->drawsChat());
+                    // A ringing call on an iPhone with a VoIP token: CallKit, and no
+                    // alert as well for that app (Apple, 11-27).
+                    if (($native['type'] ?? null) === 'chat_call') {
+                        $voip = $plain->filter(fn (DeviceToken $d) => $d->platform === 'ios_voip');
+                        if ($voip->isNotEmpty()) {
+                            app(ApnsSender::class)->sendRaw($voip, [
+                                'type' => 'chat_call', 'call_id' => $native['call_id'], 'chat_id' => $chatId,
+                                'caller_name' => $native['sender'] ?? $title, 'video' => ($native['video'] ?? '0') === '1',
+                            ], 'voip');
+                            $apps = $voip->pluck('app')->all();
+                            $plain = $plain->reject(fn (DeviceToken $d) => $d->platform === 'ios' && in_array($d->app, $apps, true));
+                        }
+                    }
+                    if ($draws->isNotEmpty()) {
+                        $push->sendData($draws, [...$native, 'chat_id' => $chatId, 'title' => $title,
+                            'body' => $private ? $hidden : ($native['body'] ?? $line), 'badge' => $badge], $ttl);
+                    }
+                    if ($plain->isNotEmpty()) {
+                        $push->send($plain, $title, $private ? $hidden : $line, urgent: $urgent, notificationId: 'chat:'.$chatId,
+                            thread: 'chat-'.$chatId, badge: $badge,
+                            category: ($native['type'] ?? null) === 'chat_message' ? 'CHAT_MESSAGE' : null);
+                    }
+                });
+        })->afterResponse();
+    }
+
+    /**
+     * A quiet note to the handsets that draw Chat themselves: `chat_call_end`
+     * stops a ring everywhere, `chat_read` clears a chat's notification once
+     * it was read on another device (Android, 11-27).
+     */
+    private function nativeNote(array $userIds, array $data): void
+    {
+        $userIds = array_values(array_unique($userIds));
+        if ($userIds === []) {
+            return;
+        }
+        dispatch(function () use ($userIds, $data) {
+            $push = app(PushSender::class);
+            $all = DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get();
+            $devices = $all->filter(fn (DeviceToken $d) => $d->drawsChat());
+            if ($push->configured() && $devices->isNotEmpty()) {
+                $push->sendData($devices, $data);
+            }
+            // iPhones: a background push the app reads the same way.
+            $phones = $all->filter(fn (DeviceToken $d) => $d->platform === 'ios');
+            if ($phones->isNotEmpty()) {
+                app(ApnsSender::class)->sendRaw($phones, $data, 'background');
+            }
         })->afterResponse();
     }
 
@@ -1051,8 +1419,12 @@ class ChatController extends Controller
         return [
             'id' => $chat->id,
             'type' => $chat->type,
+            // Automatic (Dispatchers / Technicians): no Leave, no Remove.
+            'auto' => $chat->auto_key !== null,
             'name' => $chat->type === 'direct' ? ($other?->user?->name ?? 'Former colleague') : $chat->name,
             'user_id' => $other?->user_id,
+            // A direct chat with someone I blocked: the composer offers Unblock instead.
+            'blocked' => $other !== null && in_array($other->user_id, $this->blocked($me->id), true),
             'member_count' => $members->count(),
             'member_names' => $chat->type === 'group' ? $members->map(fn ($m) => $m->user_id === $me->id ? 'You' : $m->user?->name)->filter()->values() : [],
             'online' => $other ? in_array($other->user_id, $this->pulse->online([$other->user_id]), true) : false,

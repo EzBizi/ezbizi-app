@@ -39,6 +39,7 @@ import 'widgets/in_page_back.dart';
 import 'widgets/controlled_banner.dart';
 import 'widgets/get_the_apps.dart';
 import 'widgets/open_destination.dart';
+import 'widgets/server_unreachable_screen.dart';
 import 'widgets/side_panel.dart';
 import 'widgets/view_as_panel.dart';
 import 'widgets/shift_reminder.dart';
@@ -426,6 +427,12 @@ class _EzBiziAppState extends State<EzBiziApp> {
       return HomeShell(api: _api, session: _session, address: _address);
     }
 
+    // A kept session the server could not be asked about: wait for it,
+    // rather than offer a sign-in that would replace the kept token.
+    if (_session.waitingForServer) {
+      return ServerUnreachableScreen(session: _session);
+    }
+
     if (_signingUp) {
       return SignupScreen(
         api: _api,
@@ -629,6 +636,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_quickSearchKey);
+    // This computer's Keep on top, as last chosen (design 216).
+    unawaited(AppWindow.restorePin());
 
     // One-time tips: what this person already dismissed, and where a new
     // dismissal is written.
@@ -932,7 +941,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // /organization above does not restore a chip inside Settings. The address
     // holds a destination; the strip inside one is not one.
     _rail = _Rail.modules;
-    _selected = widget.session.me?.module(id)?.parent ?? id;
+    final parent = widget.session.me?.module(id)?.parent;
+    // The parent selects the child's chip (an old /fleet_management link
+    // lands on Inventory's Fleet Management chip, not its first one).
+    if (parent != null) DeepLinks.childTab.value = id;
+    _selected = parent ?? id;
   }
 
   String _pathFor(_Rail rail, String? id) {
@@ -1079,8 +1092,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   });
 
   Future<void> _signOut() async {
-    await widget.api.post('/auth/logout', {});
-    widget.session.signOut();
+    // One sign-out path: push withdrawn and token revoked before it goes
+    // (a shared phone kept the last person's pushes; audit 2026-11-27).
+    await widget.session.logOut();
   }
 
   /// Ask for another confirmation link.
@@ -1697,6 +1711,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 // Each person's own "Alert me" switch, in the panel.
                 session: widget.session,
               ),
+              // Keep on top (Jovanni 01a0ee83, design 216): the window's own
+              // bar belongs to Windows/macOS, so the pin ends ours.
+              if (AppWindow.canPin)
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppWindow.pinned,
+                  builder: (context, on, _) => IconButton(
+                    key: const Key('shell-keep-on-top'),
+                    isSelected: on,
+                    tooltip: on ? 'On top — click to stop' : 'Keep on top',
+                    icon: Icon(on ? Icons.push_pin : Icons.push_pin_outlined),
+                    onPressed: () => unawaited(AppWindow.setPinned(!on)),
+                  ),
+                ),
               // The organization requires a second factor and this person has
               // not set one up (§6). Every screen except their own account is
               // answering 403 until they do, so the chrome has to say why and
@@ -2377,26 +2404,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         // UI queue 67: a phone's browser hears about the app on every page;
         // a computer, once, on the Dashboard. Both draw nothing otherwise.
         if (!_typing) PhoneAppBanner(session: widget.session),
-        _HiddenWhileTyping(
-          typing: _typing && (!_wideShell(context) || typingShort(context)),
-          child: ListenableBuilder(
-            listenable: Listenable.merge([toolbar, action]),
-            builder: (context, _) => ModulePageHeader(
-              actions: [?action.value],
-              title: destination.label,
-              subtitle: UiStrings.maybe('module.${destination.id}.subtitle'),
-              // UI queue 81: the walkthrough and the how-to video, as A1 Tools
-              // had them, each only where the tab has one.
-              beside: TabHelpButtons(
-                module: destination.id,
-                label: destination.label,
-                api: widget.api,
-                session: widget.session,
+        // Row 71 (Jose 11-28): the Task Board's phone header is its own one
+        // line (board ▾ · view · + · ⋯), as Monday's; no module title above it.
+        if (!(destination.id == 'tasks' &&
+            MediaQuery.sizeOf(context).width < ModulePageHeader.phoneBelow))
+          _HiddenWhileTyping(
+            typing: _typing && (!_wideShell(context) || typingShort(context)),
+            child: ListenableBuilder(
+              listenable: Listenable.merge([toolbar, action]),
+              builder: (context, _) => ModulePageHeader(
+                actions: [?action.value],
+                title: destination.label,
+                subtitle: UiStrings.maybe('module.${destination.id}.subtitle'),
+                // UI queue 81: the walkthrough and the how-to video, as A1 Tools
+                // had them, each only where the tab has one.
+                beside: TabHelpButtons(
+                  module: destination.id,
+                  label: destination.label,
+                  api: widget.api,
+                  session: widget.session,
+                ),
+                toolbar: toolbar.value,
               ),
-              toolbar: toolbar.value,
             ),
           ),
-        ),
         if (!_typing)
           TourOffer(
             module: destination.id,

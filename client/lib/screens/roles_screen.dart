@@ -1,5 +1,7 @@
 import 'role_mobile_bar.dart';
 import '../widgets/user_avatar.dart';
+import '../core/deep_links.dart';
+import '../widgets/grant_checklist.dart';
 import '../widgets/list_search.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -191,7 +193,9 @@ class _RolesScreenState extends State<RolesScreen> {
   /// hold and what to call it. An editor opened with one and not the other
   /// either shows keys where labels belong or ticks nothing it should — so
   /// neither is rendered until both have arrived.
-  Future<void> _load() async {
+  /// [remount] false refreshes the roles under an open page without a fresh
+  /// page, so edits not yet saved there survive (a Rename, a Mobile bar save).
+  Future<void> _load({bool remount = true}) async {
     final request = ++_request;
 
     setState(() {
@@ -228,7 +232,7 @@ class _RolesScreenState extends State<RolesScreen> {
       _roles = RoleSummary.listFrom(roles.data);
       // A fresh page for what the server now holds, so a saved edit is shown
       // as saved rather than kept as a local copy of it.
-      _generation++;
+      if (remount) _generation++;
       _held = inboxHoldingsFrom(roles.data);
       // The whole body, not `data`: this endpoint answers with `modules` at the
       // top level. PermissionCatalogue.fromResponse reads either.
@@ -316,6 +320,16 @@ class _RolesScreenState extends State<RolesScreen> {
 
     if (mounted) _snack('Saved ${role.name}');
 
+    return null;
+  }
+
+  /// Rename sends the name alone: pending permission edits stay pending.
+  Future<String?> _rename(RoleSummary role, String name) async {
+    final response = await widget.api.patch('/roles/${role.id}', {
+      'name': name,
+    });
+    if (!response.ok) return response.reason;
+    if (mounted) _snack('Renamed to $name');
     return null;
   }
 
@@ -551,6 +565,8 @@ class _RolesScreenState extends State<RolesScreen> {
     onSave: (name, permissions, nested, invitable, hiddenOnLeads) =>
         _save(role, name, permissions, nested, invitable, hiddenOnLeads),
     onSaved: _load,
+    onRefreshed: () => _load(remount: false),
+    onRename: (name) => _rename(role, name),
     onDiscard: () => setState(() => _generation++),
     onDelete: role.mayDelete ? () => _delete(role) : null,
     // The server's sentence for the built-in administrator when it sends one,
@@ -675,6 +691,8 @@ class _RolePage extends StatefulWidget {
     required this.heldInboxes,
     required this.onSave,
     required this.onSaved,
+    required this.onRefreshed,
+    required this.onRename,
     required this.onDiscard,
     required this.onCompare,
     required this.askForName,
@@ -737,6 +755,12 @@ class _RolePage extends StatefulWidget {
   /// what the server now holds.
   final VoidCallback onSaved;
 
+  /// Re-reads the role without a fresh page, keeping unsaved edits.
+  final VoidCallback onRefreshed;
+
+  /// Saves the name alone; the failure's sentence, or null.
+  final Future<String?> Function(String name) onRename;
+
   /// Throw the edits away, by rebuilding the page from the role as loaded.
   final VoidCallback onDiscard;
 
@@ -760,6 +784,11 @@ class _RolePageState extends State<_RolePage> {
   /// The inboxes this role may open, as edited. Same rule as [_held]: all of
   /// them, including the ones this person cannot move.
   late final Set<String> _inboxes = {...widget.heldInboxes};
+
+  /// "Who has it" opened to the full list, and its search.
+  bool _peopleOpen = false;
+  String _peopleQuery = '';
+  final _peopleKey = GlobalKey();
 
   /// Which roles its holders may offer when inviting, or null for "any role
   /// reaching no further than their own" (Jose, 2026-10-01, on Eve's
@@ -1087,19 +1116,18 @@ class _RolePageState extends State<_RolePage> {
   /// deliberately NOT true — see the class comment. Switching Email on grants no
   /// mail, because "I ticked Email so they can read everything" is exactly the
   /// assumption the owner asked to make impossible.
-  void _toggleInbox(PermissionModule module, InboxOption inbox) {
+  ///
+  /// Several at once too (the list's "Select all"), with the same rule.
+  void _setInboxes(PermissionModule module, List<String> ids, bool on) {
     setState(() {
       _blocked = null;
-
-      if (_inboxes.contains(inbox.id)) {
-        _inboxes.remove(inbox.id);
+      if (!on) {
+        _inboxes.removeAll(ids);
         return;
       }
-
-      _inboxes.add(inbox.id);
-
+      _inboxes.addAll(ids);
       final viewKey = module.viewKey;
-      if (viewKey != null) _held.add(viewKey);
+      if (viewKey != null && ids.isNotEmpty) _held.add(viewKey);
     });
   }
 
@@ -1170,6 +1198,13 @@ class _RolePageState extends State<_RolePage> {
     });
   }
 
+  void _setInvitable(Set<String> chosen, List<String> ids, bool on) =>
+      setState(() {
+        final next = {...chosen};
+        on ? next.addAll(ids) : next.removeAll(ids);
+        _invitable = next;
+      });
+
   /// Which roles this role's holders may give somebody they invite.
   Widget _whoTheyCanInvite(ThemeData theme) {
     final chosen = _invitable;
@@ -1203,22 +1238,21 @@ class _RolePageState extends State<_RolePage> {
           style: theme.textTheme.bodySmall,
         ),
         if (chosen != null)
-          for (final role in widget.allRoles)
-            CheckboxListTile(
-              key: ValueKey('role-invitable-${role.id}'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(role.name),
-              value: chosen.contains(role.id),
-              onChanged: _writable
-                  ? (on) => setState(() {
-                      final next = {...chosen};
-                      on == true ? next.add(role.id) : next.remove(role.id);
-                      _invitable = next;
-                    })
-                  : null,
-            ),
+          GrantChecklist(
+            key: const ValueKey('role-invitable-list'),
+            keyPrefix: 'role-invitable',
+            searchHint: 'Search roles',
+            enabled: _writable,
+            selected: chosen,
+            rowKey: (item) => ValueKey('role-invitable-${item.id}'),
+            items: [
+              for (final role in widget.allRoles)
+                GrantChecklistItem(id: role.id, title: role.name),
+            ],
+            onChanged: (item, on) => _setInvitable(chosen, [item.id], on),
+            onSetMany: (items, on) =>
+                _setInvitable(chosen, [for (final i in items) i.id], on),
+          ),
       ],
     );
   }
@@ -1261,6 +1295,10 @@ class _RolePageState extends State<_RolePage> {
   /// Which modules are open to their full list.
   final Set<String> _expanded = {};
 
+  /// Rows closed by hand while a search is typed (a search opens every row it
+  /// finds). Emptied whenever the search changes.
+  final Set<String> _searchClosed = {};
+
   /// What "Find a permission" holds, lower-cased.
   String _query = '';
 
@@ -1286,7 +1324,10 @@ class _RolePageState extends State<_RolePage> {
   static const double _openWidth = 56;
   static const double _tabsWidth = 72;
   static const double _compareWidth = 96;
-  static const double _chevronWidth = 32;
+  static const double _chevronWidth = 28;
+
+  /// How far a child module (Customers › Memberships) sits in from its parent.
+  static const double _childIndent = 20;
 
   bool _labelMatches(PermissionModule module) =>
       _query.isEmpty || module.label.toLowerCase().contains(_query);
@@ -1307,11 +1348,56 @@ class _RolePageState extends State<_RolePage> {
       module.actions.any(_actionMatches) ||
       widget.inboxes.under(module.key).any(_inboxMatches);
 
-  /// Open when somebody opened it, or when the search found something INSIDE
-  /// it — a match nobody can see without a click is not much of a match.
-  bool _isExpanded(PermissionModule module) =>
-      _expanded.contains(module.key) ||
-      (_query.isNotEmpty && !_labelMatches(module));
+  /// A grant or inbox inside this module (not its children) matches the search.
+  bool _ownMatches(PermissionModule module) =>
+      module.actions.any(_actionMatches) ||
+      widget.inboxes.under(module.key).any(_inboxMatches);
+
+  /// Anything to open besides Open itself: a grant other than view, or an
+  /// inbox. Open IS view, so a module with only that has nothing below it.
+  bool _hasOwnDetail(PermissionModule module) =>
+      module.actions.any((a) => a.key != module.viewKey) ||
+      widget.inboxes.nests(module.key);
+
+  /// The modules drawn inside each tab (Customers › Memberships), by parent.
+  Map<String, List<PermissionModule>> get _childrenByParent {
+    final map = <String, List<PermissionModule>>{};
+    for (final section in _sections(widget.catalogue.modules)) {
+      if (section.isTab && section.modules.length > 1) {
+        map[section.modules.first.key] = section.modules.sublist(1);
+      }
+    }
+    return map;
+  }
+
+  /// One pattern for every row (Jose, 2026-11-27): anything under it means a
+  /// chevron, closed until opened. A search opens every row it leaves on
+  /// screen — a match nobody can see without a click is not much of a match.
+  bool _isExpanded(PermissionModule module, bool hasContent) {
+    if (!hasContent) return false;
+    if (_query.isNotEmpty) return !_searchClosed.contains(module.key);
+    return _expanded.contains(module.key);
+  }
+
+  void _toggle(PermissionModule module) => setState(() {
+    final set = _query.isNotEmpty ? _searchClosed : _expanded;
+    if (!set.remove(module.key)) set.add(module.key);
+  });
+
+  void _expandAll(bool open) => setState(() {
+    final children = _childrenByParent;
+    final keys = [
+      for (final m in widget.catalogue.modules)
+        if (_hasOwnDetail(m) || (children[m.key]?.isNotEmpty ?? false)) m.key,
+    ];
+    if (open) {
+      _expanded.addAll(keys);
+      _searchClosed.clear();
+    } else {
+      _expanded.clear();
+      _searchClosed.addAll(keys);
+    }
+  });
 
   /// What they can do there, not counting the tabs: the column of that name.
   Iterable<PermissionAction> _doActions(PermissionModule module) =>
@@ -1380,11 +1466,24 @@ class _RolePageState extends State<_RolePage> {
   }
 
   Future<void> _rename() async {
-    final name = await widget.askForName(_name);
-    if (name == null || !mounted) return;
-    setState(() => _name = name);
-    await _save();
+    final name = (await widget.askForName(_name))?.trim();
+    if (name == null || name.isEmpty || !mounted) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final failure = await widget.onRename(name);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _error = failure;
+      if (failure == null) _name = name;
+    });
+    if (failure == null) widget.onRefreshed();
   }
+
+  /// Unsaved Mobile bar slots: the permission Save would remount and drop them.
+  bool _barDirty = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1476,7 +1575,13 @@ class _RolePageState extends State<_RolePage> {
               api: widget.api!,
               role: widget.role,
               writable: _writable,
-              onSaved: widget.onSaved,
+              blockedReason: _dirty
+                  ? 'Save or discard the permission changes above first.'
+                  : null,
+              onDirty: (dirty) {
+                if (dirty != _barDirty) setState(() => _barDirty = dirty);
+              },
+              onSaved: widget.onRefreshed,
             ),
           ],
           const SizedBox(height: 16),
@@ -1499,11 +1604,32 @@ class _RolePageState extends State<_RolePage> {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
     );
-    final counts = Text(
-      '${_people(role.userCount)} · '
-      '${modules == 1 ? '1 module' : '$modules modules'}',
+    final counts = Row(
       key: const ValueKey('role-counts'),
-      style: theme.textTheme.bodySmall,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // "N people" opens "Who has it" below (Jose, 2026-11-30).
+        InkWell(
+          key: const ValueKey('role-counts-people'),
+          onTap: role.userCount == 0 ? null : _showPeople,
+          child: Text(
+            _people(role.userCount),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: role.userCount == 0 ? null : theme.colorScheme.primary,
+              decoration: role.userCount == 0
+                  ? null
+                  : TextDecoration.underline,
+            ),
+          ),
+        ),
+        Flexible(
+          child: Text(
+            ' · ${modules == 1 ? '1 module' : '$modules modules'}',
+            key: const ValueKey('role-counts-modules'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      ],
     );
 
     final search = SizedBox(
@@ -1511,9 +1637,26 @@ class _RolePageState extends State<_RolePage> {
       child: ListSearch(
         key: const ValueKey('role-search'),
         hint: 'Find a module or tab',
-        onChanged: (value) =>
-            setState(() => _query = value.trim().toLowerCase()),
+        onChanged: (value) => setState(() {
+          _query = value.trim().toLowerCase();
+          _searchClosed.clear();
+        }),
       ),
+    );
+
+    final expandAll = Wrap(
+      children: [
+        TextButton(
+          key: const ValueKey('role-expand-all'),
+          onPressed: () => _expandAll(true),
+          child: const Text('Expand all'),
+        ),
+        TextButton(
+          key: const ValueKey('role-collapse-all'),
+          onPressed: () => _expandAll(false),
+          child: const Text('Collapse all'),
+        ),
+      ],
     );
 
     final compare = SizedBox(
@@ -1578,7 +1721,7 @@ class _RolePageState extends State<_RolePage> {
           counts,
           const SizedBox(height: 8),
           search,
-          const SizedBox(height: 8),
+          expandAll,
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -1603,6 +1746,7 @@ class _RolePageState extends State<_RolePage> {
           ),
         ),
         search,
+        expandAll,
         compare,
         rename,
         delete,
@@ -1614,7 +1758,11 @@ class _RolePageState extends State<_RolePage> {
     children: [
       Expanded(
         child: Text(
-          _dirty ? 'Unsaved changes.' : 'No changes yet.',
+          _barDirty
+              ? 'Save the Mobile bar below first.'
+              : _dirty
+              ? 'Unsaved changes.'
+              : 'No changes yet.',
           style: theme.textTheme.bodySmall,
         ),
       ),
@@ -1625,7 +1773,7 @@ class _RolePageState extends State<_RolePage> {
         ),
       const SizedBox(width: 8),
       FilledButton(
-        onPressed: _saving ? null : _save,
+        onPressed: _saving || _barDirty ? null : _save,
         child: Text(_saving ? 'Saving…' : 'Save'),
       ),
     ],
@@ -1637,31 +1785,38 @@ class _RolePageState extends State<_RolePage> {
     final rows = <Widget>[];
 
     for (final section in _sections(widget.catalogue.modules)) {
+      // A tab's own row, with the modules drawn inside it (Customers ›
+      // Memberships) under it, closed like everything else (Jose, 2026-11-27).
+      if (section.isTab) {
+        final top = section.modules.first;
+        final children = section.modules.sublist(1);
+        if (!_matches(top) && !children.any(_matches)) continue;
+        rows.add(_moduleRow(top, theme, children: children));
+        continue;
+      }
+
       final visible = section.modules.where(_matches).toList();
       if (visible.isEmpty) continue;
 
-      if (!section.isTab) {
-        rows.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(section.label, style: theme.textTheme.titleSmall),
-                if (section.hint != null) ...[
-                  const SizedBox(height: 4),
-                  Text(section.hint!, style: theme.textTheme.bodySmall),
-                ],
+      // Organization and Settings: a heading, then their rows.
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 16, bottom: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(section.label, style: theme.textTheme.titleSmall),
+              if (section.hint != null) ...[
+                const SizedBox(height: 4),
+                Text(section.hint!, style: theme.textTheme.bodySmall),
               ],
-            ),
+            ],
           ),
-        );
-      }
+        ),
+      );
 
       for (final module in visible) {
-        // Indented under the tab it is drawn inside, which is the only thing
-        // on this screen that says so.
-        rows.add(_moduleRow(module, theme, indent: module.parent != null));
+        rows.add(_moduleRow(module, theme));
       }
     }
 
@@ -1706,7 +1861,13 @@ class _RolePageState extends State<_RolePage> {
       ),
       child: Row(
         children: [
-          Expanded(flex: 3, child: cell('MODULE')),
+          Expanded(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.only(left: _chevronWidth),
+              child: cell('MODULE'),
+            ),
+          ),
           SizedBox(
             width: _openWidth,
             child: Center(child: cell('OPEN')),
@@ -1721,7 +1882,6 @@ class _RolePageState extends State<_RolePage> {
                 child: cell(other.name, key: const ValueKey('compare-heading')),
               ),
             ),
-          const SizedBox(width: _chevronWidth),
         ],
       ),
     );
@@ -1746,12 +1906,14 @@ class _RolePageState extends State<_RolePage> {
         : 'None granted',
   );
 
-  /// One module: its row in the grid, and under it, once opened, the full
-  /// list of what can be granted there.
+  /// One module: its row in the grid, and under it, once opened, the modules
+  /// drawn inside it (each a row of its own) and then the full list of what
+  /// can be granted there.
   Widget _moduleRow(
     PermissionModule module,
     ThemeData theme, {
-    required bool indent,
+    List<PermissionModule> children = const [],
+    bool indent = false,
   }) {
     // Two separate reasons a row can be dead, and they are not the same
     // sentence. One is about this person and this role; the other is about the
@@ -1766,7 +1928,24 @@ class _RolePageState extends State<_RolePage> {
         ? null
         : theme.colorScheme.onSurface.withValues(alpha: 0.45);
 
-    final expanded = _isExpanded(module);
+    final hasDetail = _hasOwnDetail(module);
+    final hasContent = hasDetail || children.isNotEmpty;
+    final expanded = _isExpanded(module, hasContent);
+
+    // While searching: every child when the parent's own name matched, else
+    // only the children the search found; the parent's own list only when it
+    // holds a match.
+    final shownChildren = _query.isEmpty || _labelMatches(module)
+        ? children
+        : children.where(_matches).toList();
+    final showDetail =
+        hasDetail &&
+        (_query.isEmpty || _labelMatches(module) || _ownMatches(module));
+
+    // The children's ticks, visible with the row closed: "+2 sections".
+    final childrenOpen = children
+        .where((c) => c.viewKey != null && _held.contains(c.viewKey))
+        .length;
     final viewKey = module.viewKey;
     final compare = widget.compare;
     final small = theme.textTheme.bodySmall;
@@ -1788,21 +1967,49 @@ class _RolePageState extends State<_RolePage> {
             style: small?.copyWith(color: theme.colorScheme.error),
           );
 
+    // The chevron's slot is kept on every row, so names line up whether or
+    // not there is anything under them.
     final name = Padding(
-      padding: EdgeInsets.only(left: indent ? 20 : 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      padding: EdgeInsets.only(left: indent ? _childIndent : 0),
+      child: Row(
         children: [
-          Text(
-            module.label,
-            key: ValueKey('module-name:${module.key}'),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: muted,
+          SizedBox(
+            width: _chevronWidth,
+            child: hasContent
+                ? Icon(
+                    expanded ? Icons.expand_more : Icons.chevron_right,
+                    key: ValueKey('chevron:${module.key}'),
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  )
+                : null,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  module.label,
+                  key: ValueKey('module-name:${module.key}'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                  ),
+                ),
+                if (childrenOpen > 0)
+                  Text(
+                    '+$childrenOpen '
+                    '${childrenOpen == 1 ? 'section' : 'sections'}',
+                    key: ValueKey('children-summary:${module.key}'),
+                    style: small?.copyWith(
+                      color: muted ?? theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ?subtitle,
+              ],
             ),
           ),
-          ?subtitle,
         ],
       ),
     );
@@ -1823,7 +2030,7 @@ class _RolePageState extends State<_RolePage> {
               ),
             ),
           Text(
-            '${_phoneSummary(module)} ›',
+            _phoneSummary(module),
             key: ValueKey('module-summary:${module.key}'),
             style: small?.copyWith(color: muted),
           ),
@@ -1888,13 +2095,6 @@ class _RolePageState extends State<_RolePage> {
                 ),
               ),
             ),
-          SizedBox(
-            width: _chevronWidth,
-            child: Icon(
-              expanded ? Icons.expand_less : Icons.expand_more,
-              size: 20,
-            ),
-          ),
         ],
       );
     }
@@ -1910,18 +2110,21 @@ class _RolePageState extends State<_RolePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: () => setState(() {
-              if (!_expanded.remove(module.key)) _expanded.add(module.key);
-            }),
+            onTap: hasContent ? () => _toggle(module) : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: row,
             ),
           ),
           if (expanded)
+            for (final child in shownChildren)
+              _moduleRow(child, theme, indent: true),
+          if (expanded && showDetail)
             Padding(
               padding: EdgeInsets.only(
-                left: widget.narrow ? 8 : 40 + (indent ? 20 : 0),
+                left:
+                    (widget.narrow ? 8 : _chevronWidth) +
+                    (indent ? _childIndent : 0),
                 right: 8,
                 bottom: 8,
               ),
@@ -2193,18 +2396,49 @@ class _RolePageState extends State<_RolePage> {
     return key;
   }
 
-  /// "Who has it": a few faces and names, and "+N" for the rest.
+  /// "Who has it": a few faces and names, and "+N" for the rest. Tapping
+  /// "+N" (or "N people" in the header) opens the full list in place (Jose,
+  /// 2026-11-30: "you should be able to see the list as well of said people").
   Widget _whoHasIt(ThemeData theme) {
     final role = widget.role;
     final people = role.people;
-    final shown = (people ?? const <({String id, String name})>[])
-        .take(6)
-        .toList();
+    final all = people ?? const <RoleHolder>[];
+    final shown = all.take(6).toList();
     final rest = role.userCount - shown.length;
     final scheme = theme.colorScheme;
 
+    Widget avatar(RoleHolder person) => switch (widget.api) {
+      final api? => UserAvatar(
+        api: api,
+        userId: person.id,
+        name: person.name,
+        radius: 12,
+      ),
+      null => CircleAvatar(
+        radius: 12,
+        backgroundColor: scheme.primaryContainer,
+        child: Text(
+          initials(person.name),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onPrimaryContainer,
+          ),
+        ),
+      ),
+    };
+
+    final inactive = all.where((p) => !p.active).length;
+    final unlisted = role.userCount - all.length;
+    final q = _peopleQuery.toLowerCase();
+    final listed = [
+      for (final p in all)
+        if (q.isEmpty ||
+            p.name.toLowerCase().contains(q) ||
+            p.place.toLowerCase().contains(q))
+          p,
+    ];
+
     return Column(
-      key: const ValueKey('role-people'),
+      key: _peopleKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Who has it', style: theme.textTheme.titleSmall),
@@ -2219,8 +2453,9 @@ class _RolePageState extends State<_RolePage> {
                 : '${role.userCount} people hold this role.',
             style: theme.textTheme.bodySmall,
           )
-        else
+        else if (!_peopleOpen)
           Wrap(
+            key: const ValueKey('role-people'),
             spacing: 12,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -2230,38 +2465,85 @@ class _RolePageState extends State<_RolePage> {
                   key: ValueKey('role-person:${person.id}'),
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (widget.api case final api?)
-                      UserAvatar(
-                        api: api,
-                        userId: person.id,
-                        name: person.name,
-                        radius: 12,
-                      )
-                    else
-                      CircleAvatar(
-                        radius: 12,
-                        backgroundColor: scheme.primaryContainer,
-                        child: Text(
-                          initials(person.name),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
+                    avatar(person),
                     const SizedBox(width: 6),
                     Text(person.name, style: theme.textTheme.bodySmall),
                   ],
                 ),
               if (rest > 0)
-                Text(
-                  '+$rest',
+                TextButton(
                   key: const ValueKey('role-people-more'),
-                  style: theme.textTheme.bodySmall,
+                  onPressed: () => setState(() => _peopleOpen = true),
+                  child: Text('+$rest'),
                 ),
             ],
+          )
+        else ...[
+          if (all.length > 8)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ListSearch(
+                key: const ValueKey('role-people-search'),
+                hint: 'Search people',
+                onChanged: (v) => setState(() => _peopleQuery = v.trim()),
+              ),
+            ),
+          // The header number counts deactivated holders too; say so, so the
+          // list and the number never disagree silently.
+          if (inactive > 0 || unlisted > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                [
+                  if (inactive > 0)
+                    '$inactive of the ${role.userCount} '
+                        '${inactive == 1 ? 'is' : 'are'} deactivated and '
+                        'still counted.',
+                  if (unlisted > 0) '+$unlisted not listed.',
+                ].join(' '),
+                key: const ValueKey('role-people-note'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          for (final person in listed)
+            ListTile(
+              key: ValueKey('role-person:${person.id}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: avatar(person),
+              title: Text(person.name),
+              subtitle: Text(
+                [
+                  if (person.place.isNotEmpty) person.place,
+                  person.active ? 'Active' : 'Deactivated',
+                ].join(' · '),
+                style: theme.textTheme.bodySmall,
+              ),
+              // Read-only here; the person opens in HR, where they are edited.
+              onTap: () => DeepLinks.open(
+                DeepLink(module: 'hr', type: 'person', id: person.id),
+              ),
+            ),
+          TextButton(
+            key: const ValueKey('role-people-less'),
+            onPressed: () => setState(() {
+              _peopleOpen = false;
+              _peopleQuery = '';
+            }),
+            child: const Text('Show fewer'),
           ),
+        ],
       ],
     );
+  }
+
+  /// "N people" in the header: scroll down to "Who has it" and open it.
+  void _showPeople() {
+    setState(() => _peopleOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _peopleKey.currentContext;
+      if (context != null) Scrollable.ensureVisible(context);
+    });
   }
 
   Widget _lockedNote(ThemeData theme) => _note(
@@ -2526,34 +2808,36 @@ class _RolePageState extends State<_RolePage> {
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(words.instruction, style: theme.textTheme.bodySmall),
         ),
-        for (final inbox in nested)
-          CheckboxListTile(
-            key: ValueKey('inbox:${inbox.id}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _inboxes.contains(inbox.id),
-            // The same control both ways. Revoking is unticking the box that
-            // granted it — there is no second place to go and nothing to undo it
-            // from.
-            onChanged: live && inbox.grantable
-                ? (_) => _toggleInbox(module, inbox)
-                : null,
-            title: Text(inbox.heading, style: TextStyle(color: muted)),
-            // The address as well as the name, whenever they are two different
-            // things. "Support" could be any of four addresses, and which mail a
-            // role can read is the question this row answers.
-            subtitle: inbox.named
-                ? Text(inbox.address, style: theme.textTheme.bodySmall)
-                : null,
-            secondary: inbox.grantable
-                ? null
-                : _lockedMark(
-                    theme,
-                    'You cannot open ${inbox.address} yourself, so you cannot '
-                    'hand it out or take it back.',
-                  ),
-          ),
+        GrantChecklist(
+          key: ValueKey('grants:${module.key}'),
+          keyPrefix: 'grants-${module.key}',
+          searchHint: 'Search ${words.plural}',
+          titleColor: muted,
+          enabled: live,
+          selected: _inboxes,
+          rowKey: (item) => ValueKey('inbox:${item.id}'),
+          items: [
+            for (final inbox in nested)
+              GrantChecklistItem(
+                id: inbox.id,
+                title: inbox.heading,
+                // The address as well as the name, whenever they are two
+                // different things: "Support" could be any of four addresses.
+                subtitle: inbox.named ? inbox.address : null,
+                enabled: inbox.grantable,
+                secondary: inbox.grantable
+                    ? null
+                    : _lockedMark(
+                        theme,
+                        'You cannot open ${inbox.address} yourself, so you '
+                        'cannot hand it out or take it back.',
+                      ),
+              ),
+          ],
+          onChanged: (item, on) => _setInboxes(module, [item.id], on),
+          onSetMany: (items, on) =>
+              _setInboxes(module, [for (final i in items) i.id], on),
+        ),
       ],
     ];
   }

@@ -19,7 +19,8 @@ Group=www-data
 WorkingDirectory=/var/www/ezbizi-current
 ExecStart=/usr/bin/php8.4 /var/www/ezbizi-current/artisan ezbizi:label-report-calls --minutes=3
 ExecStart=/usr/bin/php8.4 /var/www/ezbizi-current/artisan ezbizi:label-report-calls --split-only --minutes=4
-Nice=10
+Nice=19
+IOSchedulingClass=idle
 TimeoutStartSec=900
 PrivateTmp=true
 NoNewPrivileges=true

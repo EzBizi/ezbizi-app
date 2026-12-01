@@ -1,4 +1,6 @@
+import 'repair_teams_tab.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +25,7 @@ import '../widgets/list_search.dart';
 import '../widgets/search_picker.dart';
 import '../widgets/list_table.dart';
 import '../widgets/pdf_panel.dart';
+import '../widgets/placeholder_text.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/tab_bar_like.dart';
@@ -132,7 +135,10 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
 
   /// A tab of jobs, not Settings or the Dashboard.
   bool get _isBoard =>
-      _tab != 'settings' && _tab != 'dashboard' && _tab != 'inbox';
+      _tab != 'settings' &&
+      _tab != 'dashboard' &&
+      _tab != 'inbox' &&
+      _tab != 'teams';
   String? _franchise;
   final _search = TextEditingController();
   Timer? _debounce;
@@ -144,6 +150,7 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
   DateTime? _updated;
   String _q = '';
   int _page = 1;
+  int _loadSeq = 0;
   int _lastPage = 1;
   int _total = 0;
 
@@ -158,6 +165,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     ('dashboard', 'Dashboard', Icons.space_dashboard_outlined),
     // The clients' texts, one thread per job (Jose, 2026-11-17).
     ('inbox', 'Inbox', Icons.forum_outlined),
+    // Each team's open jobs, listed and on a field map (Jose + Shoval, 2026-11-23).
+    ('teams', 'Repair teams', Icons.engineering_outlined),
     ..._tabs,
     if (_canSet) ('settings', 'Settings', Icons.tune),
   ];
@@ -231,7 +240,9 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
 
   Future<void> _load({int page = 1, bool quiet = false}) async {
     // Quiet: every page already shown, in one call of the same rows.
-    final shownPages = quiet ? _page.clamp(1, 4) : page;
+    final shownPages = quiet ? _page.clamp(1, 20) : page;
+    // Only the newest request's answer lands (audit 2026-11-27).
+    final seq = ++_loadSeq;
     setState(() {
       if (!quiet) _loading = true;
       _fetching = true;
@@ -251,7 +262,9 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
       'sort': ?_sortKey,
       if (_sortKey != null) 'dir': _sortDesc ? 'desc' : 'asc',
     });
-    if (!mounted || franchise != _franchise || q != _q) return;
+    if (!mounted || seq != _loadSeq || franchise != _franchise || q != _q) {
+      return;
+    }
     setState(() {
       _loading = false;
       _fetching = false;
@@ -357,7 +370,9 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     const pad = EdgeInsets.fromLTRB(16, 16, 16, 16);
     // The Inbox sizes itself: its list and its thread scroll on their own,
     // so the composer stays on screen (Jose, 2026-11-18).
-    if (_tab == 'inbox') return Padding(padding: pad, child: kids.single);
+    if (_tab == 'inbox' || _tab == 'teams') {
+      return Padding(padding: pad, child: kids.single);
+    }
     if (!_isBoard || !_fills(context)) {
       return ListView(padding: pad, children: kids);
     }
@@ -543,7 +558,7 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
           id: '${row['id']}',
           initialTab: tab,
         ),
-      ).then((_) => _load());
+      ).then((_) => _load(quiet: true));
 
   /// A heading that drags onto another to take its place, with Move left
   /// and Move right beside it; one order for everyone on the board (Jose,
@@ -1007,11 +1022,12 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
         ),
       ),
     );
-    final amount = double.tryParse(cost.text.trim().replaceAll(r'$', ''));
+    final amount = moneyMinor(cost.text);
     cost.dispose();
     if (saved != true || !mounted) return;
+    if (amount == badMoney) return _badMoney();
     final r = await widget.api.patch('/project-board/jobs/${row['id']}/cost', {
-      'job_cost_minor': amount == null ? null : (amount * 100).round(),
+      'job_cost_minor': amount,
       'production': production,
     });
     if (!mounted) return;
@@ -1025,14 +1041,18 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
 
   /// A Project job's Parts cost and Labor: a contractor's set price, or a
   /// repair team's days, alone or with a helper, at the Settings day rate.
+  void _badMoney() => ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text(
+        'Not saved: the amount is not a number. Use digits, like 1300 or 1,300.50.',
+      ),
+    ),
+  );
+
   Future<void> _editProjectCosts(Map<String, dynamic> row) async {
     String money(Object? minor) =>
         minor is int ? (minor / 100).toStringAsFixed(2) : '';
-    int? minor(TextEditingController c) =>
-        switch (double.tryParse(c.text.trim().replaceAll(r'$', ''))) {
-          final d? => (d * 100).round(),
-          null => null,
-        };
+    int? minor(TextEditingController c) => moneyMinor(c.text);
     final parts = TextEditingController(text: money(row['parts_cost']));
     final price = TextEditingController(text: money(row['labor_price']));
     final days = TextEditingController(text: '${row['labor_days'] ?? ''}');
@@ -1134,6 +1154,7 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     price.dispose();
     days.dispose();
     if (saved != true || !mounted) return;
+    if (body.values.contains(badMoney)) return _badMoney();
     final r = await widget.api.patch(
       '/project-board/jobs/${row['id']}/project-costs',
       body,
@@ -1190,6 +1211,125 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
               child: button,
             ),
     );
+  }
+
+  Widget _reviewButton(Map<String, dynamic> row) => Center(
+    child: OutlinedButton(
+      key: ValueKey('project-board-review:${row['id']}'),
+      onPressed: _canEditJobs ? () => _review(row) : null,
+      child: const Text('Review'),
+    ),
+  );
+
+  /// The PM's two sign-offs before Done: the quality review, and the
+  /// financials, shown with the job's money; and what still holds Done.
+  Future<void> _review(Map<String, dynamic> row) async {
+    final id = '${row['id']}';
+    final first = await widget.api.get('/project-board/jobs/$id/review');
+    if (!mounted) return;
+    if (!first.ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(first.reason)));
+      return;
+    }
+    var data = Map<String, dynamic>.from(first.data as Map);
+    final note = TextEditingController();
+    final currency = '${row['currency'] ?? 'USD'}';
+    String money(Object? v) =>
+        v is int ? formatMoney(v, currency: currency) : '—';
+    await showSidePanel<void>(
+      context,
+      builder: (panel) => StatefulBuilder(
+        builder: (context, set) {
+          final review = (data['review'] as Map?) ?? const {};
+          final m = (data['money'] as Map?) ?? const {};
+          final missing = [
+            for (final x in (data['missing'] as List?) ?? const []) '$x',
+          ];
+          Future<void> sign(String step, {bool undo = false}) async {
+            final r = await widget.api.post('/project-board/jobs/$id/review', {
+              'step': step,
+              if (note.text.trim().isNotEmpty) 'note': note.text.trim(),
+              'undo': undo,
+            });
+            if (!r.ok) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(r.reason)));
+              }
+              return;
+            }
+            note.clear();
+            set(() => data = Map<String, dynamic>.from(r.data as Map));
+          }
+
+          Widget step(String key, String title) {
+            final done = review[key] as Map?;
+            return ListTile(
+              key: ValueKey('project-board-review-$key'),
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                done == null
+                    ? Icons.radio_button_unchecked
+                    : Icons.check_circle,
+              ),
+              title: Text(title),
+              subtitle: done == null
+                  ? null
+                  : Text(
+                      '${done['by'] ?? ''}${done['note'] == null ? '' : ' · ${done['note']}'}',
+                    ),
+              trailing: done == null
+                  ? FilledButton(
+                      key: ValueKey('project-board-review-sign-$key'),
+                      onPressed: () => sign(key),
+                      child: const Text('Sign off'),
+                    )
+                  : TextButton(
+                      onPressed: () => sign(key, undo: true),
+                      child: const Text('Undo'),
+                    ),
+            );
+          }
+
+          return SidePanel(
+            title: 'Review',
+            subtitle: '${row['number'] ?? ''}',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Total ${money(m['total_minor'])} · Paid ${money(m['paid_minor'])} · Due ${money(m['due_minor'])}',
+                ),
+                Text(
+                  'Parts ${money(m['parts_minor'])} · Labor ${money(m['labor_minor'])} · Margin ${money(m['margin_minor'])}',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('project-board-review-note'),
+                  controller: note,
+                  decoration: const InputDecoration(
+                    labelText: 'Note with the next sign-off (optional)',
+                  ),
+                ),
+                step('quality', 'Quality review'),
+                step('financials', 'Financials review'),
+                const SizedBox(height: 8),
+                Text(
+                  key: const Key('project-board-review-missing'),
+                  missing.isEmpty
+                      ? 'Ready to be set Done.'
+                      : 'Before Done: ${missing.join(', ')}.',
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted) _load(quiet: true);
   }
 
   Future<void> _ready(Map<String, dynamic> row) async {
@@ -1322,12 +1462,174 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
               _load(quiet: true);
             }
           : null,
-      child: p.isEmpty
-          ? const Text('Set times…')
-          : Text(
-              '${day(p['date'])} · ${p['slot']}\nor ${day(p['alt_date'])} · ${p['alt_slot']}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          p.isEmpty
+              ? const Text('Set times…')
+              : Text(
+                  '${day(p['date'])} · ${p['slot']}\nor ${day(p['alt_date'])} · ${p['alt_slot']}',
+                ),
+          // Several visits, each its own crew and items (Jose + Shoval, 2026-11-23).
+          TextButton(
+            key: ValueKey('project-board-appointments:${row['id']}'),
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
             ),
+            onPressed: _canEditJobs ? () => _editAppointments(row) : null,
+            child: Text(switch ((row['appointments'] as List?)?.length ?? 0) {
+              0 => 'Appointments…',
+              1 => '1 appointment',
+              final n => '$n appointments',
+            }),
+          ),
+        ],
+      ),
     );
+  }
+
+  /// The job's visits: when, which crew (a repair team or a technician) and
+  /// what each brings. The client's scheduled text lists them all.
+  Future<void> _editAppointments(Map<String, dynamic> row) async {
+    final rows = [
+      for (final a in (row['appointments'] as List?) ?? const [])
+        if (a is Map)
+          (
+            when: TextEditingController(text: '${a['starts_at'] ?? ''}'),
+            crew: TextEditingController(text: '${a['crew'] ?? ''}'),
+            items: TextEditingController(text: '${a['items'] ?? ''}'),
+          ),
+    ];
+    final crews = {
+      for (final t in (row['repair_options'] as List?) ?? const [])
+        if (t is Map) '${t['name']}',
+      for (final u in _technicians) '${u['name']}',
+    }.toList();
+    String? error;
+    final saved = await showSidePanel<bool>(
+      context,
+      builder: (panel) => StatefulBuilder(
+        builder: (context, set) => SidePanel(
+          title: 'Appointments',
+          subtitle: '${row['number'] ?? ''}',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(panel).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('project-board-appointments-save'),
+              onPressed: () {
+                final bad = rows.any(
+                  (r) => !RegExp(
+                    r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$',
+                  ).hasMatch(r.when.text.trim()),
+                );
+                if (bad) {
+                  set(() => error = 'Write each time like 2026-12-01 09:00.');
+                  return;
+                }
+                Navigator.of(panel).pop(true);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (error != null) ...[
+                ErrorNote(error!),
+                const SizedBox(height: 8),
+              ],
+              for (final (i, r) in rows.indexed) ...[
+                Row(
+                  children: [
+                    Text(
+                      'Visit ${i + 1}',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'Remove visit',
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => set(() => rows.removeAt(i)),
+                    ),
+                  ],
+                ),
+                TextField(
+                  key: ValueKey('appointment-when-$i'),
+                  controller: r.when,
+                  decoration: const InputDecoration(
+                    labelText: 'When',
+                    hintText: '2026-12-01 09:00',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownMenu<String>(
+                  key: ValueKey('appointment-crew-$i'),
+                  controller: r.crew,
+                  expandedInsets: EdgeInsets.zero,
+                  enableFilter: true,
+                  requestFocusOnTap: true,
+                  label: const Text('Repair team or technician'),
+                  dropdownMenuEntries: [
+                    for (final c in crews)
+                      DropdownMenuEntry(value: c, label: c),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  key: ValueKey('appointment-items-$i'),
+                  controller: r.items,
+                  minLines: 1,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Items for this visit',
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              OutlinedButton.icon(
+                key: const Key('project-board-appointment-add'),
+                onPressed: () => set(
+                  () => rows.add((
+                    when: TextEditingController(),
+                    crew: TextEditingController(),
+                    items: TextEditingController(),
+                  )),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Add a visit'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final body = [
+      for (final r in rows)
+        {
+          'starts_at': r.when.text.trim(),
+          'crew': r.crew.text.trim(),
+          'items': r.items.text.trim(),
+        },
+    ];
+    // ponytail: not disposed; the closing panel still draws them for a frame or two.
+    if (saved != true || !mounted) return;
+    final res = await widget.api.put(
+      '/project-board/jobs/${row['id']}/appointments',
+      {'appointments': body},
+    );
+    if (!mounted) return;
+    if (!res.ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(res.reason)));
+      return;
+    }
+    _load(quiet: true);
   }
 
   Widget _cell(Map<String, dynamic> row, Map<String, dynamic> column) {
@@ -1413,11 +1715,38 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     },
   );
 
+  /// The Board chip's own key; never a server tab.
+  static const _boardKey = 'board';
+
+  /// The stage last open, so the Board chip returns to it.
+  String? _lastStage;
+
   Widget _board(BuildContext context) {
     final theme = Theme.of(context);
     final rows = _rows;
     final shown = _shown;
     final selected = shown.indexWhere((t) => t.$1 == _tab);
+    final stageKeys = {for (final t in _tabs) t.$1};
+    final stages = [
+      for (final t in shown)
+        if (stageKeys.contains(t.$1)) t,
+    ];
+    final onStage = stageKeys.contains(_tab);
+    if (onStage) _lastStage = _tab;
+    // The top strip: every tab that is not a stage, with one Board where
+    // the stages were (before Settings).
+    final top = <(String, String, IconData)>[
+      for (final t in shown)
+        if (!stageKeys.contains(t.$1)) t,
+    ];
+    if (stages.isNotEmpty) {
+      final at = top.indexWhere((t) => t.$1 == 'settings');
+      top.insert(at < 0 ? top.length : at, (
+        _boardKey,
+        'Board',
+        Icons.view_kanban_outlined,
+      ));
+    }
     final columns = [
       for (final c in _columns)
         if (c['visible'] != false && (_money || !_moneyKeys.contains(c['key'])))
@@ -1428,6 +1757,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     final Widget Function(Map<String, dynamic>)? action = switch (_tab) {
       'unscheduled' => _readyButton,
       'ready_to_schedule' => _proposalCell,
+      // The PM's quality and financials sign-off (Jose's PM flow, 2026-11-23).
+      'in_progress' || 'done_waiting_payment' => _reviewButton,
       _ => null,
     };
     final keys = [
@@ -1439,22 +1770,56 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // One Board (design 218, Jose 2026-12-01): the six stages are pills
+        // under it; Dashboard, Inbox, Repair teams and Settings stay tabs.
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: TabBarLike(
             key: const Key('project-board-tabs'),
             windowPaths: [
-              for (final (key, _, _) in shown)
-                AppWindow.pathFor('project_board', tab: key),
+              for (final (key, _, _) in top)
+                AppWindow.pathFor(
+                  'project_board',
+                  tab: key == _boardKey ? (stages.firstOrNull?.$1 ?? key) : key,
+                ),
             ],
-            labels: [
-              for (final (key, name, icon) in shown)
-                (_counts[key] is int ? '$name · ${_counts[key]}' : name, icon),
-            ],
-            selected: selected,
-            onSelected: _switch,
+            labels: [for (final (_, name, icon) in top) (name, icon)],
+            selected: top.indexWhere(
+              (t) => t.$1 == (onStage ? _boardKey : _tab),
+            ),
+            onSelected: (i) => _switch(
+              shown.indexWhere(
+                (t) =>
+                    t.$1 ==
+                    (top[i].$1 == _boardKey
+                        ? (_lastStage ?? stages.first.$1)
+                        : top[i].$1),
+              ),
+            ),
           ),
         ),
+        if (onStage)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TabBarLike(
+              key: const Key('project-board-stages'),
+              level: TabLevel.secondary,
+              windowPaths: [
+                for (final (key, _, _) in stages)
+                  AppWindow.pathFor('project_board', tab: key),
+              ],
+              labels: [
+                for (final (key, name, icon) in stages)
+                  (
+                    _counts[key] is int ? '$name · ${_counts[key]}' : name,
+                    icon,
+                  ),
+              ],
+              selected: stages.indexWhere((t) => t.$1 == _tab),
+              onSelected: (i) =>
+                  _switch(shown.indexWhere((t) => t.$1 == stages[i].$1)),
+            ),
+          ),
         Expanded(
           child: AsyncBody(
             loading: _loading && !_loaded,
@@ -1467,6 +1832,8 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
                   session: widget.session,
                   canReply: _canEditJobs,
                 )
+              else if (_tab == 'teams')
+                RepairTeamsTab(api: widget.api)
               else if (_tab == 'dashboard')
                 _PartsDashboard(
                   api: widget.api,
@@ -1718,7 +2085,7 @@ class _BoardSettingsState extends State<_BoardSettings> {
 
   /// The texts to the client (Jose, 2026-11-17), each a switch, its wording
   /// and when it was switched on; all OFF until he approves the wording.
-  final Map<String, ({bool on, String? since, TextEditingController text})>
+  final Map<String, ({bool on, String? since, PlaceholderTextController text})>
   _clientTexts = {};
   final Map<String, List<String>> _tabNoTags = {};
 
@@ -1742,6 +2109,15 @@ class _BoardSettingsState extends State<_BoardSettings> {
   final _warnDays = TextEditingController();
   final _badDays = TextEditingController();
   bool _ready = false;
+
+  /// Settings › Stages (design 215): the stage open, the search over the
+  /// stages, and the rules as last saved, to tell an unsaved change.
+  String _stage = _tabs.first.$1;
+  String _stageQuery = '';
+  String? _stagesSaved;
+  // The settings could not be read: nothing is shown or saved, so defaults
+  // never overwrite real settings (audit 2026-11-27).
+  bool _readFailed = false;
   String? _saving;
   String? _error;
 
@@ -1784,6 +2160,7 @@ class _BoardSettingsState extends State<_BoardSettings> {
     final options = o.ok && o.data is Map ? o.data as Map : const {};
     setState(() {
       _error = r.ok ? null : r.message;
+      _readFailed = !r.ok;
       _knownStatuses = [
         for (final s in (options['statuses'] as List?) ?? const []) '$s',
       ];
@@ -1837,20 +2214,7 @@ class _BoardSettingsState extends State<_BoardSettings> {
       final days = (byKey['project_board.status_days'] as Map?) ?? const {};
       _warnDays.text = '${days['warn'] ?? 2}';
       _badDays.text = '${days['bad'] ?? 3}';
-      for (final (key, _, _) in _tabs) {
-        final rule = (tabs[key] as Map?) ?? const {};
-        _statuses[key] = [
-          for (final s in (rule['statuses'] as List?) ?? const []) '$s',
-        ];
-        _scheduled[key] = rule['scheduled'] as bool?;
-        _tabTags[key] = [
-          for (final t in (rule['tags'] as List?) ?? const []) '$t',
-        ];
-        _anyTag[key] = rule['tags_mode'] == 'any';
-        _tabNoTags[key] = [
-          for (final t in (rule['tags_none'] as List?) ?? const []) '$t',
-        ];
-      }
+      _applyStages(tabs);
       _partTags = [
         for (final t in (byKey['project_board.part_tags'] as List?) ?? const [])
           '$t',
@@ -1863,7 +2227,10 @@ class _BoardSettingsState extends State<_BoardSettings> {
         _clientTexts[kind] = (
           on: t['on'] == true,
           since: t['since'] as String?,
-          text: TextEditingController(text: t['text'] as String? ?? ''),
+          text: PlaceholderTextController(
+            text: t['text'] as String? ?? '',
+            known: _clientTextTokens,
+          ),
         );
       }
       for (final r in _suppliers) {
@@ -1886,11 +2253,394 @@ class _BoardSettingsState extends State<_BoardSettings> {
           ));
         }
       }
+      _stagesSaved = jsonEncode(_stageValues());
       _ready = true;
     });
   }
 
-  Future<void> _save(String card, Map<String, Object> values) async {
+  void _applyStages(Map tabs) {
+    for (final (key, _, _) in _tabs) {
+      final rule = (tabs[key] as Map?) ?? const {};
+      _statuses[key] = [
+        for (final s in (rule['statuses'] as List?) ?? const []) '$s',
+      ];
+      _scheduled[key] = rule['scheduled'] as bool?;
+      _tabTags[key] = [
+        for (final t in (rule['tags'] as List?) ?? const []) '$t',
+      ];
+      _anyTag[key] = rule['tags_mode'] == 'any';
+      _tabNoTags[key] = [
+        for (final t in (rule['tags_none'] as List?) ?? const []) '$t',
+      ];
+    }
+  }
+
+  /// Every stage's rule and what Ready to Schedule needs, as saved.
+  Map<String, Object> _stageValues() => {
+    'project_board.tabs': {
+      for (final (key, _, _) in _tabs)
+        key: {
+          'statuses': _statuses[key]!,
+          if (_tabTags[key]!.isNotEmpty) ...{
+            'tags': _tabTags[key]!,
+            'tags_mode': _anyTag[key] == true ? 'any' : 'all',
+          },
+          if (_tabNoTags[key]!.isNotEmpty) 'tags_none': _tabNoTags[key]!,
+          if (_scheduled[key] != null) 'scheduled': _scheduled[key]!,
+        },
+    },
+    'project_board.ready_requires': [..._readyNeeds]..sort(),
+  };
+
+  void _undoStages() {
+    final saved = jsonDecode(_stagesSaved!) as Map;
+    setState(() {
+      _applyStages(saved['project_board.tabs'] as Map);
+      _readyNeeds
+        ..clear()
+        ..addAll([
+          for (final k in saved['project_board.ready_requires'] as List) '$k',
+        ]);
+    });
+  }
+
+  /// A stage's rule in one line, for the list of stages.
+  String _stageSummary(String key) {
+    final tags = _tabTags[key]!;
+    final none = _tabNoTags[key]!;
+    return [
+      if (_statuses[key]!.isEmpty)
+        'No status: lists nothing'
+      else
+        _statuses[key]!.join(', '),
+      if (tags.isNotEmpty)
+        '${tags.length < 2
+                ? ''
+                : _anyTag[key] == true
+                ? 'any of '
+                : 'all of '}'
+            '${tags.join(', ')}',
+      if (none.isNotEmpty) 'not ${none.join(', ')}',
+      if (_scheduled[key] case final set?) set ? 'date set' : 'no date',
+    ].join(' · ');
+  }
+
+  /// Settings › Stages (design 215, Jose 2026-11-30: "it looks poorly
+  /// done"): the stages in a list, each with its rule in one line, and the
+  /// open one's rule as a labelled form beside it; on a phone it opens in
+  /// place. One Save writes every stage.
+  Widget _stagesPane(bool phone) {
+    final theme = Theme.of(context);
+    final q = _stageQuery.trim().toLowerCase();
+    final shown = [
+      for (final t in _tabs)
+        if (q.isEmpty ||
+            '${t.$2} ${_stageSummary(t.$1)}'.toLowerCase().contains(q))
+          t,
+    ];
+    final search = ListSearch(
+      key: const Key('project-board-stage-search'),
+      hint: 'Find a stage, status or tag',
+      width: double.infinity,
+      onChanged: (v) => setState(() => _stageQuery = v),
+    );
+    Widget tile((String, String, IconData) t, {Widget? trailing}) => ListTile(
+      key: ValueKey('project-board-stage:${t.$1}'),
+      selected: t.$1 == _stage,
+      selectedTileColor: phone ? null : theme.colorScheme.primaryContainer,
+      selectedColor: theme.colorScheme.onSurface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      title: Text(t.$2, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(
+        _stageSummary(t.$1),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall,
+      ),
+      trailing: trailing,
+      onTap: () => setState(() => _stage = t.$1),
+    );
+    const nothing = Padding(
+      padding: EdgeInsets.all(12),
+      child: Text('No stage matches.'),
+    );
+
+    if (phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          search,
+          const SizedBox(height: 8),
+          if (shown.isEmpty) nothing,
+          for (final t in shown)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              shape: t.$1 == _stage
+                  ? RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: theme.colorScheme.primary),
+                    )
+                  : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  tile(
+                    t,
+                    trailing: Icon(
+                      t.$1 == _stage ? Icons.expand_less : Icons.expand_more,
+                    ),
+                  ),
+                  if (t.$1 == _stage)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: _stageEditor(t.$1, t.$2, phone: true),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+    final open = _tabs.firstWhere((t) => t.$1 == _stage);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 290,
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  search,
+                  const SizedBox(height: 6),
+                  if (shown.isEmpty) nothing,
+                  for (final t in shown)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: tile(t),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              child: _stageEditor(open.$1, open.$2, phone: false),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// One stage's rule: a label beside each line on a desktop, above it on
+  /// a phone; buttons, not dropdowns.
+  Widget _stageEditor(String key, String name, {required bool phone}) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall;
+    Widget field(String label, Widget child) {
+      final text = Text(
+        label,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: phone
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [text, const SizedBox(height: 6), child],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 170,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: text,
+                    ),
+                  ),
+                  Expanded(child: child),
+                ],
+              ),
+      );
+    }
+
+    Widget choice(
+      String k,
+      String value,
+      List<(String, String)> options,
+      ValueChanged<String> onChanged,
+    ) => Align(
+      alignment: Alignment.centerLeft,
+      child: SegmentedButton<String>(
+        key: ValueKey(k),
+        showSelectedIcon: false,
+        segments: [
+          for (final (v, l) in options) ButtonSegment(value: v, label: Text(l)),
+        ],
+        selected: {value},
+        onSelectionChanged: (v) => setState(() => onChanged(v.first)),
+      ),
+    );
+
+    return Column(
+      key: ValueKey('project-board-tab-card:$key'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!phone) Text(name, style: theme.textTheme.titleLarge),
+        Text(
+          'A job shows here when it matches every line below.',
+          style: muted,
+        ),
+        const SizedBox(height: 16),
+        field(
+          'Status is one of',
+          _chips(
+            'project-board-statuses:$key',
+            _knownStatuses,
+            _statuses[key]!,
+          ),
+        ),
+        field(
+          'Has tags',
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  choice(
+                    'project-board-tags-mode:$key',
+                    _anyTag[key] == true ? 'any' : 'all',
+                    const [('all', 'All of'), ('any', 'Any of')],
+                    (v) => _anyTag[key] = v == 'any',
+                  ),
+                  _tagPicker('project-board-tab-tags:$key', _tabTags[key]!),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text("None chosen: tags don't matter.", style: muted),
+            ],
+          ),
+        ),
+        field(
+          'Never with tags',
+          _tagPicker('project-board-tab-no-tags:$key', _tabNoTags[key]!),
+        ),
+        field(
+          'Scheduled date',
+          choice(
+            'project-board-scheduled:$key',
+            switch (_scheduled[key]) {
+              true => 'yes',
+              false => 'no',
+              null => 'any',
+            },
+            const [
+              ('any', 'Any'),
+              ('yes', 'Must be set'),
+              ('no', 'Must be empty'),
+            ],
+            (v) => _scheduled[key] = switch (v) {
+              'yes' => true,
+              'no' => false,
+              _ => null,
+            },
+          ),
+        ),
+        if (key == 'ready_to_schedule')
+          field(
+            'Needs before it moves on',
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (k, label) in const [
+                  ('service_area', 'Service Area'),
+                  ('technician', 'Technician'),
+                  ('repair_team', 'Repair Team / Contractor'),
+                  ('attachment', 'At least one attachment'),
+                  ('note', 'At least one note'),
+                ])
+                  FilterChip(
+                    key: ValueKey('project-board-ready-needs:$k'),
+                    label: Text(label),
+                    selected: _readyNeeds.contains(k),
+                    onSelected: (on) => setState(
+                      () => on ? _readyNeeds.add(k) : _readyNeeds.remove(k),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        _stagesSaveBar(),
+      ],
+    );
+  }
+
+  /// The one Save for every stage, saying when something is not saved yet.
+  Widget _stagesSaveBar() {
+    final theme = Theme.of(context);
+    final changed = jsonEncode(_stageValues()) != _stagesSaved;
+    return Container(
+      padding: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: theme.dividerColor)),
+      ),
+      child: Row(
+        children: [
+          if (changed) ...[
+            Icon(
+              Icons.circle,
+              size: 8,
+              color: ToneColours.of(context, Tone.caution).ink,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text('Not saved yet', style: theme.textTheme.bodySmall),
+            ),
+          ],
+          const Spacer(),
+          if (changed)
+            TextButton(
+              key: const Key('project-board-undo:stages'),
+              onPressed: _saving != null ? null : _undoStages,
+              child: const Text('Undo'),
+            ),
+          const SizedBox(width: 8),
+          FilledButton(
+            key: const Key('project-board-save:stages'),
+            onPressed: _saving != null || !changed
+                ? null
+                : () async {
+                    final values = _stageValues();
+                    if (await _save('stages', values) && mounted) {
+                      setState(() => _stagesSaved = jsonEncode(values));
+                    }
+                  },
+            child: Text(_saving == 'stages' ? 'Saving…' : 'Save stages'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _save(String card, Map<String, Object> values) async {
+    if (_readFailed) return false;
     setState(() => _saving = card);
     String? failed;
     for (final MapEntry(:key, :value) in values.entries) {
@@ -1899,12 +2649,13 @@ class _BoardSettingsState extends State<_BoardSettings> {
       }, widget.scope);
       if (!r.ok) failed ??= r.message;
     }
-    if (!mounted) return;
+    if (!mounted) return false;
     setState(() => _saving = null);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(failed ?? 'Project Management settings saved.')),
     );
     if (failed == null) widget.onSaved();
+    return failed == null;
   }
 
   Map<String, Object> _labelValues() => {
@@ -1989,6 +2740,20 @@ class _BoardSettingsState extends State<_BoardSettings> {
     },
   );
 
+  /// What ClientMessages::fill replaces, in its order.
+  static const _clientTextTokens = [
+    '{client_first}',
+    '{company}',
+    '{date}',
+    '{appointments}',
+    '{link}',
+    '{job}',
+    '{balance}',
+    '{work_order}',
+    '{pm_name}',
+    '{pm_phone}',
+  ];
+
   static const _clientTextKinds = [
     ('project_link', 'When a job reaches the board: the project link'),
     (
@@ -2004,8 +2769,8 @@ class _BoardSettingsState extends State<_BoardSettings> {
   Widget _clientTextsCard() => _card(
     'client-texts',
     'Texts to the client',
-    'Off until switched on. {client_first}, {company}, {date} and {link} '
-        'fill in. Replies land in Inbox.',
+    'Off until switched on. ${_clientTextTokens.join(', ')} fill in. '
+        'Replies land in Inbox.',
     [
       for (final (kind, label) in _clientTextKinds)
         if (_clientTexts[kind] case final t?)
@@ -2070,7 +2835,7 @@ class _BoardSettingsState extends State<_BoardSettings> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: theme.textTheme.titleMedium),
-            Text(explain, style: theme.textTheme.bodySmall),
+            PlaceholderText(explain, style: theme.textTheme.bodySmall),
             const SizedBox(height: 12),
             ...body,
             const SizedBox(height: 12),
@@ -2475,6 +3240,24 @@ class _BoardSettingsState extends State<_BoardSettings> {
   @override
   Widget build(BuildContext context) {
     if (!_ready) return const LinearProgressIndicator();
+    if (_readFailed) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ErrorNote('The settings could not be read: ${_error ?? 'try again'}'),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('project-board-settings-retry'),
+            onPressed: () {
+              setState(() => _ready = false);
+              _read();
+            },
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry'),
+          ),
+        ],
+      );
+    }
     final theme = Theme.of(context);
     final phone = MediaQuery.sizeOf(context).width < 600;
 
@@ -2592,151 +3375,7 @@ class _BoardSettingsState extends State<_BoardSettings> {
             },
           ),
         ],
-        if (_sub == 'stages') ...[
-          // One card per sub-tab (Jose, 2026-11-16: "separated in their own
-          // boxes"); each Save writes every sub-tab's rules, as before.
-          for (final (key, name, _) in _tabs)
-            KeyedSubtree(
-              key: ValueKey('project-board-tab-card:$key'),
-              child: _card(
-                'tabs:$key',
-                name,
-                'What puts a job on $name: its status, its tags, and its scheduled date. No status chosen lists nothing.',
-                [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Spacer(),
-                          DropdownMenu<String>(
-                            enableFilter: true,
-                            requestFocusOnTap: true,
-                            width: 240,
-                            label: const Text('Scheduled date'),
-                            initialSelection: switch (_scheduled[key]) {
-                              true => 'yes',
-                              false => 'no',
-                              null => 'any',
-                            },
-                            onSelected: (v) => _scheduled[key] = switch (v) {
-                              'yes' => true,
-                              'no' => false,
-                              _ => null,
-                            },
-                            dropdownMenuEntries: const [
-                              DropdownMenuEntry(value: 'any', label: 'Any'),
-                              DropdownMenuEntry(
-                                value: 'yes',
-                                label: 'Must be set',
-                              ),
-                              DropdownMenuEntry(
-                                value: 'no',
-                                label: 'Must be empty',
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Status is one of',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 4),
-                      _chips(
-                        'project-board-statuses:$key',
-                        _knownStatuses,
-                        _statuses[key]!,
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Text('Tags: has', style: theme.textTheme.bodySmall),
-                          const SizedBox(width: 8),
-                          DropdownMenu<bool>(
-                            key: ValueKey('project-board-tags-mode:$key'),
-                            enableFilter: true,
-                            requestFocusOnTap: true,
-                            width: 140,
-                            initialSelection: _anyTag[key] ?? false,
-                            onSelected: (v) => _anyTag[key] = v ?? false,
-                            dropdownMenuEntries: const [
-                              DropdownMenuEntry(value: false, label: 'all of'),
-                              DropdownMenuEntry(value: true, label: 'any of'),
-                            ],
-                          ),
-                          const SizedBox(width: 8),
-                          // Flexible: on a phone it ran past the edge.
-                          Flexible(
-                            child: Text(
-                              'these (none chosen: tags do not matter)',
-                              style: theme.textTheme.bodySmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      _tagPicker('project-board-tab-tags:$key', _tabTags[key]!),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Must not have any of these tags',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 4),
-                      _tagPicker(
-                        'project-board-tab-no-tags:$key',
-                        _tabNoTags[key]!,
-                      ),
-                    ],
-                  ),
-                ],
-                () => {
-                  'project_board.tabs': {
-                    for (final (key, _, _) in _tabs)
-                      key: {
-                        'statuses': _statuses[key]!,
-                        if (_tabTags[key]!.isNotEmpty) ...{
-                          'tags': _tabTags[key]!,
-                          'tags_mode': _anyTag[key] == true ? 'any' : 'all',
-                        },
-                        if (_tabNoTags[key]!.isNotEmpty)
-                          'tags_none': _tabNoTags[key]!,
-                        if (_scheduled[key] != null)
-                          'scheduled': _scheduled[key]!,
-                      },
-                  },
-                },
-              ),
-            ),
-          _card(
-            'ready',
-            'Ready to schedule',
-            'What a job needs before "Ready to schedule" can move it on.',
-            [
-              for (final (k, label) in const [
-                ('service_area', 'Service Area'),
-                ('technician', 'Technician'),
-                ('repair_team', 'Repair Team / Contractor'),
-                ('attachment', 'At least one attachment'),
-                ('note', 'At least one note'),
-              ])
-                CheckboxListTile(
-                  key: ValueKey('project-board-ready-needs:$k'),
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(label),
-                  value: _readyNeeds.contains(k),
-                  onChanged: (on) => setState(
-                    () =>
-                        on == true ? _readyNeeds.add(k) : _readyNeeds.remove(k),
-                  ),
-                ),
-            ],
-            () => {'project_board.ready_requires': _readyNeeds.toList()},
-          ),
-        ],
+        if (_sub == 'stages') _stagesPane(phone),
         if (_sub == 'team') ...[
           _card(
             'tech_roles',
@@ -2953,12 +3592,7 @@ class _PartsPanelState extends State<_PartsPanel> {
           'kind': r.kind,
           'item': r.item.text.trim(),
           'quantity': int.tryParse(r.quantity.text.trim()) ?? 1,
-          'price_minor': switch (double.tryParse(
-            r.price.text.trim().replaceAll(r'$', ''),
-          )) {
-            final d? => (d * 100).round(),
-            null => null,
-          },
+          'price_minor': moneyMinor(r.price.text),
           if (r.kind == 'order' && r.delivery.text.trim().isNotEmpty)
             'delivery_on': r.delivery.text.trim(),
           if (r.kind != 'stock') ...{
@@ -3239,7 +3873,15 @@ class _PartsPanelState extends State<_PartsPanel> {
       ),
       FilledButton(
         key: const Key('project-board-parts-save'),
-        onPressed: () => Navigator.of(context).pop(_value),
+        onPressed: () => _value.any((p) => p['price_minor'] == badMoney)
+            ? ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'A price is not a number. Use digits, like 1300 or 1,300.50.',
+                  ),
+                ),
+              )
+            : Navigator.of(context).pop(_value),
         child: const Text('Save'),
       ),
     ],
@@ -3871,8 +4513,14 @@ class _ProjectInboxState extends State<_ProjectInbox> {
     _load();
   }
 
+  // Only the newest search's answer lands, after typing pauses (audit 2026-11-27).
+  int _loadSeq = 0;
+  Timer? _searchPause;
+  String? _listError;
+
   @override
   void dispose() {
+    _searchPause?.cancel();
     _draft.dispose();
     super.dispose();
   }
@@ -3883,14 +4531,17 @@ class _ProjectInboxState extends State<_ProjectInbox> {
   ];
 
   Future<void> _load() async {
+    final seq = ++_loadSeq;
     final r = await widget.api.get(
       '/project-board/inbox',
       _q.isEmpty ? null : {'q': _q},
     );
-    if (!mounted) return;
+    if (!mounted || seq != _loadSeq) return;
     setState(() {
-      _threads = r.ok ? _maps(r.data) : const [];
-      _error = r.ok ? null : r.reason;
+      // A failure says so, never an empty inbox.
+      if (r.ok) _threads = _maps(r.data);
+      _threads ??= const [];
+      _listError = r.ok ? null : r.reason;
     });
   }
 
@@ -3933,7 +4584,10 @@ class _ProjectInboxState extends State<_ProjectInbox> {
     setState(() {
       _sending = false;
       if (r.ok && r.data is Map) {
-        _messages = [..._messages, Map<String, dynamic>.from(r.data as Map)];
+        // Only into its own thread, if another was opened meanwhile.
+        if (_open == job) {
+          _messages = [..._messages, Map<String, dynamic>.from(r.data as Map)];
+        }
         _draft.clear();
       } else {
         _error = r.reason;
@@ -3965,10 +4619,25 @@ class _ProjectInboxState extends State<_ProjectInbox> {
             width: double.infinity,
             onChanged: (v) {
               _q = v.trim();
-              _load();
+              _searchPause?.cancel();
+              _searchPause = Timer(const Duration(milliseconds: 300), _load);
             },
           ),
         ),
+        if (_listError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Row(
+              children: [
+                Expanded(child: ErrorNote(_listError!)),
+                TextButton(
+                  key: const Key('project-inbox-retry'),
+                  onPressed: _load,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
         const SizedBox(height: 8),
         // Compact chips that wrap inside the list's width, never clipped
         // (Jose, 2026-11-24: "this is also overflowing").
@@ -4466,4 +5135,15 @@ class _ProjectInboxState extends State<_ProjectInbox> {
       },
     );
   }
+}
+
+/// Typed money to cents: "1,300", "$1,300.50" and " 12 " read; empty is
+/// null; anything else is [badMoney], never a silent null that clears the
+/// saved amount (audit 2026-11-27).
+const badMoney = -1;
+int? moneyMinor(String text) {
+  final t = text.trim().replaceAll(RegExp(r'[\$,\s]'), '');
+  if (t.isEmpty) return null;
+  final d = double.tryParse(t);
+  return d == null || d < 0 ? badMoney : (d * 100).round();
 }

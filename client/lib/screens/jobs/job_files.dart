@@ -1,3 +1,4 @@
+import '../../widgets/confirm_panel.dart';
 import '../../widgets/image_gallery.dart';
 import 'dart:typed_data';
 
@@ -71,8 +72,15 @@ class JobAttachments extends ChangeNotifier {
       maxReadable = limits['max_readable'] as String;
     }
     _notify();
+    if (_wantPictures) await loadPictures();
+  }
 
-    for (final row in items) {
+  /// Picture bytes only once the Files tab shows, not on every job opened
+  /// (audit 2026-11-27).
+  bool _wantPictures = false;
+  Future<void> loadPictures() async {
+    _wantPictures = true;
+    for (final row in [...items]) {
       await _fetchPicture(row);
     }
   }
@@ -212,6 +220,12 @@ class _JobFilesState extends State<JobFiles> {
   JobAttachments get _files => widget.files;
   bool get _canAdd => widget.addRefusal == null;
 
+  @override
+  void initState() {
+    super.initState();
+    _files.loadPictures();
+  }
+
   Future<void> _choose() async {
     final picked = await (widget.pick ?? Files.pickBytes)();
     if (picked == null || !mounted) return;
@@ -253,6 +267,41 @@ class _JobFilesState extends State<JobFiles> {
   }
 
   /// Asks once, in a panel, then removes.
+  /// Before / After / neither, and the website (Jose's PM flow, 2026-11-23).
+  Future<void> _portfolio(Map<String, dynamic> row, String choice) async {
+    final id = row['id'] as String?;
+    if (id == null) return;
+    final base = '/jobs/${_files.jobId}/photos/$id';
+    final ApiResponse r;
+    switch (choice) {
+      case 'web':
+        final ok = await confirmInPanel(
+          context,
+          title: 'Show this pair on the website?',
+          body:
+              'The Before and this After go on the website. Check first that '
+              'neither photo shows a face or a house number.',
+          confirm: 'No faces or house numbers: show it',
+        );
+        if (!ok || !mounted) return;
+        r = await _files.api.post('$base/web', {'privacy_checked': true});
+      case 'unweb':
+        r = await _files.api.delete('$base/web');
+      default:
+        r = await _files.api.patch(base, {
+          'label': choice == 'none' ? null : choice,
+        });
+    }
+    if (!mounted) return;
+    if (!r.ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(r.reason)));
+      return;
+    }
+    await _files.load();
+  }
+
   Future<void> _remove(Map<String, dynamic> row) async {
     final id = row['id'] as String?;
     if (id == null || !_canAdd) return;
@@ -486,8 +535,12 @@ class _JobFilesState extends State<JobFiles> {
             runSpacing: gap,
             children: [
               for (final row in _files.items) _tile(context, row, side),
-              for (final upload in _files.uploads)
-                _uploadTile(context, upload, side),
+              // Two uploads can share a name (audit 2026-11-27).
+              for (final (i, upload) in _files.uploads.indexed)
+                KeyedSubtree(
+                  key: ValueKey('job-upload-slot-$i'),
+                  child: _uploadTile(context, upload, side),
+                ),
             ],
           ),
         if (_removeError != null) ...[
@@ -626,6 +679,54 @@ class _JobFilesState extends State<JobFiles> {
                           tone: row['label'] == 'before'
                               ? Tone.neutral
                               : Tone.ok,
+                        ),
+                      ),
+                    if (picture && _canAdd)
+                      Positioned(
+                        bottom: 4,
+                        right: 4,
+                        child: PopupMenuButton<String>(
+                          key: ValueKey('job-own-portfolio-$id'),
+                          tooltip: 'Before, after, website',
+                          icon: Icon(
+                            row['web_approved_at'] == null
+                                ? Icons.more_horiz
+                                : Icons.public,
+                            size: 18,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: theme.colorScheme.surface
+                                .withValues(alpha: 0.85),
+                          ),
+                          onSelected: (v) => _portfolio(row, v),
+                          itemBuilder: (_) => [
+                            const PopupMenuItem(
+                              value: 'before',
+                              child: Text('Before'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'after',
+                              child: Text('After'),
+                            ),
+                            const PopupMenuItem(
+                              value: 'none',
+                              child: Text('Not before or after'),
+                            ),
+                            if (row['label'] == 'after')
+                              row['web_approved_at'] == null
+                                  ? const PopupMenuItem(
+                                      value: 'web',
+                                      child: Text(
+                                        'Show the pair on the website…',
+                                      ),
+                                    )
+                                  : const PopupMenuItem(
+                                      value: 'unweb',
+                                      child: Text(
+                                        'Take the pair off the website',
+                                      ),
+                                    ),
+                          ],
                         ),
                       ),
                     if (showRemove)

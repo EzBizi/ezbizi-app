@@ -74,12 +74,11 @@ void main() {
     expect(find.byKey(const ValueKey('chat-row-c-1')), findsOneWidget);
   });
 
-  // Design 213 B1: a technician's hands are busy. On a phone the thread
-  // offers one-tap replies and a hold-to-talk mic; a desk keeps its plain
-  // composer.
+  // Jose 11-28: no canned replies ("we dont need the templates"). The
+  // composer is WhatsApp's: + | field with the emoji inside | camera | mic.
   for (final phone in [true, false]) {
     testWidgets(
-      'quick replies ${phone ? 'send in one tap on a phone' : 'stay off a desk'}',
+      'no quick replies; the composer is WhatsApp\'s on a ${phone ? 'phone' : 'desk'}',
       (tester) async {
         final fake = _Fake();
         await _pump(
@@ -89,17 +88,21 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
         await tester.pumpAndSettle();
-        final onMyWay = find.byKey(const ValueKey('chat-quick-On my way'));
-        expect(onMyWay, phone ? findsOneWidget : findsNothing);
+        expect(find.text('On my way'), findsNothing);
         expect(find.byKey(const ValueKey('chat-mic-hold')), findsOneWidget);
-        if (!phone) return;
-        await tester.tap(onMyWay);
-        await tester.pumpAndSettle();
-        expect(fake.sent.last['body'], 'On my way');
-        // Typing hides them; the field is the message.
-        await tester.enterText(find.byKey(const ValueKey('chat-input')), 'Hi');
-        await tester.pump();
-        expect(onMyWay, findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('chat-input')),
+            matching: find.byKey(const ValueKey('chat-emoji')),
+          ),
+          findsOneWidget,
+          reason: 'the emoji button sits inside the field',
+        );
+        expect(find.byKey(const ValueKey('chat-wallpaper')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('chat-call-menu')),
+          phone ? findsOneWidget : findsNothing,
+        );
       },
     );
   }
@@ -180,6 +183,169 @@ void main() {
     expect(fake.sent.single['reply_to_id'], 'm-1');
   });
 
+  // Desk 11-27: @mentions. Typing @ in a group lists its people; picking one
+  // writes the name and sends their id.
+  testWidgets('@ in a group picks a person and sends the mention', (
+    tester,
+  ) async {
+    final fake = _Fake()
+      ..members = [
+        {'id': 'u-1', 'name': 'Jose Silva'},
+        {'id': 'u-2', 'name': 'Ana Ruiz'},
+      ];
+    fake.chats.first['type'] = 'group';
+    fake.chats.first['name'] = 'Crew';
+    await _pump(tester, fake);
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('chat-input')), 'ask @An');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('chat-mention-picker')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('chat-mention-u-1')),
+      findsNothing,
+      reason: 'never myself',
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-mention-u-2')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('chat-input')))
+          .controller!
+          .text,
+      'ask @Ana Ruiz ',
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(fake.sent.single['mentions'], ['u-2']);
+  });
+
+  // App Review 1.2 (11-28): long-press Report, with Block; the blocked chat
+  // offers Unblock instead of the composer, and Unblock brings it back.
+  testWidgets('report and block a colleague from a message, then unblock', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await _pump(tester, fake);
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(_inThread('Is the van back?'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Spam'));
+    await tester.tap(find.byKey(const ValueKey('chat-report-block')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('chat-report-send')));
+    await tester.pumpAndSettle();
+
+    expect(fake.reports.single, {'id': 'm-1', 'reason': 'spam', 'block': true});
+    expect(find.byKey(const ValueKey('chat-blocked-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-input')), findsNothing);
+
+    // The 'Reported and blocked' note covers the bar until it goes.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('You blocked Ana Ruiz. Tap to unblock.'));
+    await tester.pumpAndSettle();
+    expect(fake.unblocked, ['u-2']);
+    expect(find.byKey(const ValueKey('chat-input')), findsOneWidget);
+  });
+
+  // Desk 11-28: Block from the 1:1 menu; Unblock from Blocked contacts.
+  testWidgets('block from the chat menu, unblock from Blocked contacts', (
+    tester,
+  ) async {
+    final fake = _Fake();
+    await _pump(tester, fake);
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Menu').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-menu-block')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-block-confirm')));
+    await tester.pumpAndSettle();
+    expect(fake.blocked, ['u-2']);
+
+    await tester.tap(find.byTooltip('Menu').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-menu-blocked')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-blocked-list')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-unblock-u-2')));
+    await tester.pumpAndSettle();
+    expect(fake.unblocked, ['u-2']);
+    expect(find.text('You have not blocked anyone.'), findsOneWidget);
+  });
+
+  // Jose's WhatsApp reference (11-28): All / Unread / Favorites / Groups.
+  testWidgets('the Favorites chip shows only favorite chats', (tester) async {
+    final fake = _Fake();
+    fake.chats[1]['favorite'] = true;
+    await _pump(tester, fake, size: const Size(390, 800));
+    await tester.tap(find.byKey(const ValueKey('chat-filter-favorites')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-row-c-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-row-c-1')), findsNothing);
+  });
+
+  // Group info as WhatsApp: Members (role line, Admin, member changes),
+  // Media, Settings.
+  testWidgets('group info splits into Members, Media and Settings', (
+    tester,
+  ) async {
+    final fake = _Fake()
+      ..members = [
+        {
+          'id': 'u-1',
+          'name': 'Jose Silva',
+          'is_admin': true,
+          'role': 'Administrator',
+        },
+        {
+          'id': 'u-2',
+          'name': 'Ana Ruiz',
+          'is_admin': false,
+          'role': 'Dispatcher',
+        },
+      ];
+    fake.chats.first['type'] = 'group';
+    fake.chats.first['name'] = 'Crew';
+    await _pump(tester, fake, size: const Size(390, 800));
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-header')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('chat-info-sections')), findsOneWidget);
+    expect(find.text('Dispatcher'), findsOneWidget);
+    expect(find.text('Admin'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-exit-group')), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('chat-member-changes')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-member-changes')));
+    await tester.pumpAndSettle();
+    expect(find.text('You added Ana Ruiz'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('chat-exit-group')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-exit-group')), findsOneWidget);
+  });
+
   testWidgets('a new group picks people, then a name, and opens', (
     tester,
   ) async {
@@ -215,7 +381,11 @@ class _Fake {
   final sent = <Map<String, dynamic>>[];
   final groups = <Map<String, dynamic>>[];
   final jobLinks = <Object?>[];
+  final reports = <Map<String, Object?>>[];
+  final unblocked = <String>[];
+  final blocked = <String>[];
   var jobsView = false;
+  var members = <Object>[];
 
   final chats = <Map<String, Object?>>[
     {
@@ -318,6 +488,50 @@ class _Fake {
     }
     final path = request.url.path;
     final method = request.method;
+    if (path.endsWith('/changes') && method == 'GET') {
+      return _json({
+        'data': [
+          {
+            'id': 's-1',
+            'event': 'added',
+            'by_id': 'u-1',
+            'by': 'Jose Silva',
+            'user_id': 'u-2',
+            'name': 'Ana Ruiz',
+            'at': '2026-11-28T10:00:00Z',
+          },
+        ],
+      });
+    }
+    if (path.endsWith('/report') && method == 'POST') {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      reports.add({
+        'id': path.split('/').reversed.elementAt(1),
+        'reason': body['reason'],
+        'block': body['block'],
+      });
+      if (body['block'] == true) chats.first['blocked'] = true;
+      return _json({'ok': true}, 201);
+    }
+    if (path.contains('/chat/blocks/') && method == 'DELETE') {
+      final id = path.split('/').last;
+      unblocked.add(id);
+      blocked.remove(id);
+      chats.first['blocked'] = false;
+      return _json({'ok': true});
+    }
+    if (path.endsWith('/chat/blocks') && method == 'POST') {
+      blocked.add('${(jsonDecode(request.body) as Map)['user_id']}');
+      chats.first['blocked'] = true;
+      return _json({'ok': true}, 201);
+    }
+    if (path.endsWith('/chat/blocks') && method == 'GET') {
+      return _json({
+        'data': [
+          for (final id in blocked) {'id': id, 'name': 'Ana Ruiz'},
+        ],
+      });
+    }
     if (path.endsWith('/me')) {
       return _json({
         'data': {
@@ -389,7 +603,7 @@ class _Fake {
     }
     if (path.contains('/chat/chats/') && method == 'GET') {
       return _json({
-        'data': {...chats.first, 'members': <Object>[], 'i_am_admin': false},
+        'data': {...chats.first, 'members': members, 'i_am_admin': false},
       });
     }
     if (path.contains('/users/') && path.endsWith('/avatar')) {

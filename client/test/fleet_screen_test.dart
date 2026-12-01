@@ -12,90 +12,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:ezbizi_client/core/deep_links.dart';
+import 'package:ezbizi_client/widgets/tab_bar_like.dart';
 
 /// Fleet is a register, not a placeholder: list, 25/75 add, no modal.
 void main() {
-  // General (Mia, 2026-10-02): the module opens on it, its figures are the
-  // server's, and a figure opens the register filtered to it.
-  Map<String, dynamic> fleetSummary({bool money = true}) => {
-    'health': {
-      'empty': false,
-      'vehicles': 24,
-      'active': 20,
-      'in_shop': 3,
-      'out_of_service': 1,
-      'owned': 22,
-      'rented': 2,
-      'unassigned': 21,
-      'links': {
-        'vehicles': '',
-        'active': 'status=active',
-        'in_shop': 'status=in_shop',
-        'out_of_service': 'status=out_of_service',
-        'owned': 'ownership=owned',
-        'rented': 'ownership=rented',
-        'unassigned': 'unassigned=1',
-      },
-    },
-    'warnings': [
-      {
-        'key': 'service_overdue',
-        'count': 2,
-        'sentence': '2 vehicles are past their service date or mileage.',
-        'link': 'due_soon=1',
-      },
-    ],
-    if (money)
-      'spending': {
-        'period': 'month',
-        'currency': 'USD',
-        'total_minor': 125000,
-        'categories': [
-          {
-            'key': 'maintenance',
-            'label': 'Maintenance',
-            'amount_minor': 125000,
-          },
-        ],
-        'buckets': ['2026-09-28'],
-        'points': [125000],
-      },
-  };
-
-  testWidgets('Fleet opens on General with the server\'s figures', (
-    tester,
-  ) async {
-    await _pumpScreen(
-      tester,
-      stayOnGeneral: true,
-      onRequest: (request) => request.url.path.endsWith('/vehicles/summary')
-          ? _json(fleetSummary())
-          : null,
-    );
-
-    expect(find.byKey(const Key('fleet-general-vehicles')), findsOneWidget);
-    expect(
-      find.text('2 vehicles are past their service date or mileage.'),
-      findsOneWidget,
-    );
-    expect(find.text('\$1,250.00'), findsWidgets);
-  });
-
-  testWidgets('without financials Fleet General has no spending block', (
-    tester,
-  ) async {
-    await _pumpScreen(
-      tester,
-      stayOnGeneral: true,
-      onRequest: (request) => request.url.path.endsWith('/vehicles/summary')
-          ? _json(fleetSummary(money: false))
-          : null,
-    );
-
-    expect(find.byKey(const Key('fleet-general-spending')), findsNothing);
-    expect(find.text('Needs attention'), findsOneWidget);
-  });
-
   testWidgets('the No insurance chip asks the register for uninsured', (
     tester,
   ) async {
@@ -132,28 +53,178 @@ void main() {
     expect(asked.last.queryParameters['insurance_expiring'], '1');
   });
 
-  testWidgets('In shop on General opens the register filtered to it', (
-    tester,
-  ) async {
-    final asked = <Uri>[];
+  testWidgets(
+    'Assignments and Service list the whole fleet; a row opens its van',
+    (tester) async {
+      final asked = <String, Map<String, String>>{};
+      await _pumpScreen(
+        tester,
+        permissions: const [
+          'fleet_management.view',
+          'fleet_management.vehicles.view',
+          'fleet_management.assignments.view',
+          'fleet_management.service.view',
+        ],
+        onRequest: (request) {
+          final path = request.url.path;
+          if (path.endsWith('/fleet/assignments') ||
+              path.endsWith('/fleet/service')) {
+            final kind = path.split('/').last;
+            asked['$kind:${request.url.queryParameters['status']}'] =
+                request.url.queryParameters;
+            return http.Response(
+              jsonEncode({
+                'data': [
+                  {
+                    'id': '$kind-1',
+                    'vehicle': {
+                      'id': 'van-9',
+                      'name': 'Transit 250',
+                      'plate': 'BHS-1',
+                    },
+                    'driver': 'Jamie Ortiz',
+                    'from': '2026-11-01T12:00:00Z',
+                    'to': null,
+                    'what': 'oil_change',
+                    'date': '2026-11-20',
+                    'status': 'overdue',
+                  },
+                ],
+                'meta': {'total': 1, 'last_page': 1},
+              }),
+              200,
+              headers: const {'content-type': 'application/json'},
+            );
+          }
+          return null;
+        },
+      );
+
+      expect(find.text('Vehicles'), findsWidgets);
+      await tester.tap(find.text('Assignments'));
+      await tester.pumpAndSettle();
+      expect(asked.keys, contains('assignments:current'));
+      expect(find.text('Transit 250 · BHS-1'), findsOneWidget);
+      expect(find.text('Current'), findsWidgets);
+
+      await tester.tap(find.text('Service'));
+      await tester.pumpAndSettle();
+      // Opens on what needs doing: overdue and due soon, both asked.
+      expect(asked.keys, containsAll(['service:overdue', 'service:due_soon']));
+      expect(find.text('Overdue'), findsWidgets);
+
+      await tester.tap(
+        find.byKey(const ValueKey('fleet-service-row-service-1')).first,
+      );
+      await tester.pumpAndSettle();
+      final strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
+      expect(strip.labels[strip.selected].$1, 'Vehicles');
+    },
+  );
+
+  testWidgets('Service: the branch picker narrows the list; Log service picks '
+      'a van and opens its form', (tester) async {
+    final asked = <Map<String, String>>[];
     await _pumpScreen(
       tester,
-      stayOnGeneral: true,
+      permissions: const [
+        'fleet_management.view',
+        'fleet_management.vehicles.view',
+        'fleet_management.service.view',
+        'fleet_management.edit',
+      ],
+      me: {
+        'franchises': [
+          {'id': 'fr-1', 'name': 'Connecticut', 'company_id': 'co-1'},
+          {'id': 'fr-2', 'name': 'Ohio', 'company_id': 'co-1'},
+        ],
+      },
+      vehicles: [
+        {
+          'id': 'van-9',
+          'label': 'Transit 250',
+          'plate': 'BHS-1',
+          'status': 'active',
+        },
+      ],
       onRequest: (request) {
-        if (request.url.path.endsWith('/vehicles/summary')) {
-          return _json(fleetSummary());
-        }
-        if (request.url.path.endsWith('/vehicles')) asked.add(request.url);
-        return null;
+        if (!request.url.path.endsWith('/fleet/service')) return null;
+        asked.add(request.url.queryParameters);
+        return http.Response(
+          jsonEncode({
+            'data': <Object>[],
+            'meta': {'total': 0, 'last_page': 1},
+          }),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
       },
     );
 
-    await tester.tap(find.byKey(const Key('fleet-general-in-shop')));
+    await tester.tap(find.text('Service'));
+    await tester.pumpAndSettle();
+    expect(asked.every((q) => !q.containsKey('franchise_id')), isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('fleet-service-branch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Ohio').last);
+    await tester.pumpAndSettle();
+    expect(asked.last['franchise_id'], 'fr-2');
+
+    await tester.tap(find.byKey(const ValueKey('fleet-log-service')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Transit 250').last);
     await tester.pumpAndSettle();
 
-    expect(asked.last.queryParameters['status'], 'in_shop');
-    expect(find.text('Add vehicle'), findsWidgets);
+    final strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
+    expect(strip.labels[strip.selected].$1, 'Vehicles');
+    expect(find.byKey(const Key('fleet-pane')), findsOneWidget);
   });
+
+  testWidgets('a General figure lands on its pill, and expiring papers on '
+      'the filtered register', (tester) async {
+    DeepLinks.fleetTarget.value = 'service';
+    addTearDown(() => DeepLinks.fleetTarget.value = null);
+    final asked = <String>[];
+    await _pumpScreen(
+      tester,
+      permissions: const [
+        'fleet_management.view',
+        'fleet_management.vehicles.view',
+        'fleet_management.assignments.view',
+        'fleet_management.service.view',
+      ],
+      onRequest: (request) {
+        asked.add(request.url.toString());
+        if (request.url.path.contains('/fleet/')) {
+          return http.Response(
+            jsonEncode({
+              'data': <Object>[],
+              'meta': {'total': 0, 'last_page': 1},
+            }),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }
+        return null;
+      },
+    );
+    var strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
+    expect(strip.labels[strip.selected].$1, 'Service');
+    expect(DeepLinks.fleetTarget.value, isNull);
+
+    DeepLinks.fleetTarget.value = 'vehicles:insurance_expiring';
+    await tester.pumpAndSettle();
+    strip = tester.widget<TabBarLike>(find.byType(TabBarLike).first);
+    expect(strip.labels[strip.selected].$1, 'Vehicles');
+    expect(
+      asked.any(
+        (u) => u.contains('/vehicles?') && u.contains('insurance_expiring=1'),
+      ),
+      isTrue,
+    );
+  });
+
   testWidgets('a granted Fleet tab is the register, not Coming soon', (
     tester,
   ) async {
@@ -404,11 +475,9 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(Drawer),
-          matching: find.text('Fleet Management'),
+          matching: find.text('Inventory'),
         ),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Vehicles'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Add vehicle'));
       await tester.pumpAndSettle();
@@ -734,6 +803,79 @@ void main() {
     expect(field.enabled, isFalse);
   });
 
+  testWidgets('Save sends only the fields that changed', (tester) async {
+    Map<String, dynamic>? sent;
+    await _pumpScreen(
+      tester,
+      permissions: const [
+        'fleet_management.view',
+        'fleet_management.general.view',
+        'fleet_management.vehicles.view',
+        'fleet_management.edit',
+      ],
+      vehicles: [_platedVan],
+      size: const Size(1280, 2400),
+      onRequest: (request) {
+        if (request.method != 'PATCH') return null;
+        sent = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'data': {..._platedVan, 'plate': 'NEW-1'},
+          }),
+          200,
+        );
+      },
+    );
+    await tester.tap(find.text(_platedVan['label']! as String).first);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Plate number'),
+      'NEW-1',
+    );
+    final save = find.widgetWithText(FilledButton, 'Save');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    // A whole-record PATCH put back fields somebody else had just changed
+    // (audit 2026-11-27).
+    expect(sent, {'plate': 'NEW-1'});
+  });
+
+  testWidgets('a bad toll rate says so and leaves Save usable', (tester) async {
+    await _pumpIdentity(
+      tester,
+      permissions: const [
+        'fleet_management.view',
+        'fleet_management.general.view',
+        'fleet_management.vehicles.view',
+        'fleet_management.edit',
+        'fleet_management.financials',
+      ],
+    );
+
+    await tester.ensureVisible(find.text('Open to fill these in'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open to fill these in'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Toll flat rate'),
+      'twelve',
+    );
+
+    final save = find.widgetWithText(FilledButton, 'Save');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    // It threw after the card went busy and locked it (audit 2026-11-27).
+    expect(find.textContaining('Enter the price in dollars'), findsOneWidget);
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+  });
+
   testWidgets('with financials the same control is live', (tester) async {
     await _pumpIdentity(
       tester,
@@ -991,16 +1133,15 @@ Future<void> _pumpShell(WidgetTester tester) async {
   );
   await tester.pumpAndSettle();
 
+  // Fleet lives inside Inventory (design 218): open Inventory, then Fleet.
   final inSidebar = find.descendant(
     of: find.byType(NavigationSidebar),
-    matching: find.text('Fleet Management'),
+    matching: find.text('Inventory'),
   );
   expect(inSidebar, findsOneWidget);
   await tester.tap(inSidebar);
   await tester.pumpAndSettle();
-
-  // General opens first now; these tests are about the register.
-  await tester.tap(find.text('Vehicles'));
+  await tester.tap(find.text('Fleet').first);
   await tester.pumpAndSettle();
 }
 
@@ -1016,7 +1157,6 @@ Future<void> _pumpScreen(
   Map<String, dynamic>? me,
   Size size = const Size(1280, 900),
   http.Response? Function(http.Request request)? onRequest,
-  bool stayOnGeneral = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -1045,11 +1185,7 @@ Future<void> _pumpScreen(
     ),
   );
   await tester.pumpAndSettle();
-  if (stayOnGeneral) return;
-
-  // General opens first now; these tests are about the register.
-  await tester.tap(find.text('Vehicles'));
-  await tester.pumpAndSettle();
+  // Vehicles is the first pill since design 218 (Fleet's General retired).
 }
 
 MockClientHandler _handler({
@@ -1142,9 +1278,17 @@ const _me = {
     {'id': 'fr-1', 'name': 'Connecticut', 'company_id': 'co-1'},
   ],
   'modules': [
+    // Fleet is drawn inside Inventory (design 218); this role holds Fleet only.
+    {
+      'key': 'inventory',
+      'label': 'Inventory',
+      'available': true,
+      'reachable': false,
+    },
     {
       'key': 'fleet_management',
-      'label': 'Fleet Management',
+      'label': 'Fleet',
+      'parent': 'inventory',
       'available': true,
       'reachable': true,
     },

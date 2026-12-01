@@ -41,15 +41,16 @@ class SourceFromDialed
      *
      * @return list<array{0: WorkizJob, 1: ?string, 2: string, 3: string}>
      */
-    public function changes(CarbonImmutable $since, ?string $franchiseId = null): array
+    public function changes(CarbonImmutable $since, ?array $franchiseIds = null): array
     {
         $jobs = WorkizJob::query()->where('booked_at', '>=', $since->toDateTimeString())
-            ->when($franchiseId, fn ($q) => $q->where('franchise_id', $franchiseId))->get();
+            ->when($franchiseIds !== null, fn ($q) => $q->whereIn('franchise_id', $franchiseIds))->get();
         if ($jobs->isEmpty() || ($rules = $this->lists->rows('jobs.sources_by_line')) === []) {
             return [];
         }
-        $zones = Franchise::query()->whereIn('id', $jobs->pluck('franchise_id')->unique())->get()
-            ->mapWithKeys(fn (Franchise $f) => [$f->getKey() => WorkizClock::zone($f)]);
+        $branches = Franchise::query()->with('company')->whereIn('id', $jobs->pluck('franchise_id')->unique())->get();
+        $zones = $branches->mapWithKeys(fn (Franchise $f) => [$f->getKey() => WorkizClock::zone($f)]);
+        $companies = $branches->mapWithKeys(fn (Franchise $f) => [$f->getKey() => $f->company?->name]);
         $rows = $jobs->map(fn (WorkizJob $j) => (object) [
             'workiz_id' => $j->remote_id, 'v2_id' => $j->v2_id, 'created_at' => $j->getRawOriginal('booked_at'),
             'phone' => data_get($j->payload, 'Phone'), 'phone2' => data_get($j->payload, 'SecondPhone'),
@@ -61,7 +62,7 @@ class SourceFromDialed
         $out = [];
         foreach ($jobs as $job) {
             $number = $dialed[$job->remote_id][0] ?? null;
-            $to = $number === null ? null : self::sourceFor($rules, $number, $names[$number] ?? null);
+            $to = $number === null ? null : self::sourceFor(self::rulesFor($rules, $companies[$job->franchise_id] ?? null), $number, $names[$number] ?? null);
             if ($to !== null && mb_strtolower(trim((string) $job->job_source)) !== mb_strtolower($to)) {
                 $out[] = [$job, $job->job_source, $to, $names[$number] ?? $number];
             }
@@ -71,16 +72,38 @@ class SourceFromDialed
     }
 
     /**
-     * Changes the jobs, Workiz first. Returns [changed, refusals].
+     * The rows that apply to a company's jobs: its own first (Jose 11-30: EverDoors' lines name
+     * EverDoors' sources), then those that name no company; another company's never.
+     *
+     * @param  list<array{key: string, value: array<string, mixed>}>  $rules
+     * @return list<array{key: string, value: array<string, mixed>}>
+     */
+    public static function rulesFor(array $rules, ?string $company): array
+    {
+        $of = fn (array $row) => mb_strtolower(trim((string) ($row['value']['company'] ?? '')));
+        $mine = array_filter($rules, fn ($row) => $of($row) !== '' && $of($row) === mb_strtolower(trim((string) $company)));
+
+        return [...array_values($mine), ...array_values(array_filter($rules, fn ($row) => $of($row) === ''))];
+    }
+
+    /**
+     * Changes the jobs, Workiz first. Returns [changed, refusals]. $from: a backfill Jose asked for,
+     * from that day; otherwise only jobs booked since the rule was made and in the last $hours.
      *
      * @return array{0: int, 1: list<string>}
      */
-    public function apply(Automation $rule, int $hours = self::LOOK_BACK_HOURS): array
+    public function apply(Automation $rule, int $hours = self::LOOK_BACK_HOURS, ?CarbonImmutable $from = null): array
     {
-        $since = CarbonImmutable::parse($rule->created_at)->max(CarbonImmutable::now()->subHours($hours));
+        $since = $from ?? CarbonImmutable::parse($rule->created_at)->max(CarbonImmutable::now()->subHours($hours));
         $changed = 0;
         $refused = [];
-        foreach ($this->changes($since, $rule->scope_type === 'franchise' ? $rule->scope_id : null) as [$mirror, $from, $to, $line]) {
+        // A company's rule changes only its own branches' jobs (A-1's PPC lines are not EverDoors' sources).
+        $branches = match ($rule->scope_type) {
+            'franchise' => [(string) $rule->scope_id],
+            'company' => Franchise::query()->where('company_id', $rule->scope_id)->pluck('id')->map(fn ($id) => (string) $id)->all(),
+            default => null,
+        };
+        foreach ($this->changes($since, $branches) as [$mirror, $from, $to, $line]) {
             try {
                 $this->writeToWorkiz($mirror, $to);
             } catch (RuntimeException $e) {

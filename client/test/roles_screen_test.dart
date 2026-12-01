@@ -269,6 +269,120 @@ void main() {
     });
   });
 
+  // Audit 11-27: a Mobile bar save must not drop unsaved permission edits.
+  testWidgets('the mobile bar cannot save over unsaved permission edits', (
+    tester,
+  ) async {
+    _wide(tester);
+    final patches = <Map<String, dynamic>>[];
+    await _pumpRoles(
+      tester,
+      roles: [_role('r-2', 'Technician', permissions: const ['jobs.view'])],
+      onPatch: patches.add,
+    );
+    await tester.tap(_firstRole);
+    await tester.pumpAndSettle();
+    await tester.tap(_tabCheckbox('customers'));
+    await tester.pumpAndSettle();
+
+    final open = find.byKey(const ValueKey('role-mobile-bar-open'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final save = find.byKey(const ValueKey('role-mobile-bar-save'));
+    await tester.ensureVisible(save);
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+    expect(find.byKey(const ValueKey('role-mobile-bar-blocked')), findsOneWidget);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(patches, isEmpty);
+    expect(find.text('Unsaved changes.'), findsOneWidget,
+        reason: 'the permission edit is still pending');
+  });
+
+  testWidgets('unsaved mobile bar slots hold back the permission Save', (
+    tester,
+  ) async {
+    _wide(tester);
+    await _pumpRoles(
+      tester,
+      roles: [_role('r-2', 'Technician', permissions: const ['jobs.view'])],
+    );
+    await tester.tap(_firstRole);
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('role-mobile-bar-open'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('role-mobile-bar-slot-0')),
+        matching: find.byType(SearchPickerField<String>),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jobs › Estimates').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save'))
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('Save the Mobile bar below first.'), findsOneWidget);
+  });
+
+  testWidgets('Rename sends the name alone and keeps pending edits', (
+    tester,
+  ) async {
+    _wide(tester);
+    final patches = <Map<String, dynamic>>[];
+    await _pumpRoles(
+      tester,
+      roles: [_role('r-2', 'Technician', permissions: const ['jobs.view'])],
+      onPatch: patches.add,
+    );
+    await tester.tap(_firstRole);
+    await tester.pumpAndSettle();
+    await tester.tap(_tabCheckbox('customers'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('role-rename')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Tech');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
+    await tester.pumpAndSettle();
+
+    expect(patches, [
+      {'name': 'Tech'},
+    ]);
+    expect(find.text('Unsaved changes.'), findsOneWidget);
+  });
+
+  testWidgets('mobile bar options that failed to load can be retried', (
+    tester,
+  ) async {
+    _wide(tester);
+    await _pumpRoles(
+      tester,
+      roles: [_role('r-2', 'Technician', permissions: const ['jobs.view'])],
+      optionsFailures: 1,
+    );
+    await tester.tap(_firstRole);
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('role-mobile-bar-open'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final retry = find.byKey(const ValueKey('role-mobile-bar-retry'));
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(find.byKey(const ValueKey('role-mobile-bar-slot-0')), findsOneWidget);
+  });
+
   // Jose, 2026-11-24: "this is hard to view, you can't tell stuff apart".
   testWidgets('the mobile bar preview is a readable 360 px phone', (
     tester,
@@ -659,6 +773,11 @@ void main() {
       await tester.tap(_firstRole);
       await tester.pumpAndSettle();
 
+      // Closed like every other row with something under it (Jose, 11-27).
+      expect(find.byKey(const ValueKey('module:leads')), findsNothing);
+      await tester.tap(find.text('Marketing'));
+      await tester.pumpAndSettle();
+
       // Present and grantable — nesting hides nothing.
       expect(find.byKey(const ValueKey('module:leads')), findsOneWidget);
 
@@ -698,6 +817,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(_tabCheckbox('marketing'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Marketing'));
       await tester.pumpAndSettle();
 
       expect(_tabState('leads'), isFalse);
@@ -1712,7 +1833,18 @@ void main() {
       String text(String key) =>
           tester.widget<Text>(find.byKey(ValueKey(key))).data!;
 
-      expect(text('role-counts'), '5 people · 2 modules');
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(const ValueKey('role-counts-people')),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+        '5 people',
+      );
+      expect(text('role-counts-modules'), ' · 2 modules');
 
       // Some: view and edit of four.
       expect(_tabState('customers'), isNull);
@@ -1733,7 +1865,7 @@ void main() {
       expect(find.text('DR'), findsOneWidget);
       expect(find.text('Dana Reyes'), findsOneWidget);
       expect(find.text('Pat Lin'), findsOneWidget);
-      expect(text('role-people-more'), '+3');
+      expect(find.widgetWithText(TextButton, '+3'), findsOneWidget);
     });
 
     testWidgets('all of it is a full box, and a missing people list is a count',
@@ -1828,8 +1960,8 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
       await tester.pumpAndSettle();
 
-      expect(sent!['name'], 'Brightside dispatch');
-      expect(sent!['permissions'], ['customers.view']);
+      // Audit 11-27: the name alone, never the pending permission edits.
+      expect(sent, {'name': 'Brightside dispatch'});
     });
 
     testWidgets('Compare with adds the other role, read-only', (tester) async {
@@ -1925,7 +2057,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('module-summary:jobs')))
             .data,
-        '2 of 4 ›',
+        '2 of 4',
       );
       expect(
         tester
@@ -1933,7 +2065,7 @@ void main() {
               find.byKey(const ValueKey('module-summary:customers')),
             )
             .data,
-        'off ›',
+        'off',
       );
 
       // A row opens in place.
@@ -1973,6 +2105,397 @@ void main() {
       expect(find.byKey(const ValueKey('action:hr.edit')), findsNothing);
     });
   });
+
+  /// Jose, 2026-11-27: "they all need to follow one pattern". Every row with
+  /// anything under it — modules drawn inside it, tabs, ticks — has the same
+  /// chevron and starts closed.
+  group('one pattern for every row', () {
+    List<Map<String, dynamic>> catalogue() => [
+      _catalogueModule('dashboard', 'Dashboard', actions: const [
+        ('view', 'View'),
+      ]),
+      _catalogueModule(
+        'hr',
+        'Human Resources',
+        actions: const [
+          ('view', 'View'),
+          ('edit', 'Edit'),
+          ('records', 'Records'),
+          ('payroll', 'Payroll'),
+        ],
+        tabs: const ['records', 'payroll'],
+      ),
+      _catalogueModule(
+        'customers',
+        'Customers',
+        actions: const [
+          ('view', 'View'),
+          ('edit', 'Edit'),
+          ('list', 'List'),
+        ],
+        tabs: const ['list'],
+      ),
+      _catalogueModule('memberships', 'Memberships', parent: 'customers'),
+    ];
+
+    testWidgets('HR and Customers are both closed, and say what is inside', (
+      tester,
+    ) async {
+      _wide(tester);
+
+      await _pumpRoles(
+        tester,
+        roles: [
+          _role(
+            'r-2',
+            'Manager',
+            permissions: ['customers.view', 'memberships.view'],
+          ),
+        ],
+        catalogue: catalogue(),
+      );
+
+      expect(find.byKey(const ValueKey('chevron:hr')), findsOneWidget);
+      expect(find.byKey(const ValueKey('chevron:customers')), findsOneWidget);
+      expect(find.byKey(const ValueKey('action:hr.records')), findsNothing);
+      expect(find.byKey(const ValueKey('module:memberships')), findsNothing);
+      expect(find.byKey(const ValueKey('action:customers.list')), findsNothing);
+
+      // Nothing under Dashboard: no chevron, but its name lines up.
+      expect(find.byKey(const ValueKey('chevron:dashboard')), findsNothing);
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('module-name:dashboard'))).dx,
+        tester.getTopLeft(find.byKey(const ValueKey('module-name:hr'))).dx,
+      );
+
+      // The child's tick shows on the closed parent.
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('children-summary:customers')),
+            )
+            .data,
+        '+1 section',
+      );
+      expect(find.byKey(const ValueKey('children-summary:hr')), findsNothing);
+    });
+
+    testWidgets('opening Customers shows Memberships, then its own tabs', (
+      tester,
+    ) async {
+      _wide(tester);
+
+      await _pumpRoles(
+        tester,
+        roles: [_role('r-2', 'Manager', permissions: const [])],
+        catalogue: catalogue(),
+      );
+
+      await tester.tap(find.text('Customers'));
+      await tester.pumpAndSettle();
+
+      final child = find.byKey(const ValueKey('module:memberships'));
+      expect(child, findsOneWidget);
+      expect(find.byKey(const ValueKey('action:customers.list')), findsOneWidget);
+      // Child modules first, then the parent's tabs.
+      expect(
+        tester.getTopLeft(child).dy,
+        lessThan(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('action:customers.list')))
+              .dy,
+        ),
+      );
+      // The child is a row of its own, closed, with its own chevron.
+      expect(find.byKey(const ValueKey('chevron:memberships')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('action:memberships.edit')),
+        findsNothing,
+      );
+      // HR stayed closed.
+      expect(find.byKey(const ValueKey('action:hr.records')), findsNothing);
+    });
+
+    testWidgets('Expand all opens everything, Collapse all closes it', (
+      tester,
+    ) async {
+      _wide(tester);
+
+      await _pumpRoles(
+        tester,
+        roles: [_role('r-2', 'Manager', permissions: const [])],
+        catalogue: catalogue(),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('role-expand-all')));
+      await tester.pumpAndSettle();
+
+      for (final key in [
+        'action:hr.records',
+        'action:hr.edit',
+        'module:memberships',
+        'action:memberships.edit',
+        'action:customers.list',
+      ]) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+      }
+
+      await tester.tap(find.byKey(const ValueKey('role-collapse-all')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('action:hr.records')), findsNothing);
+      expect(find.byKey(const ValueKey('module:memberships')), findsNothing);
+    });
+
+    testWidgets('a search opens the rows it finds', (tester) async {
+      _wide(tester);
+
+      await _pumpRoles(
+        tester,
+        roles: [_role('r-2', 'Manager', permissions: const [])],
+        catalogue: catalogue(),
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('role-search')),
+        'memberships',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('module:hr')), findsNothing);
+      expect(find.byKey(const ValueKey('module:memberships')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('action:memberships.edit')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('role-search')),
+        'payroll',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('action:hr.payroll')), findsOneWidget);
+
+      // Cleared: back to closed.
+      await tester.enterText(find.byKey(const ValueKey('role-search')), '');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('action:hr.payroll')), findsNothing);
+    });
+  });
+
+  /// Jose, 2026-11-30: "there should be a search box and a select all option
+  /// for the inboxes". One shared GrantChecklist draws it for every kind.
+  group('inbox list search and select all', () {
+    List<Map<String, dynamic>> sevenInboxes() => [
+      _inbox('mb-1', 'info@a-1chimney.com', name: 'Main'),
+      _inbox('mb-2', 'billing@everdoors.com', name: 'Billing'),
+      _inbox('mb-3', 'office@nj.a-1chimney.com', name: 'NJ office'),
+      _inbox('mb-4', 'office@ny.a-1chimney.com', name: 'NY office'),
+      _inbox('mb-5', 'jobs@everdoors.com', name: 'Jobs'),
+      _inbox('mb-6', 'hr@a-1chimney.com', name: 'People'),
+      _inbox('mb-7', 'leads@everdoors.com', name: 'Leads'),
+    ];
+
+    Future<void> open(
+      WidgetTester tester, {
+      List<String> held = const [],
+      void Function(Map<String, dynamic>)? onPatch,
+      List<Map<String, dynamic>>? inboxes,
+    }) async {
+      _wide(tester);
+      await _pumpRoles(
+        tester,
+        roles: [
+          _role(
+            'r-2',
+            'Manager',
+            permissions: held.isEmpty ? const [] : ['email.view'],
+            inboxes: held,
+          ),
+        ],
+        catalogue: [
+          _catalogueModule(
+            'email',
+            'Email',
+            actions: const [('view', 'View')],
+            inboxes: inboxes ?? sevenInboxes(),
+          ),
+        ],
+        onPatch: onPatch,
+      );
+      await tester.tap(_firstRole);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Email'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder row(String id) => find.byKey(ValueKey('inbox:$id'));
+    const search = ValueKey('grants-email-search');
+    const all = ValueKey('grants-email-all');
+    String count(WidgetTester tester) => tester
+        .widget<Text>(find.byKey(const ValueKey('grants-email-count')))
+        .data!;
+    bool? allBox(WidgetTester tester) =>
+        tester.widget<Checkbox>(find.byKey(all)).value;
+
+    testWidgets('search filters by name and by address', (tester) async {
+      await open(tester);
+
+      await tester.enterText(find.byKey(search), 'office');
+      await tester.pumpAndSettle();
+      expect(row('mb-3'), findsOneWidget);
+      expect(row('mb-4'), findsOneWidget);
+      expect(row('mb-1'), findsNothing);
+
+      // By address: "billing" is in the name too, so use a domain.
+      await tester.enterText(find.byKey(search), 'everdoors');
+      await tester.pumpAndSettle();
+      expect(row('mb-2'), findsOneWidget);
+      expect(row('mb-5'), findsOneWidget);
+      expect(row('mb-7'), findsOneWidget);
+      expect(row('mb-1'), findsNothing);
+      expect(row('mb-3'), findsNothing);
+    });
+
+    testWidgets('select all with a search ticks only the visible rows', (
+      tester,
+    ) async {
+      Map<String, dynamic>? sent;
+      await open(tester, onPatch: (b) => sent = b);
+
+      await tester.enterText(find.byKey(search), 'everdoors');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(all));
+      await tester.pumpAndSettle();
+      expect(count(tester), '3 of 7 selected');
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect((sent!['inboxes'] as List).toSet(), {'mb-2', 'mb-5', 'mb-7'});
+      // Ticking an inbox grants the tab, exactly as one tick does.
+      expect(sent!['permissions'], ['email.view']);
+    });
+
+    testWidgets('the box is mixed when some are ticked, and the count is right',
+        (tester) async {
+      await open(tester, held: const ['mb-1', 'mb-4']);
+
+      expect(count(tester), '2 of 7 selected');
+      expect(allBox(tester), isNull);
+
+      await tester.tap(find.byKey(all));
+      await tester.pumpAndSettle();
+      expect(count(tester), '7 of 7 selected');
+      expect(allBox(tester), isTrue);
+
+      await tester.tap(find.byKey(all));
+      await tester.pumpAndSettle();
+      expect(count(tester), '0 of 7 selected');
+      expect(allBox(tester), isFalse);
+    });
+
+    testWidgets('the save payload changes only by the ticks', (tester) async {
+      Map<String, dynamic>? before;
+      Map<String, dynamic>? after;
+
+      await open(tester, held: const ['mb-1'], onPatch: (b) => before = b);
+      await tester.tap(row('mb-2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      await open(tester, held: const ['mb-1'], onPatch: (b) => after = b);
+      await tester.enterText(find.byKey(search), 'billing');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(all));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      // One tick by hand and one by Select all send the same request.
+      expect((before!['inboxes'] as List).toSet(), {'mb-1', 'mb-2'});
+      expect((after!['inboxes'] as List).toSet(), {'mb-1', 'mb-2'});
+      expect(
+        {...after!}..remove('inboxes'),
+        {...before!}..remove('inboxes'),
+      );
+    });
+
+    testWidgets('five or fewer hide the search and keep select all', (
+      tester,
+    ) async {
+      await open(tester, inboxes: sevenInboxes().take(3).toList());
+      expect(find.byKey(search), findsNothing);
+      expect(find.byKey(all), findsOneWidget);
+      expect(count(tester), '0 of 3 selected');
+    });
+  });
+
+  /// Jose, 2026-11-30: "you should be able to see the list as well of said
+  /// people somewhere in the tab".
+  group('who has it, in full', () {
+    List<Map<String, Object?>> nine() => [
+      for (var n = 1; n <= 9; n++)
+        {
+          'id': 'u-$n',
+          'name': 'Crew 0$n',
+          'is_active': n != 9,
+          'assigned': [
+            {'company': n.isEven ? 'Everdoors' : 'A-1 Chimney', 'branch': 'NJ'},
+          ],
+        },
+    ];
+
+    Future<void> open(WidgetTester tester) async {
+      _wide(tester);
+      await _pumpRoles(
+        tester,
+        roles: [
+          _role('r-2', 'Crew', permissions: const [], users: 9, people: nine()),
+        ],
+      );
+      await tester.tap(_firstRole);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('+N opens every holder with place and status', (tester) async {
+      await open(tester);
+
+      expect(find.text('Crew 07'), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, '+3'));
+      await tester.pumpAndSettle();
+
+      for (var n = 1; n <= 9; n++) {
+        expect(find.byKey(ValueKey('role-person:u-$n')), findsOneWidget);
+      }
+      expect(find.text('Everdoors · NJ · Active'), findsNWidgets(4));
+      expect(find.text('A-1 Chimney · NJ · Deactivated'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('role-people-note'))).data,
+        '1 of the 9 is deactivated and still counted.',
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('role-people-search')),
+        'Everdoors',
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('role-person:u-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('role-person:u-1')), findsNothing);
+    });
+
+    testWidgets('tapping N people in the header opens the list', (
+      tester,
+    ) async {
+      await open(tester);
+
+      await tester.tap(find.byKey(const ValueKey('role-counts-people')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('role-person:u-9')), findsOneWidget);
+      expect(find.byKey(const ValueKey('role-people-less')), findsOneWidget);
+    });
+  });
 }
 
 // ── harness ────────────────────────────────────────────────────────
@@ -2003,6 +2526,7 @@ bool? _boxState(Key key) {
   if (icon == Icons.indeterminate_check_box) return null;
   expect(icon, Icons.check_box_outline_blank);
   return false;
+
 }
 
 /// The first role in the list. On a desktop it is already open beside the
@@ -2019,7 +2543,9 @@ Future<void> _pumpRoles(
   required List<Map<String, dynamic>> roles,
   List<Map<String, dynamic>>? catalogue,
   void Function(Map<String, dynamic> body)? onPatch,
+  int optionsFailures = 0,
 }) async {
+  var optionsFailed = 0;
   final api = ApiClient(client: MockClient((request) async {
     if (request.url.path.endsWith('/me')) return _json({'data': _me});
 
@@ -2043,6 +2569,10 @@ Future<void> _pumpRoles(
 
     // Design 208: what this role may put on the phone's bottom bar.
     if (request.url.path.endsWith('/mobile-bar/options')) {
+      if (optionsFailed < optionsFailures) {
+        optionsFailed++;
+        return http.Response('{"message":"Down"}', 500);
+      }
       return _json({
         'data': {
           'modules': [
@@ -2136,7 +2666,7 @@ Map<String, dynamic> _role(
   bool editable = true,
   int users = 1,
   int ownInboxes = 0,
-  List<Map<String, String>>? people,
+  List<Map<String, Object?>>? people,
 }) => {
   'people_with_own_inboxes': ownInboxes,
   'id': id,

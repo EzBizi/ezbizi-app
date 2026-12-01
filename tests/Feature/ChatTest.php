@@ -3,8 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\Attachment;
+use App\Models\Chat;
+use App\Models\ChatMember;
 use App\Models\ChatMessage;
+use App\Models\ChatReport;
+use App\Models\Customer;
+use App\Models\Job;
+use App\Models\Notification;
 use App\Models\User;
+use App\Support\Chat\ChatCalls;
+use App\Support\Settings\SettingsResolver;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -223,6 +232,87 @@ class ChatTest extends TestCase
             ->assertJsonPath('data.0.forwarded', true)->assertJsonPath('data.0.attachment.name', 'van.jpg');
     }
 
+    /** Audit 11-27: "Mark as read" and "Mark all read" clear the real count. */
+    public function test_mark_read_and_mark_all_read_clear_the_unread_count(): void
+    {
+        $one = $this->direct($this->bar, $this->ana);
+        $two = $this->direct($this->eve, $this->ana);
+        $this->say($this->bar, $one, 'one');
+        $this->say($this->eve, $two, 'two');
+
+        $this->signedInAs($this->ana)->patchJson("/api/v1/chat/chats/{$one}/settings", ['marked_unread' => false])->assertOk();
+        $unread = collect($this->signedInAs($this->ana)->getJson('/api/v1/chat/chats')->json('data'))->pluck('unread', 'id');
+        $this->assertSame(0, $unread[$one]);
+        $this->assertSame(1, $unread[$two]);
+
+        $this->signedInAs($this->ana)->postJson('/api/v1/chat/read-all')->assertOk();
+        $unread = collect($this->signedInAs($this->ana)->getJson('/api/v1/chat/chats')->json('data'))->pluck('unread', 'id');
+        $this->assertSame(0, $unread[$two]);
+    }
+
+    /** Audit 11-27: someone removed from a group no longer opens its files. */
+    public function test_a_removed_member_cannot_open_the_chats_files(): void
+    {
+        Storage::fake(config('filesystems.default'));
+        $chat = $this->direct($this->bar, $this->ana);
+        $sent = $this->signedInAs($this->bar)->post("/api/v1/chat/chats/{$chat}/messages", [
+            'file' => UploadedFile::fake()->image('van.jpg', 40, 40),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('data');
+        $this->signedInAs($this->ana)->get("/api/v1/attachments/{$sent['attachment']['id']}")->assertOk();
+
+        ChatMember::query()->withoutGlobalScopes()->where('chat_id', $chat)->where('user_id', $this->ana->id)
+            ->update(['left_at' => now()]);
+        $this->signedInAs($this->ana)->get("/api/v1/attachments/{$sent['attachment']['id']}")->assertForbidden();
+    }
+
+    /**
+     * Jose 11-27: automatic Dispatchers / Technicians / Leadership groups, fed by
+     * role lists an administrator edits, joined and left by the role itself.
+     */
+    public function test_automatic_groups_follow_the_role_lists(): void
+    {
+        $disp = $this->userWithRole($this->t, 'Dispatcher', ['phone.chat.view'], 'disp@alpha.test');
+        $remote = $this->userWithRole($this->t, 'Remote Dispatcher', ['phone.chat.view'], 'remote@alpha.test');
+        $tech = $this->userWithRole($this->t, 'Technician', ['phone.chat.view'], 'tech@alpha.test');
+        $lead = $this->userWithRole($this->t, 'Lead Manager', ['phone.chat.view'], 'lead@alpha.test');
+        // Assigned to a branch only, as most technicians are: still their company's group.
+        $branchTech = $this->userWithRole($this->t, 'Branch Technician', ['phone.chat.view'], 'branch@alpha.test', $this->t['franchise']);
+        $settings = app(SettingsResolver::class);
+        $this->inTenant($this->t['org'], function () use ($settings, $disp, $remote, $tech, $lead, $branchTech) {
+            $settings->set('phone.chat_groups_dispatchers', $this->t['org'], [$disp->role_id, $remote->role_id, $lead->role_id]);
+            $settings->set('phone.chat_groups_technicians', $this->t['org'], [$tech->role_id, $lead->role_id, $branchTech->role_id]);
+            $settings->set('phone.chat_groups_leadership', $this->t['org'], [$lead->role_id]);
+        });
+        $this->artisan('chat:auto-groups')->assertSuccessful();
+        $c = $this->t['company']->name;
+
+        $groups = fn (User $u) => collect($this->signedInAs($u)->getJson('/api/v1/chat/chats')->json('data'))
+            ->where('auto', true)->pluck('name')->sort()->values()->all();
+        $this->assertSame(["{$c} Dispatchers"], $groups($disp));
+        $this->assertSame(["{$c} Dispatchers"], $groups($remote));
+        $this->assertSame(["{$c} Technicians"], $groups($tech));
+        $this->assertSame(["{$c} Dispatchers", "{$c} Leadership", "{$c} Technicians"], $groups($lead));
+        $this->assertSame(["{$c} Technicians"], $groups($branchTech), 'a branch is reach in its company');
+        $this->assertSame([], $groups($this->bar), 'a role in no list is in no group');
+
+        // Members cannot leave, nor remove each other.
+        $chat = collect($this->signedInAs($disp)->getJson('/api/v1/chat/chats')->json('data'))->firstWhere('auto', true)['id'];
+        $this->signedInAs($disp)->deleteJson("/api/v1/chat/chats/{$chat}/members/{$disp->id}")->assertForbidden();
+        $this->signedInAs($disp)->deleteJson("/api/v1/chat/chats/{$chat}/members/{$remote->id}")->assertForbidden();
+
+        // A role change moves the technician over; deactivation takes the remote dispatcher out.
+        $this->inTenant($this->t['org'], fn () => $tech->forceFill(['role_id' => $disp->role_id])->save());
+        $this->assertSame(["{$c} Dispatchers"], $groups($tech));
+        $this->inTenant($this->t['org'], fn () => $remote->forceFill(['is_active' => false])->save());
+        $members = ChatMember::query()->withoutGlobalScopes()->where('chat_id', $chat)->whereNull('left_at')->pluck('user_id')->all();
+        $this->assertEqualsCanonicalizing([$disp->id, $tech->id, $lead->id], $members);
+
+        // The backfill is quiet and idempotent: no lines, nothing doubled.
+        $this->artisan('chat:auto-groups')->assertSuccessful();
+        $this->assertSame(0, ChatMessage::query()->withoutGlobalScopes()->where('chat_id', $chat)->count());
+        $this->assertSame(3, Chat::query()->withoutGlobalScopes()->whereNotNull('auto_key')->count());
+    }
+
     public function test_a_call_is_recorded_as_a_line(): void
     {
         $chat = $this->direct($this->bar, $this->ana);
@@ -268,10 +358,10 @@ class ChatTest extends TestCase
     public function test_a_chat_ties_to_a_job_the_linker_may_see_and_every_member_sees_the_line(): void
     {
         $dispatch = $this->userWithRole($this->t, 'Dispatcher', ['phone.chat.view', 'jobs.view'], 'dsp@alpha.test');
-        $job = $this->inTenant($this->t['org'], fn () => \App\Models\Job::factory()->create([
+        $job = $this->inTenant($this->t['org'], fn () => Job::factory()->create([
             'franchise_id' => $this->t['franchise']->id,
             'number' => 'JOB-05112',
-            'customer_id' => \App\Models\Customer::factory()->create([
+            'customer_id' => Customer::factory()->create([
                 'owning_franchise_id' => $this->t['franchise']->id, 'city' => 'Hartford',
             ])->id,
         ]));
@@ -291,5 +381,106 @@ class ChatTest extends TestCase
         $this->signedInAs($dispatch)->patchJson("/api/v1/chat/chats/{$chat}/job", ['job_id' => null])
             ->assertOk()->assertJsonPath('data.job', null);
         $this->signedInAs($this->eve)->patchJson("/api/v1/chat/chats/{$group}/job", ['job_id' => null])->assertNotFound();
+    }
+
+    /** App Review 1.2 (11-28): Block hides a colleague's messages, calls and counts; Unblock brings them back. */
+    public function test_blocking_a_colleague_hides_their_messages_and_calls(): void
+    {
+        $chat = $this->direct($this->bar, $this->ana);
+        $g = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', [
+            'name' => 'NJ crew', 'user_ids' => [$this->ana->id, $this->eve->id],
+        ])->assertCreated()->json('data.id');
+
+        $this->signedInAs($this->bar)->postJson('/api/v1/chat/blocks', ['user_id' => $this->ana->id])->assertCreated();
+        $this->signedInAs($this->bar)->getJson('/api/v1/chat/blocks')->assertJsonPath('data.0.id', $this->ana->id);
+
+        // Ana is not told; her messages simply never reach Bar.
+        $this->say($this->ana, $chat, 'You there?');
+        $this->say($this->ana, $g, 'Group hello');
+        $this->signedInAs($this->bar)->getJson("/api/v1/chat/chats/{$chat}/messages")->assertJsonCount(0, 'data');
+        $this->signedInAs($this->bar)->getJson("/api/v1/chat/chats/{$g}/messages")
+            ->assertJsonMissing(['body' => 'Group hello']);
+        $rows = collect($this->signedInAs($this->bar)->getJson('/api/v1/chat/chats')->json('data'))->keyBy('id');
+        $this->assertSame(0, $rows[$chat]['unread']);
+        $this->assertSame(0, $rows[$g]['unread']);
+        $this->assertTrue($rows[$chat]['blocked']);
+        $this->assertTrue(collect($this->signedInAs($this->bar)->getJson('/api/v1/chat/contacts')->json('data'))->firstWhere('id', $this->ana->id)['blocked']);
+        // Eve still sees the group line.
+        $this->signedInAs($this->eve)->getJson("/api/v1/chat/chats/{$g}/messages")->assertJsonFragment(['body' => 'Group hello']);
+
+        // Bar cannot write to someone he blocked.
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'hi'])->assertForbidden();
+
+        // Her group call rings Eve, not Bar.
+        $calls = app(ChatCalls::class);
+        app(TenantContext::class)->run($this->t['org'], function () use ($calls, $g) {
+            $call = ChatMessage::query()->create([
+                'organization_id' => $this->t['org']->id, 'chat_id' => $g, 'sender_id' => $this->ana->id,
+                'kind' => 'call', 'meta' => ['status' => 'ringing'],
+            ]);
+            $calls->ring(Chat::query()->findOrFail($g), $call, $this->ana, false);
+        });
+        $this->assertSame([], $calls->ringingFor($this->bar->id));
+        $this->assertCount(1, $calls->ringingFor($this->eve->id));
+
+        $this->signedInAs($this->bar)->deleteJson("/api/v1/chat/blocks/{$this->ana->id}")->assertOk();
+        $this->signedInAs($this->bar)->getJson("/api/v1/chat/chats/{$chat}/messages")->assertJsonCount(1, 'data');
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'hi'])->assertCreated();
+    }
+
+    /** App Review 1.2 (11-28): Report reaches the org's administrators and EzBizi, and can block too. */
+    public function test_reporting_a_message_tells_the_admins_and_ezbizi(): void
+    {
+        $chat = $this->direct($this->ana, $this->eve);
+        $bad = $this->say($this->ana, $chat, 'Something nasty');
+        $mine = $this->say($this->eve, $chat, 'Please stop');
+
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/messages/{$bad['id']}/report", ['reason' => 'harassment'])->assertNotFound();
+        $this->signedInAs($this->eve)->postJson("/api/v1/chat/messages/{$mine['id']}/report", ['reason' => 'spam'])->assertUnprocessable();
+        $this->signedInAs($this->eve)->postJson("/api/v1/chat/messages/{$bad['id']}/report", ['reason' => 'nope'])->assertUnprocessable();
+
+        $this->signedInAs($this->eve)->postJson("/api/v1/chat/messages/{$bad['id']}/report", [
+            'reason' => 'harassment', 'note' => 'Third time',
+        ])->assertCreated();
+
+        $report = ChatReport::query()->withoutGlobalScopes()->sole();
+        $this->assertSame('Something nasty', $report->body);
+        $this->assertSame($this->ana->id, $report->sender_id);
+        $this->assertSame($this->eve->id, $report->reporter_id);
+
+        $note = Notification::query()->withoutGlobalScopes()->where('user_id', $this->t['admin']->id)->sole();
+        $this->assertSame(ChatReport::class, $note->subject_type);
+        $this->assertStringContainsString('reported a message from '.$this->ana->name, $note->title);
+        $this->assertSame(0, Notification::query()->withoutGlobalScopes()->where('user_id', $this->bar->id)->count());
+
+        // Reporting again (now with Block) updates the report, tells the admins
+        // only once, and blocks Ana for Eve: her message leaves Eve's chat.
+        $this->signedInAs($this->eve)->postJson("/api/v1/chat/messages/{$bad['id']}/report", ['reason' => 'inappropriate', 'block' => true])->assertCreated();
+        $this->assertSame('inappropriate', $report->fresh()->reason);
+        $this->assertSame(1, Notification::query()->withoutGlobalScopes()->where('user_id', $this->t['admin']->id)->count());
+        $this->signedInAs($this->eve)->getJson('/api/v1/chat/blocks')->assertJsonPath('data.0.id', $this->ana->id);
+        $this->signedInAs($this->eve)->getJson("/api/v1/chat/chats/{$chat}/messages")->assertJsonMissing(['body' => 'Something nasty']);
+    }
+
+    /** Jose's WhatsApp reference (11-28): Favorites, a role line per member, and member changes. */
+    public function test_favorites_member_roles_and_member_changes(): void
+    {
+        $g = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', [
+            'name' => 'Crew', 'user_ids' => [$this->ana->id],
+        ])->assertCreated()->json('data.id');
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$g}/members", ['user_ids' => [$this->eve->id]])->assertOk();
+        $this->signedInAs($this->bar)->deleteJson("/api/v1/chat/chats/{$g}/members/{$this->ana->id}")->assertOk();
+
+        $this->signedInAs($this->bar)->patchJson("/api/v1/chat/chats/{$g}/settings", ['favorite' => true])->assertOk();
+        $this->signedInAs($this->bar)->getJson('/api/v1/chat/chats')->assertJsonPath('data.0.favorite', true);
+        $this->signedInAs($this->eve)->getJson('/api/v1/chat/chats')->assertJsonPath('data.0.favorite', false);
+
+        $members = collect($this->signedInAs($this->bar)->getJson("/api/v1/chat/chats/{$g}")->json('data.members'))->keyBy('id');
+        $this->assertSame('Dispatch', $members[$this->eve->id]['role']);
+
+        $changes = $this->signedInAs($this->eve)->getJson("/api/v1/chat/chats/{$g}/changes")->assertOk()->json('data');
+        $this->assertSame(['removed', 'added', 'created'], array_column($changes, 'event'));
+        $this->assertSame($this->ana->name, $changes[0]['name']);
+        $this->signedInAs($this->ana)->getJson("/api/v1/chat/chats/{$g}/changes")->assertNotFound();
     }
 }

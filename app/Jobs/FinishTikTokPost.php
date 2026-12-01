@@ -73,6 +73,16 @@ final class FinishTikTokPost implements ShouldQueue
         if ($state === 'PUBLISH_COMPLETE' || $state === 'SEND_TO_USER_INBOX') {
             $job->succeeded($target, $publisher, $publishId, $events);
 
+            // Where it can be seen: TikTok names the public post only once it
+            // is on the profile (never for the inbox). Best effort.
+            $postId = TikTokPublisher::postIdFrom($status);
+            if ($postId !== null) {
+                $target->forceFill([
+                    'options' => array_merge((array) ($target->options ?? []), ['tiktok_post_id' => $postId]),
+                    'url' => TikTokPublisher::videoUrl($target->connection, $postId),
+                ])->save();
+            }
+
             return;
         }
 

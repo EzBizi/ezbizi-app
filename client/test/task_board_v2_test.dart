@@ -1391,6 +1391,44 @@ void main() {
     expect(await dragT9OntoT1(tester, esc: false), isNotEmpty);
   });
 
+  testWidgets('row 73: a long press anywhere on a row picks it up and the '
+      'drop moves it', (tester) async {
+    extra = [doneTask()];
+    await pump(tester);
+    final row = find.byKey(const ValueKey('task-t9'));
+    final from = tester.getCenter(row) + const Offset(120, 0);
+    final to = tester.getCenter(find.byKey(const ValueKey('task-t1')));
+    final g = await tester.startGesture(from);
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
+    await g.moveTo(Offset(from.dx, (from.dy + to.dy) / 2));
+    await tester.pump();
+    await g.moveTo(to);
+    await tester.pump();
+    await g.up();
+    await tester.pumpAndSettle();
+    expect([
+      for (final (m, p, _) in log)
+        if (m != 'GET') '$m $p',
+    ], isNotEmpty);
+  });
+
+  testWidgets('row 73: a quick drag on a row (no long press) moves nothing', (
+    tester,
+  ) async {
+    extra = [doneTask()];
+    await pump(tester);
+    final from =
+        tester.getCenter(find.byKey(const ValueKey('task-t9'))) +
+        const Offset(120, 0);
+    final to = tester.getCenter(find.byKey(const ValueKey('task-t1')));
+    await tester.dragFrom(from, to - from);
+    await tester.pumpAndSettle();
+    expect([
+      for (final (m, p, _) in log)
+        if (m != 'GET') '$m $p',
+    ], isEmpty);
+  });
+
   testWidgets('Esc during a row drag cancels it: the drop moves nothing', (
     tester,
   ) async {
@@ -1501,6 +1539,9 @@ void main() {
     tester,
   ) async {
     await pump(tester, width: 390);
+    // Row 70: the search line opens from the floating pill.
+    await tester.tap(find.byKey(const Key('tasks-pill-search')));
+    await tester.pumpAndSettle();
 
     final search = find.byKey(const Key('tasks-search'));
     expect(search, findsOneWidget);

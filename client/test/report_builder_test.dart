@@ -235,6 +235,12 @@ const _fields = {
     },
     'relations': <String, dynamic>{},
   },
+  // A long module name: on a phone it must wrap, not overflow (Jose 12-01).
+  'workiz_payments': {
+    'label': 'Workiz payments, invoices and estimates for every branch',
+    'columns': <String, dynamic>{},
+    'relations': <String, dynamic>{},
+  },
 };
 
 http.Response _json(Object body, [int status = 200]) => http.Response(

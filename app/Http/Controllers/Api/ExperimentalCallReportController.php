@@ -10,7 +10,7 @@ use App\Models\CallReportScore;
 use App\Models\CallReportTranscript;
 use App\Models\WorkizCall;
 use App\Support\Audit\AuditLogger;
-use App\Support\Reports\Experimental\CallReconciliation;
+use App\Support\Reports\Experimental\PerformancePeople;
 use App\Support\Reports\Experimental\RingCentralCallLog;
 use App\Support\Reports\Experimental\WorkizJobs;
 use App\Support\Reports\ReportView;
@@ -120,7 +120,7 @@ class ExperimentalCallReportController extends Controller
         ]);
     }
 
-    public function show(Request $request, RingCentralCallLog $calls, WorkizJobs $workiz, CallReconciliation $reconcile): JsonResponse
+    public function show(Request $request, RingCentralCallLog $calls, WorkizJobs $workiz, PerformancePeople $performance): JsonResponse
     {
         // Organization-wide by nature: it names everyone and belongs to no
         // company or franchise, so this is the organization gate, not the
@@ -176,28 +176,20 @@ class ExperimentalCallReportController extends Controller
             ]);
         }
 
-        $legs = $calls->forPeriod($start, $end, outbound: true);
-
         $conversions = CallReportConversion::query()
             ->with('converter:id,name')
             ->whereBetween('call_started_at', [$start->utc(), $end->utc()])
             ->latest()
             ->get();
 
-        $jobs = [];
         // Every account, whoever reads: the tab permission is the gate (Jose,
         // 2026-10-15), not the reader's branch.
         $accounts = $workiz->allAccounts();
         $failed = [];
-
-        $syncedAt = null;
-
-        if ($accounts !== []) {
-            // The synced copy, not Workiz live - see WorkizJobs::stored().
-            $stored = $workiz->storedAll($start->subDays(ReportView::lookbackDays())->toDateString());
-            $jobs = $stored['jobs'];
-            $syncedAt = $stored['synced_at'];
-        }
+        // The reconciliation Scoring and the Leaderboard read too: every phone account in view, the
+        // synced Workiz copy (WorkizJobs::stored()), jobs as every report counts them. Its days the
+        // phones could not be read are calls_unread, shown as "calls not read" (desk re-audit 12-01).
+        $report = $performance->report($start, $end);
 
         return response()->json([
             'connected' => true,
@@ -214,10 +206,6 @@ class ExperimentalCallReportController extends Controller
             // it and spend an afternoon learning what Jose answered in nine
             // words. See UNREACHABLE.
             'workiz_unreachable' => self::UNREACHABLE,
-
-            // When the synced copy last heard from Workiz, so a stale copy
-            // shows rather than reading as a quiet day.
-            'workiz_synced_at' => $syncedAt,
 
             'period' => $period,
 
@@ -251,14 +239,9 @@ class ExperimentalCallReportController extends Controller
                 'converted_by' => $c->converter?->name,
             ])->values()->all(),
 
-            ...$this->withTranscripts($reconcile->forRange(
-                $legs,
-                $jobs,
-                $start->toDateString(),
-                $end->toDateString(),
-                $conversions->pluck('call_id')->all(),
-                CallReportDispatcherTag::query()->pluck('tag', 'person')->all(),
-            )),
+            // With workiz_synced_at, when the synced copy last heard from Workiz, so a stale
+            // copy shows rather than reading as a quiet day.
+            ...$this->withTranscripts($report),
         ]);
     }
 

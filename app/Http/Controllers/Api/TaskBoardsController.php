@@ -279,6 +279,8 @@ class TaskBoardsController extends Controller
             'builtin_columns' => $taskBoard->resolvedBuiltinColumns(),
             // Jose 11-17: the board's column order, built-in keys and "c:<id>".
             'column_order' => array_values((array) ($taskBoard->builtin_columns['_order'] ?? [])),
+            // Rows 62/69: the board's own settings (colour rules, height, frozen, Kanban).
+            'settings' => (object) ($taskBoard->builtin_columns['_settings'] ?? []),
             // Saved views: the board's shared ones and this person's own.
             'views' => TaskBoardViewsController::visible($taskBoard, $user->id),
             'groups' => $taskBoard->groups->map(fn (TaskGroup $g) => TaskBoardSettingsController::presentGroup($g))->all(),
@@ -600,21 +602,31 @@ class TaskBoardsController extends Controller
      */
     public function update(Request $request, TaskBoard $taskBoard): JsonResponse
     {
+        // Each part of the request is authorized on its own (audit 11-27: a mixed request rode the weakest check).
+        $known = false;
         if ($request->hasAny(['name', 'visibility'])) {
+            $known = true;
             $this->authorizeManage($request->user(), $taskBoard);
-        } elseif ($request->hasAny(['folder_id', 'colour', 'position'])) {
+        }
+        if ($request->hasAny(['folder_id', 'colour', 'position'])) {
             // Arranging the list (folders, colours, order) is shared for the
             // organization: the right to make boards, on a board you can see.
+            $known = true;
             $this->authorize('view', $taskBoard);
             abort_unless($request->user()->hasPermission('tasks.create_boards'), 403, 'Only somebody who may make boards can arrange the board list.');
-        } elseif ($request->has('edit_mode')) {
+        }
+        if ($request->has('edit_mode')) {
             // Automatic boards too: A-1's busiest place board is the one that needs it.
+            $known = true;
             $this->authorize('view', $taskBoard);
             abort_unless($this->boards->canManage($request->user(), $taskBoard), 403, 'Only an owner of this board or an Administrator can do that.');
-        } elseif (! $request->hasAny(['builtin_columns', 'column_order'])) {
-            $this->authorizeManage($request->user(), $taskBoard);
-        } else {
+        }
+        if ($request->hasAny(['builtin_columns', 'column_order', 'settings'])) {
+            $known = true;
             $this->authorize('update', $taskBoard);
+        }
+        if (! $known) {
+            $this->authorizeManage($request->user(), $taskBoard);
         }
         $input = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:255'],
@@ -629,7 +641,27 @@ class TaskBoardsController extends Controller
             'position' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000'],
             'column_order' => ['sometimes', 'array', 'max:300'],
             'column_order.*' => ['string', 'distinct', 'max:64'],
+            // Rows 62/69 (Monday's board settings): conditional colours, item height,
+            // frozen columns, Kanban's column. One shared set per board.
+            'settings' => ['sometimes', 'array:colour_rules,row_height,frozen,kanban'],
+            'settings.colour_rules' => ['sometimes', 'array', 'max:30'],
+            'settings.colour_rules.*' => ['array:column,op,value,colour'],
+            'settings.colour_rules.*.column' => ['required', 'string', 'max:64'],
+            'settings.colour_rules.*.op' => ['required', Rule::in(['is', 'is_not', 'contains', 'empty', 'not_empty', 'before_today'])],
+            'settings.colour_rules.*.value' => ['nullable', 'string', 'max:255'],
+            'settings.colour_rules.*.colour' => ['required', TaskBoardFoldersController::COLOUR],
+            'settings.row_height' => ['sometimes', Rule::in(['compact', 'default', 'tall'])],
+            'settings.frozen' => ['sometimes', 'integer', 'min:0', 'max:5'],
+            'settings.kanban' => ['sometimes', 'array:by,hide_empty'],
+            'settings.kanban.by' => ['nullable', 'string', 'max:64'],
+            'settings.kanban.hide_empty' => ['sometimes', 'boolean'],
         ]);
+        if (array_key_exists('settings', $input)) {
+            $saved = is_array($taskBoard->builtin_columns) ? $taskBoard->builtin_columns : [];
+            $saved['_settings'] = array_replace((array) ($saved['_settings'] ?? []), $input['settings']);
+            $taskBoard->builtin_columns = $saved;
+            unset($input['settings']);
+        }
         if (array_key_exists('column_order', $input)) {
             // Kept beside the built-in settings: one order for everyone (Jose 11-17).
             $input['builtin_columns'] = ['_order' => array_values($input['column_order'])]
@@ -787,7 +819,7 @@ class TaskBoardsController extends Controller
         if ((string) $input['user_id'] !== (string) $request->user()->id) {
             app(\App\Support\Notifications\NotificationDispatcher::class)->dispatch(
                 title: $request->user()->name.' added you to '.$taskBoard->name, body: null,
-                subject: $taskBoard, onlyTo: \App\Models\User::query()->find($input['user_id']), kind: 'task.invited', source: 'tasks',
+                subject: $taskBoard, onlyTo: \App\Models\User::query()->find($input['user_id']), kind: 'task.invited', source: 'tasks', actor: $request->user(),
             );
         }
 

@@ -10,6 +10,7 @@ use App\Models\InspectionReport;
 use App\Models\Job;
 use App\Models\JobNote;
 use App\Models\JobPart;
+use App\Support\ProjectBoard\DoneGate;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\WorkizRecord;
@@ -355,7 +356,7 @@ class ProjectBoardController extends Controller
             'tab' => ['nullable', 'in:'.implode(',', self::TABS)],
             'franchise_id' => ['nullable', 'uuid'],
             'company_id' => ['nullable', 'uuid'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:1000'],
             'q' => ['nullable', 'string', 'max:200'],
             'sort' => ['nullable', 'in:'.implode(',', array_keys(self::SORTS))],
             'dir' => ['nullable', 'in:asc,desc'],
@@ -503,8 +504,14 @@ class ProjectBoardController extends Controller
             'statuses' => $jobs()->whereNotNull('status')->where('status', '!=', '')
                 ->groupBy('status')->orderByRaw('COUNT(*) DESC')->pluck('status')->values(),
             // ponytail: reads every tagged job's tags; a tags table if this gets slow.
+            // Used tags first, then every tag the Workiz accounts define (PROJECT always),
+            // so a tag no job carries yet can still be picked (Jose, 2026-11-30).
             'tags' => $tags = $jobs()->whereNotNull('tags')->pluck('tags')->flatten()
-                ->map(fn ($t) => trim((string) $t))->filter()->countBy()->sortDesc()->keys()->values(),
+                ->map(fn ($t) => trim((string) $t))->filter()->countBy()->sortDesc()->keys()
+                ->concat(collect(ViewScope::forUser($user)->switchedOnFranchiseIds())
+                    ->flatMap(fn (string $f) => array_column(app(WorkizTagColours::class)->definitions($f), 'name')))
+                ->push(ProjectCosts::TAG)
+                ->unique(fn ($t) => mb_strtoupper(trim((string) $t)))->values(),
             // In their Workiz colours, read from an account inside the view.
             // For a repair team's "user" (Jose, 2026-11-10).
             'repair_colours' => WorkizTags::COLORS,
@@ -553,6 +560,12 @@ class ProjectBoardController extends Controller
         $list = $this->repairList($user, $place);
         $key = self::tagKey($in['name']);
         $to = trim((string) ($in['to'] ?? '')) ?: trim($in['name']);
+        // Only a repair team is touched, never another Workiz tag (audit 2026-11-27):
+        // a change or delete names one on the list; any new name reads as a repair team.
+        abort_if($in['op'] !== 'create' && ! $list->contains(fn (array $e) => self::tagKey($e['name']) === $key),
+            Response::HTTP_UNPROCESSABLE_ENTITY, 'That is not one of the repair teams.');
+        abort_if($in['op'] !== 'delete' && ! self::isRepairTeam($to), Response::HTTP_UNPROCESSABLE_ENTITY,
+            'A repair team is named like "REPAIR TEAM: NAME" or as a contractor.');
         $outcomes = match ($in['op']) {
             'create' => WorkizTags::create($in['name'], $in['color'] ?? WorkizTags::COLORS[0]),
             'update' => self::tagKey($to) !== $key ? WorkizTags::rename($in['name'], $to) : [],
@@ -567,6 +580,37 @@ class ProjectBoardController extends Controller
 
         return response()->json(['data' => ['outcomes' => (object) $outcomes,
             'list' => self::repairEntries($settings->get('project_board.repair_tags', $place))]]);
+    }
+
+    /**
+     * GET /api/v1/project-board/repair-teams/jobs: each repair team's or
+     * contractor's open jobs in view, with where they are, for the Repair
+     * teams tab's list and field map (Jose + Shoval, 2026-11-23). A job's
+     * team is its repair tag, as the board reads it.
+     */
+    public function repairTeamJobs(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('project_board.view') && $user->hasPermission('jobs.view'),
+            Response::HTTP_FORBIDDEN, 'Project Management is not in your role.');
+        $jobs = Job::query()->whereIn('franchise_id', ViewScope::forUser($user)->franchiseIds())
+            ->where(fn ($q) => $q->where('tags', 'like', '%REPAIR%TEAM%')->orWhere('tags', 'like', '%CONTRACTOR%'))
+            ->whereNotIn(DB::raw('LOWER(status)'), ['done', 'completed', 'complete', 'canceled', 'cancelled'])
+            ->with(['customer:id,name', 'workizJob:id,job_id,city,latitude,longitude', 'franchise:id,name'])
+            ->limit(1000)->get();
+        $parts = JobPart::query()->whereIn('job_id', $jobs->pluck('id'))->orderBy('position')->get()->groupBy('job_id');
+
+        $data = $jobs->flatMap(fn (Job $j) => collect((array) $j->tags)->filter(fn ($t) => self::isRepairTeam((string) $t))
+            ->map(fn ($t) => [
+                'team' => trim((string) $t), 'id' => $j->id, 'number' => $j->number, 'customer' => $j->customer?->name,
+                'job_type' => $j->job_type, 'status' => $j->status, 'franchise' => $j->franchise?->name,
+                'city' => $j->workizJob?->city, 'scheduled_for' => $j->scheduled_for?->format('Y-m-d H:i'),
+                'latitude' => $j->workizJob?->latitude === null ? null : (float) $j->workizJob->latitude,
+                'longitude' => $j->workizJob?->longitude === null ? null : (float) $j->workizJob->longitude,
+                'parts' => collect($parts[$j->id] ?? [])->map(fn (JobPart $p) => trim($p->quantity.' × '.$p->item))->values()->all(),
+            ]))->sortBy([['team', 'asc'], ['scheduled_for', 'asc']])->values();
+
+        return response()->json(['data' => $data]);
     }
 
     /**
@@ -760,6 +804,7 @@ class ProjectBoardController extends Controller
             'attachments' => $files,
             'notes' => $note['latest'] ?? null,
             'schedule_proposal' => $job->schedule_proposal,
+            'appointments' => array_values((array) ($job->appointments ?? [])),
             'parts' => collect($extras['parts'][$job->id] ?? [])->map(fn (JobPart $p) => $p->present())->values()->all(),
             'notes_count' => $notes,
         ];
@@ -958,11 +1003,87 @@ class ProjectBoardController extends Controller
             Response::HTTP_FORBIDDEN, 'Project Management is not in your role.');
         $input = $request->validate(['from' => ['required', 'date'], 'to' => ['required', 'date', 'after:from'],
             'user_id' => ['nullable', 'uuid'], 'all' => ['nullable', 'boolean']]);
-        $jobs = Job::query()->whereIn('franchise_id', ViewScope::forUser($request->user())->franchiseIds())->pluck('id')->flip();
-        $data = JobPart::techExpenses($input['user_id'] ?? null, Carbon::parse($input['from']), Carbon::parse($input['to']), (bool) ($input['all'] ?? false))
-            ->filter(fn (array $e) => $jobs->has($e['job_id']))->values();
+        $data = JobPart::techExpenses($input['user_id'] ?? null, Carbon::parse($input['from']), Carbon::parse($input['to']),
+            (bool) ($input['all'] ?? false), ViewScope::forUser($request->user())->franchiseIds());
 
         return response()->json(['data' => $data, 'meta' => ['total_minor' => $data->sum('amount_minor')]]);
+    }
+
+    /**
+     * PUT /api/v1/project-board/jobs/{job}/appointments: the job's whole list
+     * of visits (Jose + Shoval, 2026-11-23: "multiple appointments, each with
+     * techs or a team and its own items"), earliest first. The client's
+     * scheduled text lists them all.
+     */
+    public function appointments(Request $request, Job $job): JsonResponse
+    {
+        $this->editable($request, $job);
+        $in = $request->validate([
+            'appointments' => ['present', 'array', 'max:20'],
+            'appointments.*.starts_at' => ['required', 'date_format:Y-m-d H:i'],
+            'appointments.*.crew' => ['nullable', 'string', 'max:120'],
+            'appointments.*.items' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $list = collect($in['appointments'])->map(fn (array $a) => ['starts_at' => $a['starts_at'],
+            'crew' => trim((string) ($a['crew'] ?? '')) ?: null, 'items' => trim((string) ($a['items'] ?? '')) ?: null])
+            ->sortBy('starts_at')->values()->all();
+        $job->forceFill(['appointments' => $list ?: null])->save();
+        app(AuditLogger::class)->log('job.appointments_set', $job, ['count' => count($list)], actor: $request->user());
+
+        return response()->json(['data' => ['id' => $job->id, 'appointments' => $list]]);
+    }
+
+    /** "Mon, Dec 1 at 9:00 AM (KENNI REPAIR TEAM): cap, crown" per visit, for the client's text. */
+    public static function appointmentLines(Job $job): array
+    {
+        return collect((array) ($job->appointments ?? []))->map(function (array $a) {
+            $when = Carbon::createFromFormat('Y-m-d H:i', (string) $a['starts_at'])->format('D, M j \a\t g:i A');
+
+            return $when.(filled($a['crew'] ?? null) ? " ({$a['crew']})" : '').(filled($a['items'] ?? null) ? ": {$a['items']}" : '');
+        })->all();
+    }
+
+    /**
+     * GET /api/v1/project-board/jobs/{job}/review: the PM's two sign-offs,
+     * the job's money for the financials step, and what still holds Done
+     * (Jose's PM flow, 2026-11-23).
+     */
+    public function review(Request $request, Job $job): JsonResponse
+    {
+        $this->editable($request, $job);
+
+        return response()->json(['data' => $this->reviewOf($job)]);
+    }
+
+    /** POST /api/v1/project-board/jobs/{job}/review {step: quality|financials, note?, undo?}: sign one off, or take it back. */
+    public function signOff(Request $request, Job $job): JsonResponse
+    {
+        $this->editable($request, $job);
+        $in = $request->validate(['step' => ['required', 'in:'.implode(',', array_keys(DoneGate::STEPS))],
+            'note' => ['nullable', 'string', 'max:2000'], 'undo' => ['nullable', 'boolean']]);
+        $review = (array) ($job->pm_review ?? []);
+        if ($in['undo'] ?? false) {
+            unset($review[$in['step']]);
+        } else {
+            $review[$in['step']] = ['at' => now()->toIso8601String(), 'by' => $request->user()->name, 'note' => $in['note'] ?? null];
+        }
+        $job->forceFill(['pm_review' => $review ?: null])->save();
+        app(AuditLogger::class)->log('job.pm_review_'.(($in['undo'] ?? false) ? 'undone' : 'signed'), $job, ['step' => $in['step']], actor: $request->user());
+
+        return response()->json(['data' => $this->reviewOf($job->fresh())]);
+    }
+
+    private function reviewOf(Job $job): array
+    {
+        $money = \App\Support\Jobs\JobMoney::of([$job->id])[$job->id] ?? ['total' => null, 'paid' => 0, 'due' => 0];
+        $parts = ProjectCosts::partsMinor($job);
+        $labor = ProjectCosts::laborMinor($job);
+
+        return ['id' => $job->id, 'review' => (object) ((array) ($job->pm_review ?? [])),
+            'money' => ['total_minor' => $money['total'], 'paid_minor' => $money['paid'], 'due_minor' => $money['due'],
+                'parts_minor' => $parts, 'labor_minor' => $labor,
+                'margin_minor' => $money['total'] === null ? null : (int) $money['total'] - (int) $parts - (int) $labor],
+            'missing' => DoneGate::missing($job)];
     }
 
     /** PATCH /api/v1/project-board/jobs/{job}/proposal: view or change the offered times. */

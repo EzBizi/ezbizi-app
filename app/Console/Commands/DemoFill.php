@@ -453,13 +453,28 @@ class DemoFill extends Command
      * step has run and does nothing. The photo is drawn here and the voice note
      * is a quiet generated tone; neither is anybody's real file.
      */
+    /**
+     * The store review logins that get Chat's demo conversations, each their
+     * own six with the invented staff: Apple's and Google Play's reviewers
+     * (desk 11-30: Play signs in as android@, not apple@).
+     */
+    private const CHAT_REVIEWERS = ['apple@ezbizi.com', 'android@ezbizi.com'];
+
     private function chat(bool $dry): void
     {
-        $me = User::query()->where('email', 'apple@ezbizi.com')->first();
         $staff = User::query()->where('email', 'like', '%@'.self::STAFF_DOMAIN)->get()->keyBy('name');
+        foreach (self::CHAT_REVIEWERS as $email) {
+            $this->chatFor($email, $staff, $dry);
+        }
+    }
+
+    /** @param  Collection<string, User>  $staff  the invented staff, by name */
+    private function chatFor(string $email, Collection $staff, bool $dry): void
+    {
+        $me = User::query()->where('email', $email)->first();
 
         if ($me === null || $staff->count() < 4) {
-            $this->line('  chat: skipped — needs apple@ezbizi.com and the demo staff');
+            $this->line("  chat: skipped for {$email} — needs that login and the demo staff");
 
             return;
         }
@@ -469,12 +484,12 @@ class DemoFill extends Command
             ->whereIn('chat_id', ChatMember::query()->whereIn('user_id', $staff->pluck('id'))->select('chat_id'))
             ->exists();
         if ($already) {
-            $this->line('  chat: already there');
+            $this->line("  chat: already there for {$email}");
 
             return;
         }
         if ($dry) {
-            $this->line('  chat: would add 6 chats for apple@ezbizi.com');
+            $this->line("  chat: would add 6 chats for {$email}");
 
             return;
         }
@@ -590,7 +605,7 @@ class DemoFill extends Command
             ->where(fn ($q) => $q->where('chat_id', '!=', $unread)->orWhere('user_id', '!=', $me->id))
             ->update(['read_at' => $stamp, 'delivered_at' => $stamp]);
 
-        $this->info('  chat: added 6 chats for apple@ezbizi.com');
+        $this->info("  chat: added 6 chats for {$email}");
     }
 
     /** A small drawn picture of a roof and a capped chimney (PNG), invented. */

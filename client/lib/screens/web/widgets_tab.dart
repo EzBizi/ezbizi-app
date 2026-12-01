@@ -459,6 +459,9 @@ class _WidgetEditorState extends State<_WidgetEditor> {
   /// the config changed and the box kept the old text, so a customer could
   /// pick a colour and then type over their own pick without seeing it.
   int _external = 0;
+  // Save stays off until the config loaded: saving after a failed load
+  // would overwrite the real config with defaults (audit 2026-11-27).
+  bool _loaded = false;
   List<String> _fieldTypes = const ['text'];
 
   @override
@@ -482,6 +485,7 @@ class _WidgetEditorState extends State<_WidgetEditor> {
         return;
       }
 
+      _loaded = true;
       _config = Map<String, dynamic>.from(
           response.body['config'] as Map? ?? const {});
       _inherited = Map<String, dynamic>.from(
@@ -642,7 +646,7 @@ class _WidgetEditorState extends State<_WidgetEditor> {
               ),
               FilledButton(
                 key: const ValueKey('tour-widgets-save'),
-                onPressed: _saving ? null : _save,
+                onPressed: _saving || !_loaded ? null : _save,
                 child: Text(_saving ? 'Saving…' : 'Save'),
               ),
             ],
@@ -898,6 +902,10 @@ class _WidgetEditorState extends State<_WidgetEditor> {
               (on) => _set('chat', 'show_status', on)),
           _text(theme, 'Online wording', chat['online_text'],
               (v) => _set('chat', 'online_text', v)),
+          _dropdown(theme, 'Outside the hours', '${chat['offline'] ?? 'hide'}',
+              const ['hide', 'form'], (v) => _set('chat', 'offline', v)),
+          _text(theme, 'Outside the hours it says', chat['away'],
+              (v) => _set('chat', 'away', v)),
           _dropdown(theme, 'Bubble icon', '${chat['bubble_icon'] ?? 'chat'}',
               const ['chat', 'message', 'phone', 'help'],
               (v) => _set('chat', 'bubble_icon', v)),
@@ -1235,9 +1243,13 @@ class _WidgetEditorState extends State<_WidgetEditor> {
 
     setState(() {
       _working = false;
-      _config = Map<String, dynamic>.from(
-        response.body['config'] as Map? ?? const {},
-      );
+      // Only the switch changes: unsaved edits on screen stay (audit 2026-11-27).
+      final chat = Map<String, dynamic>.from(
+          (response.body['config'] as Map?)?['chat'] as Map? ?? const {});
+      _config = {
+        ..._config,
+        'chat': {..._section('chat'), 'enabled': chat['enabled'] ?? enabled},
+      };
       _saved = enabled
           ? 'The chat is on again on $changed websites.'
           : 'The chat is off on $changed websites. Their pages update within '
@@ -2750,6 +2762,10 @@ const List<_Rendered> _renderedCatalogue = [
       _Text('shut_text', 'When closed', max: 30),
       _Flag('dividers', 'Lines between days', false),
       _Colour('divider_color', 'Line colour'),
+      _Text('special', 'Holiday and special hours',
+          hint: 'Date(s) | name | closed or 10:00-14:00, separated by ; — e.g. 2026-12-25 | Christmas | closed; 2026-12-20..2027-01-05 | Winter | 10:00-14:00',
+          max: 1000),
+      _Text('special_title', 'Special hours title', max: 60),
     ],
   ),
   /*
@@ -2970,6 +2986,14 @@ const List<_Rendered> _renderedCatalogue = [
       _Flag('address', 'Address under the map', false),
       _Flag('directions', 'Directions button', false),
       _Text('directions_text', 'Directions wording', max: 40),
+      _Text('latitude', 'Centre latitude', hint: 'Empty uses the site’s own.', max: 20),
+      _Text('longitude', 'Centre longitude', hint: 'Empty uses the site’s own.', max: 20),
+      _Text('markers', 'More pins',
+          hint: 'lat, lng | label, separated by ; — e.g. 40.71, -74.00 | NYC office',
+          max: 2000),
+      _Colour('marker_color', 'Pin colour'),
+      _Flag('scroll_zoom', 'Zoom with the mouse wheel', true),
+      _Flag('controls', 'Show zoom buttons', true),
     ],
   ),
   _Rendered(
