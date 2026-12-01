@@ -77,6 +77,25 @@ final class ReportView
     }
 
     /**
+     * whereInView for leads: the branches in view, and in a company view also
+     * the company's leads with no branch - the rule the Leads list keeps
+     * (LeadsController::scopeToReader), so a report and the list count the
+     * same leads. A branch view never takes in its company's branchless leads
+     * (desk 2026-11-30: Dispatch read Everdoors W 60 against Leads' 214).
+     */
+    public static function whereLeadInView($query, string $franchiseColumn, string $companyColumn)
+    {
+        $view = self::view();
+        if ($view === null || $view->isOrganization()) {
+            return $query;
+        }
+        $companies = $view->type === ViewScope::COMPANY ? $view->companyIds() : [];
+
+        return $query->where(fn ($w) => $w->whereIn($franchiseColumn, $view->franchiseIds())
+            ->orWhere(fn ($w) => $w->whereNull($franchiseColumn)->whereIn($companyColumn, $companies)));
+    }
+
+    /**
      * Does the view cover this company: the company itself, or a branch of
      * it? Null (the organization's own) only the organization view covers.
      */
