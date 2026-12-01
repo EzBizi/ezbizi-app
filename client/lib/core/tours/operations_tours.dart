@@ -122,7 +122,7 @@ const Map<String, Tour> operationsTours = {
   ),
 
   // ── Fleet Management ─────────────────────────────────────────────────
-  'fleet_management/Vehicles': Tour(
+  'inventory/Fleet/Vehicles': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -161,6 +161,40 @@ const Map<String, Tour> operationsTours = {
         body:
             'Its photos, identity, who has it, ownership, insurance and '
             'service, each on its own card.',
+      ),
+    ],
+  ),
+  'inventory/Fleet/Assignments': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'fleet-assignments-search',
+        title: 'Who has which van',
+        body:
+            'Every hand-over across the fleet. Search a van, plate or driver; '
+            'Current shows who holds the keys now.',
+      ),
+      TourStep(
+        anchor: 'fleet-assignments-list',
+        title: 'Open the van',
+        body: 'Click a row to open that vehicle in Vehicles.',
+      ),
+    ],
+  ),
+  'inventory/Fleet/Service': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'fleet-service-search',
+        title: 'Service across the fleet',
+        body:
+            'Every visit logged. It opens on what is overdue or due in the '
+            'next 30 days.',
+      ),
+      TourStep(
+        anchor: 'fleet-service-list',
+        title: 'Open the van',
+        body: 'Click a row to open that vehicle, where a visit is logged.',
       ),
     ],
   ),

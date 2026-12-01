@@ -251,19 +251,24 @@
             }
         },
         "fleet_management": {
-            "label": "Fleet Management",
-            "parent": null,
+            "label": "Fleet",
+            "parent": "inventory",
             "tabs": [
-                "General",
-                "Vehicles"
+                "Vehicles",
+                "Assignments",
+                "Service"
             ],
             "grants": {
-                "General": [
-                    "fleet_management.general.view",
-                    "fleet_management.view"
-                ],
                 "Vehicles": [
                     "fleet_management.vehicles.view",
+                    "fleet_management.view"
+                ],
+                "Assignments": [
+                    "fleet_management.assignments.view",
+                    "fleet_management.view"
+                ],
+                "Service": [
+                    "fleet_management.service.view",
                     "fleet_management.view"
                 ]
             }
@@ -275,7 +280,7 @@
         },
         "guidelines": {
             "label": "Guidelines",
-            "parent": null,
+            "parent": "training",
             "tabs": [
                 "Guidelines",
                 "Settings"
@@ -1061,18 +1066,25 @@
             "tabs": []
         },
         "training": {
-            "label": "Training",
+            "label": "Knowledge",
             "parent": null,
             "tabs": [
                 "Learn",
-                "Dashboard",
+                "Library",
+                "Progress",
                 "Settings"
             ],
             "grants": {
                 "Learn": [
                     "training.view"
                 ],
-                "Dashboard": [
+                "Library": [
+                    "ai_assistance.library.view",
+                    "ai_assistance.view",
+                    "training.library.view",
+                    "training.view"
+                ],
+                "Progress": [
                     "training.monitor",
                     "training.view"
                 ],
@@ -1231,11 +1243,12 @@
         "financials.settings.view",
         "financials.view",
         "fleet_management.assign",
+        "fleet_management.assignments.view",
         "fleet_management.create",
         "fleet_management.delete",
         "fleet_management.edit",
         "fleet_management.financials",
-        "fleet_management.general.view",
+        "fleet_management.service.view",
         "fleet_management.vehicles.view",
         "fleet_management.view",
         "franchises.create",
@@ -1436,6 +1449,7 @@
         "time_clock.lock_screen_skip",
         "time_clock.view",
         "training.assign",
+        "training.library.view",
         "training.manage",
         "training.monitor",
         "training.view",

@@ -90,7 +90,7 @@ class FleetSummaryTest extends TestCase
         $t = $this->provisionTenant('Alpha');
         $this->inTenant($t['org'], fn () => Vehicle::factory()->create(['company_id' => $t['company']->id]));
 
-        $viewer = $this->userWithRole($t, 'Viewer', ['fleet_management.view', 'fleet_management.general.view']);
+        $viewer = $this->userWithRole($t, 'Viewer', ['fleet_management.view', 'fleet_management.vehicles.view']);
 
         $body = $this->signedInAs($viewer)->getJson('/api/v1/vehicles/summary')->assertOk()->json();
 
