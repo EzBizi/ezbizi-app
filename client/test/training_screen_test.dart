@@ -13,6 +13,84 @@ import 'package:http/testing.dart';
 /// assigned to you above library, and the assigned shelf can never be
 /// filtered away.
 void main() {
+  // ── Knowledge (design 218, Jose 2026-12-01) ──
+
+  http.Response? aiEmpty(http.Request r) =>
+      r.url.path.contains('/ai') ? _json({'data': const []}) : null;
+
+  testWidgets('Knowledge: the AI library is a Library tab with a pill per list held', (
+    tester,
+  ) async {
+    await _pumpScreen(
+      tester,
+      me: {
+        'permissions': const [
+          'training.view',
+          'training.library.view',
+          'ai_assistance.view',
+          'ai_assistance.library.view',
+          'ai_assistance.parts.view',
+        ],
+      },
+      onRequest: aiEmpty,
+    );
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Library'));
+    await tester.pumpAndSettle();
+
+    final pills = find.byKey(const ValueKey('knowledge-library-pills'));
+    expect(pills, findsOneWidget);
+    expect(find.descendant(of: pills, matching: find.text('Articles')), findsOneWidget);
+    expect(find.descendant(of: pills, matching: find.text('Parts')), findsOneWidget);
+    // Not held, not drawn.
+    expect(find.descendant(of: pills, matching: find.text('Manuals')), findsNothing);
+  });
+
+  testWidgets('Knowledge: the AI grant alone does not open the Library tab', (
+    tester,
+  ) async {
+    await _pumpScreen(
+      tester,
+      me: {
+        'permissions': const [
+          'training.view',
+          'ai_assistance.view',
+          'ai_assistance.library.view',
+        ],
+      },
+      onRequest: aiEmpty,
+    );
+
+    expect(find.widgetWithText(ChoiceChip, 'Learn'), findsOneWidget);
+    // The Learn page's own "Library" heading is not a tab.
+    expect(find.widgetWithText(ChoiceChip, 'Library'), findsNothing);
+  });
+
+  testWidgets('Knowledge: Guidelines is drawn inside as a child module', (
+    tester,
+  ) async {
+    await _pumpScreen(
+      tester,
+      me: {
+        'permissions': const ['training.view', 'guidelines.view'],
+        'modules': [
+          {
+            'key': 'guidelines',
+            'label': 'Guidelines',
+            'parent': 'training',
+            'available': true,
+            'reachable': true,
+          },
+        ],
+      },
+      onRequest: (r) => r.url.path.contains('/guidelines')
+          ? _json({'data': const [], 'meta': {'total': 0}})
+          : null,
+    );
+
+    expect(find.widgetWithText(ChoiceChip, 'Guidelines'), findsOneWidget);
+  });
+
   testWidgets(
     'the assigned shelf is drawn above the library and cannot be filtered away',
     (tester) async {
@@ -123,14 +201,14 @@ void main() {
   // that gate is `training_builder_test.dart`'s own to prove) but not
   // `training.monitor`, so the Dashboard chip must never appear at all —
   // see that gate proven directly.
-  testWidgets('a viewer without training.monitor sees Learn and Settings, never Dashboard', (
+  testWidgets('a viewer without training.monitor sees Learn and Settings, never Progress', (
     tester,
   ) async {
     await _pumpScreen(tester, me: {'permissions': const ['training.view', 'training.manage']});
 
     expect(find.text('Learn'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Progress'), findsNothing);
   });
 
   // ── 375px: the convention every other screen's tests already follow ──

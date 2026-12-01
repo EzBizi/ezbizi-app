@@ -90,6 +90,9 @@ class HrTaskListsTest extends TestCase
         $t = $this->provisionTenant('Alpha');
         $hire = $this->userWithRole($t, 'Technician', ['hr.view', 'hr.records.view'], 'hire@alpha.test');
         $this->signedInAs($hire)->postJson('/api/v1/hr/task-templates', ['kind' => 'onboarding', 'name' => 'x', 'assignee_type' => 'person'])->assertForbidden();
+        // The Onboarding › Task lists pill reads on its own tab grant.
+        $lists = $this->userWithRole($t, 'Coordinator', ['hr.task_lists.view'], 'lists@alpha.test');
+        $this->signedInAs($lists)->getJson('/api/v1/hr/task-templates')->assertOk();
 
         $this->signedInAs($t['admin'])->postJson("/api/v1/hr/people/{$hire->id}/tasks", [
             'kind' => 'onboarding', 'name' => 'Ladder', 'assignee_user_id' => $hire->id, 'due_on' => now()->subDay()->toDateString(),

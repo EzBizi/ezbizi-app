@@ -33,7 +33,7 @@ class HrTasksController extends Controller
     /** GET /api/v1/hr/task-templates?kind= */
     public function templates(Request $request): JsonResponse
     {
-        abort_unless($request->user()->hasPermission('hr.records.view'), Response::HTTP_FORBIDDEN);
+        abort_unless($request->user()->hasPermission('hr.records.view') || $request->user()->hasPermission('hr.task_lists.view'), Response::HTTP_FORBIDDEN);
 
         return response()->json(['data' => HrTaskTemplate::query()
             ->when($request->query('kind'), fn ($q, $k) => $q->where('kind', $k))
