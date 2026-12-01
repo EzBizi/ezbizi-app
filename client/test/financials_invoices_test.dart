@@ -221,6 +221,36 @@ void main() {
       });
     });
 
+    testWidgets('paid online: Refund sends the amount, in dollars, to Stripe', (
+      tester,
+    ) async {
+      final api = await _pump(tester);
+      await _openInvoice(tester, 'INV-0143');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('invoice-refund-p1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('invoice-refund-p1')));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Up to \$2,640.00 of this payment'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('invoice-refund-amount')),
+        '25',
+      );
+      await tester.tap(find.byKey(const ValueKey('invoice-refund-confirm')));
+      await tester.pumpAndSettle();
+      expect(api.sent('POST', '/invoices/i4/payments/p1/refund').single, {
+        'amount': 25.0,
+      });
+
+      await _pump(tester, viewerOnly: true);
+      await _openInvoice(tester, 'INV-0143');
+      expect(find.byKey(const ValueKey('invoice-refund-p1')), findsNothing);
+    });
+
     testWidgets('sent: Record payment is the next step, and it posts dollars', (
       tester,
     ) async {
@@ -847,6 +877,7 @@ Map<String, dynamic> _invoice(
     'can_approve': may && canApprove && status == 'draft',
     'can_send': may && (status == 'approved' || status == 'sent'),
     'can_record_payment': may && ['approved', 'sent', 'paid'].contains(status),
+    'can_refund_online': may && ['approved', 'sent', 'paid'].contains(status),
     'can_void': may && ['draft', 'approved', 'sent'].contains(status),
     'can_edit': may && status == 'draft',
   };
@@ -930,6 +961,22 @@ Future<_Api> _pump(
       ),
     ])
       '${i['id']}': i,
+  };
+  // INV-0143 was paid online, so it can be refunded through Stripe.
+  invoices['i4'] = {
+    ...invoices['i4']!,
+    'payments': [
+      {
+        'id': 'p1',
+        'kind': 'charge',
+        'paid_on': '2026-10-22',
+        'amount_cents': 264000,
+        'method': 'card',
+        'reference': null,
+        'provider': 'stripe',
+        'refundable_cents': 264000,
+      },
+    ],
   };
 
   Map<String, dynamic> row(
@@ -1326,6 +1373,9 @@ Future<_Api> _pump(
           'overdue_cents': 161000,
         },
       });
+    }
+    if (path.endsWith('/invoices/i4/payments/p1/refund')) {
+      return json({'data': invoices['i4']});
     }
     final match = RegExp(r'/api/v1/invoices/(i\d)(/[a-z]+)?$').firstMatch(path);
     if (match != null) {

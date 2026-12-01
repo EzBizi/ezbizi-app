@@ -175,6 +175,51 @@ class InvoicePaymentsTest extends TestCase
         $this->assertSame(2500, $this->inTenant($t['org'], fn () => $invoice->fresh('payments')->dueCents()));
     }
 
+    public function test_a_refund_from_the_invoice_goes_to_stripe_and_is_recorded_once(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $invoice = $this->sentInvoice($t);
+        $this->deliver($this->paidSession($invoice))->assertOk();
+        $charge = $this->payments($t)->sole();
+        $as = $this->signedInAs($t['admin']);
+        $url = "/api/v1/invoices/{$invoice->id}/payments/{$charge->id}/refund";
+
+        $as->getJson("/api/v1/invoices/{$invoice->id}")->assertJsonPath('data.payments.0.refundable_cents', 12500)
+            ->assertJsonPath('data.can_refund_online', true);
+        $data = $as->postJson($url, ['amount' => 25])->assertOk()->json('data');
+        $this->assertSame(2500, $this->stripe->refunded['pi_alpha_1']);
+        $this->assertSame('sent', $data['status']);
+        $this->assertSame(10000, $data['payments'][0]['refundable_cents']);
+
+        // Stripe's own charge.refunded for the same refund finds it recorded.
+        $this->deliver(['type' => 'charge.refunded', 'account' => 'acct_alpha', 'data' => ['object' => [
+            'id' => 'ch_pi_alpha_1', 'payment_intent' => 'pi_alpha_1', 'amount_refunded' => 2500,
+        ]]])->assertOk();
+        $refund = $this->payments($t)->where('kind', 'refund')->sole();
+        $this->assertSame([2500, $t['admin']->id, 'pi_alpha_1'], [$refund->amount_cents, $refund->recorded_by_user_id, $refund->reference]);
+
+        // No more than is left; nothing sent to Stripe when refused.
+        $as->postJson($url, ['amount' => 100.01])->assertStatus(422)->assertJsonPath('errors.amount.0', 'At most $100.00 of this payment is left to refund.');
+        $this->assertSame(2500, $this->stripe->refunded['pi_alpha_1']);
+    }
+
+    public function test_only_an_online_payment_is_refunded_through_stripe_and_only_with_the_edit_tick(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $invoice = $this->sentInvoice($t);
+        $cash = $this->inTenant($t['org'], fn () => InvoicePayment::query()->create([
+            'invoice_id' => $invoice->id, 'kind' => 'charge', 'paid_on' => today(), 'amount_cents' => 5000, 'method' => 'cash',
+        ]));
+        $this->signedInAs($t['admin'])->postJson("/api/v1/invoices/{$invoice->id}/payments/{$cash->id}/refund", ['amount' => 10])
+            ->assertStatus(422)->assertJsonValidationErrors('payment');
+
+        $this->deliver($this->paidSession($invoice))->assertOk();
+        $online = $this->payments($t)->firstWhere('provider', 'stripe');
+        $this->signedInAs($this->userWithRole($t, 'technician'))
+            ->postJson("/api/v1/invoices/{$invoice->id}/payments/{$online->id}/refund", ['amount' => 10])->assertForbidden();
+        $this->assertSame([], $this->stripe->refunded);
+    }
+
     public function test_connecting_creates_one_standard_account_per_company_and_needs_the_approve_tick(): void
     {
         $t = $this->provisionTenant('Alpha');
