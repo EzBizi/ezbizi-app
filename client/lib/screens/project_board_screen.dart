@@ -1715,11 +1715,38 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     },
   );
 
+  /// The Board chip's own key; never a server tab.
+  static const _boardKey = 'board';
+
+  /// The stage last open, so the Board chip returns to it.
+  String? _lastStage;
+
   Widget _board(BuildContext context) {
     final theme = Theme.of(context);
     final rows = _rows;
     final shown = _shown;
     final selected = shown.indexWhere((t) => t.$1 == _tab);
+    final stageKeys = {for (final t in _tabs) t.$1};
+    final stages = [
+      for (final t in shown)
+        if (stageKeys.contains(t.$1)) t,
+    ];
+    final onStage = stageKeys.contains(_tab);
+    if (onStage) _lastStage = _tab;
+    // The top strip: every tab that is not a stage, with one Board where
+    // the stages were (before Settings).
+    final top = <(String, String, IconData)>[
+      for (final t in shown)
+        if (!stageKeys.contains(t.$1)) t,
+    ];
+    if (stages.isNotEmpty) {
+      final at = top.indexWhere((t) => t.$1 == 'settings');
+      top.insert(at < 0 ? top.length : at, (
+        _boardKey,
+        'Board',
+        Icons.view_kanban_outlined,
+      ));
+    }
     final columns = [
       for (final c in _columns)
         if (c['visible'] != false && (_money || !_moneyKeys.contains(c['key'])))
@@ -1743,22 +1770,56 @@ class _ProjectBoardScreenState extends State<ProjectBoardScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // One Board (design 218, Jose 2026-12-01): the six stages are pills
+        // under it; Dashboard, Inbox, Repair teams and Settings stay tabs.
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: TabBarLike(
             key: const Key('project-board-tabs'),
             windowPaths: [
-              for (final (key, _, _) in shown)
-                AppWindow.pathFor('project_board', tab: key),
+              for (final (key, _, _) in top)
+                AppWindow.pathFor(
+                  'project_board',
+                  tab: key == _boardKey ? (stages.firstOrNull?.$1 ?? key) : key,
+                ),
             ],
-            labels: [
-              for (final (key, name, icon) in shown)
-                (_counts[key] is int ? '$name · ${_counts[key]}' : name, icon),
-            ],
-            selected: selected,
-            onSelected: _switch,
+            labels: [for (final (_, name, icon) in top) (name, icon)],
+            selected: top.indexWhere(
+              (t) => t.$1 == (onStage ? _boardKey : _tab),
+            ),
+            onSelected: (i) => _switch(
+              shown.indexWhere(
+                (t) =>
+                    t.$1 ==
+                    (top[i].$1 == _boardKey
+                        ? (_lastStage ?? stages.first.$1)
+                        : top[i].$1),
+              ),
+            ),
           ),
         ),
+        if (onStage)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: TabBarLike(
+              key: const Key('project-board-stages'),
+              level: TabLevel.secondary,
+              windowPaths: [
+                for (final (key, _, _) in stages)
+                  AppWindow.pathFor('project_board', tab: key),
+              ],
+              labels: [
+                for (final (key, name, icon) in stages)
+                  (
+                    _counts[key] is int ? '$name · ${_counts[key]}' : name,
+                    icon,
+                  ),
+              ],
+              selected: stages.indexWhere((t) => t.$1 == _tab),
+              onSelected: (i) =>
+                  _switch(shown.indexWhere((t) => t.$1 == stages[i].$1)),
+            ),
+          ),
         Expanded(
           child: AsyncBody(
             loading: _loading && !_loaded,

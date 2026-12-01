@@ -152,11 +152,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The stages are pills under one Board since design 218: open it.
+    final board = find.descendant(
+      of: find.byKey(const Key('project-board-tabs')),
+      matching: find.text('Board'),
+    );
+    if (board.evaluate().isNotEmpty) {
+      await tester.tap(board);
+      await tester.pumpAndSettle();
+    }
     return session;
   }
 
   Finder tab(String label) => find.descendant(
-    of: find.byKey(const Key('project-board-tabs')),
+    of: find.byKey(const Key('project-board-stages')),
     matching: find.textContaining(RegExp('^$label( ·|\$)')),
   );
 
@@ -196,6 +205,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-board-more')), findsNothing);
     expect(tester.getRect(sidewaysBar().first).bottom, before);
+  });
+
+  testWidgets('the six stages are pills under one Board (design 218)', (
+    tester,
+  ) async {
+    await app(tester);
+    final top = find.byKey(const Key('project-board-tabs'));
+    final stages = find.byKey(const Key('project-board-stages'));
+    // The top strip names the Board, not the stages.
+    expect(
+      find.descendant(of: top, matching: find.text('Board')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: top,
+        matching: find.textContaining(RegExp('^Ready to Schedule')),
+      ),
+      findsNothing,
+    );
+    // Under it, a pill per stage.
+    for (final stage in const [
+      'Unscheduled',
+      'Ready to Schedule',
+      'Scheduled',
+      'In Progress',
+      'Done Waiting Payment',
+      'Complete',
+    ]) {
+      expect(
+        find.descendant(
+          of: stages,
+          matching: find.textContaining(RegExp('^$stage( ·|\$)')),
+        ),
+        findsOneWidget,
+        reason: stage,
+      );
+    }
   });
 
   testWidgets('the Action column is on screen without scrolling', (

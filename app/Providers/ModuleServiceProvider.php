@@ -1623,12 +1623,13 @@ class ModuleServiceProvider extends ServiceProvider
                     new TabDefinition('inbox', 'Inbox', action: 'view'),
                     // Each team's open jobs, listed and on a field map (Jose + Shoval, 2026-11-23).
                     new TabDefinition('teams', 'Repair teams', action: 'view'),
-                    new TabDefinition('unscheduled', 'Unscheduled', action: 'view'),
-                    new TabDefinition('ready_to_schedule', 'Ready to Schedule', action: 'view'),
-                    new TabDefinition('scheduled', 'Scheduled', action: 'view'),
-                    new TabDefinition('in_progress', 'In Progress', action: 'view'),
-                    new TabDefinition('done_waiting_payment', 'Done Waiting Payment', action: 'view'),
-                    new TabDefinition('complete', 'Complete', action: 'view'),
+                    // One Board, the six stages as pills (design 218, Jose 2026-12-01).
+                    new TabDefinition('unscheduled', 'Unscheduled', action: 'view', within: 'Board'),
+                    new TabDefinition('ready_to_schedule', 'Ready to Schedule', action: 'view', within: 'Board'),
+                    new TabDefinition('scheduled', 'Scheduled', action: 'view', within: 'Board'),
+                    new TabDefinition('in_progress', 'In Progress', action: 'view', within: 'Board'),
+                    new TabDefinition('done_waiting_payment', 'Done Waiting Payment', action: 'view', within: 'Board'),
+                    new TabDefinition('complete', 'Complete', action: 'view', within: 'Board'),
                     // Its own grant since the roles audit (2026-11-24): it was
                     // drawn on Organization settings › Edit, which the editor
                     // never said. Roles holding both were granted it.
