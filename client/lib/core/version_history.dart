@@ -13,6 +13,10 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0684', date: '1 Dec 2026', items: [
+      'Reports › Technician checks: a call or text up to 3 hours after the start now counts as giving the customer an ETA (a new rule setting)',
+      'Reports › Report Builder: long module names wrap inside the field list instead of running off its edge',
+    ]),
     VersionRelease(version: '0.0.0683', date: '1 Dec 2026', items: [
       'Leads: a branch view shows only that branch leads; leads with no branch show in the company view',
       'Reports › Dispatch and Thumbtack: counts follow the same rule, so they match the Leads dashboard',
