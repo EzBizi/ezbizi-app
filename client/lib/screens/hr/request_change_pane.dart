@@ -185,6 +185,7 @@ class _RequestChangePaneState extends State<RequestChangePane> {
               ChoiceChip(
                 key: ValueKey('hr-change-kind-$k'),
                 avatar: Icon(icon, size: 18),
+                showCheckmark: false,
                 label: Text(label),
                 selected: _kind == k,
                 onSelected: (_) => setState(() {
