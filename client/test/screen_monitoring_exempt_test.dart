@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
+import 'package:ezbizi_client/core/machine_services.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/main.dart';
@@ -99,7 +100,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: EzBiziTheme.light(),
-          home: HomeShell(api: api, session: session, address: null),
+          home: MachineScope(
+            api: api,
+            session: session,
+            child: HomeShell(api: api, session: session, address: null),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -110,7 +115,7 @@ void main() {
       await tester.pump(const Duration(seconds: 61));
       await tester.pump();
 
-      // Unmount so HomeShell.dispose() cancels every pending timer, then clear
+      // Unmount so MachineScope.dispose() cancels every pending timer, then clear
       // the platform override — both before the framework verifies invariants.
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
