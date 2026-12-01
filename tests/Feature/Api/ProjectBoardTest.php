@@ -923,9 +923,7 @@ class ProjectBoardTest extends TestCase
         $twilio = new \App\Support\Phone\FakeTwilioGateway;
         $this->app->instance(\App\Support\Phone\TwilioGateway::class, $twilio);
         $alpha = $this->provisionTenant('Alpha');
-        $sends = fn () => collect($twilio->calls)->where('method', 'sendMessage')->map(fn ($c) => [$c['args'][2], explode("
-
-", $c['args'][3])[0]])->values()->all();
+        $sends = fn () => collect($twilio->calls)->where('method', 'sendMessage')->map(fn ($c) => [$c['args'][2], explode("\n\n", $c['args'][3])[0]])->values()->all();
         $id = $this->inTenant($alpha['org'], function () use ($alpha) {
             $c = \App\Models\PhoneConnection::factory()->create(['scope_type' => \App\Models\PhoneConnection::SCOPE_ORGANIZATION,
                 'scope_id' => $alpha['org']->id, 'status' => \App\Models\PhoneConnection::STATUS_CONNECTED]);
