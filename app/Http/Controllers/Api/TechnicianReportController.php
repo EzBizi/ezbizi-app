@@ -25,8 +25,9 @@ use Illuminate\Support\Facades\DB;
  * not a model (Grok, 11-20: the checks are rules; photo judging is not worth
  * it). Over the jobs done that were scheduled in the dates, per technician
  * (a job with two is on both rows):
- *  - eta: no call out to the client in the hours before the start (Workiz's
- *    calls; EzBizi's texts) — derived, a call from a personal phone is not seen,
+ *  - eta: no call out to the client from N hours before the start to M hours
+ *    after it, the arrival window (Jose 12-01: techs call in the window, not
+ *    before it) (Workiz's and RingCentral's calls; EzBizi's texts) — derived, a call from a personal phone is not seen,
  *    and a branch with no Workiz calls read in the dates is not checked;
  *  - close: closed more than N hours after the start (Workiz rewrites the
  *    scheduled end to the close, so the start is the measure);
@@ -62,7 +63,7 @@ class TechnicianReportController extends Controller
         $org = app(TenantContext::class)->idOrFail();
         $rule = fn (string $key, float $default) => (float) (collect($lists->rows(self::RULES))
             ->filter(fn (array $r) => ($r['value']['rule'] ?? $r['key']) === $key)->last()['value']['value'] ?? $default);
-        [$etaHours, $closeHours, $minPhotos] = [$rule('eta_hours', 3), $rule('close_hours', 12), (int) $rule('min_photos', 3)];
+        [$etaHours, $etaAfter, $closeHours, $minPhotos] = [$rule('eta_hours', 3), $rule('eta_after_hours', 3), $rule('close_hours', 12), (int) $rule('min_photos', 3)];
         $types = fn (string $list) => collect($lists->rows($list))->map(fn (array $r) => mb_strtolower(trim((string) ($r['value']['type'] ?? $r['key']))))->filter()->values()->all();
         $inspectionTypes = $types(self::INSPECTION_TYPES);
 
@@ -79,7 +80,7 @@ class TechnicianReportController extends Controller
         foreach ($jobs as $j) {
             $start = $j->start === null ? null : CarbonImmutable::parse($j->start, $j->zone)->utc();
             $from = $start?->subMinutes((int) round($etaHours * 60))->toDateTimeString();
-            $until = $start?->addMinutes(30)->toDateTimeString();
+            $until = $start?->addMinutes((int) round($etaAfter * 60))->toDateTimeString();
             $j->unchecked = array_keys(array_filter(['eta' => ! isset($calling[$j->franchise_id]), 'inspection' => $inspectionTypes === [], 'photos' => $j->photos === null]));
             $j->misses = array_keys(array_filter([
                 'eta' => isset($calling[$j->franchise_id]) && $start !== null && $j->phone !== null
@@ -126,7 +127,7 @@ class TechnicianReportController extends Controller
 
         return response()->json(['data' => [
             'rows' => $rows,
-            'rules' => ['eta_hours' => $etaHours, 'close_hours' => $closeHours, 'min_photos' => $minPhotos, 'inspection_types' => $inspectionTypes],
+            'rules' => ['eta_hours' => $etaHours, 'eta_after_hours' => $etaAfter, 'close_hours' => $closeHours, 'min_photos' => $minPhotos, 'inspection_types' => $inspectionTypes],
             'jobs' => $jobs->count(),
         ]]);
     }

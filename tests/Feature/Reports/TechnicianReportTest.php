@@ -64,6 +64,38 @@ class TechnicianReportTest extends TestCase
         $this->assertSame([2, 1], [$ron['jobs'], $ron['eta_missed']]);
     }
 
+    /** Jose 12-01: an ETA call in the arrival window counts, up to eta_after_hours (a Technician check rule) after the start. */
+    public function test_an_eta_call_in_the_arrival_window_counts(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $this->inTenant($t['org'], function () use ($t, $f) {
+            $client = Customer::factory()->create(['owning_franchise_id' => $f->id, 'phone' => null]);
+            $ron = SchedulingTechnician::create(['franchise_id' => $f->id, 'name' => 'Ron']);
+            // Both start at 2 PM; Ron called job 1's client at 4 PM (2 h in) and job 2's at 6 PM (4 h in).
+            foreach (['1' => ['2125550101', '16:00:00'], '2' => ['2125550102', '18:00:00']] as $number => [$phone, $called]) {
+                $j = Job::factory()->create(['franchise_id' => $f->id, 'customer_id' => $client->id, 'number' => $number, 'status' => 'Done',
+                    'job_type' => 'Chimney Sweep', 'scheduled_for' => null, 'amount_minor' => 9000]);
+                DB::table('job_technicians')->insert(['job_id' => $j->id, 'technician_id' => $ron->id, 'source' => 'workiz', 'created_at' => now(), 'updated_at' => now()]);
+                WorkizJob::query()->create(['franchise_id' => $f->id, 'job_id' => $j->id, 'remote_id' => 'W'.$number, 'serial_id' => '90'.$number,
+                    'status' => 'Done', 'booked_at' => '2026-11-01 09:00:00', 'scheduled_for' => '2026-11-10 14:00:00', 'closed_at' => '2026-11-10 19:00:00',
+                    'payload' => ['Phone' => $phone, 'JobTotalPrice' => 90, 'Attachments' => array_fill(0, 4, ['Name' => 'Mobile upload'])], 'synced_at' => now()]);
+                DB::table('workiz_calls')->insert(['id' => (string) Str::uuid(), 'organization_id' => $t['org']->id, 'franchise_id' => $f->id,
+                    'remote_id' => 'CAL-'.$number, 'direction' => 'outgoing', 'from_number' => '+13055550199', 'to_number' => $phone,
+                    'called_at' => '2026-11-10 '.$called, 'synced_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+            }
+        });
+        $as = $this->signedInAs($t['admin']);
+        $ron = fn () => collect($as->getJson('/api/v1/reports/tech-checks?from=2026-11-10&to=2026-11-10')->assertOk()->json('data'))->pipe(
+            fn ($d) => [collect($d['rows'])->firstWhere('tech', 'Ron')['eta_missed'], $d['rules']['eta_after_hours']]);
+
+        // The default 3 h: the 2 h call counts (the old start + 30 min did not), the 4 h one does not.
+        $this->assertSame([1, 3], $ron());
+
+        $as->patchJson('/api/v1/settings/lists/'.TechnicianReportController::RULES.'/items/eta_after_hours', ['value' => ['rule' => 'eta_after_hours', 'value' => 5]])->assertSuccessful();
+        $this->assertSame([0, 5], $ron());
+    }
+
     public function test_each_technician_checks_and_report(): void
     {
         $t = $this->provisionTenant('Alpha');
