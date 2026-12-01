@@ -416,10 +416,12 @@ class _EzBiziAppState extends State<EzBiziApp> {
       if (_session.me!.timeClock.lock && ClockWindow.canLock) {
         // One lock screen: a second window points at the first.
         // Inside the same MachineScope as the shell, so the swap to the lock
-        // at the 5 pm auto clock-out keeps the agent beating (desk 12-01).
+        // at the 5 pm auto clock-out keeps the agent beating (desk 12-01) while
+        // `locked` pauses everything that looks at the screen.
         return MachineScope(
           api: _api,
           session: _session,
+          locked: true,
           child: AppWindow.secondary
               ? _ClockInElsewhere(session: _session)
               : LockScreen(api: _api, session: _session),

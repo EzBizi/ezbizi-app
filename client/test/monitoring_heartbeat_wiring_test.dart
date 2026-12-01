@@ -161,6 +161,80 @@ void main() {
     expect(beats, after, reason: 'Still beating after sign-out.');
   });
 
+  // Desk 12-01: across the lock the machine stays online, but nothing looks at
+  // or drives the screen of somebody who is off the clock.
+  testWidgets('while clock-locked: beats, but no capture, live view, control or files', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var beats = 0;
+    final agent = <String>[];
+    const agentPaths = [
+      '/monitoring/live-wanted',
+      '/monitoring/input-pending',
+      '/monitoring/file-requests',
+      '/monitoring/screenshots',
+    ];
+    final api = ApiClient(
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/me')) return _json({'data': _me});
+        if (path.endsWith('/monitoring/heartbeat')) {
+          beats++;
+          return http.Response('', 204);
+        }
+        if (agentPaths.any(path.endsWith)) agent.add(path);
+        if (path.endsWith('/live-wanted')) return _json({'wanted': false});
+        if (path.endsWith('/input-pending')) {
+          return _json({
+            'events': <dynamic>[],
+            'control_wanted': false,
+            'indicator': false,
+          });
+        }
+        if (path.contains('/monitoring/')) return http.Response('', 204);
+        return _json({'message': 'Nothing stubbed for this screen.'}, 500);
+      }),
+    );
+    final session = Session(api);
+    await tester.runAsync(() => session.adopt('tok'));
+
+    // The screen services run on the Windows agent only.
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+
+    Widget app({required bool locked}) => MaterialApp(
+      home: MachineScope(
+        api: api,
+        session: session,
+        locked: locked,
+        child: const SizedBox(),
+      ),
+    );
+
+    await tester.pumpWidget(app(locked: false));
+    await tester.pump(const Duration(seconds: 5));
+    expect(agent, isNotEmpty, reason: 'Control: unlocked, the agent polls.');
+
+    await tester.pumpWidget(app(locked: true));
+    await tester.pump(const Duration(seconds: 1));
+    agent.clear();
+    beats = 0;
+    await tester.pump(const Duration(minutes: 6));
+    expect(beats, greaterThan(0), reason: 'Locked, the machine is still online.');
+    expect(agent, isEmpty, reason: 'Locked, nothing captures or polls.');
+
+    await tester.pumpWidget(app(locked: false));
+    await tester.pump(const Duration(seconds: 5));
+    expect(agent, isNotEmpty, reason: 'Unlocked, the agent resumes.');
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   /// And the beat is what gives the availability icon a minute hand.
   ///
   /// ── The report ───────────────────────────────────────────────────

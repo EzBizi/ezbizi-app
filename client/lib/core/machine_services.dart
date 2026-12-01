@@ -32,14 +32,43 @@ class MachineServices {
       // minute, without a reload (Jose, 2026-11-12).
       unawaited(PhoneCallService.current.syncAccounts());
     };
-    if (!exempt) {
-      // The capture service tells the heartbeat how each attempt went.
-      _screenshots = ScreenshotService(_api, onOutcome: heartbeat.reportCapture);
-      _liveView = LiveViewService(_api);
-      _remoteControl = RemoteControlService(_api);
-      _fileAccess = FileAccessService(_api);
-      installFileReceivedNotice();
-    }
+    _exempt = exempt;
+    _startScreenServices();
+  }
+
+  late final bool _exempt;
+  bool _locked = false;
+
+  /// The services that look at or act on the screen. Never for an exempt
+  /// device; never while the clock lock is up (desk 12-01: nobody is
+  /// captured off the clock — Jose has not decided that).
+  void _startScreenServices() {
+    if (_exempt || _locked || _screenshots != null) return;
+    // The capture service tells the heartbeat how each attempt went.
+    _screenshots = ScreenshotService(_api, onOutcome: heartbeat.reportCapture);
+    _liveView = LiveViewService(_api);
+    _remoteControl = RemoteControlService(_api);
+    _fileAccess = FileAccessService(_api);
+    installFileReceivedNotice();
+  }
+
+  void _stopScreenServices() {
+    _screenshots?.dispose();
+    _liveView?.dispose();
+    _remoteControl?.dispose();
+    _fileAccess?.dispose();
+    _screenshots = null;
+    _liveView = null;
+    _remoteControl = null;
+    _fileAccess = null;
+  }
+
+  /// The clock lock went up or came down. The heartbeat keeps beating either
+  /// way, so the device stays online.
+  void setLocked(bool locked) {
+    if (locked == _locked) return;
+    _locked = locked;
+    locked ? _stopScreenServices() : _startScreenServices();
   }
 
   static MachineServices? current;
@@ -79,10 +108,7 @@ class MachineServices {
     s.heartbeat.dispose();
     stopLighting();
     s._fieldTracker?.dispose();
-    s._screenshots?.dispose();
-    s._liveView?.dispose();
-    s._remoteControl?.dispose();
-    s._fileAccess?.dispose();
+    s._stopScreenServices();
   }
 }
 
@@ -94,11 +120,15 @@ class MachineScope extends StatefulWidget {
     required this.api,
     required this.session,
     required this.child,
+    this.locked = false,
   });
 
   final ApiClient api;
   final Session session;
   final Widget child;
+
+  /// The time clock's lock is up: the agent beats but stops looking.
+  final bool locked;
 
   @override
   State<MachineScope> createState() => _MachineScopeState();
@@ -109,14 +139,20 @@ class _MachineScopeState extends State<MachineScope> {
   void initState() {
     super.initState();
     // A second window shows screens only: the agent runs once, in the first.
-    if (!AppWindow.secondary) MachineServices.ensure(widget.api, widget.session);
+    _sync();
+  }
+
+  void _sync() {
+    if (AppWindow.secondary) return;
+    MachineServices.ensure(widget.api, widget.session).setLocked(widget.locked);
   }
 
   @override
   void didUpdateWidget(MachineScope old) {
     super.didUpdateWidget(old);
-    // Another person signing in on the same element gets their own agent.
-    if (!AppWindow.secondary) MachineServices.ensure(widget.api, widget.session);
+    // Another person signing in on the same element gets their own agent;
+    // the lock coming down resumes what it paused.
+    _sync();
   }
 
   @override
