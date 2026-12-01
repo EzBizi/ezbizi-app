@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0689', date: '1 Dec 2026', items: [
+      'AI Assistance › Ask EzBizi (Merav, Eve and administrators): ask how EzBizi works, attach pictures, and get answers that point to the screen they are about. Make this a suggestion turns a conversation into a suggestion, and its progress stays beside the chat',
       'Work Hours › Time off: days taken before a PTO year reset now show as used before the reset, and each reset shows how many days it counted',
     ]),
     VersionRelease(version: '0.0.0688', date: '1 Dec 2026', items: [
