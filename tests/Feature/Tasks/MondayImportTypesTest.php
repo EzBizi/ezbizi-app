@@ -354,4 +354,15 @@ class MondayImportTypesTest extends TestCase
         @unlink($map);
         $this->assertSame('Not started', $status(), 'blank on Monday, blank here');
     }
+
+    /** Desk 12-01: Jose was added to 11 boards and discovery only reported them; now it imports them. */
+    public function test_discovery_imports_a_new_board_on_its_own(): void
+    {
+        $this->connect();
+        $this->monday['boards'] = ['100' => $this->board('2026-11-12T10:00:00Z')];
+        $this->artisan('ezbizi:monday-unmirrored');
+        $this->assertTrue($this->inTenant($this->tenant['org'], fn () => TaskBoard::query()->where('external_ref', 'monday:100')->exists()));
+        $this->assertTrue($this->inTenant($this->tenant['org'], fn () => Task::query()->where('external_ref', 'monday:11')->exists()));
+        $this->artisan('ezbizi:monday-unmirrored')->expectsOutput('Every active Monday board is mirrored.')->assertSuccessful();
+    }
 }
