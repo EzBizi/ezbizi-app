@@ -144,8 +144,10 @@ class LeaderboardTest extends TestCase
 
         // Thursday and Friday have not come: read up to today, never a live day ahead.
         $this->signedInAs($this->users['Di'])->getJson('/api/v1/leaderboard/mine?from=2026-10-18&to=2026-10-23')->assertOk();
+        // Scoring asks it too, for its days not read: the real class reads the dates once.
         app(PerformancePeople::class)->shouldHaveReceived('report')
-            ->withArgs(fn ($from, $to) => $to->toDateString() === '2026-10-22')->once();
+            ->withArgs(fn ($from, $to) => $to->toDateString() === '2026-10-22');
+        app(PerformancePeople::class)->shouldNotHaveReceived('report', [\Mockery::any(), \Mockery::on(fn ($to) => $to->toDateString() === '2026-10-23')]);
 
         // Two empty weeks running: nothing compares, and the change is still an object ([] crashed 0669's cast to Map).
         $this->travelTo(CarbonImmutable::parse('2026-10-29 12:00', 'America/New_York'));

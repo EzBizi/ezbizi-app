@@ -420,8 +420,9 @@ class _JobsReportState extends State<JobsReport> {
           const SizedBox(height: 12),
           Text(
             data['calls_read'] == false
-                ? 'The phone system could not be read, so Number dialed '
-                      'shows only the calls Workiz tied to a job.'
+                ? 'The phone system could not be read for every day (it was '
+                      'limiting requests), so Number dialed misses some calls. '
+                      'Open the report again in a minute.'
                 : 'Number dialed is the line the client called: the call '
                       'Workiz tied to the job, else the client\'s last call '
                       'in the week before it was booked. Called at is when '

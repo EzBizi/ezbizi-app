@@ -124,12 +124,12 @@ class ExperimentalCallReportApiTest extends TestCase
         $this->inTenant($tenant['org'], fn () => $doors->forceFill(['company_id' => $other->id])->save());
         $this->workizBranchAt($tenant, $doors, 'doors');
 
-        // One scored call of the first company's account.
+        // One scored call of the first company's account: call 1 of its log (connected()).
         config(['services.grok_cli.since' => '2026-09-01']);
         $this->inTenant($tenant['org'], function () use ($tenant) {
-            CallReportTranscript::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => 'c-1', 'transcript' => 'x',
+            CallReportTranscript::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => '1', 'transcript' => 'x',
                 'source' => 'whisper', 'answered_by' => 'Trey Brannan', 'call_started_at' => '2026-09-14 15:00:00']);
-            CallReportScore::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => 'c-1', 'score' => 8, 'checks' => []]);
+            CallReportScore::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => '1', 'score' => 8, 'checks' => []]);
         });
 
         $as = fn (string $view) => $this->signedInAs($tenant['admin'])->withHeader('X-EzBizi-View', $view)
