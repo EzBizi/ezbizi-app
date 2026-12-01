@@ -39,6 +39,8 @@ void main() {
     expect(find.byType(LoadingSkeleton), findsNothing);
     expect(find.textContaining('took too long'), findsOneWidget);
     expect(find.byKey(const ValueKey('pl-try-again')), findsOneWidget);
+    // The read is still held: let ApiClient's timeout end it.
+    await tester.pump(ApiClient.requestTimeout);
   });
 
   testWidgets('opens on the first base that has weeks, not the first base', (
