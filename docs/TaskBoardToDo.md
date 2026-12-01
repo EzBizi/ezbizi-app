@@ -116,6 +116,7 @@ Last updated: 2026-11-19 10:05 ET (desk)
 | 90 | **Automation: complaint recognized → Complaint tag on the job in EzBizi and Workiz** (Jose 12-01: "when ezbizi recognizes a complaint to add the Complaint tag on ezbiiz and workiz for said job") | Automations (+CX, Workiz) | ROUTED | 12-01 |
 | 91 | **Task created in a first group again**: "Carliner Henley" on IL - Illinois / Company Info, by a person in EzBizi 12-01 17:58Z. Move it; make the add path unable to target the first group | Task Board | DONE | 55bff262e 0688 (Company Info only; position-based 376b3f3cc rejected: first group is the working group on 34 boards) |
 | 92 | **IL tech sees boards but no items** (Adnan Alvi suggestion 01a232d4, 12-01: "doesnt seem to see any items on the boards he has access to as if they were empty"). Find the tech, measure, fix, test | Task Board | ROUTED | 12-01 |
+| 93 | **Monitoring Files: send a file to a computer** (Jose 12-01: "we should be able to send over files so have the monitor session implement that"). Own grant monitoring.files.send, authenticator lock, no overwrite, no executables, profile folders only, audited, visible notice on the receiving PC | Monitoring | ROUTED | 12-01 |
 
 ## Other asks from Jose (not Task Board, kept here so nothing is lost)
 
