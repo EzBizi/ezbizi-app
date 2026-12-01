@@ -20,9 +20,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api_client.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
+import '../core/timestamps.dart';
 import '../widgets/ai_mark.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/tab_bar_like.dart';
+import 'ai_assistance/ask_tab.dart';
 import 'ai_assistance/staff_bot_tab.dart';
 import 'ai_assistance/tech_tabs.dart';
 import 'ai_assistance/whatsapp_groups_tab.dart';
@@ -59,6 +61,18 @@ class _AiAssistanceScreenState extends State<AiAssistanceScreen> {
           api: widget.api,
           session: widget.session,
           canEdit: _may('ai_assistance.manage'),
+        ),
+      ),
+    // Ask EzBizi (design 220 A, Jose 2026-12-01): questions about EzBizi
+    // that can become a suggestion. Its own grant (Grok's backend).
+    if (_may('ai_assistance.ask.view'))
+      (
+        'ask',
+        'Ask EzBizi',
+        Icons.question_answer_outlined,
+        () => AskTab(
+          api: widget.api,
+          formats: widget.session.me?.display ?? DisplayFormats.fallback,
         ),
       ),
     if (_may('ai_assistance.library.view'))
