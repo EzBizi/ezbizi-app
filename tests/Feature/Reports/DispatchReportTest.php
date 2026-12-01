@@ -59,6 +59,27 @@ class DispatchReportTest extends TestCase
             'avg_minutes_to_answer' => 20, 'median_minutes_to_answer' => 20], $data['totals']);
     }
 
+    /** Desk 2026-11-30: Everdoors W read 60 here against 214 on the Leads dashboard; 120 of its leads had no branch. */
+    public function test_a_company_view_counts_its_leads_with_no_branch_and_a_branch_view_only_its_own(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $f = $t['franchise'];
+        $this->inTenant($t['org'], function () use ($t, $f) {
+            $other = \App\Models\Company::create(['organization_id' => $t['org']->id, 'name' => 'Everdoors']);
+            foreach ([[$f->company_id, $f->id], [$f->company_id, null], [$other->id, null]] as $i => [$company, $branch]) {
+                Lead::query()->create(['organization_id' => $t['org']->id, 'company_id' => $company, 'franchise_id' => $branch,
+                    'source' => Lead::SOURCE_LOCAL_SERVICES, 'remote_id' => 'V'.$i, 'lead_type' => 'MESSAGE', 'status' => Lead::STATUS_NEW,
+                    'received_at' => '2026-11-10 14:00:00']);
+            }
+        });
+        $count = fn (string $view) => $this->signedInAs($t['admin'])->withHeader('X-EzBizi-View', $view)
+            ->getJson('/api/v1/reports/dispatch?from=2026-11-10&to=2026-11-10')->assertOk()->json('data.totals.leads');
+
+        $this->assertSame(2, $count('company:'.$f->company_id));
+        $this->assertSame(1, $count('franchise:'.$f->id));
+        $this->assertSame(3, $count('organization'));
+    }
+
     public function test_it_needs_its_tab(): void
     {
         $t = $this->provisionTenant('Alpha');

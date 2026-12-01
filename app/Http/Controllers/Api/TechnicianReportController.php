@@ -2,12 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Franchise;
+use App\Support\Reports\Experimental\RingCentralCallLog;
 use App\Support\Reports\ReportJobs;
 use App\Support\Reports\ReportView;
 use App\Support\Settings\Lists\BusinessLists;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Workiz\WorkizClock;
-use App\Models\Franchise;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,8 +25,9 @@ use Illuminate\Support\Facades\DB;
  * not a model (Grok, 11-20: the checks are rules; photo judging is not worth
  * it). Over the jobs done that were scheduled in the dates, per technician
  * (a job with two is on both rows):
- *  - eta: no call out to the client in the hours before the start (Workiz's
- *    calls; EzBizi's texts) — derived, a call from a personal phone is not seen,
+ *  - eta: no call out to the client from N hours before the start to M hours
+ *    after it, the arrival window (Jose 12-01: techs call in the window, not
+ *    before it) (Workiz's and RingCentral's calls; EzBizi's texts) — derived, a call from a personal phone is not seen,
  *    and a branch with no Workiz calls read in the dates is not checked;
  *  - close: closed more than N hours after the start (Workiz rewrites the
  *    scheduled end to the close, so the start is the measure);
@@ -61,20 +63,24 @@ class TechnicianReportController extends Controller
         $org = app(TenantContext::class)->idOrFail();
         $rule = fn (string $key, float $default) => (float) (collect($lists->rows(self::RULES))
             ->filter(fn (array $r) => ($r['value']['rule'] ?? $r['key']) === $key)->last()['value']['value'] ?? $default);
-        [$etaHours, $closeHours, $minPhotos] = [$rule('eta_hours', 3), $rule('close_hours', 12), (int) $rule('min_photos', 3)];
+        [$etaHours, $etaAfter, $closeHours, $minPhotos] = [$rule('eta_hours', 3), $rule('eta_after_hours', 3), $rule('close_hours', 12), (int) $rule('min_photos', 3)];
         $types = fn (string $list) => collect($lists->rows($list))->map(fn (array $r) => mb_strtolower(trim((string) ($r['value']['type'] ?? $r['key']))))->filter()->values()->all();
         $inspectionTypes = $types(self::INSPECTION_TYPES);
 
         $jobs = $this->jobs($org, $q['from'], $q['to']);
-        $ahead = $this->contactsOut($org, $jobs);
-        // A branch none of whose calls are read (Everdoors · CT, 11-20: no Workiz calls ever) cannot be checked for calling ahead.
+        [$ahead, $phonesRead] = $this->contactsOut($org, $jobs);
+        // A branch none of whose calls are read (Everdoors · CT, 11-20: no Workiz calls ever) cannot be checked
+        // for calling ahead; every branch can when the phone system was read for every day.
         $calling = DB::table('workiz_calls')->where('organization_id', $org)->where('direction', 'outgoing')
             ->whereBetween('called_at', [CarbonImmutable::parse($q['from'])->subDay()->toDateString(), CarbonImmutable::parse($q['to'])->addDays(2)->toDateString()])
             ->distinct()->pluck('franchise_id')->flip();
+        if ($phonesRead) {
+            $calling = $jobs->pluck('franchise_id')->unique()->flip();
+        }
         foreach ($jobs as $j) {
             $start = $j->start === null ? null : CarbonImmutable::parse($j->start, $j->zone)->utc();
             $from = $start?->subMinutes((int) round($etaHours * 60))->toDateTimeString();
-            $until = $start?->addMinutes(30)->toDateTimeString();
+            $until = $start?->addMinutes((int) round($etaAfter * 60))->toDateTimeString();
             $j->unchecked = array_keys(array_filter(['eta' => ! isset($calling[$j->franchise_id]), 'inspection' => $inspectionTypes === [], 'photos' => $j->photos === null]));
             $j->misses = array_keys(array_filter([
                 'eta' => isset($calling[$j->franchise_id]) && $start !== null && $j->phone !== null
@@ -121,7 +127,7 @@ class TechnicianReportController extends Controller
 
         return response()->json(['data' => [
             'rows' => $rows,
-            'rules' => ['eta_hours' => $etaHours, 'close_hours' => $closeHours, 'min_photos' => $minPhotos, 'inspection_types' => $inspectionTypes],
+            'rules' => ['eta_hours' => $etaHours, 'eta_after_hours' => $etaAfter, 'close_hours' => $closeHours, 'min_photos' => $minPhotos, 'inspection_types' => $inspectionTypes],
             'jobs' => $jobs->count(),
         ]]);
     }
@@ -176,16 +182,17 @@ class TechnicianReportController extends Controller
 
     /**
      * Phone (last ten digits) => when each call or text went out to it (UTC), around the jobs' days:
-     * Workiz's calls (its account's wall clock) and EzBizi's texts.
+     * Workiz's calls (its account's wall clock), EzBizi's texts and RingCentral's calls; and whether
+     * RingCentral was read for every one of those days.
      *
      * @param  Collection<int, object>  $jobs
-     * @return array<string, list<string>>
+     * @return array{0: array<string, list<string>>, 1: bool}
      */
     private function contactsOut(string $org, Collection $jobs): array
     {
         $phones = $jobs->pluck('phone')->filter()->unique()->values();
         if ($phones->isEmpty()) {
-            return [];
+            return [[], false];
         }
         [$first, $last] = [(string) $jobs->min('day'), (string) $jobs->max('day')];
         $range = [CarbonImmutable::parse($first)->subDay()->toDateString(), CarbonImmutable::parse($last)->addDays(2)->toDateString()];
@@ -200,8 +207,21 @@ class TechnicianReportController extends Controller
             ->whereIn(DB::raw('right(to_e164, 10)'), $phones)->get(['to_e164', 'created_at']) as $m) {
             $out[substr((string) preg_replace('/\D/', '', (string) $m->to_e164), -10)][] = (string) $m->created_at;
         }
+        // RingCentral's calls out, from any line of any account (desk re-audit 12-01).
+        $log = app(RingCentralCallLog::class);
+        $zone = ReportView::zone();
+        [$calls, $unread] = $log->configured()
+            ? $log->inView(CarbonImmutable::parse($range[0], $zone), CarbonImmutable::parse($range[1], $zone)->endOfDay()->min(CarbonImmutable::now($zone)), true, everyLine: true)
+            : [[], ['none']];
+        $wanted = $phones->flip();
+        foreach ($calls as $c) {
+            $to = substr((string) preg_replace('/\D/', '', (string) ($c['to_number'] ?? '')), -10);
+            if ($c['direction'] === 'Outbound' && isset($wanted[$to]) && ($c['started_at'] ?? null) !== null) {
+                $out[$to][] = CarbonImmutable::parse((string) $c['started_at'])->utc()->toDateTimeString();
+            }
+        }
 
-        return $out;
+        return [$out, $unread === []];
     }
 
     /**

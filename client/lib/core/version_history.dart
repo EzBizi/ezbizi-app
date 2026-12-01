@@ -13,13 +13,30 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0680', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0685', date: '1 Dec 2026', items: [
+      'Marketing › Social: each published account on a post has its own View on link to the live post; when there is no link yet, the post says why',
+    ]),
+    VersionRelease(version: '0.0.0684', date: '1 Dec 2026', items: [
+      'Reports › Technician checks: a call or text up to 3 hours after the start now counts as giving the customer an ETA (a new rule setting)',
+      'Human Resources is grouped by stage: People, Hiring, Onboarding, Contracts, Payroll. A person opens on an Overview with what needs doing, onboarding task lists have their own tab, and the Tasks section on a record shows again',
+      'Reports › Report Builder: long module names wrap inside the field list instead of running off its edge',
+    ]),
+    VersionRelease(version: '0.0.0683', date: '1 Dec 2026', deployed: '2026-12-01 13:56', items: [
+      'Leads: a branch view shows only that branch leads; leads with no branch show in the company view',
+      'Reports › Dispatch and Thumbtack: counts follow the same rule, so they match the Leads dashboard',
+      'HR: onboarding and offboarding task lists per company, by role and branch, assigned to the person, their manager or a role with due dates from the start or end date; My tasks on the HR Dashboard',
+      'Reports › Meta: each campaign can be given its branch, and more campaigns find their branch on their own',
+      'Facebook Ads: administrators get an alert when ads stop syncing for 2 days while campaigns are running',
+      'Reports › Performance, Scoring and Leaderboard: calls from every RingCentral account, a branch view shows only its own lines, and a day that cannot be read says so instead of failing',
+      'Reports: profit only from a finished Workiz sale that matches the job total; unmatched ad accounts show on an Unassigned ad cost row; costs round once',
+    ]),
+    VersionRelease(version: '0.0.0680', date: '30 Nov 2026', deployed: '2026-11-30 23:45', items: [
       'Leads: a RingCentral copy of a Google call now hands its texts and replies to the Google lead, so replies are never lost on a duplicate',
       'Leads: call transcripts reach the lead again, newest first',
       'Automations: texts from organization-wide rules now send from the company number of the customer, instead of failing',
       'Automations: the after-a-call booking text skips callers who only heard the menu, wanted support, or are existing customers',
     ]),
-    VersionRelease(version: '0.0.0679', date: '30 Nov 2026', items: [
+    VersionRelease(version: '0.0.0679', date: '30 Nov 2026', deployed: '2026-11-30 22:25', items: [
       'Leads: a call counts as missed only once RingCentral has finished recording it, so an answered call never sends a missed-call text or alert',
       'Email: unread messages stand out in dark mode too, with a lighter row, bold text and a coloured bar',
       'Templates: placeholders like {company} show in colour wherever you write a message (Automations, Client texts, Leads replies, Re-Scheduling, Promotions, signatures, contracts); a misspelt one shows amber',

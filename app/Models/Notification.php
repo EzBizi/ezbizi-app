@@ -132,6 +132,12 @@ class Notification extends Model implements HoldsPersonalData
         return $this->belongsTo(User::class);
     }
 
+    /** Health sweep 12-01: a long task title overflowed varchar(255) (1406) and stopped tasks-nudges. */
+    protected function title(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::set(fn (?string $v) => $v === null ? null : \Illuminate\Support\Str::limit($v, 250));
+    }
+
     public function markRead(): void
     {
         if ($this->read_at === null) {

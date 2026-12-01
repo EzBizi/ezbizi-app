@@ -50,8 +50,9 @@ class JobStatusReportTest extends TestCase
         $get = fn (string $query = '') => $this->signedInAs($t['admin'])->getJson('/api/v1/reports/cancelled?from=2026-11-09&to=2026-11-10'.$query)->assertOk();
 
         $all = $get();
-        // Two of the three created in the dates; the one created on the 1st is not in them.
-        $all->assertJsonPath('data.count', 2)->assertJsonPath('data.created', 3)->assertJsonPath('data.value_minor', 30000);
+        // Two cancelled in the dates; the one created on the 1st is not in them. Created is Jobs › Overview's:
+        // the Workiz jobs, not A-1 or the done job, made in EzBizi with no Workiz copy (desk re-audit 12-01).
+        $all->assertJsonPath('data.count', 2)->assertJsonPath('data.created', 1)->assertJsonPath('data.value_minor', 30000);
         $this->assertSame(['A-1', 'B-1'], collect($all->json('data.rows'))->pluck('number')->all());
         $b = $all->json('data.rows.1');
         $this->assertSame(['2026-11-09 10:00:00', '2026-11-09 18:00:00', '6001', 'Estimate Declined', 'PPC'],
