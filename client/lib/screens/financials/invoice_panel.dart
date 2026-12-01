@@ -14,7 +14,7 @@ import '../../widgets/side_panel.dart';
 import '../../widgets/status_pill.dart';
 import 'invoice_common.dart';
 
-enum _Mode { view, send, pay, voiding }
+enum _Mode { view, send, pay, voiding, refunding }
 
 /// One invoice, docked beside the list (or in place of it on a phone).
 ///
@@ -86,6 +86,9 @@ class _InvoicePanelState extends State<InvoicePanel> {
 
   // Void.
   final _reason = TextEditingController();
+
+  // Refund of a payment taken online (through Stripe).
+  Map? _refundOf;
 
   DisplayFormats get _formats => widget.me.display;
 
@@ -365,6 +368,28 @@ class _InvoicePanelState extends State<InvoicePanel> {
     );
   }
 
+  void _openRefund(Map payment) => setState(() {
+    _mode = _Mode.refunding;
+    _refundOf = payment;
+    _error = null;
+    final left = (payment['refundable_cents'] as num?)?.toInt() ?? 0;
+    _amount.text = (left / 100).toStringAsFixed(2);
+  });
+
+  Future<void> _refund() async {
+    final cents = parseMoneyCents(_amount.text);
+    if (cents == null || cents <= 0) {
+      setState(() => _error = 'Say how much to refund, above zero.');
+      return;
+    }
+    await _act(
+      () => widget.api.post(
+        '/invoices/$_id/payments/${_refundOf!['id']}/refund',
+        {'amount': cents / 100},
+      ),
+    );
+  }
+
   Future<void> _void() async {
     if (_reason.text.trim().isEmpty) {
       setState(() => _error = 'Say why it is void.');
@@ -416,6 +441,7 @@ class _InvoicePanelState extends State<InvoicePanel> {
               _Mode.send => _sendBody(context, invoice),
               _Mode.pay => _payBody(context),
               _Mode.voiding => _voidBody(context, invoice),
+              _Mode.refunding => _refundBody(context),
             },
     );
   }
@@ -458,6 +484,15 @@ class _InvoicePanelState extends State<InvoicePanel> {
             key: const ValueKey('invoice-void-confirm'),
             onPressed: _busy ? null : _void,
             child: const Text('Void invoice'),
+          ),
+        ];
+      case _Mode.refunding:
+        return [
+          back,
+          FilledButton(
+            key: const ValueKey('invoice-refund-confirm'),
+            onPressed: _busy ? null : _refund,
+            child: const Text('Refund'),
           ),
         ];
       case _Mode.view:
@@ -671,6 +706,13 @@ class _InvoicePanelState extends State<InvoicePanel> {
                     '${p['kind'] == 'refund' ? '−' : ''}'
                     '${invoiceMoney((p['amount_cents'] as num?)?.toInt() ?? 0)}',
                   ),
+                  if (invoice['can_refund_online'] == true &&
+                      ((p['refundable_cents'] as num?) ?? 0) > 0)
+                    TextButton(
+                      key: ValueKey('invoice-refund-${p['id']}'),
+                      onPressed: _busy ? null : () => _openRefund(p),
+                      child: const Text('Refund'),
+                    ),
                 ],
               ),
             ),
@@ -1168,6 +1210,33 @@ class _InvoicePanelState extends State<InvoicePanel> {
           key: const ValueKey('invoice-pay-reference'),
           controller: _reference,
           decoration: const InputDecoration(labelText: 'Reference (optional)'),
+        ),
+        _errorNote(context),
+      ],
+    );
+  }
+
+  Widget _refundBody(BuildContext context) {
+    final left = (_refundOf?['refundable_cents'] as num?)?.toInt() ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Sends the money back through Stripe to the card or bank account it '
+          'was paid with. Up to ${invoiceMoney(left)} of this payment can be '
+          'refunded.',
+          key: const ValueKey('invoice-refund-note'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('invoice-refund-amount'),
+          controller: _amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Amount to refund',
+            prefixText: r'$',
+          ),
         ),
         _errorNote(context),
       ],
