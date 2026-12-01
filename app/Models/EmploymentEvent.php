@@ -33,6 +33,9 @@ class EmploymentEvent extends Model implements HoldsPersonalData
 
     public const LEFT = 'left';
 
+    /** How a LEFT came about (BambooHR review #2). */
+    public const END_TYPES = ['resigned', 'let_go', 'contract_ended'];
+
     // ── §9 data inventory ────────────────────────────────────────
 
     public static function personalDataPurpose(): string
@@ -65,6 +68,13 @@ class EmploymentEvent extends Model implements HoldsPersonalData
                 Erasure::keep('The date is the history. Blanking it would leave a row that '
                     .'says somebody changed employment without saying when, which is worse '
                     .'than keeping a date against an already-anonymised account.')),
+            new PersonalDataEntry('end_type, reason, rehire_eligible', PersonalDataEntry::ACTIVITY,
+                'How and why they left, and whether they may be hired again.',
+                Erasure::keep('The rehire answer is what stops a dismissed person being hired back '
+                    .'by a branch that never knew; it stays with the dated leave.')),
+            new PersonalDataEntry('comment', PersonalDataEntry::ACTIVITY,
+                'Free text written about their leaving.',
+                Erasure::erase()),
         ];
     }
 
@@ -77,11 +87,12 @@ class EmploymentEvent extends Model implements HoldsPersonalData
 
     protected $fillable = [
         'organization_id', 'user_id', 'kind', 'occurred_on',
+        'end_type', 'reason', 'rehire_eligible', 'comment',
     ];
 
     protected function casts(): array
     {
-        return ['occurred_on' => 'date'];
+        return ['occurred_on' => 'date', 'rehire_eligible' => 'boolean'];
     }
 
     public function user(): BelongsTo

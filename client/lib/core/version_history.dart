@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0685', date: '1 Dec 2026', items: [
+      'Human Resources: End employment from a person record, with the type, reason, rehire eligibility and a comment; access stops the day after the last day',
       'Marketing › Social: each published account on a post has its own View on link to the live post; when there is no link yet, the post says why',
     ]),
     VersionRelease(version: '0.0.0684', date: '1 Dec 2026', items: [
