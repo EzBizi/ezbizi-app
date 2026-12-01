@@ -2577,7 +2577,8 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'financial_results',
-                label: 'Lead source results',
+                // "Results" (design 218, Jose 2026-12-01).
+                label: 'Results',
                 parent: 'financials',
                 sidebar: false,
                 actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'approve'],
@@ -5025,7 +5026,8 @@ class ModuleServiceProvider extends ServiceProvider
             new ModuleDefinition(
                 key: 'profit_loss',
                 label: 'Profit & Loss',
-                parent: 'reports',
+                // Drawn inside Financials (design 218, Jose 2026-12-01).
+                parent: 'financials',
                 actions: ['view'],
                 automationExemptBecause: 'Nothing here is a record. The figures are read from '
                     .'the Airtable base a business connected, when somebody opens the screen, and are '

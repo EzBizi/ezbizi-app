@@ -588,7 +588,7 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'financials/Lead source results': Tour(
+  'financials/Results': Tour(
     version: 1,
     steps: [
       TourStep(

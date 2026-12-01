@@ -510,7 +510,7 @@ const Map<String, Tour> reportsTours = {
       ),
     ],
   ),
-  'reports/Profit & Loss': Tour(
+  'financials/Profit & Loss': Tour(
     version: 1,
     steps: [
       TourStep(

@@ -213,7 +213,7 @@
             }
         },
         "financial_results": {
-            "label": "Lead source results",
+            "label": "Results",
             "parent": "financials",
             "tabs": []
         },
@@ -794,7 +794,7 @@
         },
         "profit_loss": {
             "label": "Profit & Loss",
-            "parent": "reports",
+            "parent": "financials",
             "tabs": []
         },
         "project_board": {
