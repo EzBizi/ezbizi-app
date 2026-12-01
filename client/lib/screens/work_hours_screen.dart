@@ -14,6 +14,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'hr/payroll_tab.dart';
+
 import '../core/app_window.dart';
 import '../core/api_client.dart';
 import '../core/deep_links.dart';
@@ -141,12 +143,20 @@ class _WorkHoursScreenState extends State<WorkHoursScreen> {
       ),
     // Payroll (design 198, 2026-11-19): one week's pay, bonus, deductions
     // and tech expenses, approved per person; behind `work_hours.payroll`.
-    if (_may('work_hours.payroll'))
+    //
+    // One Payroll (design 218, Jose 2026-12-01): the weekly run and HR's
+    // people-and-rates table (design 135), each a pill on its own grant.
+    if (_may('work_hours.payroll') || _may('work_hours.people_rates.view'))
       (
         'payroll',
         'Payroll',
         Icons.payments_outlined,
-        () => WorkHoursPayrollTab(api: widget.api, session: widget.session),
+        () => _Payroll(
+          api: widget.api,
+          session: widget.session,
+          weekly: _may('work_hours.payroll'),
+          people: _may('work_hours.people_rates.view'),
+        ),
       ),
     if (_may('work_hours.settings.view'))
       (
@@ -228,6 +238,66 @@ class _WorkHoursScreenState extends State<WorkHoursScreen> {
                       : const SizedBox.shrink(),
                 ),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Work Hours › Payroll: the weekly run and the people-and-rates table.
+class _Payroll extends StatefulWidget {
+  const _Payroll({
+    required this.api,
+    required this.session,
+    required this.weekly,
+    required this.people,
+  });
+
+  final ApiClient api;
+  final Session session;
+  final bool weekly;
+  final bool people;
+
+  @override
+  State<_Payroll> createState() => _PayrollState();
+}
+
+class _PayrollState extends State<_Payroll> {
+  int _at = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final panes = [
+      if (widget.weekly)
+        (
+          'Weekly run',
+          Icons.event_repeat_outlined,
+          () => WorkHoursPayrollTab(api: widget.api, session: widget.session),
+        ),
+      if (widget.people)
+        (
+          'People & rates',
+          Icons.groups_outlined,
+          () => PayrollTab(api: widget.api, session: widget.session),
+        ),
+    ];
+    final at = _at.clamp(0, panes.length - 1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (panes.length > 1)
+          TabBarLike(
+            key: const ValueKey('work-hours-payroll-pills'),
+            level: TabLevel.secondary,
+            labels: [for (final p in panes) (p.$1, p.$2)],
+            selected: at,
+            onSelected: (i) => setState(() => _at = i),
+          ),
+        Expanded(
+          child: KeyedSubtree(
+            key: ValueKey(panes[at].$1),
+            child: panes[at].$3(),
           ),
         ),
       ],

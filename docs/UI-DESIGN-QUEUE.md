@@ -52,6 +52,14 @@ live in `docs/previews/`. Jose answers by number.
 
 ## Settled rules
 
+**Every plan is A/B, with real renders.** Jose, 2026-12-01, on the redone design 218: *"I like this new way of
+showing stuff btw, from now on all UI-UX plan should be A/B like this."* Each change is shown as **Today** (a capture
+of the current app) beside **Proposed** (a working prototype of the same screen), desktop and phone, using the video
+kit's demo data. Never use wireframes. Options (A, B, C) are each a Proposed render next to the same Today. He had
+rejected the wireframe version the same day: *"I asked for the Full Renders … I want Clean, not necessarily simple."*
+Tooling: `H:\Development\EzBizi-videos\renders\` (render.dart + shoot.py; build "before" from main and "after" from
+the prototype worktree).
+
 **No answer in 10 minutes means the recommendation.** Jose, 2026-10-06: *"from now on just always go with ur
 recommendation if i dont answer in 10 mins."* Send the gallery; if he has not picked within 10 minutes, say so in the
 entry ("no answer in 10 min — the recommendation, per Jose's standing rule") and build the recommended options.

@@ -177,7 +177,13 @@ class FleetListsController extends Controller
 
     private function visibleVehicleIds(Request $request): Builder
     {
+        // `franchise_id`: the Company · Branch picker on both lists, inside
+        // what the view already allows (a branch out of reach matches nothing).
         return InventoryVisibility::constrain(Vehicle::query(), $request->user(), ViewScope::forUser($request->user()))
+            ->when(
+                is_string($request->query('franchise_id')) && $request->query('franchise_id') !== '',
+                fn (Builder $q) => $q->where('vehicles.franchise_id', $request->query('franchise_id')),
+            )
             ->select('vehicles.id');
     }
 

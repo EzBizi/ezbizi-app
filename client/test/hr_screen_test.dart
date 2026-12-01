@@ -1957,15 +1957,51 @@ void main() {
     await _tap(tester, _tab('People'));
     await _tap(tester, find.text('Bea Okafor').first);
 
-    expect(find.byKey(const ValueKey('hr-record-stages')), findsOneWidget);
+    // Design 218 R1: the band, Vitals beside the section, titled cards.
+    expect(find.byKey(const ValueKey('tour-hr-record-header')), findsOneWidget);
+    expect(find.byKey(const ValueKey('hr-vitals')), findsOneWidget);
     expect(find.byKey(const ValueKey('hr-overview-todo')), findsOneWidget);
-    expect(find.byKey(const ValueKey('hr-overview-facts')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overview-employment')), findsOneWidget);
+    expect(find.byKey(const ValueKey('overview-contacts')), findsOneWidget);
     expect(find.textContaining('Order a uniform'), findsOneWidget);
-    // The two cards are one height (Jose: sibling tiles are equal size).
+    // The section tabs are inside the band.
     expect(
-      tester.getSize(find.byKey(const ValueKey('hr-overview-todo'))).height,
-      tester.getSize(find.byKey(const ValueKey('hr-overview-facts'))).height,
+      find.descendant(
+        of: find.byKey(const ValueKey('tour-hr-record-header')),
+        matching: find.byKey(RecordsTab.sectionsKey),
+      ),
+      findsOneWidget,
     );
+  });
+
+  testWidgets('My Info is your own record, without HR notes or access', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    await _pump(
+      tester,
+      _handler(
+        me: {
+          ..._me,
+          'permissions': [...(_me['permissions'] as List), 'hr.my_info.view'],
+        },
+        onRecord: asked.add,
+      ),
+    );
+    await _tap(tester, _tab('My Info'));
+
+    // Read from /hr/me, not from anybody's record.
+    expect(asked, isEmpty);
+    expect(find.byKey(const ValueKey('hr-vitals')), findsOneWidget);
+    expect(_section('Notes'), findsNothing);
+    expect(_section('Access'), findsNothing);
+    expect(_section('Personal'), findsOneWidget);
+    // HR's actions are not theirs.
+    expect(find.byKey(const ValueKey('hr-record-primary')), findsNothing);
+    // Tenure, from the start date.
+    expect(find.textContaining(RegExp(r'\dy \d+m \d+d')), findsOneWidget);
+    // Who they report to.
+    expect(find.text('Jose Silva'), findsWidgets);
   });
 
   testWidgets("a person's steps draw inside the record's own scroll", (
@@ -2222,7 +2258,9 @@ MockClientHandler _handler({
       return _json({'data': <String, dynamic>{}});
     }
 
-    if (path.endsWith('/me')) return _json({'data': me});
+    if (path.endsWith('/me') && !path.endsWith('/hr/me')) {
+      return _json({'data': me});
+    }
 
     // The tab this screen now opens on, so every test in this file pays for it.
     // Enough for it to draw; what the chip DOES is defended in
@@ -2317,6 +2355,20 @@ MockClientHandler _handler({
     if (path.contains('/places')) {
       onPlaces?.call(request.method, path, request.body);
       return _json({'data': _people[1]});
+    }
+    // My Info (design 218): the signed-in person's own record.
+    if (request.method == 'GET' && path.endsWith('/hr/me')) {
+      return _json({
+        'data': {
+          ..._people[1],
+          'started_on': '2023-03-06',
+          'notes': null,
+          'emergency_contacts': const [],
+          'can_edit': const {'emergency_contacts': true, 'photo': true},
+          'manager': const {'id': 'u-1', 'name': 'Jose Silva'},
+          'direct_reports': const [],
+        },
+      });
     }
     if (request.method == 'GET' &&
         RegExp(r'/hr/people/u-\d+$').hasMatch(path)) {

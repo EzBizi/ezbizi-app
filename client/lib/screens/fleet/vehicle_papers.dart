@@ -82,9 +82,7 @@ class _VehiclePapersState extends State<VehiclePapers> {
           if (row is Map) Map<String, dynamic>.from(row),
       ];
       if (extensions is List && extensions.isNotEmpty) {
-        _accept = [
-          for (final ext in extensions) '.$ext',
-        ].join(',');
+        _accept = [for (final ext in extensions) '.$ext'].join(',');
       }
     });
   }
@@ -172,10 +170,7 @@ class _VehiclePapersState extends State<VehiclePapers> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_files.isEmpty)
-          Text(
-            'No papers.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          Text('No papers.', style: Theme.of(context).textTheme.bodyMedium),
         for (final file in _files)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -200,10 +195,7 @@ class _VehiclePapersState extends State<VehiclePapers> {
               label: const Text('Add paper'),
             ),
           ),
-        if (_error != null) ...[
-          const SizedBox(height: 8),
-          ErrorNote(_error!),
-        ],
+        if (_error != null) ...[const SizedBox(height: 8), ErrorNote(_error!)],
       ],
     );
   }

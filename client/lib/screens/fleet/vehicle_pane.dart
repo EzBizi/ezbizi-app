@@ -30,12 +30,16 @@ class VehiclePane extends StatefulWidget {
     required this.onChanged,
     required this.onDeleted,
     this.showBack = false,
+    this.logService = false,
   });
 
   final ApiClient api;
   final Session session;
   final Map<String, dynamic> vehicle;
   final VoidCallback onBack;
+
+  /// Open with the service form ready (Inventory › Fleet › Service).
+  final bool logService;
   final ValueChanged<Map<String, dynamic>> onChanged;
   final VoidCallback onDeleted;
   final bool showBack;
@@ -53,17 +57,13 @@ class _VehiclePaneState extends State<VehiclePane> {
     super.initState();
     // Live: this vehicle assigned, serviced, insured or edited elsewhere
     // re-reads in place; the identity form keeps what is being typed.
-    _live = LiveChanges.of(widget.api).subscribe(
-      {'vehicles'},
-      (batch) {
-        final id = _id;
-        if (id != null &&
-            (batch.reload || batch.changedOf('vehicles').contains(id))) {
-          return _refresh();
-        }
-      },
-      active: LiveChanges.visible(this),
-    );
+    _live = LiveChanges.of(widget.api).subscribe({'vehicles'}, (batch) {
+      final id = _id;
+      if (id != null &&
+          (batch.reload || batch.changedOf('vehicles').contains(id))) {
+        return _refresh();
+      }
+    }, active: LiveChanges.visible(this));
   }
 
   LiveSubscription? _live;
@@ -94,8 +94,7 @@ class _VehiclePaneState extends State<VehiclePane> {
 
   String? get _id => _vehicle['id'] as String?;
 
-  bool get _financials =>
-      widget.session.me!.can('fleet_management.financials');
+  bool get _financials => widget.session.me!.can('fleet_management.financials');
 
   Future<void> _reload() async {
     final id = _id;
@@ -144,101 +143,102 @@ class _VehiclePaneState extends State<VehiclePane> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-              Wrap(
-                spacing: 0,
-                runSpacing: 8,
-                children: [
-                  if (status.isNotEmpty)
-                    Tag(
-                      fleetStatusLabel(status),
-                      warn:
-                          status == 'out_of_service' ||
-                          status == 'sold' ||
-                          status == 'returned',
-                    ),
-                  if (kind != null) Tag(fleetKindLabel(kind)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                [
-                  _vehicle['number'],
-                  fleetOwnerLabel(
-                    _vehicle,
-                    widget.session.me!.organization.name,
-                  ),
-                  fleetPlaceLabel(_vehicle),
-                  driver ?? 'Nobody has the keys',
-                ].where((p) => p != null && '$p'.isNotEmpty).join(' · '),
-                style: theme.textTheme.bodyMedium,
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 14),
-                ErrorNote(_error!),
-              ],
-              const SizedBox(height: 16),
-              if (id != null)
-                VehiclePhotosCard(
-                  key: ValueKey('VehiclePhotosCard-$id'),
-                  api: widget.api,
-                  vehicleId: id,
-                  canEdit: widget.session.me!.can('fleet_management.edit'),
+                Wrap(
+                  spacing: 0,
+                  runSpacing: 8,
+                  children: [
+                    if (status.isNotEmpty)
+                      Tag(
+                        fleetStatusLabel(status),
+                        warn:
+                            status == 'out_of_service' ||
+                            status == 'sold' ||
+                            status == 'returned',
+                      ),
+                    if (kind != null) Tag(fleetKindLabel(kind)),
+                  ],
                 ),
-              const SizedBox(height: 16),
-              VehicleIdentityCard(
-                key: ValueKey('VehicleIdentityCard-$id'),
-                api: widget.api,
-                session: widget.session,
-                vehicle: _vehicle,
-                onChanged: (row) {
-                  setState(() => _vehicle = row);
-                  widget.onChanged(row);
-                },
-                onDeleted: widget.onDeleted,
-              ),
-              const SizedBox(height: 16),
-              VehicleAssignmentCard(
-                key: ValueKey('VehicleAssignmentCard-$id'),
-                api: widget.api,
-                session: widget.session,
-                vehicle: _vehicle,
-                onReload: _reload,
-              ),
-              const SizedBox(height: 16),
-              VehicleOwnershipCard(
-                key: ValueKey('VehicleOwnershipCard-$id'),
-                api: widget.api,
-                session: widget.session,
-                vehicle: _vehicle,
-                onReload: _reload,
-              ),
-              const SizedBox(height: 16),
-              VehicleInsuranceCard(
-                key: ValueKey('VehicleInsuranceCard-$id'),
-                api: widget.api,
-                session: widget.session,
-                vehicle: _vehicle,
-                onReload: _reload,
-              ),
-              const SizedBox(height: 16),
-              VehicleServiceCard(
-                key: ValueKey('VehicleServiceCard-$id'),
-                api: widget.api,
-                session: widget.session,
-                vehicle: _vehicle,
-                onReload: _reload,
-              ),
-              if (_financials) ...[
+                const SizedBox(height: 8),
+                Text(
+                  [
+                    _vehicle['number'],
+                    fleetOwnerLabel(
+                      _vehicle,
+                      widget.session.me!.organization.name,
+                    ),
+                    fleetPlaceLabel(_vehicle),
+                    driver ?? 'Nobody has the keys',
+                  ].where((p) => p != null && '$p'.isNotEmpty).join(' · '),
+                  style: theme.textTheme.bodyMedium,
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 14),
+                  ErrorNote(_error!),
+                ],
                 const SizedBox(height: 16),
-                VehiclePaymentsCard(
-                  key: ValueKey('VehiclePaymentsCard-$id'),
+                if (id != null)
+                  VehiclePhotosCard(
+                    key: ValueKey('VehiclePhotosCard-$id'),
+                    api: widget.api,
+                    vehicleId: id,
+                    canEdit: widget.session.me!.can('fleet_management.edit'),
+                  ),
+                const SizedBox(height: 16),
+                VehicleIdentityCard(
+                  key: ValueKey('VehicleIdentityCard-$id'),
+                  api: widget.api,
+                  session: widget.session,
+                  vehicle: _vehicle,
+                  onChanged: (row) {
+                    setState(() => _vehicle = row);
+                    widget.onChanged(row);
+                  },
+                  onDeleted: widget.onDeleted,
+                ),
+                const SizedBox(height: 16),
+                VehicleAssignmentCard(
+                  key: ValueKey('VehicleAssignmentCard-$id'),
                   api: widget.api,
                   session: widget.session,
                   vehicle: _vehicle,
                   onReload: _reload,
                 ),
+                const SizedBox(height: 16),
+                VehicleOwnershipCard(
+                  key: ValueKey('VehicleOwnershipCard-$id'),
+                  api: widget.api,
+                  session: widget.session,
+                  vehicle: _vehicle,
+                  onReload: _reload,
+                ),
+                const SizedBox(height: 16),
+                VehicleInsuranceCard(
+                  key: ValueKey('VehicleInsuranceCard-$id'),
+                  api: widget.api,
+                  session: widget.session,
+                  vehicle: _vehicle,
+                  onReload: _reload,
+                ),
+                const SizedBox(height: 16),
+                VehicleServiceCard(
+                  key: ValueKey('VehicleServiceCard-$id'),
+                  api: widget.api,
+                  session: widget.session,
+                  vehicle: _vehicle,
+                  onReload: _reload,
+                  startLogging: widget.logService,
+                ),
+                if (_financials) ...[
+                  const SizedBox(height: 16),
+                  VehiclePaymentsCard(
+                    key: ValueKey('VehiclePaymentsCard-$id'),
+                    api: widget.api,
+                    session: widget.session,
+                    vehicle: _vehicle,
+                    onReload: _reload,
+                  ),
+                ],
               ],
-            ],
             ),
           ),
         ),
