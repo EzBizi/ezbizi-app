@@ -132,7 +132,15 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   String _rating = 'any';
   int? _days;
   String _sort = 'newest';
-  String? _location;
+
+  /// Locations ticked in More filters, as `locations/<id>`; empty is all.
+  /// Remembered per person (Bar, suggestion 01a232b8: several at once).
+  late Set<String> _location = {
+    for (final k
+        in (widget.session.me?.preferences['reviews.locations'] as List?) ??
+            const [])
+      'locations/$k',
+  };
   String _matched = 'any';
   String? _status;
 
@@ -163,6 +171,11 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   /// The words AI suggested, while the box still holds them unchanged.
   String? _aiDraft;
   bool _busy = false;
+
+  void _rememberLocations() => widget.session.setPreference(
+    'reviews.locations',
+    [for (final l in _location) l.replaceFirst('locations/', '')],
+  );
 
   bool _can(String key) => widget.session.me?.can(key) ?? false;
 
@@ -240,7 +253,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
         'rating': _rating,
       if (from != null) 'from': formatCalendarDay(from),
       if (_sort != 'newest') 'sort': _sort,
-      'location': ?_location,
+      if (_location.isNotEmpty) 'location': _location.join(','),
       if (_matched != 'any') 'matched': _matched,
       'status': ?_status,
       if (_q.isNotEmpty) 'q': _q,
@@ -383,7 +396,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   int get _moreCount => [
     _rating != 'any',
     _days != null && _days != 7,
-    _location != null,
+    _location.isNotEmpty,
     _matched != 'any',
     _status != null,
   ].where((on) => on).length;
@@ -1242,7 +1255,8 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
                   onPressed: () => _refilter(() {
                     _rating = 'any';
                     if (_days != 7) _days = null;
-                    _location = null;
+                    _location = {};
+                    _rememberLocations();
                     _matched = 'any';
                     _status = null;
                   }),
@@ -1298,16 +1312,24 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
           ),
           if (_locations.length > 1) ...[
             const SizedBox(height: 12),
-            _picker<String?>(
-              key: const ValueKey('reviews-location'),
-              label: 'Location',
-              value: _location,
-              options: [
-                const SearchOption(value: null, label: 'All locations'),
-                for (final l in _locations)
-                  SearchOption(value: '${l['id']}', label: '${l['name']}'),
-              ],
-              onChanged: (v) => _location = v,
+            SizedBox(
+              width: 268,
+              child: SearchMultiPickerField<String>(
+                key: const ValueKey('reviews-location'),
+                label: 'Location',
+                hint: 'All locations',
+                searchFrom: 1,
+                selectShown: true,
+                values: _location,
+                options: [
+                  for (final l in _locations)
+                    SearchOption(value: '${l['id']}', label: '${l['name']}'),
+                ],
+                onChanged: (v) => _refilter(() {
+                  _location = v;
+                  _rememberLocations();
+                }),
+              ),
             ),
           ],
           const SizedBox(height: 12),

@@ -130,6 +130,21 @@ class ReviewsApiTest extends TestCase
         ]);
     }
 
+    /** Bar, suggestion 01a232b8: several locations at once, and the choice is kept per person. */
+    public function test_several_locations_can_be_picked_and_the_pick_is_remembered(): void
+    {
+        $t = $this->provisionTenant('A1-Group');
+        foreach ([2, 3, 4] as $l) {
+            $this->review($t, ['location_name' => 'accounts/1/locations/'.$l, 'remote_name' => 'accounts/1/locations/'.$l.'/reviews/r'.$l]);
+        }
+
+        $this->signedInAs($t['admin'])->getJson(self::ENDPOINT.'?location=locations/2,locations/4')->assertOk()->assertJsonCount(2, 'data');
+        $this->getJson(self::ENDPOINT.'?location=locations/3')->assertOk()->assertJsonCount(1, 'data');
+
+        $this->patchJson('/api/v1/me/preferences', ['preferences' => ['reviews.locations' => ['2', '4']]])->assertOk();
+        $this->assertSame(['2', '4'], $t['admin']->fresh()->preferences['reviews.locations']);
+    }
+
     public function test_a_review_is_listed_with_its_rating_and_words(): void
     {
         $t = $this->provisionTenant('A1-Group');
