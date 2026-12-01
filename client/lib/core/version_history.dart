@@ -15,10 +15,11 @@ class VersionHistory {
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0685', date: '1 Dec 2026', items: [
       'Training is now Knowledge: courses, Guidelines and the AI library (articles, manuals, parts and answers) in one place. Guidelines moved inside it, and the Dashboard tab is now called Progress',
+      'Fleet Management is now Inventory › Fleet, with Vehicles, Assignments and Service',
       'Human Resources: End employment from a person record, with the type, reason, rehire eligibility and a comment; access stops the day after the last day',
       'Marketing › Social: each published account on a post has its own View on link to the live post; when there is no link yet, the post says why',
     ]),
-    VersionRelease(version: '0.0.0684', date: '1 Dec 2026', items: [
+    VersionRelease(version: '0.0.0684', date: '1 Dec 2026', deployed: '2026-12-01 15:16', items: [
       'Reports › Technician checks: a call or text up to 3 hours after the start now counts as giving the customer an ETA (a new rule setting)',
       'Human Resources is grouped by stage: People, Hiring, Onboarding, Contracts, Payroll. A person opens on an Overview with what needs doing, onboarding task lists have their own tab, and the Tasks section on a record shows again',
       'Reports › Report Builder: long module names wrap inside the field list instead of running off its edge',
