@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/timestamps.dart';
 import '../core/api_client.dart';
+import '../core/branch_options.dart';
 import '../core/deep_links.dart';
 import '../core/module_screens.dart';
 import '../core/numbers.dart';
@@ -527,6 +528,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
             canExport: canExport,
             canEdit: canBuildHere,
             formats: widget.session.me?.display ?? DisplayFormats.fallback,
+            branches: widget.session.me == null
+                ? const []
+                : branchOptionsInView(widget.session.me!),
           ),
         ),
       // Thumbtack lead spend (Jose, 2026-10-13).

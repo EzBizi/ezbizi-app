@@ -7,6 +7,7 @@ import '../../widgets/module_overview.dart';
 import '../../core/numbers.dart';
 import '../../core/job_money.dart';
 import '../../core/api_client.dart';
+import '../../core/branch_options.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/date_range_picker.dart';
 import '../../widgets/ai_mark.dart';
@@ -26,7 +27,11 @@ class MetaAdsReport extends StatefulWidget {
     this.formats = DisplayFormats.fallback,
     this.span,
     this.canExport = false,
+    this.branches = const [],
   });
+
+  /// The branches a campaign can be put in, named with their company.
+  final List<BranchOption> branches;
 
   /// The range from the Reports screen's shared date bar (review item 14);
   /// with it, this tab draws no date bar of its own.
@@ -392,6 +397,22 @@ class _MetaAdsReportState extends State<MetaAdsReport> {
                 DropdownMenuEntry(value: g.key, label: g.value),
             ],
           ),
+          // No "none": every campaign with spend belongs somewhere, and an
+          // unassigned one never reaches Marketing (Reports re-audit, 2026-12-01).
+          if (widget.branches.isNotEmpty)
+            DropdownMenu<String>(
+              enableFilter: true,
+              requestFocusOnTap: true,
+              key: ValueKey('meta-branch-$id'),
+              label: const Text('Branch'),
+              width: 260,
+              initialSelection: c['franchise_id'] as String?,
+              onSelected: (v) => _save(id, {'franchise_id': v}),
+              dropdownMenuEntries: [
+                for (final b in widget.branches)
+                  DropdownMenuEntry(value: b.id, label: b.label),
+              ],
+            ),
           if (showSuggestion)
             Row(
               mainAxisSize: MainAxisSize.min,

@@ -102,6 +102,8 @@ void main() {
       // reach tests red. No artefact exists; its notes shipped in 0.0.0446.
       604, // stopped in its box gate and folded into 0605 so it all ships in one go (Jose 11-19)
       603, // queued behind 0602's web deploy and folded into 0604 before it built
+      681, // pinned at cbe3ba08e and stopped in its precheck to take the LeadsGlanceTest
+      // month-boundary fix (1 Dec). No artefact; notes in 0.0.0682.
       676, // pinned at 94541cdd7 and stopped in its client gate (file_access_service_test
       // drive listing, flaky beside 0675's native builds). No artefact; notes in 0.0.0677.
       673, // pinned at 2eb386cc4 and stopped in its client gate (field_recorder

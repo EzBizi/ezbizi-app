@@ -84,6 +84,8 @@ class AuthorizationSweepTest extends TestCase
         // By design (desk ruling 2026-11-17)
         'DELETE api/v1/ai-assistance/whatsapp-groups/{group} b' => 'status 204',
         // By design (desk ruling 2026-11-17)
+        // Onboarding/offboarding lists are organization-wide HR configuration (BambooHR #1).
+        'DELETE api/v1/hr/task-templates/{template} b' => 'status 200',
         'DELETE api/v1/hr/time-clock/reports/{report} b' => 'status 200',
         // By design (desk ruling 2026-11-17)
         'DELETE api/v1/inspections/codes/{inspection_code} b' => 'status 200',
@@ -125,6 +127,8 @@ class AuthorizationSweepTest extends TestCase
         // Desk: by design, build plan §5.2 [DECIDED] one person is one customer, readable org-wide
         'PATCH api/v1/customers/{customer} b' => 'status 200, body carries the record',
         // By design (desk ruling 2026-11-17)
+        // Onboarding/offboarding lists are organization-wide HR configuration (BambooHR #1).
+        'PATCH api/v1/hr/task-templates/{template} b' => 'status 200',
         'PATCH api/v1/hr/time-clock/reports/{report} b' => 'status 200',
         // By design (desk ruling 2026-11-17)
         'PATCH api/v1/inspections/codes/{inspection_code} b' => 'status 200, body carries the record',

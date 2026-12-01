@@ -44,7 +44,13 @@ final class MetaAdInsights
         'WA' => 'Washington', 'WV' => 'West Virginia', 'WI' => 'Wisconsin', 'WY' => 'Wyoming',
     ];
 
-    /** Campaigns, upserted. Service and state are guessed from the name ONCE; staff edits stand. */
+    /** Cities A-1's campaigns are named after (2026-12-01). ponytail: add one when a new city campaign shows up unassigned. */
+    private const CITIES = [
+        'Chicago' => 'IL', 'Columbus' => 'OH', 'Cleveland' => 'OH', 'Cincinnati' => 'OH',
+        'DFW' => 'TX', 'Dallas' => 'TX', 'Houston' => 'TX', 'Austin' => 'TX', 'Milwaukee' => 'WI',
+    ];
+
+    /** Campaigns, upserted. Service and state are guessed from the name once, a branch until one is found; staff edits stand. */
     public function campaigns(SocialConnection $connection): int
     {
         $groups = ServiceGroup::query()->get(['id', 'name']);
@@ -64,8 +70,15 @@ final class MetaAdInsights
                     'organization_id' => $connection->organization_id,
                     'service_group_id' => $groups->first(fn ($g) => Str::contains($name, $g->name, ignoreCase: true))?->id,
                     'state' => self::stateIn($name),
-                    'franchise_id' => self::branchFor($connection, self::stateIn($name)),
                 ]);
+            }
+
+            // A campaign with no branch never reaches Marketing ($5,266 in 30 days, 2026-12-01),
+            // so it is guessed again on every read until one sticks or staff pick one.
+            // ponytail: the screen offers no "none", so a re-guess never undoes a person's choice.
+            if ($campaign->franchise_id === null) {
+                $campaign->state ??= self::stateIn($name);
+                $campaign->franchise_id = self::branchFor($connection, $campaign->state);
             }
 
             $campaign->forceFill(['name' => $name, 'objective' => $row['objective'] ?? null])->save();
@@ -73,6 +86,14 @@ final class MetaAdInsights
         }
 
         return $count;
+    }
+
+    /** How many campaigns Meta is delivering right now. */
+    public function activeCampaigns(SocialConnection $connection): int
+    {
+        return iterator_count($this->pages($connection, $connection->remote_id.'/campaigns', [
+            'fields' => 'id', 'effective_status' => json_encode(['ACTIVE']), 'limit' => 200,
+        ]));
     }
 
     /** Daily ad-set rows from $from to $to, totals and (when asked) by region. */
@@ -183,11 +204,18 @@ final class MetaAdInsights
             return $connection->scope_id;
         }
 
-        $ids = $state === null ? collect() : Franchise::query()->where('name', self::STATES[$state])
+        $named = $state === null ? collect() : Franchise::query()->where('name', self::STATES[$state] ?? '')
             ->when($connection->scope_type === SocialConnection::SCOPE_COMPANY, fn ($q) => $q->where('company_id', $connection->scope_id))
-            ->pluck('id');
+            ->get(['id', 'company_id']);
 
-        return $ids->count() === 1 ? $ids->first() : null;
+        // Eight branches called Connecticut: the one in the company this account's other campaigns are in.
+        if ($named->count() > 1) {
+            $companies = Franchise::query()->whereIn('id', MetaAdCampaign::query()->where('connection_id', $connection->getKey())
+                ->whereNotNull('franchise_id')->select('franchise_id'))->pluck('company_id')->unique();
+            $named = $companies->count() === 1 ? $named->where('company_id', $companies->first()) : $named;
+        }
+
+        return $named->count() === 1 ? $named->first()->id : null;
     }
 
     /** A two-letter state named in a campaign name: "Texas" or a standalone "TX". */
@@ -202,6 +230,12 @@ final class MetaAdInsights
 
         foreach (array_keys(self::STATES) as $code) {
             if (preg_match('/(?<![A-Za-z])'.$code.'(?![A-Za-z])/', $name)) {
+                return $code;
+            }
+        }
+
+        foreach (self::CITIES as $city => $code) {
+            if (preg_match('/\b'.$city.'\b/i', $name)) {
                 return $code;
             }
         }

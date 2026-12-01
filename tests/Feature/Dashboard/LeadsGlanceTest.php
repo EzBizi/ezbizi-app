@@ -372,6 +372,8 @@ class LeadsGlanceTest extends TestCase
      */
     public function test_the_counts_qualify_themselves_and_never_claim_the_business(): void
     {
+        // Mid-month, so "this month" never straddles a month boundary (failed on 2026-12-01).
+        Carbon::setTestNow(Carbon::parse('2026-09-15 12:00:00', 'America/New_York'));
         $this->lead(null);
         $this->lead(null);
         $this->lead(null, Lead::STATUS_ARCHIVED);
@@ -464,6 +466,8 @@ class LeadsGlanceTest extends TestCase
 
     public function test_a_specimen_beside_real_enquiries_is_left_out_of_every_count(): void
     {
+        // Mid-month, so "this month" never straddles a month boundary (failed on 2026-12-01).
+        Carbon::setTestNow(Carbon::parse('2026-09-15 12:00:00', 'America/New_York'));
         $this->lead(null);
         $this->lead(null);
         $this->lead(null, test: true);

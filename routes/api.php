@@ -2486,6 +2486,21 @@ Route::prefix('v1')
         // leans on: everybody may read their own paid time off, and `hr.view`
         // is what adds everybody else's. The controller makes that split —
         // see HrPeopleController::pto.
+        // Onboarding and offboarding task lists (BambooHR review #1, 2026-11-30).
+        // HrTasksController checks the grants: lists are hr.records.view/hr.edit,
+        // a person's tasks follow UserPolicy, and an assignee may tick their own.
+        Route::get('hr/task-templates', [\App\Http\Controllers\Api\HrTasksController::class, 'templates']);
+        Route::post('hr/task-templates', [\App\Http\Controllers\Api\HrTasksController::class, 'storeTemplate']);
+        Route::patch('hr/task-templates/{template}', [\App\Http\Controllers\Api\HrTasksController::class, 'updateTemplate']);
+        Route::delete('hr/task-templates/{template}', [\App\Http\Controllers\Api\HrTasksController::class, 'destroyTemplate']);
+        Route::get('hr/tasks/mine', [\App\Http\Controllers\Api\HrTasksController::class, 'mine']);
+        Route::patch('hr/tasks/{hrTask}', [\App\Http\Controllers\Api\HrTasksController::class, 'update']);
+        Route::delete('hr/tasks/{hrTask}', [\App\Http\Controllers\Api\HrTasksController::class, 'destroy']);
+        Route::middleware('permission:hr.records.view')->group(function () {
+            Route::get('hr/people/{user}/tasks', [\App\Http\Controllers\Api\HrTasksController::class, 'forPerson']);
+            Route::post('hr/people/{user}/tasks', [\App\Http\Controllers\Api\HrTasksController::class, 'store']);
+            Route::post('hr/people/{user}/tasks/start', [\App\Http\Controllers\Api\HrTasksController::class, 'start']);
+        });
         Route::get('hr/pto', [HrPeopleController::class, 'pto']);
         // The ownership chart (Jose, 2026-11-03, design 175). OwnershipController.
         Route::get('hr/ownership', [OwnershipController::class, 'index']);
