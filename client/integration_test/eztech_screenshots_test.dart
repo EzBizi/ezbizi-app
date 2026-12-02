@@ -32,11 +32,12 @@ void main() {
       for (var i = 0; i < 20 && f.evaluate().isEmpty; i++) {
         await settle(1);
       }
-      // ignore: avoid_print
-      if (f.evaluate().isEmpty)
+      if (f.evaluate().isEmpty) {
+        // ignore: avoid_print
         print(
           '  missing $f; texts: ${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).take(40).toList()}',
         );
+      }
     }
 
     // App errors are logged, not fatal; a harness expect() still fails.
