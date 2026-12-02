@@ -80,3 +80,5 @@ function build(app){
 // monogram arrow: over "Ez" (E upright left 235.3 .. z upright right 776.9)
 function monoArrow(){return arrowFor(235.3+8,776.9);}
 module.exports={build,monoArrow,E,z,S,BASE,CAP,XH};
+// ---- internals for the app-glyph / By EzBizi round (2026-12-02) ----
+module.exports.X={rpoly,glyph,skew,word,C_,T,e,c,h,a,t,B,istem1,istem2,z2,idot1,idot2,ARROW_BIZI,WORD_X,SW,CSW,GAP,r0,RL,translateD};

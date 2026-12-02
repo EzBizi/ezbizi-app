@@ -40,6 +40,7 @@ class AskEzBiziController extends Controller
                 'id' => $t->id,
                 'title' => $t->title,
                 'updated_at' => $t->updated_at?->toIso8601String(),
+                'mode' => $t->mode ?? AskThread::ASSISTANT,
                 'status' => $t->status,
                 'release_version' => $t->release_version,
             ]);
@@ -54,11 +55,14 @@ class AskEzBiziController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        $mode = $request->input('mode') === AskThread::BUILD ? AskThread::BUILD : AskThread::ASSISTANT;
+        abort_if($mode === AskThread::BUILD && ! $request->user()->hasPermission('ask_ezbizi.build'), 403, 'Build is for the people who shape EzBizi.');
         [$body, $files] = $this->input($request);
         $thread = AskThread::create([
             'user_id' => $request->user()->getKey(),
             'title' => Str::limit($body, 80, '…'),
             'messages' => [],
+            'mode' => $mode,
         ]);
 
         return response()->json(['data' => $this->present($this->turn($request, $thread, $body, $files))], 201);
@@ -123,6 +127,16 @@ class AskEzBiziController extends Controller
         $messages[] = ['id' => (string) Str::uuid(), 'role' => 'user', 'body' => $body, 'cites' => [], 'files' => $files, 'at' => now()->toIso8601String()];
         $thread->update(['messages' => $messages]);
 
+        if ($thread->mode === AskThread::BUILD) {
+            // The team answers (ask:reply); one receipt for the first message, then quiet.
+            if ($thread->status === null) {
+                $messages[] = ['id' => (string) Str::uuid(), 'role' => 'assistant', 'body' => self::SENT, 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()];
+                $thread->update(['messages' => $messages, 'status' => AskThread::RECEIVED]);
+            }
+
+            return $thread;
+        }
+
         if (! GrokCli::configured()) {
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
         }
@@ -132,19 +146,21 @@ class AskEzBiziController extends Controller
         try {
             $route = $this->route($request, $thread, $body.$named);
             [$reply, $extra, $a] = match ($route['kind'] ?? 'answer') {
-                'change' => [self::SENT, [], []],
+                'change' => $request->user()->hasPermission('ask_ezbizi.build')
+                    ? ['That is a change to EzBizi itself. Tap Send to Build and the EzBizi team takes it from here.', ['offer_build' => true], []]
+                    : ['That is a change to EzBizi itself. Ask an administrator to pass it to the EzBizi team.', [], []],
                 'open' => [...$this->open($request, (array) ($route['open'] ?? [])), []],
                 'act' => [...$this->propose((array) ($route['act'] ?? [])), []],
-                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, 75, $this->context($thread))],
+                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, 75, $this->context($thread).$this->looking($request), $this->view($request))],
             };
         } catch (\RuntimeException) {
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
         }
 
         $reply ??= (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way.');
-        if ($reply === self::SENT || str_contains($reply, self::CHANGE_MARKER)) {
-            $reply = self::SENT;
-            $thread->status ??= AskThread::RECEIVED;
+        if (str_contains($reply, self::CHANGE_MARKER)) {
+            $reply = 'That is a change to EzBizi itself.'.($request->user()->hasPermission('ask_ezbizi.build') ? ' Tap Send to Build and the EzBizi team takes it from here.' : '');
+            $extra = $request->user()->hasPermission('ask_ezbizi.build') ? ['offer_build' => true] : [];
         }
 
         $messages[] = [
@@ -181,17 +197,20 @@ class AskEzBiziController extends Controller
             .'"answer" (a question, how-to, numbers to read; also anything unclear), '
             .'"change" (they ask the EzBizi developers to change, fix or add something in the software itself), '
             .'"open" (take them to a screen: fill open with the module key, tab key, and when named a record type '
-            .'and id; put company, branch, dates and filters in params as name=value&name=value), or '
+            .'and id; when they name a company or branch, scope = company:ID or franchise:ID from the list below '
+            .'(organization = all of them); put dates in params as from=YYYY-MM-DD&to=YYYY-MM-DD (last week = the '
+            .'previous Monday to Sunday) and filters as name=value), or '
             .'"act" (do something in their data now: create, update or delete a record; fill act with ONE method '
             .'and path from WRITES with {placeholders} filled from the conversation, body as a JSON object string, '
             .'rows = how many records it touches, and summary = one plain sentence of exactly what will be done, '
             .'with the field values). Only paths listed in WRITES; if none fits, "answer". '
             ."\n\n".AppAsk::business($request->user(), true)
             ."MODULES AND TABS (key (label)):\n{$tabs}\n\nWRITES:\n".AppAsk::writeCatalogue()
+            .$this->looking($request)
             ."\n\nCONVERSATION SO FAR:\n".$this->transcript($thread, 6, skipLast: true)."\n\nMESSAGE: {$message}",
             [...$o, 'required' => ['kind'], 'properties' => [
                 'kind' => ['type' => 'string', 'enum' => ['answer', 'change', 'open', 'act']],
-                'open' => [...$o, 'properties' => ['module' => ['type' => 'string'], 'tab' => ['type' => 'string'],
+                'open' => [...$o, 'properties' => ['scope' => ['type' => 'string'], 'module' => ['type' => 'string'], 'tab' => ['type' => 'string'],
                     'record_type' => ['type' => 'string'], 'record_id' => ['type' => 'string'], 'params' => ['type' => 'string']]],
                 'act' => [...$o, 'properties' => ['method' => ['type' => 'string'], 'path' => ['type' => 'string'],
                     'body' => ['type' => 'string'], 'rows' => ['type' => 'integer'], 'summary' => ['type' => 'string']]],
@@ -218,6 +237,10 @@ class AskEzBiziController extends Controller
         if (! $request->user()->hasPermission($tab ? $module->key.'.'.($tab->action ?? $tab->key.'.view') : "{$module->key}.view")) {
             return ["You don't have access to {$where}. An administrator can give it to you.", []];
         }
+        $scope = trim((string) ($o['scope'] ?? ''));
+        if ($scope !== '' && ! $this->reaches($request, $scope)) {
+            return ["You don't have access to that company or branch.", []];
+        }
         parse_str(ltrim((string) ($o['params'] ?? ''), '?'), $params);
         $params = array_filter(array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $params), fn ($v) => $v !== '');
         $record = trim((string) ($o['record_id'] ?? ''));
@@ -227,8 +250,15 @@ class AskEzBiziController extends Controller
 
         // ponytail: the params ride in the path, but screens do not read them yet (DeepLink carries module, tab, record);
         // so the reply never claims they were set. A screen that adopts them can drop the second sentence.
-        return ['Opened '.$where.'.'.($params ? ' Set the company, dates or filters there; I could not set them for you yet.' : ''),
-            ['open' => ['path' => $path, 'label' => $where]]];
+        $for = $scope === '' ? '' : ' for '.$this->scopeName($request, $scope);
+
+        // Screens that read a link's dates so far (DeepLink.params); elsewhere the reply says so rather than claim it.
+        $dated = in_array($module->key, self::READS_DATES, true) && (isset($params['from']) || isset($params['to']));
+        $range = $dated ? ', '.($params['from'] ?? $params['to']).' to '.($params['to'] ?? $params['from']) : '';
+        $rest = array_diff_key($params, $dated ? ['from' => 1, 'to' => 1] : []);
+
+        return ['Opened '.$where.$for.$range.'.'.($rest ? ' Set the '.implode(', ', array_keys($rest)).' there; that screen does not take them from me yet.' : ''),
+            ['open' => array_filter(['path' => $path, 'label' => $where, 'scope' => $scope ?: null])]];
     }
 
     /**
@@ -317,7 +347,8 @@ class AskEzBiziController extends Controller
                 $status >= 400 => "EzBizi refused it (HTTP {$status})".($said !== '' ? ": {$said}" : '.').' Nothing was changed.',
                 default => "Done. EzBizi answered HTTP {$status}".(is_scalar($made) ? ", record {$made}" : '').($said !== '' ? ": {$said}" : '.'),
             };
-            app(AuditLogger::class)->log('ask_ezbizi.action', $thread, [], [
+            $audit = app(AuditLogger::class);
+            $audit->log('ask_ezbizi.action', $thread, [], [
                 'thread' => $thread->id, 'method' => $action['method'], 'path' => $action['path'],
                 'body' => $action['body'], 'status' => $status,
             ], actor: $user);
@@ -330,6 +361,9 @@ class AskEzBiziController extends Controller
 
     /** The model's "this asks for a change" (Jose 12-02: Ez AI is a relay to the EzBizi team). */
     private const CHANGE_MARKER = 'SEND_TO_TEAM';
+
+    /** Modules whose screens apply a link's from/to (Reports, Jose 12-02). */
+    private const READS_DATES = ['reports'];
 
     public const SENT = "Sent to the EzBizi team. You'll get updates right here.";
 
@@ -427,6 +461,83 @@ class AskEzBiziController extends Controller
         return AskThread::query()->where('user_id', $request->user()->getKey())->findOrFail($id);
     }
 
+    /** The screen's Company · Branch, as the client sent it ("organization", "company:ID", "franchise:ID"); null when unsent or out of reach. */
+    private function view(Request $request): ?string
+    {
+        $v = (string) $request->input('view', '');
+
+        return $v !== '' && $this->reaches($request, $v) ? $v : null;
+    }
+
+    private function reaches(Request $request, string $scope): bool
+    {
+        if ($scope === 'organization') {
+            return true;
+        }
+        [$type, $id] = array_pad(explode(':', $scope, 2), 2, '');
+        $user = $request->user();
+
+        return match ($type) {
+            'company' => $user->reachableCompanies()->contains('id', $id),
+            'franchise' => $user->reachableFranchises()->contains('id', $id),
+            default => false,
+        };
+    }
+
+    private function scopeName(Request $request, string $scope): string
+    {
+        [$type, $id] = array_pad(explode(':', $scope, 2), 2, '');
+        $user = $request->user();
+
+        return match ($type) {
+            'company' => (string) $user->reachableCompanies()->firstWhere('id', $id)?->name,
+            'franchise' => (string) $user->reachableFranchises()->firstWhere('id', $id)?->name,
+            default => 'all companies',
+        };
+    }
+
+    /** "They are looking at …": the answer follows a switch they made themselves. */
+    private function looking(Request $request): string
+    {
+        $v = $this->view($request);
+        if ($v === null) {
+            return '';
+        }
+
+        return "\n\nTHEIR SCREEN IS SET TO: ".$this->scopeName($request, $v)." ({$v}). Answer for that unless they name another; "
+            .'when it is not obvious which company you answered for, say it.';
+    }
+
+    /** "Send to Build" (Jose 12-02): the message and its attachments become a Build thread for the team. */
+    public function toBuild(Request $request, string $id, string $message): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('ask_ezbizi.build'), 403, 'Build is for the people who shape EzBizi.');
+        $thread = $this->mine($request, $id);
+        $msgs = collect($thread->messages);
+        $i = $msgs->search(fn ($m) => $m['id'] === $message);
+        abort_if($i === false || ! ($msgs[$i]['offer_build'] ?? false), 404);
+        // The user message the offer answered.
+        $asked = $msgs->slice(0, $i)->where('role', 'user')->last();
+        abort_if($asked === null, 404);
+
+        $build = AskThread::create([
+            'user_id' => $request->user()->getKey(),
+            'title' => Str::limit($asked['body'], 80, '…'),
+            'mode' => AskThread::BUILD,
+            'status' => AskThread::RECEIVED,
+            'messages' => [
+                [...$asked, 'id' => (string) Str::uuid()],
+                ['id' => (string) Str::uuid(), 'role' => 'assistant', 'body' => self::SENT, 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
+            ],
+        ]);
+        $all = $thread->messages;
+        $all[$i]['offer_build'] = false;
+        $all[$i]['moved_to'] = $build->id;
+        $thread->update(['messages' => $all]);
+
+        return response()->json(['data' => $this->present($build)], 201);
+    }
+
     private function present(AskThread $t): array
     {
         $messages = array_map(fn ($m) => [
@@ -436,6 +547,8 @@ class AskEzBiziController extends Controller
             'cites' => $m['cites'] ?? [],
             'media' => $m['media'] ?? [],
             'open' => $m['open'] ?? null,
+            'offer_build' => (bool) ($m['offer_build'] ?? false),
+            'moved_to' => $m['moved_to'] ?? null,
             'action' => isset($m['action']) ? collect($m['action'])->only(['method', 'path', 'summary', 'rows', 'twice', 'state', 'status'])->all() : null,
             'files' => array_map(fn ($f, $i) => ['index' => $i, 'name' => $f['name'], 'mime' => $f['mime'], 'size' => $f['size']],
                 $m['files'] ?? [], array_keys($m['files'] ?? [])),
@@ -445,6 +558,7 @@ class AskEzBiziController extends Controller
         return [
             'id' => $t->id,
             'title' => $t->title,
+            'mode' => $t->mode ?? AskThread::ASSISTANT,
             'status' => $t->status,
             'release_version' => $t->release_version,
             'messages' => $messages,
