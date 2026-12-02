@@ -118,3 +118,39 @@ class AppTile extends StatelessWidget {
     );
   }
 }
+
+/// A companion app's tabs as a rail on the left, inside EzBizi on a wide
+/// screen (Jose 12-02 on 0695: "the desktop version seems to show the mobile
+/// one"). EzBizi's own top bar stays above it; the standalone apps keep their
+/// bottom bars.
+bool companionWide(BuildContext context) =>
+    AppModes.hosted && MediaQuery.sizeOf(context).width >= 900;
+
+class CompanionRail extends StatelessWidget {
+  const CompanionRail({super.key, required this.items, required this.index, required this.onTap});
+
+  final List<(IconData, IconData, String)> items;
+  final int index;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationRail(
+      key: const ValueKey('companion-rail'),
+      selectedIndex: index.clamp(0, items.length - 1),
+      onDestinationSelected: onTap,
+      labelType: NavigationRailLabelType.all,
+      minWidth: 96,
+      groupAlignment: -1,
+      leading: const SizedBox(height: 8),
+      destinations: [
+        for (final (icon, selected, label) in items)
+          NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
+      ],
+    );
+  }
+}
+
+/// [rail] beside [body], with the rule between them.
+Widget railed(Widget rail, Widget body) =>
+    Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [rail, const VerticalDivider(width: 1), Expanded(child: body)]);

@@ -263,6 +263,35 @@ class _EzTechHomeState extends State<EzTechHome> {
       ),
       FieldPage.you => _You(api: widget.api, session: widget.session),
     };
+    // Inside EzBizi on a wide screen: a rail and the full width.
+    final rail = companionWide(context) && bar.length >= 2;
+    final railIndex = bar.indexWhere((b) => b.$1 == _page);
+    if (rail) {
+      return Scaffold(
+        body: railed(
+          CompanionRail(
+            items: [for (final b in bar) (b.$2, b.$3, b.$4)],
+            index: railIndex < 0 ? 0 : railIndex,
+            onTap: (i) => _go(bar[i].$1),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!onBar && _page != FieldPage.home)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => _go(FieldPage.home),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('Home'),
+                  ),
+                ),
+              Expanded(child: body),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       bottomNavigationBar: bar.length < 2
           ? null
@@ -406,6 +435,9 @@ class _Home extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        // Inside EzBizi on a wide screen the shell's top bar carries the logo
+        // and the avatar already.
+        if (!companionWide(context))
         Row(
           children: [
             // Inside EzBizi this logo switches back (Jose 12-02).
@@ -437,7 +469,7 @@ class _Home extends StatelessWidget {
         GridView.count(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 2,
+          crossAxisCount: companionWide(context) ? 4 : 2,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
           childAspectRatio: wide ? 1.5 : 1.0,

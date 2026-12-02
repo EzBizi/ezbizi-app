@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'widgets/app_switcher.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
@@ -151,29 +152,8 @@ class _EzChatHomeState extends State<EzChatHome> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final me = widget.session.me!;
-    final mayChat = me.permissions.contains('phone.chat.view');
-    // Chats · Groups · Calls · You (Jose 12-02: Calls is the history; a call
-    // starts in a chat's header).
-    // The bar steps aside inside a chat, as WhatsApp's does, and floats over
-    // the list, which runs to the screen's edge under it.
-    final bar = mayChat && !_inChat;
-    return Scaffold(
-      extendBody: true,
-      bottomNavigationBar: !mayChat || _inChat
-          ? null
-          : _PillBar(
-              key: const ValueKey('ezchat-bar'),
-              index: _tab,
-              onTap: (i) => setState(() => _tab = i),
-            ),
-      body: SafeArea(
-        bottom: !bar,
-        child: mayChat
-            ? IndexedStack(
+  /// Chats and Groups share one list; Calls; You (a rail or a bar picks).
+  Widget _tabs() => IndexedStack(
                 index: _tab < 2 ? 0 : _tab - 1,
                 children: [
                   // One list for Chats and Groups: one store, one poll.
@@ -197,7 +177,41 @@ class _EzChatHomeState extends State<EzChatHome> {
                     const SizedBox(),
                   _You(session: widget.session),
                 ],
+              );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final me = widget.session.me!;
+    final mayChat = me.permissions.contains('phone.chat.view');
+    // Chats · Groups · Calls · You (Jose 12-02: Calls is the history; a call
+    // starts in a chat's header).
+    // The bar steps aside inside a chat, as WhatsApp's does, and floats over
+    // the list, which runs to the screen's edge under it.
+    final rail = companionWide(context) && mayChat;
+    final bar = mayChat && !_inChat && !rail;
+    return Scaffold(
+      extendBody: !rail,
+      bottomNavigationBar: !mayChat || _inChat || rail
+          ? null
+          : _PillBar(
+              key: const ValueKey('ezchat-bar'),
+              index: _tab,
+              onTap: (i) => setState(() => _tab = i),
+            ),
+      body: SafeArea(
+        bottom: !bar,
+        child: rail
+            ? railed(
+                CompanionRail(
+                  items: _PillBar._items,
+                  index: _tab,
+                  onTap: (i) => setState(() => _tab = i),
+                ),
+                _tabs(),
               )
+            : mayChat
+            ? _tabs()
             : Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
