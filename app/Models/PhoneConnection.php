@@ -55,7 +55,7 @@ class PhoneConnection extends Model implements HoldsSensitiveValues, StatesReten
     protected $fillable = [
         'organization_id', 'scope_type', 'scope_id',
         'kind', 'account_sid', 'api_key_sid', 'twiml_app_sid',
-        'push_credential_ios_sid', 'push_credential_android_sid',
+        'push_credential_ios_sid', 'push_credential_android_sid', 'push_credentials',
         'status', 'status_reason',
 
         // A company-wide rule: must the person who took a call say what it
@@ -89,6 +89,7 @@ class PhoneConnection extends Model implements HoldsSensitiveValues, StatesReten
             'default_record' => 'boolean',
             'default_transcribe' => 'boolean',
             'default_voicemail_transcribe' => 'boolean',
+            'push_credentials' => 'array',
         ];
     }
 
@@ -100,8 +101,15 @@ class PhoneConnection extends Model implements HoldsSensitiveValues, StatesReten
      * one" rather than "refuse", because refusing would take the desk phone
      * down to fix the mobile one.
      */
-    public function pushCredentialFor(?string $platform): ?string
+    public function pushCredentialFor(?string $platform, string $app = 'ezbizi'): ?string
     {
+        // A companion app's own credential (EzCall 12-02): one per bundle.
+        if ($app !== 'ezbizi' && $platform !== null) {
+            $sid = ((array) $this->push_credentials)["{$platform}.{$app}"] ?? null;
+
+            return ($sid === null || $sid === '') ? null : (string) $sid;
+        }
+
         $sid = match ($platform) {
             'ios' => $this->push_credential_ios_sid,
             'android' => $this->push_credential_android_sid,

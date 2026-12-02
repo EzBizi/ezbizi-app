@@ -219,7 +219,7 @@ interface TwilioGateway
      */
     public const TOKEN_TTL_SECONDS = 3600;
 
-    public function accessToken(PhoneConnection $connection, string $identity, ?string $platform = null): string;
+    public function accessToken(PhoneConnection $connection, string $identity, ?string $platform = null, string $app = 'ezbizi'): string;
 
     /**
      * @return array{sid: string, status: string}

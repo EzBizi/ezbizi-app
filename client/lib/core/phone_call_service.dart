@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../screens/phone/voice_device.dart';
 import 'api_client.dart';
+import 'push_registration.dart';
 import 'device_identity.dart';
 import 'call_alerts.dart';
 
@@ -473,6 +474,8 @@ class PhoneCallService extends ChangeNotifier {
       // minted token carry a push credential — without it the phone
       // registers and never rings.
       if (device.pushPlatform != null) 'platform': device.pushPlatform,
+      // Which app's push credential (EzCall 12-02): one per bundle.
+      if (device.pushPlatform != null) 'app': PushRegistration.app,
     });
 
     if (!token.ok) return;
