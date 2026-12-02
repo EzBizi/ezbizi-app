@@ -15,6 +15,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'core/app_mode.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
@@ -141,7 +142,8 @@ class _EzCallHomeState extends State<EzCallHome> {
 
   @override
   void dispose() {
-    PhoneCallService.current.stop();
+    // Inside EzBizi, a switch back to EzBizi keeps the desk (app_mode.dart).
+    if (!AppModes.keepDesk(widget.session)) PhoneCallService.current.stop();
     super.dispose();
   }
 
