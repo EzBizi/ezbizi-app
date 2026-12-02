@@ -193,6 +193,29 @@ class WhatsAppGroupsTest extends TestCase
                 ->pluck('idempotency_key')->all());
     }
 
+    /** Jose 12-01: each report also lands in EzChat; WhatsApp stops for a person once they have opened one there. */
+    public function test_a_report_goes_to_ezchat_and_whatsapp_stops_once_seen_there(): void
+    {
+        $group = $this->group();
+        $person = $this->member($group, '(305) 555-0103');
+        $send = fn () => $this->inTenant($this->t['org'], fn () => app(WhatsAppGroups::class)
+            ->deliverTextToUser(WhatsAppNumber::query()->firstOrFail(), $person, 'Revenue collected · Nov 9', 'NJ: $1'));
+        $whatsapps = fn () => collect($this->sent)->filter(fn ($m) => isset($m['to']))->count();
+
+        $this->assertTrue($send());
+        $this->assertSame(1, $whatsapps(), 'not seen in EzChat yet: WhatsApp still goes');
+        $this->assertFalse(\App\Support\Chat\ChatBot::received($person));
+        $chat = \App\Models\Chat::query()->withoutGlobalScopes()->sole();
+        $this->assertSame(1, \App\Models\ChatMessage::query()->withoutGlobalScopes()->where('chat_id', $chat->id)->count());
+
+        // They open the bot chat: the next report is EzChat only.
+        \App\Models\ChatMember::query()->withoutGlobalScopes()->where('chat_id', $chat->id)->where('user_id', $person->id)
+            ->update(['delivered_at' => now()->addSecond()]);
+        $this->assertTrue($send());
+        $this->assertSame(1, $whatsapps());
+        $this->assertSame(2, \App\Models\ChatMessage::query()->withoutGlobalScopes()->where('chat_id', $chat->id)->count());
+    }
+
     /** Desk, 2026-11-11 ("a massive wall of text"): outside the window a report keeps its lines, in the smallest line template Meta approved that holds it. */
     public function test_outside_the_window_a_report_keeps_its_lines_in_a_line_template(): void
     {
