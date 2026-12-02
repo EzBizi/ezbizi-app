@@ -52,6 +52,7 @@ const GLYPHS={
   'ezcall:A':{surface:()=>[{solids:[circD(0,0,200)],cuts:[]}],emboss:()=>handsetPolys(-135).map(p=>rp(mv(p,0,-112,0.40))),white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.6,ox:0,nw:0.54,nws:0.58},
   'ezcall:B':{surface:()=>[{solids:[circD(0,0,200)],cuts:[]}],emboss:()=>handsetPolys(-135).map(p=>rp(mv(p,-12,-94,0.34))).concat([rp(arcBand(-8,-100,46,14,-78,-12)),rp(arcBand(-8,-100,68,14,-78,-12))]),
     white:()=>[{solids:handsetPolys(-135).map(p=>rp(mv(p,-20,20,0.86))).concat([rp(arcBand(10,-10,120,30,-80,-10)),rp(arcBand(10,-10,176,30,-80,-10))]),cuts:[]}],vc:0.6,ox:0,nw:0.54,nws:0.58},
+  'ezcall:R':{surface:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.5,ox:0,gw:0.70,gh:0.70},
   'ezcall:D':{surface:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.80,hx:0.645,ox:0,nw:0.33,nws:0.38,gh:0.74,gw:0.74},
   'ezcall:H':{surface:()=>[{solids:fatHandset().map(rp),cuts:[]}],white:()=>[{solids:fatHandset().map(rp),cuts:[]}],vc:0.34,ox:0,nw:0.40,nws:0.40,gh:0.66},
   'ezclient:A':{surface:()=>[{solids:[rp([[-188,-8,22],[0,-188,26],[188,-8,22],[162,-8,0],[162,176,30],[-162,176,30],[-162,-8,0]])],cuts:[]}],
@@ -64,10 +65,10 @@ const GLYPHS={
 };
 // ---------- palettes ----------
 const PAL={
-  ezchat:{BG:['#008A51','#00A862','#0DBB76'],EZ:'#00B368',ACC:'#00C875',SURF:{top:'#F4FFFA',bot:'#D3F6E6'},PALE:{top:'#E6FAF1',bot:'#CFF3E3'},EMB:'#C9EEDC',NAME:'EzChat'},
-  eztech:{BG:['#9E0713','#C90D1D','#DA2F3C'],EZ:'#E3101F',ACC:'#ED1123',SURF:{top:'#FFF6F7',bot:'#FBDDE0'},PALE:{top:'#FEEAEC',bot:'#FBD5D9'},EMB:'#F7CDD1',NAME:'EzTech'},
-  ezcall:{BG:['#3F1585','#5B21B6','#7334D6'],EZ:'#7C3AED',ACC:'#7C3AED',SURF:{top:'#FBF8FF',bot:'#E9DFFC'},PALE:{top:'#F2ECFE',bot:'#E3D6FB'},EMB:'#A98BEB',NAME:'EzCall',SMALLNAME:'#FFFFFF'},
-  ezclient:{BG:['#B23A06','#DD5A0A','#F07A1C'],EZ:'#F26A0C',ACC:'#F97316',SURF:{top:'#FFFAF5',bot:'#FCE5D2'},PALE:{top:'#FEF1E6',bot:'#FCE2CC'},EMB:'#F9D7BC',NAME:'EzClient'},
+  ezchat:{BG:['#008A51','#00A862','#0DBB76'],EZ:'#00B368',ACC:'#00C875',SURF:{top:'#F4FFFA',bot:'#D3F6E6'},PALE:{top:'#E6FAF1',bot:'#CFF3E3'},EMB:'#C9EEDC',NAME:'EzChat',EZL:'#B4F8D7'},
+  eztech:{BG:['#9E0713','#C90D1D','#DA2F3C'],EZ:'#E3101F',ACC:'#ED1123',SURF:{top:'#FFF6F7',bot:'#FBDDE0'},PALE:{top:'#FEEAEC',bot:'#FBD5D9'},EMB:'#F7CDD1',NAME:'EzTech',EZL:'#FFC9CE'},
+  ezcall:{BG:['#3F1585','#5B21B6','#7334D6'],EZ:'#7C3AED',ACC:'#7C3AED',SURF:{top:'#FBF8FF',bot:'#E9DFFC'},PALE:{top:'#F2ECFE',bot:'#E3D6FB'},EMB:'#A98BEB',NAME:'EzCall',EZL:'#C9B0FF',GLASSNAME:'#FFFFFF',SMALLNAME:'#FFFFFF'},
+  ezclient:{BG:['#B23A06','#DD5A0A','#F07A1C'],EZ:'#F26A0C',ACC:'#F97316',SURF:{top:'#FFFAF5',bot:'#FCE5D2'},PALE:{top:'#FEF1E6',bot:'#FCE2CC'},EMB:'#F9D7BC',NAME:'EzClient',EZL:'#FFD6B5'},
 };
 function bgDefs(app,W,H,id='bg'){const [a,b,c]=PAL[app].BG;return `<linearGradient id="${id}" x1="0" y1="${H}" x2="${W}" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${a}"/><stop offset=".5" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;}
 const fitW=I3.fitW;
@@ -79,7 +80,10 @@ function recol(m,map){let s=m.inner;for(const [a,b] of Object.entries(map))s=s.s
 // scheme: 'colour' (icon surface), 'paper' (on white), 'black', 'white' (one colour)
 function u1Body(app,key,W,H,scheme,small){const p=PAL[app],g=GLYPHS[`${app}:${key}`];const S0=Math.min(W,H);
   let gl,nm,by;const byNone=I.byBlock('none');
-  if(scheme==='colour'||scheme==='paper'){gl=surfaceMark(app,key,scheme==='paper'?p.PALE:p.SURF,{shadow:scheme==='colour',embossCol:scheme==='paper'?p.PALE.bot:p.EMB});
+  if(scheme==='glass'||scheme==='glassdark'){gl=surfaceMark(app,key,{top:'#FFFFFF',bot:'#FFFFFF'},{opacity:0.38});
+    // on a dark or unknown background (iOS dark icon, dark logo, dark email) the rest of the name is white, not ink
+    nm=I5.shadowed(nameMark(app,p.EZL,scheme==='glassdark'?WHITE:(p.GLASSNAME||INK)),small?0.5:0.42);by=I5.shadowed(recol(byNone,{'#000000':WHITE}),small?0.55:0.45);}
+  else if(scheme==='colour'||scheme==='paper'){gl=surfaceMark(app,key,scheme==='paper'?p.PALE:p.SURF,{shadow:scheme==='colour',embossCol:scheme==='paper'?p.PALE.bot:p.EMB});
     nm=I5.shadowed(nameMark(app,p.EZ,INK),scheme==='paper'?0.14:(small?0.30:0.22));by=I5.shadowed(byNone,scheme==='paper'?0.12:(small?0.26:0.18));}
   else{const c=scheme==='black'?'#000000':WHITE;gl=surfaceMark(app,key,{top:c,bot:c},{opacity:scheme==='black'?0.10:0.20});
     nm=nameMark(app,c,c);by=recol(byNone,{'#000000':c,'#00AEEF':c});}
@@ -98,5 +102,5 @@ function smallBody(app,key,Sz,{name=true,paper=false,frac=1}={}){const p=PAL[app
 const svg=(W,H,defs,body)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs}</defs>${body}</svg>`;
 // full-bleed square icon; paper=true -> white background (light-mode)
 function icon(app,key,Sz,{paper=false}={}){const bg=paper?`<rect width="${Sz}" height="${Sz}" fill="#FFFFFF"/>`:`<rect width="${Sz}" height="${Sz}" fill="url(#bg)"/>`;
-  return svg(Sz,Sz,paper?'':bgDefs(app,Sz,Sz),bg+(Sz<180?smallBody(app,key,Sz,{paper}):u1Body(app,key,Sz,Sz,paper?'paper':'colour',Sz<=200)));}
+  return svg(Sz,Sz,paper?'':bgDefs(app,Sz,Sz),bg+(Sz<180?smallBody(app,key,Sz,{paper}):u1Body(app,key,Sz,Sz,paper?'paper':'glass',Sz<=200)));}
 module.exports={PAL,GLYPHS,LET,nameMark,u1Body,smallBody,icon,bgDefs,svg,surfaceMark,fitW};

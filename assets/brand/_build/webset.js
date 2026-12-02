@@ -14,10 +14,10 @@ function ico(entries){const parts=entries.map(e=>{const img=e.img,S=e.size;const
   return Buffer.concat([head,dir,...parts]);}
 const svg=A.svg;
 // rounded tile with content (glyph only <=64, glyph + name <180, full U1 >=180)
-function tile(app,key,S,rf=0.2){const body=S>=180?A.u1Body(app,key,S,S,'colour',S<=200):A.smallBody(app,key,S,{name:S>64});
+function tile(app,key,S,rf=0.2){const body=S>=180?A.u1Body(app,key,S,S,'glass',S<=200):A.smallBody(app,key,S,{name:S>64});
   return svg(S,S,A.bgDefs(app,S,S),`<rect width="${S}" height="${S}" rx="${S*rf}" fill="url(#bg)"/>${body}`);}
 // maskable: full bleed, content inside the 80% safe circle
-function maskable(app,key,S){const F=S*0.80,o=(S-F)/2;const body=S>=180?A.u1Body(app,key,F,F,'colour',S<=200):A.smallBody(app,key,F,{name:true});
+function maskable(app,key,S){const F=S*0.80,o=(S-F)/2;const body=S>=180?A.u1Body(app,key,F,F,'glass',S<=200):A.smallBody(app,key,F,{name:true});
   return svg(S,S,A.bgDefs(app,S,S),`<rect width="${S}" height="${S}" fill="url(#bg)"/><g transform="translate(${o} ${o})">${body}</g>`);}
 (async()=>{await C.start();try{for(const a of process.argv.slice(2)){const [app,key='A']=a.split(':');const N=A.PAL[app].NAME;const W=`apps/${app}/web`;
   const ents=[];for(const S of [16,32,48]){const img=await raster(tile(app,key,S),S,S);ents.push({size:S,img});}
@@ -30,6 +30,6 @@ function maskable(app,key,S){const F=S*0.80,o=(S-F)/2;const body=S>=180?A.u1Body
   for(const S of [192,512])await png(`${W}/icons/Icon-maskable-${S}.png`,maskable(app,key,S),S,S,`${N} PWA maskable ${S} (full bleed, content inside the 80% safe circle)`,{opaque:true});
   // email header: lockup centred in a 600 x 140 band (and 1200 x 280 @2x)
   for(const [sc,bg] of [['light','#FFFFFF'],['dark','#0D151D']])for(const [Wd,sfx] of [[600,''],[1200,'@2x']]){const H=Wd/600*140;
-    await png(`integrations/email/${app}-email-header-600-${sc}${sfx}.png`,svg(Wd,H,'',`<rect width="${Wd}" height="${H}" fill="${bg}"/>`+A.u1Body(app,key,Wd,H,sc==='light'?'paper':'colour',false)),Wd,H,`${N} email header logo, ${sc} (${Wd}x${H}${sfx?', retina':''})`,{opaque:true});}
+    await png(`integrations/email/${app}-email-header-600-${sc}${sfx}.png`,svg(Wd,H,'',`<rect width="${Wd}" height="${H}" fill="${bg}"/>`+A.u1Body(app,key,Wd,H,sc==='light'?'paper':'glassdark',false)),Wd,H,`${N} email header logo, ${sc} (${Wd}x${H}${sfx?', retina':''})`,{opaque:true});}
   console.log('web built',app);}
   fs.writeFileSync(MAN,JSON.stringify(manifest,null,1));}finally{C.stop();}})().catch(e=>{console.error(e);process.exit(1);});
