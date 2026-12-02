@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /** A plan a customer can join: its name, price, and whether billed yearly or monthly. */
-#[Fillable(['name', 'description', 'price_minor', 'currency', 'billing', 'job_type', 'is_active'])]
+#[Fillable(['name', 'description', 'price_minor', 'currency', 'billing', 'duration_months', 'visits_per_plan', 'job_type', 'is_active'])]
 class MembershipPlan extends Model implements StatesRetention
 {
     use BelongsToTenant;
@@ -41,6 +41,6 @@ class MembershipPlan extends Model implements StatesRetention
 
     protected function casts(): array
     {
-        return ['price_minor' => 'integer', 'is_active' => 'boolean'];
+        return ['price_minor' => 'integer', 'is_active' => 'boolean', 'duration_months' => 'integer', 'visits_per_plan' => 'integer'];
     }
 }
