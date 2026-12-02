@@ -129,6 +129,23 @@ Future<PickedBytes?> takePhoto() async {
   return PickedBytes(shot.name, await shot.readAsBytes());
 }
 
+/// A photo from the phone's library (Bar 12-02: on an iPhone the attach
+/// button only offered Files, so a screenshot could not be sent). Same size
+/// limits as [takePhoto]; `requestFullMetadata: false` keeps location out.
+Future<PickedBytes?> pickFromLibrary() async {
+  if (!canTakePhoto) return null;
+
+  final shot = await ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    imageQuality: 85,
+    maxWidth: 2560,
+    requestFullMetadata: false,
+  );
+  if (shot == null) return null;
+
+  return PickedBytes(shot.name, await shot.readAsBytes());
+}
+
 Future<PickedFile?> pickText() async {
   final file = await fs.openFile(acceptedTypeGroups: acceptGroups('.csv,.txt'));
   if (file == null) return null;

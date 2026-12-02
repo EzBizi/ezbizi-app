@@ -2884,7 +2884,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
   }
 
   Future<void> _pickFile(OnboardingQuestion question) async {
-    final picked = await Files.pickBytes();
+    final picked = await Files.pickFrom(context);
     if (picked == null || !mounted) return;
 
     setState(() {

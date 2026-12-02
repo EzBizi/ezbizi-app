@@ -163,7 +163,7 @@ class _QrCodesTabState extends State<QrCodesTab> {
 
   /// Any picture for the middle: checked and kept by the server (2 MB).
   Future<void> _uploadPicture(QrCodeRow code) async {
-    final picked = await Files.pickBytes(accept: 'image/*');
+    final picked = await Files.pickFrom(context, accept: 'image/*');
     if (picked == null || !mounted) return;
     final response = await widget.api.postFile(
       '/marketing/qr-codes/${code.id}/center-image',

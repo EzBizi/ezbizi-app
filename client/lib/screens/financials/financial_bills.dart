@@ -81,7 +81,7 @@ class _FinancialBillsTabState extends State<FinancialBillsTab> {
   }
 
   Future<void> _read() async {
-    final file = await Files.pickBytes(accept: 'image/*');
+    final file = await Files.pickFrom(context, accept: 'image/*');
     if (file == null || !mounted) return;
     setState(() => _reading = true);
     final r = await widget.api.postFile(
