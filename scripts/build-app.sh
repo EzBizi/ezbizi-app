@@ -52,7 +52,8 @@ RUN_GATES=1
 UPLOAD=0
 ALLOW_DIRTY=0
 ANDROID_APK=0
-EZCHAT=0
+# A companion app built from this same project: ezchat (EzChat) or ezfield (EzField).
+COMP=""
 TARGETS=()
 
 while [ $# -gt 0 ]; do
@@ -64,9 +65,10 @@ while [ $# -gt 0 ]; do
     --upload)     UPLOAD=1; shift ;;
     --allow-dirty) ALLOW_DIRTY=1; shift ;;
     --apk)         ANDROID_APK=1; shift ;;
-    --ezchat)      EZCHAT=1; shift ;;
+    --ezchat)      COMP=ezchat; COMP_NAME=EzChat; shift ;;
+    --ezfield)     COMP=ezfield; COMP_NAME=EzField; shift ;;
     *) echo "unknown argument: $1" >&2
-       echo "usage: $0 [windows|linux|android|macos|ios]... [--api-base URL] [--face customer|staff] [--skip-gates] [--upload] [--allow-dirty] [--apk]" >&2
+       echo "usage: $0 [windows|linux|android|macos|ios]... [--api-base URL] [--face customer|staff] [--skip-gates] [--upload] [--allow-dirty] [--apk] [--ezchat|--ezfield]" >&2
        exit 2 ;;
   esac
 done
@@ -196,10 +198,10 @@ build_locally() {
     #
     # It is not part of a release. Play still gets the .aab.
     android)
-      # --ezchat: same gradle project; EZBIZI_APP switches applicationId,
-      # label and icon (build.gradle.kts), -t picks the EzChat entrypoint.
+      # --ezchat / --ezfield: same gradle project; EZBIZI_APP switches
+      # applicationId, label and icon (build.gradle.kts), -t picks the entrypoint.
       local ez=()
-      if [ "${EZCHAT:-0}" -eq 1 ]; then export EZBIZI_APP=ezchat; ez=(-t lib/main_ezchat.dart --dart-define=EZBIZI_APP=ezchat); fi
+      if [ -n "$COMP" ]; then export EZBIZI_APP=$COMP; ez=(-t "lib/main_${COMP}.dart" "--dart-define=EZBIZI_APP=${COMP}"); fi
       if [ "$ANDROID_APK" -eq 1 ]; then
         (cd client && flutter build apk --release           --build-name="$VERSION" --build-number="$BUILD_NUMBER" "${DEFINES[@]}" "${ez[@]}")
       else
@@ -372,11 +374,11 @@ if wants macos || wants ios; then
 # found". Every Apple build hit this; none had been run since BUILT_AT was added.
 MAC_DEFINES="${MAC_DEFINES} --dart-define=BUILT_AT='${BUILT_AT}'"
 MAC_DEFINES="${MAC_DEFINES} --build-name=${VERSION} --build-number=${BUILD_NUMBER}"
-# --ezchat: the iOS build is EzChat, the chat sister app, instead of EzBizi.
+# --ezchat / --ezfield: the iOS build is that companion app instead of EzBizi.
 IOS_NAME=EzBizi
-if [ "${EZCHAT:-0}" -eq 1 ]; then
-  IOS_NAME=EzChat
-  MAC_DEFINES="${MAC_DEFINES} --dart-define=EZBIZI_APP=ezchat -t lib/main_ezchat.dart"
+if [ -n "$COMP" ]; then
+  IOS_NAME=$COMP_NAME
+  MAC_DEFINES="${MAC_DEFINES} --dart-define=EZBIZI_APP=${COMP} -t lib/main_${COMP}.dart"
 fi
 
   # Built unsigned, and said out loud rather than left to be discovered.
@@ -530,10 +532,10 @@ fi
 
     if ssh "$MAC_REMOTE" "security find-identity -v -p codesigning 2>/dev/null | grep -q 'Apple Distribution.*${IOS_TEAM}'"; then
       echo "→ building ios (${IOS_NAME}) — signed for team ${IOS_TEAM}"
-      if [ "${EZCHAT:-0}" -eq 1 ]; then
-        ssh "$MAC_REMOTE" "rm -rf ~/ezchat-AppIcon.appiconset ~/ezchat-LaunchImage.imageset"
-        scp -rq assets/logo/ezchat/ios/LaunchImage.imageset "${MAC_REMOTE}:ezchat-LaunchImage.imageset"
-        scp -rq assets/logo/ezchat/ios/AppIcon.appiconset "${MAC_REMOTE}:ezchat-AppIcon.appiconset"
+      if [ -n "$COMP" ]; then
+        ssh "$MAC_REMOTE" "rm -rf ~/${COMP}-AppIcon.appiconset ~/${COMP}-LaunchImage.imageset"
+        scp -rq "assets/logo/${COMP}/ios/LaunchImage.imageset" "${MAC_REMOTE}:${COMP}-LaunchImage.imageset"
+        scp -rq "assets/logo/${COMP}/ios/AppIcon.appiconset" "${MAC_REMOTE}:${COMP}-AppIcon.appiconset"
       fi
       ssh "$MAC_REMOTE" "
         export PATH=/opt/homebrew/bin:/usr/local/bin:\$PATH
@@ -547,18 +549,18 @@ fi
         # (26.0.1, flutter#188461 lipo bug). Desk, 2026-11-23.
         export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
         cd ${MAC_PROJECT}
-        if [ ${EZCHAT:-0} -eq 1 ]; then
-          # EzChat is the same Runner rewritten on this throwaway copy: its own
-          # bundle id, name, icon and profile. Push is the same aps entitlement;
-          # the App ID com.ezbizi.ezchat carries the capability.
-          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.ezbizi.app;/PRODUCT_BUNDLE_IDENTIFIER = com.ezbizi.ezchat;/; s/"EzBizi App Store"/"EzChat App Store"/' ios/Runner.xcodeproj/project.pbxproj
-          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName EzChat' ios/Runner/Info.plist
-          sed -i '' 's/com.ezbizi.app</com.ezbizi.ezchat</; s/EzBizi App Store/EzChat App Store/' ios/ExportOptions.plist
+        if [ -n '${COMP}' ]; then
+          # A companion is the same Runner rewritten on this throwaway copy: its
+          # own bundle id, name, icon and profile. Push is the same aps
+          # entitlement; the App ID com.ezbizi.${COMP} carries the capability.
+          sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.ezbizi.app;/PRODUCT_BUNDLE_IDENTIFIER = com.ezbizi.${COMP};/; s/"EzBizi App Store"/"${COMP_NAME} App Store"/' ios/Runner.xcodeproj/project.pbxproj
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName ${COMP_NAME}' ios/Runner/Info.plist
+          sed -i '' 's/com.ezbizi.app</com.ezbizi.${COMP}</; s/EzBizi App Store/${COMP_NAME} App Store/' ios/ExportOptions.plist
           rm -rf ios/Runner/Assets.xcassets/AppIcon.appiconset
-          cp -R ~/ezchat-AppIcon.appiconset ios/Runner/Assets.xcassets/AppIcon.appiconset
+          cp -R ~/${COMP}-AppIcon.appiconset ios/Runner/Assets.xcassets/AppIcon.appiconset
           rm -rf ios/Runner/Assets.xcassets/LaunchImage.imageset
-          cp -R ~/ezchat-LaunchImage.imageset ios/Runner/Assets.xcassets/LaunchImage.imageset
-          grep -q 'com.ezbizi.ezchat;' ios/Runner.xcodeproj/project.pbxproj
+          cp -R ~/${COMP}-LaunchImage.imageset ios/Runner/Assets.xcassets/LaunchImage.imageset
+          grep -q 'com.ezbizi.${COMP};' ios/Runner.xcodeproj/project.pbxproj
         fi
         ${MAC_FLUTTER} pub get
         rm -rf build/ios/ipa  # a stale EzBizi.ipa from the previous flavour was picked for EzChat
