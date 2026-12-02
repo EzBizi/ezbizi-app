@@ -197,9 +197,45 @@ void main() {
       ),
     );
     expect(find.byType(NestedScrollView), findsOneWidget);
-    expect(find.text('row').hitTestable(), findsNothing);
-    await tester.drag(find.byKey(const Key('filters')), const Offset(0, -500));
+    final search = find.byKey(const Key('search'));
+    expect(search.hitTestable(), findsOneWidget);
+    await tester.drag(find.text('row'), const Offset(0, -500));
     await tester.pumpAndSettle();
+    expect(search.hitTestable(), findsNothing, reason: 'the header stayed');
+    expect(find.text('row').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  // Voicemail on the Duo's cover (12-02): a floating header taller than its
+  // screen was drawn bottom-aligned, so its first row sat above the top and
+  // could not be reached. Capped, the first row is at the top and the list
+  // keeps room to drag.
+  testWidgets('a header taller than the screen keeps its first row', (
+    tester,
+  ) async {
+    final was = hasSoftKeyboard;
+    hasSoftKeyboard = () => true;
+    addTearDown(() => hasSoftKeyboard = was);
+    tester.view.physicalSize = const Size(466, 300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HeaderAboveList(
+            header: const Column(
+              children: [
+                Text('first'),
+                SizedBox(height: 400),
+                TextField(key: Key('search')),
+              ],
+            ),
+            list: ListView(children: const [Text('row')]),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('first').hitTestable(), findsOneWidget);
     expect(find.text('row').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

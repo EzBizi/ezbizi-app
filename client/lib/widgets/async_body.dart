@@ -173,17 +173,34 @@ class HeaderAboveList extends StatelessWidget {
     // body alone, a short section (HR's Pay, one card) left an empty screen
     // with the name, Back and the section tabs all gone (phone audit
     // 2026-11-04, Section 3 #5).
+    //
+    // Capped like the fixed header: Flutter's SliverFloatingHeader aligns a
+    // header taller than its viewport by its BOTTOM, so at the top its first
+    // rows sat above the screen and could not be reached (Voicemail's
+    // mailboxes on the Duo's cover, 311 header in 273, 12-02). Capped, it
+    // scrolls inside itself and the list keeps [_listFloor] to drag.
     return _ScrollingHeader(
-      child: NestedScrollView(
-        floatHeaderSlivers: true,
-        headerSliverBuilder: (context, _) => [
-          SliverFloatingHeader(child: header),
-        ],
-        body: Builder(
-          builder: (context) => PrimaryScrollController(
-            controller: PrimaryScrollController.of(context),
-            automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
-            child: list,
+      child: LayoutBuilder(
+        builder: (context, box) => NestedScrollView(
+          floatHeaderSlivers: true,
+          headerSliverBuilder: (context, _) => [
+            SliverFloatingHeader(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: box.maxHeight.isFinite
+                      ? (box.maxHeight - _listFloor).clamp(0, box.maxHeight)
+                      : double.infinity,
+                ),
+                child: SingleChildScrollView(primary: false, child: header),
+              ),
+            ),
+          ],
+          body: Builder(
+            builder: (context) => PrimaryScrollController(
+              controller: PrimaryScrollController.of(context),
+              automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+              child: list,
+            ),
           ),
         ),
       ),
