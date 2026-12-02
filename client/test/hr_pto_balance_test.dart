@@ -62,6 +62,27 @@ void main() {
     expect(find.text('7 left'), findsNothing);
   });
 
+  testWidgets('tiles show all-time Total and Used, the period underneath '
+      '(Eve 2026-12-02)', (tester) async {
+    final body = _body();
+    final dana = (body['data'] as List).first as Map<String, dynamic>;
+    dana['earned_all'] = 20;
+    dana['used_all'] = 8;
+    await _pump(tester, body, width: 1200);
+    await tester.tap(find.text('Dana Reyes'));
+    await tester.pumpAndSettle();
+
+    Finder inTile(String k, String text) => find.descendant(
+      of: find.byKey(Key('pto-tile-$k')),
+      matching: find.text(text),
+    );
+    expect(inTile('total', '20'), findsOneWidget);
+    expect(inTile('total', '10 this period + 2 carried'), findsOneWidget);
+    expect(inTile('used', '8'), findsOneWidget);
+    expect(inTile('used', '5 this period'), findsOneWidget);
+    expect(inTile('left', '7'), findsOneWidget);
+  });
+
   testWidgets('the panel: four tiles, carried in the Total, and the period '
       'bar', (tester) async {
     await _pump(tester, _body(), width: 1200);
