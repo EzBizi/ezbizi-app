@@ -601,6 +601,7 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | website/site-icon-512.png | 512x512 (no alpha) | 25.9 KB | WordPress Site Icon (square 512; WP makes favicons from it) |
 | website/site-logo.svg | vector (1525x539 units) | 4.0 KB | WordPress Site Logo (Appearance > Customize > Site Identity), light |
 | website/site-logo@2x.png | 1200x424 | 23.8 KB | WordPress Site Logo, 2x PNG (light) |
+| website/og-1200x630.png | 1200x630 (no alpha) | 32 KB | Social share image (og:image) for www.ezbizi.com; live as /og.png since 2026-12-02 |
 
 ### Source
 
