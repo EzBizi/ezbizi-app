@@ -185,6 +185,11 @@ class PtoPolicyTest extends TestCase
 
         $this->signedInAs($t['admin'])->deleteJson("{$url}/{$row['days_off'][0]['id']}")
             ->assertOk()->assertJsonPath('data.used', 0.5);
+        // Eve 2026-12-02: a day before the 4/1 reset still shows, and Used stays this period's.
+        $this->signedInAs($t['admin'])->postJson($url, ['days' => [['date' => '2026-03-02', 'portion' => 1]]])->assertCreated();
+        $row = collect($this->signedInAs($t['admin'])->getJson('/api/v1/hr/pto')->json('data'))->firstWhere('id', $t['admin']->id);
+        $this->assertContains('2026-03-02', array_column($row['days_off'], 'date'));
+        $this->assertEquals(0.5, $row['used']);
     }
 
     public function test_the_daily_run_raises_available_and_reset_soon_on_their_day(): void
