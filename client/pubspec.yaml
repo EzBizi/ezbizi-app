@@ -186,6 +186,11 @@ flutter:
     # The monogram ("Ez" + arrow) for marks 64 px and under.
     - assets/logo/ezbizi-monogram-light.svg
     - assets/logo/ezbizi-monogram-dark.svg
+    # EzTech's (Jose 12-02, A-U1: red "Ez", upright gear).
+    - assets/logo/eztech-wordmark-light.svg
+    - assets/logo/eztech-wordmark-dark.svg
+    - assets/logo/eztech-monogram-light.svg
+    - assets/logo/eztech-monogram-dark.svg
 
     # The Twilio Voice JS SDK and the page that hosts it, for Windows. Vendored
     # rather than fetched: WebView2 serves this folder from a virtual host so

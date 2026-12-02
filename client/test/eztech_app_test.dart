@@ -8,6 +8,7 @@ import 'package:ezbizi_client/main_eztech.dart';
 import 'package:ezbizi_client/screens/login_screen.dart';
 import 'package:ezbizi_client/widgets/centred_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -31,8 +32,12 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.title, 'EzTech');
-    final mark = tester.widget<RichText>(find.byKey(EzBiziTheme.wordmarkKey));
-    expect(mark.text.toPlainText(), 'EzTech');
+    // The approved EzTech mark (Jose 12-02, A-U1), not EzBizi's.
+    final mark = tester.widget<SvgPicture>(find.byKey(EzBiziTheme.wordmarkKey));
+    expect(
+      (mark.bytesLoader as SvgAssetLoader).assetName,
+      'assets/logo/eztech-wordmark-light.svg',
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
