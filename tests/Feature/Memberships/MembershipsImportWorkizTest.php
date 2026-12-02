@@ -31,9 +31,13 @@ class MembershipsImportWorkizTest extends TestCase
             $rec('service_plan', 'SP-1', ['_id' => 'SP-1', 'name' => 'Gold', 'price' => 319.9, 'servicePeriodNumber' => 2,
                 'servicePeriodType' => 'year', 'visits' => 2, 'jobType' => 'JT-9', 'archived' => false,
                 'billingOptions' => [['billingCycle' => 'monthly', 'amount' => 13.33]]]);
+            // Another branch's copy of the same template: still one plan.
+            $rec('service_plan', 'SP-2', ['_id' => 'SP-2', 'name' => 'Gold', 'price' => 319.9, 'servicePeriodNumber' => 2,
+                'servicePeriodType' => 'year', 'visits' => 2, 'jobType' => 'JT-9', 'billingOptions' => [['billingCycle' => 'monthly']]]);
             $rec('client_plan', 'CP-1', ['_id' => 'CP-1', 'templatePlanId' => 'SP-1', 'clientId' => '1001', 'status' => 'active',
                 'startDate' => '2026-03-01', 'endDate' => '2028-03-01', 'isCanceled' => false, 'lastBillingCycle' => ['amountPaid' => 13.33]]);
             $rec('client_plan', 'CP-2', ['_id' => 'CP-2', 'templatePlanId' => 'SP-1', 'clientId' => '1001', 'status' => 'Pending approval']);
+            $rec('client_plan', 'CP-4', ['_id' => 'CP-4', 'templatePlanId' => 'SP-1', 'clientId' => '1001', 'status' => 'Draft']);
             $rec('client_plan', 'CP-3', ['_id' => 'CP-3', 'templatePlanId' => 'SP-1', 'clientId' => '404', 'status' => 'active', 'startDate' => '2026-01-01']);
 
             return $c->id;
@@ -44,7 +48,7 @@ class MembershipsImportWorkizTest extends TestCase
 
         foreach ([1, 2] as $_) {
             $this->artisan('memberships:import-workiz-plans', ['organization' => $t['org']->id])
-                ->expectsOutputToContain('"plans":1,"members":1,"skipped_pending":1,"skipped_no_customer":1')->assertSuccessful();
+                ->expectsOutputToContain('"plans":1,"members":1,"skipped_pending":2,"skipped_no_customer":1')->assertSuccessful();
         }
 
         $this->inTenant($t['org'], function () use ($customerId) {
