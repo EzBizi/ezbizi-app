@@ -31,7 +31,7 @@ class MembershipsImportWorkizPlans extends Command
             $dry = (bool) $this->option('dry-run');
             $plans = [];
             $byName = [];
-            $made = ['plans' => 0, 'members' => 0, 'skipped_pending' => 0, 'skipped_no_customer' => 0, 'skipped_deleted' => 0];
+            $made = ['plans' => 0, 'members' => 0, 'offered' => 0, 'skipped_draft' => 0, 'skipped_no_customer' => 0, 'skipped_deleted' => 0];
 
             foreach (WorkizRecord::query()->where('type', 'service_plan')->get() as $row) {
                 $p = (array) $row->payload;
@@ -64,10 +64,11 @@ class MembershipsImportWorkizPlans extends Command
                     $made['skipped_deleted']++;
                     continue;
                 }
-                // ponytail: "Pending approval" and "Draft" are not members yet (Workiz counts
-                // 17 active of 34 in NJ); import it when it turns active.
-                if (in_array(strtok(strtolower((string) ($p['status'] ?? '')), ' '), ['pending', 'draft'], true)) {
-                    $made['skipped_pending']++;
+                // Draft was never sent: not imported. "Pending approval" comes in
+                // as an offer to follow up on (Eve 12-02), a member once active.
+                $status = strtok(strtolower((string) ($p['status'] ?? '')), ' ');
+                if ($status === 'draft') {
+                    $made['skipped_draft']++;
                     continue;
                 }
                 $plan = $plans[(string) ($p['templatePlanId'] ?? '')] ?? null;
@@ -80,7 +81,7 @@ class MembershipsImportWorkizPlans extends Command
                 $starts = CarbonImmutable::parse($p['startDate'] ?? $row->starts_at ?? 'today')->startOfDay();
                 $ends = isset($p['endDate']) ? CarbonImmutable::parse($p['endDate'])->startOfDay()->subDay()
                     : $starts->addMonths($plan->duration_months ?: 12)->subDay();
-                $member = Membership::query()->firstOrNew(['external_ref' => 'workiz:'.$row->remote_id]);
+                $member = Membership::query()->withoutGlobalScope('members')->firstOrNew(['external_ref' => 'workiz:'.$row->remote_id]);
                 $member->external_ref = 'workiz:'.$row->remote_id;
                 $member->fill([
                     'franchise_id'       => $row->franchise_id,
@@ -93,11 +94,12 @@ class MembershipsImportWorkizPlans extends Command
                     // lifetime total; the template's collectedRevenue is per plan.
                     'paid_minor'         => (int) round(((float) ($p['lastBillingCycle']['amountPaid'] ?? 0)) * 100),
                 ]);
+                $member->offered_at = $status === 'pending' ? ($member->offered_at ?? now()) : null;
                 $member->cancelled_at = ($p['isCanceled'] ?? false) ? ($member->cancelled_at ?? now()) : null;
                 if (! $dry) {
                     $member->save();
                 }
-                $made['members']++;
+                $made[$status === 'pending' ? 'offered' : 'members']++;
             }
 
             $made['plans'] = count($byName);
