@@ -127,8 +127,13 @@ class WindowsVoiceDevice implements VoiceDevice, SendsDigits {
     if (_controller != null || _preparing) return;
     _preparing = true;
 
+    // A controller that initialised but never became [_controller] is never
+    // mounted, so WebView2 shows its surface unbounded at the default rect
+    // (12-02 health sweep: the window guard parked one every launch).
+    // Disposed in finally unless it made it.
+    wvw.WebviewController? orphan;
     try {
-      final controller = wvw.WebviewController();
+      final controller = orphan = wvw.WebviewController();
       // Released before the engine at exit — see ExitHooks.
       _exitHook = ExitHooks.add(controller.dispose);
       await controller.initialize();
@@ -153,10 +158,18 @@ class WindowsVoiceDevice implements VoiceDevice, SendsDigits {
       // listener attached afterwards misses the first message.
       _messages = controller.webMessage.listen(_receive);
       _controller = controller;
+      orphan = null;
     } catch (_) {
       _registered = false;
     } finally {
       _preparing = false;
+      if (orphan != null) {
+        unawaited(_messages?.cancel());
+        _messages = null;
+        ExitHooks.remove(_exitHook);
+        _exitHook = null;
+        unawaited(orphan.dispose());
+      }
     }
   }
 
