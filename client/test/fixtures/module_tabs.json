@@ -11,8 +11,8 @@
             "tabs": []
         },
         "ai_assistance": {
-            "label": "AI Assistance",
-            "parent": null,
+            "label": "Knowledge",
+            "parent": "ask_ezbizi",
             "tabs": [
                 "AI",
                 "Library",
@@ -56,7 +56,14 @@
         "ask_ezbizi": {
             "label": "Ez AI",
             "parent": null,
-            "tabs": []
+            "tabs": [
+                "Chat"
+            ],
+            "grants": {
+                "Chat": [
+                    "ask_ezbizi.view"
+                ]
+            }
         },
         "audit": {
             "label": "Audit log",

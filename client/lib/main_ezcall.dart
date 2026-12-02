@@ -262,7 +262,16 @@ class _EzCallHomeState extends State<EzCallHome> {
                     session: widget.session,
                     reloadToken: _tab == 2 ? _visits : 0,
                   ),
-                  _You(session: widget.session),
+                  // A form, not a page: a readable width beside the rail (audit 12-02).
+                  companionWide(context)
+                      ? Align(
+                          alignment: Alignment.topLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 760),
+                            child: _You(session: widget.session),
+                          ),
+                        )
+                      : _You(session: widget.session),
                 ],
               ),
             ),

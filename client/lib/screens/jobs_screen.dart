@@ -199,11 +199,9 @@ class _JobsScreenState extends State<JobsScreen> {
   void initState() {
     super.initState();
     _load();
-    _live = LiveChanges.of(widget.api).subscribe(
-      {'jobs'},
-      _liveJobs,
-      active: LiveChanges.visible(this),
-    );
+    _live = LiveChanges.of(
+      widget.api,
+    ).subscribe({'jobs'}, _liveJobs, active: LiveChanges.visible(this));
     // A link to one job (a notification, or /jobs/{id} typed in the bar).
     DeepLinks.pending.addListener(_takeLink);
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeLink());
@@ -779,33 +777,33 @@ class _JobsScreenState extends State<JobsScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Row(
-          children: [
-            Expanded(
-              child: ListSearch(
-                key: const ValueKey('tour-jobs-search'),
-                controller: _search,
-                hint: 'Job, customer, phone…',
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _load(),
-                onClear: () {
-                  _search.clear();
-                  _load();
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              key: const Key('jobs-filters'),
-              onPressed: () => _openFilters(me),
-              child: Text(count == 0 ? 'Filters' : 'Filters · $count'),
-            ),
-            DataTransfer(
-              api: widget.api,
-              session: widget.session,
-              resource: 'jobs',
-              menu: true,
-            ),
-          ],
+              children: [
+                Expanded(
+                  child: ListSearch(
+                    key: const ValueKey('tour-jobs-search'),
+                    controller: _search,
+                    hint: 'Job, customer, phone…',
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _load(),
+                    onClear: () {
+                      _search.clear();
+                      _load();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  key: const Key('jobs-filters'),
+                  onPressed: () => _openFilters(me),
+                  child: Text(count == 0 ? 'Filters' : 'Filters · $count'),
+                ),
+                DataTransfer(
+                  api: widget.api,
+                  session: widget.session,
+                  resource: 'jobs',
+                  menu: true,
+                ),
+              ],
             ),
             // In the shell this is lifted into the header and draws nothing.
             add,
@@ -1373,28 +1371,26 @@ class _JobsScreenState extends State<JobsScreen> {
       footer: _withQuickActions(
         context,
         job,
-        jobType(job) == null &&
-                jobTags(job).isEmpty &&
-                _unreadMark(job) == null
+        jobType(job) == null && jobTags(job).isEmpty && _unreadMark(job) == null
             ? null
             : Row(
-              children: [
-                if (_unreadMark(job) case final mark?) ...[
-                  mark,
-                  const SizedBox(width: 10),
-                ],
-                if (jobType(job) != null)
-                  Flexible(child: JobTypeLabel(jobType(job)!)),
-                if (jobTags(job).isNotEmpty)
-                  Flexible(
-                    child: JobTagsSummary(
-                      jobTags(job),
-                      shown: 1,
-                      colours: jobTagColours(job),
+                children: [
+                  if (_unreadMark(job) case final mark?) ...[
+                    mark,
+                    const SizedBox(width: 10),
+                  ],
+                  if (jobType(job) != null)
+                    Flexible(child: JobTypeLabel(jobType(job)!)),
+                  if (jobTags(job).isNotEmpty)
+                    Flexible(
+                      child: JobTagsSummary(
+                        jobTags(job),
+                        shown: 1,
+                        colours: jobTagColours(job),
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                ],
+              ),
       ),
     );
   }
@@ -1459,7 +1455,11 @@ class _JobsScreenState extends State<JobsScreen> {
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [?footer, if (footer != null) const SizedBox(height: 6), actions],
+      children: [
+        ?footer,
+        if (footer != null) const SizedBox(height: 6),
+        actions,
+      ],
     );
   }
 
@@ -1495,6 +1495,15 @@ class _JobsScreenState extends State<JobsScreen> {
   void _takeLink() {
     if (!mounted || DeepLinks.pending.value?.module != 'jobs') return;
     final link = DeepLinks.take('jobs')!;
+    // Ez AI's "open Jobs, submitted, search Smith": the list, narrowed.
+    if (link.type == 'filter') {
+      setState(() {
+        _search.text = link.params['search'] ?? '';
+        _status = link.params['status'];
+      });
+      _load();
+      return;
+    }
     final row = <String, dynamic>{'id': link.id};
     if (MediaQuery.sizeOf(context).width >= _tableFrom) {
       _dock(row);

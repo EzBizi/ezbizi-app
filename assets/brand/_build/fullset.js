@@ -25,7 +25,7 @@ const DPI=[['mdpi',48,108],['hdpi',72,162],['xhdpi',96,216],['xxhdpi',144,324],[
 // ---- compositions ----
 const svg=A.svg;
 function content(app,key,S,paper){ // S x S content area, transparent: U1 at >=180, glyph+name below, glyph only <=64
-  if(S>=180)return A.u1Body(app,key,S,S,paper?'paper':'colour',S<=200);return A.smallBody(app,key,S,{paper,name:S>64});}
+  if(S>=180)return A.u1Body(app,key,S,S,paper?'paper':'glass',S<=200);return A.smallBody(app,key,S,{paper,name:S>64});}
 function tile(app,key,S,paper,{rf=0.2235,inset=0,shadow=false}={}){const w=S-2*inset;const fill=paper?'#FFFFFF':'url(#bg)';
   const sh=shadow?`<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="${w*0.012}" stdDeviation="${w*0.015}" flood-color="#000" flood-opacity="0.3"/></filter>`:'';
   const stroke=paper?`<rect x=".5" y=".5" width="${w-1}" height="${w-1}" rx="${w*rf}" fill="none" stroke="#000" stroke-opacity="0.12"/>`:'';
@@ -49,7 +49,7 @@ async function build(app,key){const N=A.PAL[app].NAME;const D=`apps/${app}`;
     for(const [dpi,leg,fg] of DPI){
       await png(`${R}/mipmap-${dpi}/ic_launcher.png`,A.icon(app,key,leg,{paper}),leg,leg,`${N} Android legacy launcher icon${L}`,{opaque:true});
       const F=fg*0.66,o=(fg-F)/2;
-      await png(`${R}/mipmap-${dpi}/ic_launcher_foreground.png`,svg(fg,fg,'',`<g transform="translate(${o} ${o})">${A.u1Body(app,key,F,F,paper?'paper':'colour',true)}</g>`),fg,fg,`${N} Android adaptive foreground${L} (108dp, inside the 66% safe zone)`);
+      await png(`${R}/mipmap-${dpi}/ic_launcher_foreground.png`,svg(fg,fg,'',`<g transform="translate(${o} ${o})">${A.u1Body(app,key,F,F,paper?'paper':'glass',true)}</g>`),fg,fg,`${N} Android adaptive foreground${L} (108dp, inside the 66% safe zone)`);
       await png(`${R}/mipmap-${dpi}/ic_launcher_background.png`,svg(fg,fg,paper?'':A.bgDefs(app,fg,fg),`<rect width="${fg}" height="${fg}" fill="${paper?'#FFFFFF':'url(#bg)'}"/>`),fg,fg,`${N} Android adaptive background${L}`,{opaque:true});
       if(!paper){const gl=require('./ideas2.js').glyphInner(A.GLYPHS[`${app}:${key}`].white(),{top:'#FFFFFF',bot:'#FFFFFF'});await png(`${R}/mipmap-${dpi}/ic_launcher_monochrome.png`,svg(fg,fg,'',A.fitW(gl,0,0,fg*0.42,fg*0.42).at(fg/2,fg/2-A.fitW(gl,0,0,fg*0.42,fg*0.42).h/2)),fg,fg,`${N} Android 13+ themed-icon monochrome layer (glyph)`);}
     }
@@ -60,7 +60,7 @@ async function build(app,key){const N=A.PAL[app].NAME;const D=`apps/${app}`;
   // iOS 18 appearances
   const I18=`${D}/ios/AppIcon-ios18.appiconset`;
   await png(`${I18}/AppIcon-1024.png`,A.icon(app,key,1024),1024,1024,`${N} iOS 18 default appearance (no alpha)`,{opaque:true});
-  const dark=await raster(svg(1024,1024,'',A.u1Body(app,key,1024,1024,'colour',false)),1024,1024);
+  const dark=await raster(svg(1024,1024,'',A.u1Body(app,key,1024,1024,'glassdark',false)),1024,1024);
   write(`${I18}/AppIcon-dark-1024.png`,PNG.encode(dark,{alpha:true}),`${N} iOS 18 dark appearance (transparent background)`,1024,1024);
   write(`${I18}/AppIcon-tinted-1024.png`,PNG.encode(grayscale(dark),{alpha:true}),`${N} iOS 18 tinted appearance (grayscale of the dark one)`,1024,1024);
   write(`${I18}/Contents.json`,Buffer.from(JSON.stringify({images:[{filename:'AppIcon-1024.png',idiom:'universal',platform:'ios',size:'1024x1024'},{appearances:[{appearance:'luminosity',value:'dark'}],filename:'AppIcon-dark-1024.png',idiom:'universal',platform:'ios',size:'1024x1024'},{appearances:[{appearance:'luminosity',value:'tinted'}],filename:'AppIcon-tinted-1024.png',idiom:'universal',platform:'ios',size:'1024x1024'}],info:{author:'xcode',version:1}},null,2)+'\n'),'Xcode 16+ single-size icon set with dark + tinted');
@@ -68,10 +68,10 @@ async function build(app,key){const N=A.PAL[app].NAME;const D=`apps/${app}`;
   for(const [n,S] of [['LaunchImage',120],['LaunchImage@2x',240],['LaunchImage@3x',360]])await png(`${D}/ios/LaunchImage.imageset/${n}.png`,tile(app,key,S,false),S,S,`${N} iOS launch image`);
   write(`${D}/ios/LaunchImage.imageset/Contents.json`,LAUNCH_CONTENTS,'Xcode image set manifest');
   // client drop-ins (flavoured launcher names)
-  for(const [dpi,leg] of DPI)await png(`client-dropin/android/mipmap-${dpi}/ic_launcher_${app}.png`,A.icon(app,key,leg),leg,leg,`${N} drop-in for client/android/app/src/main/res/mipmap-${dpi}/ic_launcher_${app}.png`,{opaque:true});
+  if(!process.env.NODROPIN)for(const [dpi,leg] of DPI)await png(`client-dropin/android/mipmap-${dpi}/ic_launcher_${app}.png`,A.icon(app,key,leg),leg,leg,`${N} drop-in for client/android/app/src/main/res/mipmap-${dpi}/ic_launcher_${app}.png`,{opaque:true});
   // logo lockups (wordmark/): tight crop measured from a render
   const uses={light:'for light backgrounds',dark:'for dark backgrounds',black:'one colour black',white:'one colour white'};
-  for(const [sc,scheme] of [['light','paper'],['dark','colour'],['black','black'],['white','white']]){const body=A.u1Body(app,key,1000,1000,scheme,false);
+  for(const [sc,scheme] of [['light','paper'],['dark','glassdark'],['black','black'],['white','white']]){const body=A.u1Body(app,key,1000,1000,scheme,false);
     const box=alphaBox(await raster(svg(1000,1000,'',body),1000,1000));const pad=12;const vb=[box[0]-pad,box[1]-pad,box[2]-box[0]+2*pad,box[3]-box[1]+2*pad];
     const vsvg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" width="${vb[2]}" height="${vb[3]}">${body}</svg>`;
     svgFile(`wordmark/${app}-wordmark-${sc}.svg`,vsvg,`${N} logo (U1 lockup) ${uses[sc]}`,vb[2],vb[3]);
@@ -84,8 +84,8 @@ async function build(app,key){const N=A.PAL[app].NAME;const D=`apps/${app}`;
     for(const S of [16,32,48,64,128,256,512]){const f=A.fitW(gl,0,0,S*0.92,S*0.92);await png(`monogram/${app}-monogram-${sc}-${S}.png`,svg(S,S,'',f.at(S/2,(S-f.h)/2)),S,S,`${N} glyph (monogram), ${sc} scheme, square transparent`);}}
   // store / social
   for(const paper of [false,true]){const sc=paper?'light':'dark';
-    await png(`integrations/play-feature-graphic/${app}-feature-1024x500-${sc}.png`,svg(1024,500,paper?'':A.bgDefs(app,1024,500),`<rect width="1024" height="500" fill="${paper?'#FFFFFF':'url(#bg)'}"/>`+A.u1Body(app,key,1024,500,paper?'paper':'colour',false)),1024,500,`${N} Google Play feature graphic (${sc})`,{opaque:true});
-    await png(`integrations/social/${app}-avatar-400-${sc}.png`,svg(400,400,paper?'':A.bgDefs(app,400,400),`<rect width="400" height="400" fill="${paper?'#FFFFFF':'url(#bg)'}"/><g transform="translate(24 24)">${A.u1Body(app,key,352,352,paper?'paper':'colour',false)}</g>`),400,400,`${N} social profile avatar 400 (${sc}; inside the circle crop)`,{opaque:true});}
+    await png(`integrations/play-feature-graphic/${app}-feature-1024x500-${sc}.png`,svg(1024,500,paper?'':A.bgDefs(app,1024,500),`<rect width="1024" height="500" fill="${paper?'#FFFFFF':'url(#bg)'}"/>`+A.u1Body(app,key,1024,500,paper?'paper':'glass',false)),1024,500,`${N} Google Play feature graphic (${sc})`,{opaque:true});
+    await png(`integrations/social/${app}-avatar-400-${sc}.png`,svg(400,400,paper?'':A.bgDefs(app,400,400),`<rect width="400" height="400" fill="${paper?'#FFFFFF':'url(#bg)'}"/><g transform="translate(24 24)">${A.u1Body(app,key,352,352,paper?'paper':'glass',false)}</g>`),400,400,`${N} social profile avatar 400 (${sc}; inside the circle crop)`,{opaque:true});}
   console.log('built',app,key);
 }
 (async()=>{await C.start();try{for(const a of process.argv.slice(2)){const [app,key='A']=a.split(':');await build(app,key);}fs.writeFileSync(MAN,JSON.stringify(manifest,null,1));}finally{C.stop();}})().catch(e=>{console.error(e);process.exit(1);});

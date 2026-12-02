@@ -68,8 +68,8 @@ final class AppAsk
         $today = now(\App\Support\Settings\OrgTimezone::of());
         $call = [
             'type' => 'object',
-            'properties' => ['path' => ['type' => 'string'], 'query' => ['type' => 'string']],
-            'required' => ['path', 'query'],
+            'properties' => ['path' => ['type' => 'string'], 'query' => ['type' => 'string'], 'view' => ['type' => 'string']],
+            'required' => ['path', 'query', 'view'],
             'additionalProperties' => false,
         ];
         // An assistant, not a menu (Jose, 2026-11-05: "allow it free reign to look at
@@ -82,8 +82,13 @@ final class AppAsk
             ."Today is {$today->toDateString()} ({$today->format('l')}), {$today->getTimezone()->getName()}. "
             .'A path is relative to api/v1 with {placeholders} filled in; query parameters use only the '
             .'names in brackets after each path, as a query string such as when=upcoming&today=2026-10-15. '
-            .'Search broadly: a phone number or name can be a customer, a lead, a call or a job; a company '
-            .'or branch means its id; "all companies" means each of them. '
+            .'Search broadly: a phone number or name can be a customer, a lead, a call or a job; a branch '
+            .'means its id; "all companies" means each of them. '
+            // Bar 12-02: "Everdoors jobs last week" was a name search (98) while the company view held 170.
+            .'A question about a company reads through that company\'s view: set view to company:ID (it '
+            .'includes its sub-companies and all their branches); for one branch, view franchise:ID; '
+            .'otherwise leave view empty. Never total a company by searching its name. Say which companies '
+            .'the numbers cover. '
             // A technician's field questions (Jose, 2026-11-09), answered from what exists, never invented.
             .'For a technician: before/after photos of previous jobs come from jobs/photos (put up to 4 of '
             .'its photo links in media, say job type and city, never a customer); "how to sell this" is a '
@@ -140,7 +145,8 @@ final class AppAsk
             // Keyed with the query: the same path read per company is several answers.
             foreach ($calls as $c) {
                 $q = ltrim((string) ($c['query'] ?? ''), '?');
-                $data[trim((string) ($c['path'] ?? ''), '/').($q === '' ? '' : '?'.$q)] = current(self::fetch($viewer, [$c], $view));
+                $v = trim((string) ($c['view'] ?? ''));
+                $data[trim((string) ($c['path'] ?? ''), '/').($q === '' ? '' : '?'.$q).($v === '' ? '' : " @{$v}")] = current(self::fetch($viewer, [$c], trim((string) ($c['view'] ?? '')) ?: $view));
             }
             if ($left() < 15) {
                 break;
@@ -192,7 +198,10 @@ final class AppAsk
 
                 // The planner needs the company's id for company_id (prod 2026-11-04: "jobs created
                 // yesterday in ace fireplace" was planned without it and answered from A-1's jobs).
-                return '- '.$company->name.($ids ? " [{$company->id}]" : '').($branches->isEmpty() ? '' : ': '.$branches->implode(', '));
+                $parent = $company->parent_company_id ? $viewer->reachableCompanies()->firstWhere('id', $company->parent_company_id)?->name : null;
+
+                return '- '.$company->name.($ids ? " [{$company->id}]" : '').($parent ? " (sub-company of {$parent})" : '')
+                    .($branches->isEmpty() ? '' : ': '.$branches->implode(', '));
             })->take(60)->implode("\n");
 
         return $lines === '' ? '' : 'Their companies and the branches (franchises) of each - a question naming a '

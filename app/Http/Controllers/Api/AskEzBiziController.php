@@ -60,7 +60,7 @@ class AskEzBiziController extends Controller
         [$body, $files] = $this->input($request);
         $thread = AskThread::create([
             'user_id' => $request->user()->getKey(),
-            'title' => Str::limit($body, 80, '…'),
+            'title' => self::autoTitle([['role' => 'user', 'body' => $body]]),
             'messages' => [],
             'mode' => $mode,
         ]);
@@ -96,6 +96,31 @@ class AskEzBiziController extends Controller
         return response()->json(['data' => ['text' => trim(implode(' ', array_map(fn ($s) => trim((string) ($s['text'] ?? '')), $segments)))]]);
     }
 
+    /** Rename (Jose 12-02); an empty name gives back the automatic one. */
+    public function rename(Request $request, string $id): JsonResponse
+    {
+        $thread = $this->mine($request, $id);
+        $title = trim((string) $request->validate(['title' => ['nullable', 'string', 'max:80']])['title']);
+        $thread->update(['title' => $title !== '' ? $title : self::autoTitle($thread->messages)]);
+
+        return response()->json(['data' => $this->present($thread)]);
+    }
+
+    /** "Hello", "hi there", "thanks": not what a conversation is about. */
+    public static function isGreeting(string $text): bool
+    {
+        return (bool) preg_match('/^\W*(hi|hello|hey|hola|good (morning|afternoon|evening)|thanks?|thank you|ok(ay)?|yo)\b[\w\s!.,?]{0,12}$/i', trim($text));
+    }
+
+    /** The first message that is not a greeting, else the first one. */
+    public static function autoTitle(array $messages): string
+    {
+        $asked = collect($messages)->where('role', 'user')->pluck('body')->map(fn ($b) => trim((string) $b))->filter();
+        $title = $asked->first(fn ($b) => ! self::isGreeting($b)) ?? $asked->first() ?? 'Conversation';
+
+        return Str::limit(preg_replace('/\s+/', ' ', $title), 80, '…');
+    }
+
     public function destroy(Request $request, string $id): JsonResponse
     {
         $thread = $this->mine($request, $id);
@@ -126,6 +151,9 @@ class AskEzBiziController extends Controller
         $messages = $thread->messages;
         $messages[] = ['id' => (string) Str::uuid(), 'role' => 'user', 'body' => $body, 'cites' => [], 'files' => $files, 'at' => now()->toIso8601String()];
         $thread->update(['messages' => $messages]);
+        if (self::isGreeting((string) $thread->title) && ! self::isGreeting($body)) {
+            $thread->update(['title' => self::autoTitle($messages)]);
+        }
 
         if ($thread->mode === AskThread::BUILD) {
             // The team answers (ask:reply); one receipt for the first message, then quiet.
@@ -192,31 +220,68 @@ class AskEzBiziController extends Controller
             ->implode("\n");
         $o = ['type' => 'object', 'additionalProperties' => false];
 
-        return GrokCli::ask(
-            'You route one message from a staff member to the EzBizi app\'s assistant. Decide what it wants: '
-            .'"answer" (a question, how-to, numbers to read; also anything unclear), '
-            .'"change" (they ask the EzBizi developers to change, fix or add something in the software itself), '
-            .'"open" (take them to a screen: fill open with the module key, tab key, and when named a record type '
-            .'and id; when they name a company or branch, scope = company:ID or franchise:ID from the list below '
-            .'(organization = all of them); put dates in params as from=YYYY-MM-DD&to=YYYY-MM-DD (last week = the '
-            .'previous Monday to Sunday) and filters as name=value), or '
-            .'"act" (do something in their data now: create, update or delete a record; fill act with ONE method '
-            .'and path from WRITES with {placeholders} filled from the conversation, body as a JSON object string, '
-            .'rows = how many records it touches, and summary = one plain sentence of exactly what will be done, '
-            .'with the field values). Only paths listed in WRITES; if none fits, "answer". '
+        $openSchema = [...$o, 'properties' => ['scope' => ['type' => 'string'], 'module' => ['type' => 'string'], 'tab' => ['type' => 'string'],
+            'record_type' => ['type' => 'string'], 'record_id' => ['type' => 'string'], 'params' => ['type' => 'string']]];
+        $talk = $this->looking($request)
+            ."\n\nCONVERSATION SO FAR:\n".$this->transcript($thread, 6, skipLast: true)."\n\nMESSAGE: {$message}\n\n";
+
+        // 1) The route, short (desk 12-02: the 39 KB action list made every turn 5-24 s): rules, screens, companies.
+        $route = GrokCli::ask(
+            'You route one message from a staff member to the EzBizi app\'s assistant.'
             ."\n\n".AppAsk::business($request->user(), true)
-            ."MODULES AND TABS (key (label)):\n{$tabs}\n\nWRITES:\n".AppAsk::writeCatalogue()
-            .$this->looking($request)
-            ."\n\nCONVERSATION SO FAR:\n".$this->transcript($thread, 6, skipLast: true)."\n\nMESSAGE: {$message}",
+            ."MODULES AND TABS (key (label)):\n{$tabs}".$talk
+            .'Decide what the MESSAGE wants:'
+            ."\n- \"act\": do something to their own records now - create, update, assign, move, archive or delete a task, "
+            .'job, lead, customer, note, tag or any record. (Only the kind; the action is worked out next.)'
+            ."\n- \"open\": take them to a screen. Fill open: module key, tab key, a record type and id when named; scope = "
+            .'company:ID or franchise:ID when they name one (organization = all); params: from=YYYY-MM-DD&to=YYYY-MM-DD '
+            .'(last week = the previous Monday to Sunday), search=words, status=Name.'
+            ."\n- \"change\": ONLY a request to change the EzBizi software itself - a new feature, screen, button, report, "
+            .'setting that does not exist, or a bug. Creating or editing their data is never a change.'
+            ."\n- \"answer\": a question, a how-to, numbers to read, anything else.",
             [...$o, 'required' => ['kind'], 'properties' => [
                 'kind' => ['type' => 'string', 'enum' => ['answer', 'change', 'open', 'act']],
-                'open' => [...$o, 'properties' => ['scope' => ['type' => 'string'], 'module' => ['type' => 'string'], 'tab' => ['type' => 'string'],
-                    'record_type' => ['type' => 'string'], 'record_id' => ['type' => 'string'], 'params' => ['type' => 'string']]],
-                'act' => [...$o, 'properties' => ['method' => ['type' => 'string'], 'path' => ['type' => 'string'],
-                    'body' => ['type' => 'string'], 'rows' => ['type' => 'integer'], 'summary' => ['type' => 'string']]],
+                'open' => $openSchema,
             ]],
             30,
         );
+        if (($route['kind'] ?? '') !== 'act') {
+            return $route;
+        }
+
+        // 2) An action: now the write list, and one read round for ids it does not have (a board, a customer).
+        $actSchema = [...$o, 'required' => ['act', 'reads'], 'properties' => [
+            'act' => [...$o, 'properties' => ['method' => ['type' => 'string'], 'path' => ['type' => 'string'],
+                'body' => ['type' => 'string'], 'rows' => ['type' => 'integer'], 'summary' => ['type' => 'string']]],
+            'reads' => ['type' => 'array', 'items' => [...$o, 'required' => ['path', 'query'],
+                'properties' => ['path' => ['type' => 'string'], 'query' => ['type' => 'string']]]],
+        ]];
+        $plan = fn (string $data) => GrokCli::ask(
+            'Work out the ONE call that does what the staff member asks, in their EzBizi data.'
+            ."\n\n".AppAsk::business($request->user(), true)
+            ."WRITES (METHOD path [fields]):\n".AppAsk::writeCatalogue().$talk
+            .($data === '' ? '' : "DATA YOU READ:\n{$data}\n\n")
+            .'Fill act: ONE method and path from WRITES with its {placeholders} filled, body = a JSON object string with '
+            .'the fields, rows = records touched, summary = one plain sentence of exactly what will be done, with the '
+            .'values. Nothing runs until they confirm, so when several records fit (which board, which customer) pick '
+            .'the most likely one and name it in the summary. Only paths in WRITES; if none fits, leave act.path empty.'
+            .($data === '' ? ' If you need ids you do not have (which board, which customer), leave act empty and put '
+                .'up to 3 GET paths from READS that list them in reads (e.g. task-boards, customers?search=Smith).'
+                ."
+
+READS (GET path [query]):
+".AppAsk::catalogue() : ' reads stays empty.'),
+            $actSchema,
+            45,
+        );
+        $a = $plan('');
+        $reads = array_slice((array) ($a['reads'] ?? []), 0, 3);
+        if (empty($a['act']['path']) && $reads !== []) {
+            $data = AppAsk::fetch($request->user(), $reads, $this->view($request));
+            $a = $plan(mb_substr(json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 0, 20000));
+        }
+
+        return ['kind' => 'act', 'act' => (array) ($a['act'] ?? [])];
     }
 
     /**
@@ -253,11 +318,13 @@ class AskEzBiziController extends Controller
         $for = $scope === '' ? '' : ' for '.$this->scopeName($request, $scope);
 
         // Screens that read a link's dates so far (DeepLink.params); elsewhere the reply says so rather than claim it.
-        $dated = in_array($module->key, self::READS_DATES, true) && (isset($params['from']) || isset($params['to']));
-        $range = $dated ? ', '.($params['from'] ?? $params['to']).' to '.($params['to'] ?? $params['from']) : '';
-        $rest = array_diff_key($params, $dated ? ['from' => 1, 'to' => 1] : []);
+        $applied = array_intersect_key($params, array_flip(self::APPLIES[$module->key] ?? []));
+        $range = isset($applied['from']) || isset($applied['to']) ? ', '.($applied['from'] ?? $applied['to']).' to '.($applied['to'] ?? $applied['from']) : '';
+        $rest = array_diff_key($applied, ['from' => 1, 'to' => 1]);
+        $set = $rest ? ' ('.implode(', ', array_map(fn ($k, $v) => "{$k} {$v}", array_keys($rest), $rest)).')' : '';
+        $left = array_diff_key($params, $applied);
 
-        return ['Opened '.$where.$for.$range.'.'.($rest ? ' Set the '.implode(', ', array_keys($rest)).' there; that screen does not take them from me yet.' : ''),
+        return ['Opened '.$where.$for.$range.$set.'.'.($left ? ' Set the '.implode(', ', array_keys($left)).' there; that screen does not take them from me yet.' : ''),
             ['open' => array_filter(['path' => $path, 'label' => $where, 'scope' => $scope ?: null])]];
     }
 
@@ -362,8 +429,13 @@ class AskEzBiziController extends Controller
     /** The model's "this asks for a change" (Jose 12-02: Ez AI is a relay to the EzBizi team). */
     private const CHANGE_MARKER = 'SEND_TO_TEAM';
 
-    /** Modules whose screens apply a link's from/to (Reports, Jose 12-02). */
-    private const READS_DATES = ['reports'];
+    /** What each screen applies from a link (DeepLink.params, Jose 12-02); anything else the reply asks them to set. */
+    private const APPLIES = [
+        'reports' => ['from', 'to'],
+        'jobs' => ['search', 'status'],
+        'customers' => ['search'],
+        'tasks' => ['search'],
+    ];
 
     public const SENT = "Sent to the EzBizi team. You'll get updates right here.";
 
@@ -407,7 +479,7 @@ class AskEzBiziController extends Controller
         $registry = app(ModuleRegistry::class);
 
         return collect($paths)->map(function (string $p) use ($registry) {
-            $path = strtok($p, '?');
+            $path = strtok(explode(' @', $p)[0], '?');   // "jobs?x=1 @company:ID": the read's view rides after the path
             $parts = array_values(array_filter(explode('/', $path), fn ($s) => preg_match('/^[a-z][a-z-]*$/', $s)));
             if ($parts === []) {
                 return null;

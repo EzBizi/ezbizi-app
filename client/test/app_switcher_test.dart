@@ -7,6 +7,7 @@ import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/widgets/app_switcher.dart';
 import 'package:ezbizi_client/widgets/centred_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -81,6 +82,21 @@ void main() {
     await AppModes.set(AppMode.ezbizi);
     expect(EzBiziTheme.isEzTech, isFalse);
     expect(CentredPage.centreOnPhone, isFalse);
+  });
+
+  testWidgets('inside an app the header mark is the flat wordmark, sign-in keeps the lockup', (tester) async {
+    await AppModes.set(AppMode.eztech);
+    await tester.pumpWidget(MaterialApp(
+      theme: EzBiziTheme.light(),
+      home: Scaffold(body: Column(children: [
+        Builder(builder: (c) => EzBiziTheme.wordmark(c, size: 20)),
+        Builder(builder: (c) => KeyedSubtree(key: const ValueKey('lockup'), child: EzBiziTheme.wordmark(c, size: 30, lockup: true))),
+      ])),
+    ));
+    final marks = tester.widgetList<SvgPicture>(find.byKey(EzBiziTheme.wordmarkKey)).toList();
+    expect((marks[0].bytesLoader as SvgAssetLoader).assetName, 'assets/logo/eztech-wordmark-h-light.svg');
+    expect((marks[1].bytesLoader as SvgAssetLoader).assetName, 'assets/logo/eztech-wordmark-light.svg');
+    await AppModes.set(AppMode.ezbizi);
   });
 
   testWidgets('the phone desk survives only an EzBizi and EzCall switch', (tester) async {

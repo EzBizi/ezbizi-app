@@ -175,7 +175,16 @@ class _EzChatHomeState extends State<EzChatHome> {
                     )
                   else
                     const SizedBox(),
-                  _You(session: widget.session),
+                  // A form, not a page: a readable width beside the rail (audit 12-02).
+                  companionWide(context)
+                      ? Align(
+                          alignment: Alignment.topLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 760),
+                            child: _You(session: widget.session),
+                          ),
+                        )
+                      : _You(session: widget.session),
                 ],
               );
 

@@ -236,4 +236,52 @@ class ScoringReportTest extends TestCase
             ->getJson('/api/v1/reports/scoring?from=2026-10-01&to=2026-10-14')
             ->assertForbidden();
     }
+
+    /**
+     * Jose, 2026-12-02: Rayna's headset broke mid-call; that call "should be erased so it doesnt count
+     * towards her rating". Excluded with a reason, it leaves the average, the count and the card, stays
+     * out when the scorer scores it again, and Automatic ↺ puts it back.
+     */
+    public function test_a_call_excluded_from_rating_leaves_every_score_until_put_back(): void
+    {
+        config(['app.timezone' => 'America/New_York', 'services.grok_cli.since' => '2026-10-13']);
+        $t = $this->provisionTenant('Alpha');
+        $this->inTenant($t['org'], function () use ($t) {
+            foreach ([['a1', 8, '14:00'], ['a2', 6, '15:00'], ['broken', 1, '16:00']] as [$id, $score, $at]) {
+                CallReportTranscript::query()->create(['organization_id' => $t['org']->id, 'call_id' => $id, 'transcript' => 'Hello? Are you there?',
+                    'source' => 'whisper', 'answered_by' => 'Ada', 'call_started_at' => "2026-10-13 $at:00"]);
+                CallReportScore::query()->create(['organization_id' => $t['org']->id, 'call_id' => $id, 'score' => $score, 'checks' => ['greeted' => $score >= 7]]);
+            }
+        });
+        $manager = $this->userWithRole($t, 'Lead Manager', ['reports.scoring.view', 'reports.experimental.view', 'reports.handles']);
+        $ada = fn () => collect($this->signedInAs($manager)->getJson('/api/v1/reports/scoring?from=2026-10-13&to=2026-10-13')
+            ->assertOk()->json('data.people'))->firstWhere('person', 'Ada');
+        $card = fn () => array_column($this->signedInAs($manager)
+            ->getJson('/api/v1/reports/scoring/calls?person=Ada&from=2026-10-13&to=2026-10-13')->assertOk()->json('data'), 'call_id');
+        $this->assertSame([3, 5.0], [$ada()['calls_scored'], (float) $ada()['avg_score']]);
+
+        $put = fn (array $body) => $this->signedInAs($manager)->putJson('/api/v1/reports/experimental/calls/broken/override', ['field' => 'rating', 'value' => 'excluded'] + $body);
+        $put([])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $put(['reason' => 'Technical problem: headset broke'])->assertOk()
+            ->assertJsonPath('data.reason', 'Technical problem: headset broke')->assertJsonPath('data.set_by', $manager->name);
+
+        $this->assertSame([2, 7.0, 50], [$ada()['calls_scored'], (float) $ada()['avg_score'], $ada()['checks']['greeted']]);
+        $this->assertEqualsCanonicalizing(['a1', 'a2'], $card());
+
+        // The scorer scores it again after a new transcript: still out.
+        $this->inTenant($t['org'], function () use ($t) {
+            CallReportScore::query()->where('call_id', 'broken')->delete();
+            CallReportScore::query()->create(['organization_id' => $t['org']->id, 'call_id' => 'broken', 'score' => 2, 'checks' => []]);
+        });
+        $this->assertSame(2, $ada()['calls_scored']);
+
+        // Another organization's exclusion of a call with the same id leaves this one counted.
+        $other = $this->provisionTenant('Beta');
+        $this->inTenant($other['org'], fn () => CallReportOverride::query()->create(['organization_id' => $other['org']->id,
+            'call_id' => 'a1', 'field' => 'rating', 'value' => 'excluded', 'reason' => 'x']));
+        $this->assertSame(2, $ada()['calls_scored']);
+
+        $this->signedInAs($manager)->deleteJson('/api/v1/reports/experimental/calls/broken/override?field=rating')->assertOk();
+        $this->assertSame([3, 5.3], [$ada()['calls_scored'], (float) $ada()['avg_score']]);
+    }
 }

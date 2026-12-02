@@ -225,9 +225,10 @@ class AskEzBiziTest extends TestCase
         $t = $this->provisionTenant('Alpha');
         $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => []]));
-        $create = ['kind' => 'act', 'act' => ['method' => 'POST', 'path' => 'customers', 'rows' => 1, 'summary' => 'Create the customer **Ann Lee**.',
+        $route = ['kind' => 'act'];
+        $create = ['reads' => [], 'act' => ['method' => 'POST', 'path' => 'customers', 'rows' => 1, 'summary' => 'Create the customer **Ann Lee**.',
             'body' => json_encode(['owning_franchise_id' => $t['franchise']->id, 'name' => 'Ann Lee'])]];
-        $this->grok([$create, $create, ['kind' => 'act', 'act' => ['method' => 'DELETE', 'path' => 'customers/abc', 'rows' => 1, 'summary' => 'Delete it.', 'body' => '']]]);
+        $this->grok([$route, $create]);
 
         $res = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Add customer Ann Lee'])
             ->assertOk()->assertJsonPath('data.messages.1.action.state', 'pending')
@@ -244,7 +245,7 @@ class AskEzBiziTest extends TestCase
         // With it: made, as them, audited with the thread.
         $admin = $t['admin'];
         $mine = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $admin->id, 'title' => 'y', 'messages' => []]));
-        $this->grok([$create]);
+        $this->grok([$route, $create]);
         $msg = $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/messages", ['body' => 'Add customer Ann Lee'])->json('data.messages.1.id');
         $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])
             ->assertOk()->assertJsonPath('data.messages.1.action.state', 'done')->assertJsonPath('data.messages.1.action.status', 201)
@@ -257,7 +258,7 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])->assertStatus(422);
 
         // A delete asks a second time.
-        $this->grok([['kind' => 'act', 'act' => ['method' => 'DELETE', 'path' => 'customers/'.\App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->value('id'), 'rows' => 1, 'summary' => 'Delete Ann Lee.', 'body' => '']]]);
+        $this->grok([$route, ['reads' => [], 'act' => ['method' => 'DELETE', 'path' => 'customers/'.\App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->value('id'), 'rows' => 1, 'summary' => 'Delete Ann Lee.', 'body' => '']]]);
         $del = $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/messages", ['body' => 'Delete her'])->json('data.messages.4');
         $this->assertTrue($del['action']['twice']);
         $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$del['id']}", ['decision' => 'confirm'])->assertStatus(409);
@@ -267,5 +268,78 @@ class AskEzBiziTest extends TestCase
 
         // Someone else's thread does not exist for you.
         $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])->assertNotFound();
+    }
+
+    /** Bar 12-02: "Everdoors jobs last week" answered from a name search; a company reads through its view, sub-companies included. */
+    public function test_a_company_question_reads_through_its_view_with_its_sub_companies(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        [$parent, $child] = $this->inTenant($t['org'], function () use ($t) {
+            $parent = \App\Models\Company::create(['organization_id' => $t['org']->id, 'name' => 'Everdoors']);
+            \App\Models\Franchise::create(['company_id' => $parent->id, 'name' => 'Everdoors CT']);
+            $child = \App\Models\Company::create(['organization_id' => $t['org']->id, 'name' => 'Speedy', 'parent_company_id' => $parent->id]);
+            $speedy = \App\Models\Franchise::create(['company_id' => $child->id, 'name' => 'Speedy NJ']);
+            \App\Models\Customer::create(['owning_franchise_id' => $speedy->id, 'name' => 'Sub Company Customer', 'number' => 'C-1']);
+            \App\Models\Customer::create(['owning_franchise_id' => $t['franchise']->id, 'name' => 'Elsewhere Customer', 'number' => 'C-2']);
+
+            return [$parent, $child];
+        });
+        $this->grok([
+            ['calls' => [['path' => 'customers', 'query' => '', 'view' => "company:{$parent->id}"]]],
+            ['reply' => 'Everdoors (with Speedy): 1 customer.'],
+        ]);
+
+        $a = $this->inTenant($t['org'], fn () => \App\Support\Ai\AppAsk::answerWithMedia($t['admin'], 'How many customers does Everdoors have?', 75));
+
+        $this->assertSame('Everdoors (with Speedy): 1 customer.', $a['reply']);
+        $data = end($this->prompts);
+        $this->assertStringContainsString('Sub Company Customer', $data);
+        $this->assertStringNotContainsString('Elsewhere Customer', $data);
+        $plan = $this->prompts[0];
+        $this->assertStringContainsString("Speedy [{$child->id}] (sub-company of Everdoors)", $plan);
+        $this->assertStringContainsString('Never total a company by searching its name', $plan);
+        $this->assertSame([['label' => 'Customers', 'path' => 'customers']], \App\Http\Controllers\Api\AskEzBiziController::cites($a['read']));
+    }
+
+    /** Jose 12-02: rename a conversation; "Hello" is never its title. */
+    public function test_a_greeting_gives_way_and_a_thread_can_be_renamed(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $this->grok([['kind' => 'answer'], ['calls' => [], 'reply' => 'Hi!'], ['kind' => 'answer'], ['calls' => [], 'reply' => 'Here.']]);
+
+        $id = $this->signedInAs($user)->postJson('/api/v1/ask/threads', ['body' => 'Hello'])->json('data.id');
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/messages", ['body' => 'Booking tab like Workiz'])
+            ->assertJsonPath('data.title', 'Booking tab like Workiz');
+
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Workiz booking'])->assertOk()->assertJsonPath('data.title', 'Workiz booking');
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$id}", ['title' => str_repeat('x', 81)])->assertStatus(422);
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$id}", ['title' => ''])->assertJsonPath('data.title', 'Booking tab like Workiz');
+
+        $other = $this->userWithRole($t, 'Dispatcher', ['ask_ezbizi.view']);
+        $this->signedInAs($other)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Mine now'])->assertNotFound();
+    }
+
+    /** Live check 12-02: an action needing an id it does not have reads first, then proposes. */
+    public function test_an_action_reads_the_ids_it_needs_first(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $t['admin']->id, 'title' => 'x', 'messages' => []]));
+        $this->grok([
+            ['kind' => 'act'],
+            ['act' => [], 'reads' => [['path' => 'franchises', 'query' => '']]],
+            ['reads' => [], 'act' => ['method' => 'POST', 'path' => 'customers', 'rows' => 1, 'summary' => 'Create the customer Ann Lee.',
+                'body' => json_encode(['owning_franchise_id' => $t['franchise']->id, 'name' => 'Ann Lee'])]],
+        ]);
+
+        $this->signedInAs($t['admin'])->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Add customer Ann Lee'])
+            ->assertOk()->assertJsonPath('data.messages.1.action.state', 'pending');
+        $this->assertCount(3, $this->prompts);
+        // The route is short; the write list goes only to the action's plan (desk 12-02: speed).
+        $this->assertStringNotContainsString('WRITES', $this->prompts[0]);
+        $this->assertStringContainsString('WRITES', $this->prompts[1]);
+        $this->assertStringContainsString('DATA YOU READ', $this->prompts[2]);
+        $this->assertStringContainsString($t['franchise']->name, $this->prompts[2]);
+        $this->assertStringContainsString('Creating or editing their data is never a change', $this->prompts[0]);
     }
 }

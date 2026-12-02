@@ -29,7 +29,7 @@ class AskTab extends StatefulWidget {
     super.key,
     required this.api,
     required this.formats,
-    this.pickFile = Files.pickBytes,
+    this.pickFile,
     this.clipboardImage = _clipboardImage,
     this.mic,
     this.session,
@@ -41,7 +41,8 @@ class AskTab extends StatefulWidget {
   final DisplayFormats formats;
 
   /// The file dialog. A parameter so a test can hand back a file.
-  final Future<PickedBytes?> Function({String accept}) pickFile;
+  /// A test's file; null is Files.pickFrom (Photo Library / Take Photo / Files on a phone).
+  final Future<PickedBytes?> Function({String accept})? pickFile;
 
   /// The clipboard's picture, or null.
   final Future<List<int>?> Function() clipboardImage;
@@ -82,6 +83,13 @@ class _AskTabState extends State<AskTab> {
 
   bool _confirmDelete = false;
 
+  /// The thread being renamed in place (Jose 12-02), and its box.
+  String? _renaming;
+  final _rename = TextEditingController();
+
+  /// Attached pictures, fetched once with the session's own token.
+  final Map<String, Future<List<int>?>> _pictures = {};
+
   /// Dictation (Jose 12-02): listening since, and the wait for the words.
   late final MicDictation _mic = widget.mic ?? MicDictation();
   DateTime? _listeningSince;
@@ -113,6 +121,7 @@ class _AskTabState extends State<AskTab> {
   @override
   void dispose() {
     _composer.dispose();
+    _rename.dispose();
     _scroll.dispose();
     _listenTicker?.cancel();
     if (_listeningSince != null) unawaited(_mic.cancel());
@@ -176,7 +185,11 @@ class _AskTabState extends State<AskTab> {
 
   Future<void> _attach() async {
     if (_files.length >= _maxFiles) return;
-    final picked = await widget.pickFile(accept: _accept);
+    final pick = widget.pickFile;
+    final Future<PickedBytes?> picking = pick != null
+        ? pick(accept: _accept)
+        : Files.pickFrom(context, accept: _accept);
+    final picked = await picking;
     if (picked == null || !mounted) return;
     setState(() => _files.add(picked));
   }
@@ -331,6 +344,56 @@ class _AskTabState extends State<AskTab> {
     await _loadList();
   }
 
+  void _startRename(Map t) => setState(() {
+    _renaming = '${t['id']}';
+    _rename.text = '${t['title'] ?? ''}';
+    _rename.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _rename.text.length,
+    );
+  });
+
+  /// Enter saves; empty gives back the automatic title; Esc cancels.
+  Future<void> _saveRename() async {
+    final id = _renaming;
+    if (id == null) return;
+    setState(() => _renaming = null);
+    final r = await widget.api.patch('/ask/threads/$id', {
+      'title': _rename.text.trim(),
+    });
+    if (!mounted) return;
+    if (!r.ok || r.data is! Map) {
+      setState(() => _error = r.message);
+      return;
+    }
+    if (_selected == id) {
+      setState(() => _thread = Map<String, dynamic>.from(r.data as Map));
+    }
+    await _loadList();
+  }
+
+  Widget _renameBox() => Focus(
+    onKeyEvent: (_, e) {
+      if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+        setState(() => _renaming = null);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+    child: TextField(
+      key: const ValueKey('ask-rename'),
+      controller: _rename,
+      autofocus: true,
+      maxLength: 80,
+      decoration: const InputDecoration(
+        isDense: true,
+        counterText: '',
+        hintText: 'Name this conversation',
+      ),
+      onSubmitted: (_) => _saveRename(),
+    ),
+  );
+
   Future<void> _delete() async {
     final id = _selected;
     if (id == null || _busy) return;
@@ -449,12 +512,19 @@ class _AskTabState extends State<AskTab> {
                 : null,
             child: ListTile(
               onTap: () => _openThread('${t['id']}'),
-              title: Text(
-                '${t['title'] ?? 'Question'}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              onLongPress: () => _startRename(t),
+              // The open thread renames in its header; one box at a time.
+              title: _renaming == '${t['id']}' && _selected != '${t['id']}'
+                  ? _renameBox()
+                  : GestureDetector(
+                      onDoubleTap: () => _startRename(t),
+                      child: Text(
+                        '${t['title'] ?? 'Question'}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
               subtitle: Text(
                 [
                   if (t['mode'] == 'build') 'Build',
@@ -485,6 +555,76 @@ class _AskTabState extends State<AskTab> {
     },
   );
 
+  String _fileUrl(Map message, Map f) =>
+      '/ask/threads/$_selected/files/${message['id']}/${f['index']}';
+
+  /// An attached picture in the bubble (Jose 12-02 "make it so images show
+  /// there"): up to 320 px wide, tap for full size with zoom and a download.
+  /// Read with the session's token; never a public link.
+  Widget _picture(Map message, Map f) {
+    final url = _fileUrl(message, f);
+    final bytes = _pictures[url] ??= widget.api.getBytes(url);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: FutureBuilder<List<int>?>(
+        future: bytes,
+        builder: (context, snap) {
+          final data = snap.data;
+          if (data == null) {
+            return snap.connectionState == ConnectionState.done
+                ? _fileChip(message, f)
+                : const SizedBox(
+                    width: 120,
+                    height: 80,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+          }
+          final image = Uint8List.fromList(data);
+          return InkWell(
+            key: ValueKey('ask-picture-${message['id']}-${f['index']}'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(
+                    title: Text('${f['name']}'),
+                    actions: [
+                      IconButton(
+                        tooltip: 'Download',
+                        icon: const Icon(Icons.download),
+                        onPressed: () => Files.download('${f['name']}', data),
+                      ),
+                    ],
+                  ),
+                  body: InteractiveViewer(
+                    maxScale: 6,
+                    child: Center(child: Image.memory(image)),
+                  ),
+                ),
+              ),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: 80,
+                minHeight: 60,
+                maxWidth: 320,
+                maxHeight: 320,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.memory(
+                  image,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => _fileChip(message, f),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _fileChip(Map message, Map f) => ActionChip(
     avatar: Icon(
       '${f['mime']}'.startsWith('image/')
@@ -494,9 +634,7 @@ class _AskTabState extends State<AskTab> {
     ),
     label: Text('${f['name']}', overflow: TextOverflow.ellipsis),
     onPressed: () async {
-      final bytes = await widget.api.getBytes(
-        '/ask/threads/$_selected/files/${message['id']}/${f['index']}',
-      );
+      final bytes = await widget.api.getBytes(_fileUrl(message, f));
       if (bytes != null) Files.download('${f['name']}', bytes);
     },
   );
@@ -545,14 +683,28 @@ class _AskTabState extends State<AskTab> {
                 const SizedBox(width: 4),
               ],
               Expanded(
-                child: Text(
-                  '${thread?['title'] ?? 'New question'}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: thread != null && _renaming == '${thread['id']}'
+                    ? _renameBox()
+                    : Text(
+                        '${thread?['title'] ?? 'New question'}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
+              if (thread != null)
+                PopupMenuButton<String>(
+                  key: const ValueKey('ask-more'),
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (v) {
+                    if (v == 'rename') _startRename(thread);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  ],
+                ),
               // A phone's header fits one chip: the status; the list says Build.
               if (thread != null && !phone) ...[
                 Chip(
@@ -728,6 +880,8 @@ class _AskTabState extends State<AskTab> {
                     ),
                   ),
                 ),
+              for (final f in files)
+                if ('${f['mime']}'.startsWith('image/')) _picture(m, f),
               if (m['action'] is Map) _actionCard(context, m),
               if (files.isNotEmpty ||
                   cites.isNotEmpty ||
@@ -739,7 +893,8 @@ class _AskTabState extends State<AskTab> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final f in files) _fileChip(m, f),
+                    for (final f in files)
+                      if (!'${f['mime']}'.startsWith('image/')) _fileChip(m, f),
                     for (final c in cites) _citeChip(c),
                     if (m['offer_build'] == true && _canBuild)
                       ActionChip(

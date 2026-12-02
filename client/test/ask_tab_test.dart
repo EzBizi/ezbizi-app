@@ -460,6 +460,61 @@ void main() {
     expect(find.byKey(const ValueKey('ask-mode')), findsOneWidget);
     expect(find.text('Received'), findsWidgets);
   });
+
+  testWidgets('a picture shows in the bubble and opens full size; a '
+      'conversation is renamed in place', (tester) async {
+    // A 1x1 PNG.
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    );
+    var title = 'Tip field on invoices';
+    await pump(tester, (r) async {
+      final p = r.url.path;
+      if (p.contains('/files/m-1/0')) {
+        return http.Response.bytes(
+          png,
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+      }
+      if (r.method == 'PATCH') {
+        title = (jsonDecode(r.body) as Map)['title'] as String;
+        return json({
+          'data': {...thread(), 'title': title},
+        });
+      }
+      if (p.endsWith('/ask/threads/t-1')) return json({'data': thread()});
+      return json({
+        'data': [
+          {'id': 't-1', 'title': title, 'status': null},
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-picture-m-1-0')), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'invoice.png'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('ask-picture-m-1-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-picture-m-1-0')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.byTooltip('Download'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ask-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('ask-rename')), 'Tips');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(jsonDecode(bodies.lastWhere((b) => b.contains('title'))), {
+      'title': 'Tips',
+    });
+    expect(find.text('Tips'), findsWidgets);
+  });
 }
 
 class _FakeMic extends MicDictation {

@@ -227,7 +227,7 @@ class _JobFilesState extends State<JobFiles> {
   }
 
   Future<void> _choose() async {
-    final picked = await (widget.pick ?? Files.pickBytes)();
+    final picked = await (widget.pick ?? () => Files.pickFrom(context))();
     if (picked == null || !mounted) return;
     await _files.upload(picked.name, picked.bytes);
   }

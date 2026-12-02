@@ -118,7 +118,8 @@ void main() {
       'screens/task_board_sensitive.dart': 1,
       'widgets/disconnect_panel.dart': 1,
       'widgets/two_factor_card.dart': 2,
-      // A rename, an inline add or a one-box prompt, after tapping it.
+      // A rename, an inline add or a one-box prompt, after tapping it.
+
       'screens/customers/customer_tags.dart': 1,
       'screens/customers/memberships_members.dart': 1,
       'screens/financials_screen.dart': 1,
@@ -145,6 +146,8 @@ void main() {
       'screens/marketing/comments_inbox_tab.dart': 1,
       'screens/marketing/instagram_comments_panel.dart': 1,
       'screens/suggestions_screen.dart': 2,
+      // Ez AI's rename box: opened only by asking to rename.
+      'screens/ai_assistance/ask_tab.dart': 1,
       'widgets/lead_thread.dart': 1,
       // Focus(autofocus: true) for keyboard shortcuts: no text box.
       'screens/email/gmail_inbox.dart': 1,

@@ -187,6 +187,16 @@ class DeepLinks {
         },
       );
     }
+    // /jobs?search=…&status=…: Ez AI asking a list to open narrowed (Jose
+    // 12-02). A screen that has not learned a value ignores it.
+    if (segments.length == 1 && uri.queryParameters.isNotEmpty) {
+      return DeepLink(
+        module: segments[0],
+        type: 'filter',
+        id: '',
+        params: uri.queryParameters,
+      );
+    }
     if (segments.length != 2 ||
         segments[0] != 'scheduling' ||
         segments[1] != 'overbooking') {

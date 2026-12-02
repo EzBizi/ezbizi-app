@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\ChatController;
 use App\Models\Attachment;
 use App\Models\Chat;
 use App\Models\ChatMessage;
 use App\Support\Chat\ChatBot;
 use App\Support\Chat\ChatBotMessageReceived;
+use App\Support\Settings\SettingsResolver;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Laravel\SerializableClosure\SerializableClosure;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
 
@@ -75,5 +79,32 @@ class ChatBotTest extends TestCase
         $this->signedInAs($bar)->postJson("/api/v1/chat/chats/{$people}/messages", ['body' => 'hi'])->assertCreated();
         Event::assertDispatchedTimes(ChatBotMessageReceived::class, 1);
         $this->assertSame(1, ChatMessage::query()->withoutGlobalScopes()->where('chat_id', $chat)->where('sender_id', $bar->id)->count());
+    }
+
+    /** Desk 12-02: a bot post's push, queued from a job, ran in a worker with no tenant and failed. */
+    public function test_a_queued_push_runs_in_the_tenant_it_was_made_in(): void
+    {
+        $t = $this->provisionTenant();
+        $org = $t['org'];
+        $read = fn () => app(SettingsResolver::class)->get('notifications.push_enabled', $org);
+        $tenant = app(TenantContext::class);
+        $tenant->forget();
+
+        // The control: outside any tenant, the read the push makes refuses.
+        try {
+            $read();
+            $this->fail('reading settings with no tenant should refuse');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('No tenant in context', $e->getMessage());
+        }
+
+        // Made inside the tenant, carried through the queue's serializer, run outside it.
+        $made = $tenant->run($org, fn () => ChatController::tenanted($read));
+        $queued = unserialize(serialize(new SerializableClosure($made)))->getClosure();
+        $this->assertNull($tenant->id(), 'the worker has no tenant');
+        // Run first: the settings read caches, so the expected value after it.
+        $ran = $queued();
+        $this->assertSame($tenant->run($org, $read), $ran);
+        $this->assertNull($tenant->id(), 'and is left without one');
     }
 }
