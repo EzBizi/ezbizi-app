@@ -5,6 +5,7 @@ import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/core/token_store.dart';
 import 'package:ezbizi_client/main_ezchat.dart';
+import 'package:ezbizi_client/screens/phone/chat/chat_tab.dart';
 import 'package:ezbizi_client/screens/login_screen.dart';
 import 'package:ezbizi_client/widgets/error_note.dart';
 import 'package:flutter/material.dart';
@@ -73,10 +74,34 @@ void main() {
   });
 
   // Design 213 B1: Chats · You along the bottom, out of the way in a chat.
-  testWidgets('signed in: Chats and You along the bottom', (tester) async {
+  // Jose 12-02: Chats · Groups · Calls · You, Calls being history only (no
+  // Call or Video buttons); the list runs under a
+  // low floating bar; You edits the EzBizi profile.
+  testWidgets('signed in: Chats, Groups, Calls and You along the bottom', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
+    // An iPhone's home indicator band.
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
     addTearDown(tester.view.reset);
+    Map<String, Object?> chat(String id, String type, String name) => {
+      'id': id,
+      'type': type,
+      'name': name,
+      'user_id': type == 'direct' ? 'u-$id' : null,
+      'member_count': 3,
+      'member_names': const <String>[],
+      'online': false,
+      'last': null,
+      'unread': 0,
+      'marked_unread': false,
+      'pinned': false,
+      'favorite': false,
+      'archived': false,
+      'muted': false,
+    };
     final api = ApiClient(
       client: MockClient((r) async {
         final p = r.url.path;
@@ -88,14 +113,20 @@ void main() {
             },
           });
         }
+        if (p.endsWith('/me/profile')) {
+          return _json({'first_name': 'Dana', 'last_name': 'Reyes'});
+        }
         if (p.endsWith('/chat/pulse')) {
           return _json({
             'data': {'rev': 'r', 'typing': <String, Object>{}},
           });
         }
-        if (p.endsWith('/me/deletion')) {
+        if (p.endsWith('/chat/chats')) {
           return _json({
-            'data': {'may_delete': true},
+            'data': [
+              chat('g-1', 'group', 'Dispatchers'),
+              chat('c-1', 'direct', 'Ana Ruiz'),
+            ],
           });
         }
         if (p.endsWith('/chat/calls')) {
@@ -112,6 +143,11 @@ void main() {
             ],
           });
         }
+        if (p.endsWith('/me/deletion')) {
+          return _json({
+            'data': {'may_delete': true},
+          });
+        }
         return _json({'data': <Object>[]});
       }),
     );
@@ -125,25 +161,59 @@ void main() {
         home: EzChatHome(api: api, session: session),
       ),
     );
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
-    expect(find.byKey(const ValueKey('ezchat-bar')), findsOneWidget);
-    await tester.tap(find.text('Calls'));
+    final bar = find.byKey(const ValueKey('ezchat-bar'));
+    expect(bar, findsOneWidget);
+    // Low, in the home indicator's band (34 - 14), as WhatsApp's.
+    final pill = find.descendant(of: bar, matching: find.byType(Material));
+    expect(tester.getBottomLeft(pill.first).dy, 844 - 20);
+    // The list reaches the screen's edge, under the bar.
+    expect(tester.getBottomLeft(find.byType(ChatTab)).dy, 844);
+    expect(find.text('Ana Ruiz'), findsOneWidget);
+    expect(find.text('Dispatchers'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: bar, matching: find.text('Groups')));
     await tester.pump();
+    expect(find.text('Dispatchers'), findsOneWidget);
+    expect(find.text('Ana Ruiz'), findsNothing, reason: 'groups only');
+    expect(find.byKey(const ValueKey('chat-filter-groups')), findsNothing);
+    expect(find.byTooltip('New group'), findsWidgets);
+
+    await tester.tap(find.descendant(of: bar, matching: find.text('Calls')));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
     await tester.pump();
     expect(find.byKey(const ValueKey('ezchat-calls')), findsOneWidget);
-    // WhatsApp's Calls tab (Jose, 11-28): round Call and Video first.
-    expect(find.byKey(const ValueKey('ezchat-calls-Call')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ezchat-calls-Video')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('ezchat-call-k1')),
       findsOneWidget,
       reason: 'the call from GET chat/calls',
     );
     expect(find.textContaining('Missed'), findsOneWidget);
-    await tester.tap(find.text('You'));
+    // History only: no Call or Video buttons (calls start in a chat).
+    expect(find.byKey(const ValueKey('ezchat-calls-Call')), findsNothing);
+    expect(find.byKey(const ValueKey('ezchat-calls-Video')), findsNothing);
+    expect(find.byTooltip('Video'), findsNothing);
+
+    await tester.tap(find.descendant(of: bar, matching: find.text('Chats')));
+    await tester.pump();
+    expect(find.text('Ana Ruiz'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: bar, matching: find.text('You')));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     expect(find.byKey(const ValueKey('ezchat-you')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ezchat-you-photo')), findsOneWidget);
+    // EzBizi's own profile card, loaded from GET me/profile.
+    expect(find.byKey(const ValueKey('ezchat-profile')), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Dana'), findsOneWidget);
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('ezchat-blocked')),
+      find.byKey(const ValueKey('ezchat-you')),
+      const Offset(0, -300),
+    );
     expect(find.byKey(const ValueKey('ezchat-blocked')), findsOneWidget);
     // App Review 5.1.1(v), desk 11-30: Delete my account, above Sign out.
     await tester.pump();

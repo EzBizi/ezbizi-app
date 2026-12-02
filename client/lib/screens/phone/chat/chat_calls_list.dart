@@ -7,9 +7,10 @@ import '../../../core/timestamps.dart';
 import '../../../widgets/list_search.dart';
 import 'chat_calls.dart';
 
-/// EzChat's Calls tab (design 213 B1): my recent calls across chats, newest
-/// first (GET chat/calls, Chat b21ee5a59). A tap calls back, or joins the
-/// call when it is still going.
+/// EzChat's Calls tab: call history only (Jose 12-02: no Call or Video
+/// buttons; calls start in a chat's header). My recent calls across chats,
+/// newest first (GET chat/calls). A tap calls back, or joins the call when it
+/// is still going.
 class ChatCallsList extends StatefulWidget {
   const ChatCallsList({super.key, required this.api, this.onOpenChat});
 
@@ -65,61 +66,6 @@ class _ChatCallsListState extends State<ChatCallsList> {
     }
   }
 
-  /// Call or Video at the top: pick a colleague, open (or find) the 1:1
-  /// chat, and ring them (WhatsApp's Calls tab, Jose's reference 11-28).
-  Future<void> _newCall({required bool video}) async {
-    final r = await widget.api.get('/chat/contacts');
-    if (!mounted || !r.ok) return;
-    final people = [
-      for (final p in (r.data as List? ?? const []))
-        if (p is Map) p.cast<String, dynamic>(),
-    ];
-    final picked = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheet) => _PeoplePicker(
-        people: people,
-        title: video ? 'New video call' : 'New call',
-      ),
-    );
-    if (picked == null || !mounted) return;
-    final chat = await widget.api.post('/chat/chats', {
-      'user_id': picked['id'],
-    });
-    if (!chat.ok || chat.data is! Map) return;
-    unawaited(
-      ChatCalls.instance.call(
-        '${(chat.data as Map)['id']}',
-        video: video,
-        title: '${picked['name']}',
-      ),
-    );
-  }
-
-  Widget _round(
-    ThemeData theme,
-    IconData icon,
-    String label,
-    VoidCallback on,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton.filledTonal(
-          key: ValueKey('ezchat-calls-$label'),
-          tooltip: label,
-          iconSize: 26,
-          style: IconButton.styleFrom(minimumSize: const Size(60, 60)),
-          icon: Icon(icon),
-          onPressed: on,
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: theme.textTheme.labelLarge),
-      ],
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -158,26 +104,6 @@ class _ChatCallsListState extends State<ChatCallsList> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _round(
-                theme,
-                Icons.call_outlined,
-                'Call',
-                () => unawaited(_newCall(video: false)),
-              ),
-              _round(
-                theme,
-                Icons.videocam_outlined,
-                'Video',
-                () => unawaited(_newCall(video: true)),
-              ),
-            ],
-          ),
-        ),
-        Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
           child: Text(
             'Recent',
@@ -210,6 +136,10 @@ class _ChatCallsListState extends State<ChatCallsList> {
                           ],
                         )
                       : ListView.builder(
+                          // Clear of EzChat's floating bar.
+                          padding: EdgeInsets.only(
+                            bottom: MediaQuery.paddingOf(context).bottom,
+                          ),
                           itemCount: shown.length,
                           itemBuilder: (context, i) {
                             final c = shown[i];
@@ -334,77 +264,6 @@ class _ChatCallsListState extends State<ChatCallsList> {
                 ),
         ),
       ],
-    );
-  }
-}
-
-/// Who to call: every colleague on Chat, with a search.
-class _PeoplePicker extends StatefulWidget {
-  const _PeoplePicker({required this.people, required this.title});
-
-  final List<Map<String, dynamic>> people;
-  final String title;
-
-  @override
-  State<_PeoplePicker> createState() => _PeoplePickerState();
-}
-
-class _PeoplePickerState extends State<_PeoplePicker> {
-  String _q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = [
-      for (final p in widget.people)
-        if (p['blocked'] != true &&
-            '${p['name']}'.toLowerCase().contains(_q.toLowerCase()))
-          p,
-    ];
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.75,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                widget.title,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: ListSearch(
-                key: const ValueKey('ezchat-call-pick-search'),
-                hint: 'Search name',
-                width: double.infinity,
-                onChanged: (v) => setState(() => _q = v.trim()),
-                onClear: () => setState(() => _q = ''),
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final p in shown)
-                    ListTile(
-                      key: ValueKey('ezchat-call-pick-${p['id']}'),
-                      leading: CircleAvatar(
-                        child: Text(
-                          '${p['name']}'.isEmpty
-                              ? '?'
-                              : '${p['name']}'[0].toUpperCase(),
-                        ),
-                      ),
-                      title: Text('${p['name']}'),
-                      onTap: () => Navigator.of(context).pop(p),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

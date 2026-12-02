@@ -31,7 +31,8 @@ class ChatReport extends Model implements HoldsPersonalData
 
     protected function casts(): array
     {
-        return ['reviewed_at' => 'datetime'];
+        // The reported message's text, encrypted as the message is (Jose 12-02).
+        return ['reviewed_at' => 'datetime', 'body' => 'encrypted'];
     }
 
     public static function retention(): RetentionPolicy

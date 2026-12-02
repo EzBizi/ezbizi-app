@@ -27,7 +27,11 @@ class ChatTab extends StatefulWidget {
     required this.api,
     required this.session,
     this.onOpenChanged,
+    this.groupsOnly = false,
   });
+
+  /// EzChat's Groups tab: this list with groups only (Jose 12-02).
+  final bool groupsOnly;
 
   /// A chat opened (true) or closed (false); EzChat hides its bottom bar
   /// while one is open, as WhatsApp does.
@@ -108,6 +112,24 @@ class _ChatTabState extends State<ChatTab> {
     // they would want them, not at sign-in (Jose 11-27).
     if (ClientPlatform.isWeb) unawaited(OsNotifications.enable());
   }
+
+  @override
+  void didUpdateWidget(ChatTab old) {
+    super.didUpdateWidget(old);
+    if (old.groupsOnly != widget.groupsOnly) {
+      if (_filter == 'groups') _filter = 'all';
+      if (_side != _Side.chats) _side = _Side.chats;
+    }
+  }
+
+  void _newGroup() => setState(() {
+    _picked.clear();
+    _naming = false;
+    _side = _Side.newGroup;
+  });
+
+  /// What sits under EzChat's floating bar, so the last row scrolls clear.
+  double _under(BuildContext context) => MediaQuery.paddingOf(context).bottom;
 
   void _requested() {
     final id = ChatTab.openRequest.value;
@@ -212,16 +234,31 @@ class _ChatTabState extends State<ChatTab> {
     }
     return Stack(
       children: [
-        Positioned.fill(child: _sidePane(context)),
+        // The lists run under EzChat's floating bar (WhatsApp, Jose 12-02);
+        // the other panes stop above it.
+        Positioned.fill(
+          child: _side == _Side.chats || _side == _Side.archived
+              ? _sidePane(context)
+              : Padding(
+                  padding: EdgeInsets.only(bottom: _under(context)),
+                  child: _sidePane(context),
+                ),
+        ),
         if (_side == _Side.chats)
           Positioned(
             right: 16,
-            bottom: 16,
+            bottom: 16 + _under(context),
             child: FloatingActionButton(
               key: const ValueKey('chat-new'),
-              tooltip: 'New chat',
-              onPressed: () => setState(() => _side = _Side.newChat),
-              child: const Icon(Icons.add_comment_outlined),
+              tooltip: widget.groupsOnly ? 'New group' : 'New chat',
+              onPressed: widget.groupsOnly
+                  ? _newGroup
+                  : () => setState(() => _side = _Side.newChat),
+              child: Icon(
+                widget.groupsOnly
+                    ? Icons.group_add_outlined
+                    : Icons.add_comment_outlined,
+              ),
             ),
           ),
       ],
@@ -417,11 +454,11 @@ class _ChatTabState extends State<ChatTab> {
   Widget _chatsPane(BuildContext context, {required bool archived}) {
     final theme = Theme.of(context);
     final q = _search.text.trim().toLowerCase();
-    final archivedCount = _store.chats
-        .where((c) => c['archived'] == true)
-        .length;
-
-    var rows = _store.chats
+    final mine = _store.chats.where(
+      (c) => !widget.groupsOnly || c['type'] == 'group',
+    );
+    final archivedCount = mine.where((c) => c['archived'] == true).length;
+    var rows = mine
         .where((c) => (c['archived'] == true) == archived)
         .where((c) => q.isEmpty || '${c['name']}'.toLowerCase().contains(q))
         .where(
@@ -442,7 +479,7 @@ class _ChatTabState extends State<ChatTab> {
       ...rows.where((c) => c['pinned'] != true),
     ];
     // Colleagues matching the search who have no chat yet.
-    final people = q.length < 2
+    final people = q.length < 2 || widget.groupsOnly
         ? const <Json>[]
         : _store.contacts
               .where((p) => '${p['name']}'.toLowerCase().contains(q))
@@ -460,7 +497,11 @@ class _ChatTabState extends State<ChatTab> {
         children: [
           _paneHeader(
             context,
-            archived ? 'Archived' : 'Chats',
+            archived
+                ? 'Archived'
+                : widget.groupsOnly
+                ? 'Groups'
+                : 'Chats',
             large: !archived && MediaQuery.sizeOf(context).width < 760,
             back: archived ? () => setState(() => _side = _Side.chats) : null,
             actions: archived
@@ -468,20 +509,22 @@ class _ChatTabState extends State<ChatTab> {
                 : [
                     IconButton(
                       key: const ValueKey('chat-new-desk'),
-                      tooltip: 'New chat',
-                      icon: const Icon(Icons.add_comment_outlined),
-                      onPressed: () => setState(() => _side = _Side.newChat),
+                      tooltip: widget.groupsOnly ? 'New group' : 'New chat',
+                      icon: Icon(
+                        widget.groupsOnly
+                            ? Icons.group_add_outlined
+                            : Icons.add_comment_outlined,
+                      ),
+                      onPressed: widget.groupsOnly
+                          ? _newGroup
+                          : () => setState(() => _side = _Side.newChat),
                     ),
                     PopupMenuButton<String>(
                       tooltip: 'Menu',
                       icon: const Icon(Icons.more_vert),
                       onSelected: (v) {
                         if (v == 'group') {
-                          setState(() {
-                            _picked.clear();
-                            _naming = false;
-                            _side = _Side.newGroup;
-                          });
+                          _newGroup();
                         } else if (v == 'starred') {
                           setState(() => _side = _Side.starred);
                           unawaited(_loadStarred());
@@ -526,7 +569,9 @@ class _ChatTabState extends State<ChatTab> {
                     ),
                   ],
           ),
-          _searchField('Search or start a new chat'),
+          _searchField(
+            widget.groupsOnly ? 'Search groups' : 'Search or start a new chat',
+          ),
           if (!archived)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
@@ -539,7 +584,7 @@ class _ChatTabState extends State<ChatTab> {
                     ('all', 'All'),
                     ('unread', 'Unread'),
                     ('favorites', 'Favorites'),
-                    ('groups', 'Groups'),
+                    if (!widget.groupsOnly) ('groups', 'Groups'),
                     if (!EzBiziTheme.isEzChat) ('jobs', 'Jobs'),
                   ])
                     ChoiceChip(
@@ -557,7 +602,7 @@ class _ChatTabState extends State<ChatTab> {
             child: !_store.loaded
                 ? const Center(child: Text('Loading your chats…'))
                 : ListView(
-                    padding: const EdgeInsets.only(bottom: 88),
+                    padding: EdgeInsets.only(bottom: 88 + _under(context)),
                     children: [
                       if (!archived && archivedCount > 0 && q.isEmpty)
                         ListTile(
@@ -582,6 +627,8 @@ class _ChatTabState extends State<ChatTab> {
                           child: Text(
                             archived
                                 ? 'No archived chats.'
+                                : _filter == 'all' && widget.groupsOnly
+                                ? 'No groups yet. Start one with the new group button.'
                                 : _filter == 'all'
                                 ? 'No chats yet. Start one with the new chat button.'
                                 : 'Nothing here.',
