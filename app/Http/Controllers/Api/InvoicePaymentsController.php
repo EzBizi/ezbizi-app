@@ -69,6 +69,30 @@ final class InvoicePaymentsController extends Controller
             + ($account?->present() ?? ['company_id' => $company->id, 'stripe_account_id' => null])]);
     }
 
+    /**
+     * GET /invoices/payments-accounts: every company (brand) in the current
+     * view and its Stripe account, for Settings › Integrations' Stripe card.
+     * Flags as the webhooks last wrote them; connecting goes through
+     * onboarding() below, the one path there is.
+     */
+    public function accounts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('invoices.view'), Response::HTTP_FORBIDDEN, 'Your role cannot see invoices.');
+        $scope = ViewScope::forUser($user);
+        $accounts = PaymentAccount::query()->get()->keyBy('company_id');
+
+        return response()->json(['data' => [
+            'configured' => $this->stripe->configured(),
+            'may_connect' => $user->hasPermission('invoices.approve'),
+            'companies' => Company::query()->orderBy('name')->get()
+                ->filter(fn (Company $c) => $scope->coversCompany($c->id))
+                ->map(fn (Company $c) => ['company_id' => $c->id, 'name' => $c->name]
+                    + ($accounts->get($c->id)?->present() ?? ['stripe_account_id' => null]))
+                ->values(),
+        ]]);
+    }
+
     /** POST /invoices/payments-account/onboarding — start, or resume, Stripe's hosted setup. */
     public function onboarding(Request $request): JsonResponse
     {

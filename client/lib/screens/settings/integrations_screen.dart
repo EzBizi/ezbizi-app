@@ -122,6 +122,26 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
   /// no way to connect its own mail server and no word on why.
   String? _sendingRefusal;
 
+  /// Stripe per company (brand) in this view, from
+  /// `GET /invoices/payments-accounts`: null when this person cannot read
+  /// invoices or card payments are not set up on this server. Connecting is
+  /// the same onboarding call Financials › Invoices › Settings makes; there
+  /// is no second path (desk, 2026-12-02).
+  Map<String, dynamic>? _stripe;
+  bool _stripeBusy = false;
+
+  List<Map> get _stripeCompanies =>
+      ((_stripe?['companies'] as List?) ?? const []).cast<Map>();
+
+  /// Why a company's Stripe account is not taking payments yet, or null.
+  static String? _stripeProblem(Map c) => c['details_submitted'] != true
+      ? 'Stripe still needs details before it can take payments.'
+      : c['charges_enabled'] != true
+      ? 'Stripe has not switched on payments yet.'
+      : c['payouts_enabled'] != true
+      ? 'Payouts to the bank are not switched on yet.'
+      : null;
+
   /// The server's `can_connect`: false once this view has a domain.
   bool _workspaceCanConnect = false;
 
@@ -221,6 +241,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       'scope_type': me?.scope.type ?? 'organization',
       'scope_id': me?.scope.id ?? me?.organization.id ?? '',
     });
+    final stripe = await widget.api.get('/invoices/payments-accounts');
 
     if (!mounted) return;
 
@@ -262,6 +283,12 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       _sendingRefusal =
           !sending.ok && sending.statusCode >= 400 && sending.statusCode < 500
           ? sending.reason
+          : null;
+
+      final payments = stripe.ok ? stripe.body['data'] : null;
+      _stripe =
+          payments is Map<String, dynamic> && payments['configured'] == true
+          ? payments
           : null;
 
       final data = workspace != null && workspace.ok
@@ -399,6 +426,23 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       ];
     }
 
+    // A brand's own Stripe account, as the webhooks last left it.
+    final stripeRows = [
+      for (final c in _stripeCompanies)
+        if (c['stripe_account_id'] != null)
+          IntegrationConnection(
+            id: 'stripe:${c['company_id']}',
+            provider: 'stripe',
+            providerLabel: 'Stripe',
+            displayName: '${c['name'] ?? ''}',
+            scopeType: 'company',
+            scopeId: '${c['company_id']}',
+            connected: _stripeProblem(c) == null,
+            statusReason: _stripeProblem(c),
+          ),
+    ];
+    if (stripeRows.isNotEmpty) byProvider['stripe'] = stripeRows;
+
     // Everything connected, plus everything offered. A provider with rows but
     // no catalogue entry still gets a card: the connection is the stronger
     // evidence that it exists.
@@ -408,6 +452,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       if (_mayManageWorkspace) 'google_workspace',
       if (_numbers != null) 'phone_numbers',
       if (_sending != null || _sendingRefusal != null) 'sending_server',
+      if (_stripe != null) 'stripe',
     }..removeAll(_folded.values.expand((v) => v));
     // A head with nothing of its own but a connected product still draws.
     providers.addAll(_folded.keys.where(_catalogue.containsKey));
@@ -451,6 +496,8 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
         ],
       );
     }
+
+    if (open == 'stripe') return _stripePane(context);
 
     if (open != null) {
       return IntegrationProviderScreen(
@@ -563,6 +610,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     ('email', 'Email'),
     ('social', 'Social'),
     ('leads', 'Advertising and listings'),
+    ('payments', 'Payments'),
     ('reporting', 'Reporting'),
     ('tasks', 'Tasks'),
   ];
@@ -1252,6 +1300,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
         'google_workspace' => 'Google Workspace',
         'phone_numbers' => 'Phone numbers',
         'sending_server' => 'Sending server',
+        'stripe' => 'Stripe',
         _ => null,
       }) ??
       (_catalogue[provider]?['label'] as String?) ??
@@ -1302,6 +1351,8 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     'phone_numbers': 'Calls and texts on your EzBizi numbers.',
     'sending_server':
         'Mail EzBizi sends for you goes out through your own mail server.',
+    'stripe':
+        'Card and bank payments on your invoices, paid into each brand\'s own bank.',
   };
 
   /// What a card with nothing connected offers: Connect where connecting can
@@ -1345,7 +1396,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     final may = switch (_familyOf(provider)) {
       // Each opens a page that says how, whoever looks.
       'phone' => true,
-      _ when provider == 'sending_server' => true,
+      _ when provider == 'sending_server' || provider == 'stripe' => true,
       'reporting' || 'email' => _formsFor(provider) != null,
       _ => _mayConnectProvider(provider),
     };
@@ -1363,6 +1414,106 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       onPressed: () => setState(() => _open = provider),
       child: const Text('Connect'),
     );
+  }
+
+  /// Stripe, one row per brand: its state, and Connect or Finish setup through
+  /// Invoices' own onboarding call, which opens Stripe's form in the browser.
+  Widget _stripePane(BuildContext context) {
+    final theme = Theme.of(context);
+    final mayConnect = _stripe?['may_connect'] == true;
+    final open = OpenDestination.of(context);
+    return ListView(
+      key: const ValueKey('stripe-pane'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            IconButton(
+              key: const ValueKey('integration-back'),
+              icon: const Icon(Icons.arrow_back),
+              tooltip: 'Back to integrations',
+              onPressed: () {
+                setState(() => _open = null);
+                _load();
+              },
+            ),
+            const SizedBox(width: 4),
+            const SocialNetworkMark(network: 'stripe', size: 22),
+            const SizedBox(width: 10),
+            Text('Stripe', style: theme.textTheme.titleMedium),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 52, top: 2, bottom: 12),
+          child: Text(_purpose['stripe']!, style: theme.textTheme.bodySmall),
+        ),
+        for (final c in _stripeCompanies)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${c['name'] ?? ''}'),
+                      Text(
+                        c['stripe_account_id'] == null
+                            ? 'Not connected'
+                            : _stripeProblem(c) ??
+                                  'Taking card and bank payments; payouts on.',
+                        key: ValueKey('stripe-state:${c['company_id']}'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (mayConnect &&
+                    (c['stripe_account_id'] == null ||
+                        _stripeProblem(c) != null))
+                  FilledButton.tonal(
+                    key: ValueKey('stripe-connect:${c['company_id']}'),
+                    onPressed: _stripeBusy
+                        ? null
+                        : () => _connectStripe('${c['company_id']}'),
+                    child: Text(
+                      c['stripe_account_id'] == null
+                          ? 'Connect'
+                          : 'Finish setup',
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (open != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('stripe-open-invoices'),
+              onPressed: () => open('financials'),
+              child: const Text('Open Financials › Invoices › Settings'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _connectStripe(String companyId) async {
+    setState(() => _stripeBusy = true);
+    final r = await widget.api.post('/invoices/payments-account/onboarding', {
+      'company_id': companyId,
+    });
+    if (!mounted) return;
+    setState(() => _stripeBusy = false);
+    final data = r.ok ? r.body['data'] : null;
+    final url = data is Map ? data['url'] as String? : null;
+    if (url == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(r.reason)));
+      return;
+    }
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
   /// One provider, and what this view has of it.

@@ -246,6 +246,24 @@ class InvoicePaymentsTest extends TestCase
         $thin('v2.core.account[configuration.merchant].capability_status_updated', 'acct_unknown')->assertOk();
     }
 
+    public function test_integrations_lists_each_company_in_view_with_its_stripe_state(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $other = $this->provisionTenant('Beta');
+        $this->sentInvoice($t);
+        $this->sentInvoice($other, 'acct_beta');
+
+        $data = $this->signedInAs($t['admin'])->getJson('/api/v1/invoices/payments-accounts')->assertOk()->json('data');
+        $this->assertTrue($data['configured']);
+        $this->assertTrue($data['may_connect']);
+        $this->assertSame([[$t['company']->id, 'acct_alpha', true]],
+            array_map(fn ($c) => [$c['company_id'], $c['stripe_account_id'], $c['charges_enabled']], $data['companies']));
+
+        $this->signedInAs($this->userWithRole($t, 'technician'))->getJson('/api/v1/invoices/payments-accounts')->assertForbidden();
+        $viewer = $this->userWithRole($t, 'bookkeeper', ['invoices.view']);
+        $this->assertFalse($this->signedInAs($viewer)->getJson('/api/v1/invoices/payments-accounts')->assertOk()->json('data.may_connect'));
+    }
+
     public function test_connecting_creates_one_standard_account_per_company_and_needs_the_approve_tick(): void
     {
         $t = $this->provisionTenant('Alpha');
