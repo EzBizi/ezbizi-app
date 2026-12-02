@@ -260,6 +260,7 @@ Schedule::command('ezbizi:workiz-web-estimate-links')->cron('15,45 * * * *')->wi
 Schedule::command('ezbizi:workiz-web-lists')->cron('10 * * * *')->withoutOverlapping(60);
 // Each job's external company, which Workiz's Sources report credits (100 per account per run, :50).
 Schedule::command('ezbizi:workiz-web-job-companies')->cron('50 * * * *')->withoutOverlapping(60);
+Schedule::command('ezbizi:workiz-web-service-plans')->cron('20 6 * * *')->withoutOverlapping(60);
 // Workiz's Sales report: profit and costs per job, the last 7 days refreshed (:20 and :40).
 Schedule::command('ezbizi:workiz-web-sales')->cron('20,40 * * * *')->withoutOverlapping(30);
 // A newly connected Workiz account's whole history, paced and resumable.
