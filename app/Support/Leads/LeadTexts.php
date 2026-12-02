@@ -119,19 +119,9 @@ final class LeadTexts
         return true;
     }
 
-    /**
-     * The texting line for this lead: the franchise's, then the company's,
-     * then the organization's, cleared for outbound texts.
-     * ponytail: first cleared line per scope; a setting if a branch has two.
-     */
+    /** The company's texting line (TextingLine), never a person's. */
     public function line(Lead $lead): ?PhoneNumber
     {
-        $cleared = PhoneNumber::query()->where('sms_outbound_allowed', true)->get()
-            ->filter(fn (PhoneNumber $n) => $n->sms_outbound_allowed);
-        $companyId = $lead->company_id ?? $lead->franchise?->company_id;
-
-        return $cleared->first(fn ($n) => $n->scope_type === PhoneNumber::SCOPE_FRANCHISE && $lead->franchise_id !== null && $n->scope_id === $lead->franchise_id)
-            ?? $cleared->first(fn ($n) => $n->scope_type === PhoneNumber::SCOPE_COMPANY && $companyId !== null && $n->scope_id === $companyId)
-            ?? $cleared->first(fn ($n) => $n->scope_type === PhoneNumber::SCOPE_ORGANIZATION);
+        return \App\Support\Phone\TextingLine::for($lead->franchise_id, $lead->company_id);
     }
 }
