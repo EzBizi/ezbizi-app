@@ -45,6 +45,46 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // UI-UX option 1 (12-02): Calls · Messages · Voicemail · You.
+  testWidgets('signed in: Calls, Messages, Voicemail and You along the bottom', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = ApiClient(
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/me')) {
+          return _json({
+            'data': {..._me, 'permissions': const ['phone.view']},
+          });
+        }
+        if (r.url.path.endsWith('/me/deletion')) {
+          return _json({
+            'data': {'may_delete': true},
+          });
+        }
+        return _json({'data': <Object>[]});
+      }),
+    );
+    final session = Session(client);
+    addTearDown(TokenStore.clear);
+    await tester.runAsync(() => session.adopt('tok'));
+    await tester.pumpWidget(
+      MaterialApp(home: EzCallHome(api: client, session: session)),
+    );
+    await tester.pump();
+
+    final bar = find.byKey(const ValueKey('ezcall-bar'));
+    for (final label in ['Calls', 'Messages', 'Voicemail', 'You']) {
+      expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget);
+    }
+    await tester.tap(find.descendant(of: bar, matching: find.text('You')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('ezcall-you')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a role without Phone is told how to get it', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
