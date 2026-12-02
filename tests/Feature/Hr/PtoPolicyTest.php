@@ -504,4 +504,27 @@ class PtoPolicyTest extends TestCase
             $this->assertTrue($answer['eligible'], 'Nothing to wait for, so nothing to wait on.');
         });
     }
+
+    /**
+     * Eve 2026-12-02 (01a237f4): Trey's real rows. The grant ON the reset day is
+     * the one earned by the quarter that ends there, so it counts in the old
+     * year (Jose 2026-10-21: started 1 Apr, you have until 1 Apr) and carries.
+     */
+    public function test_trey_carries_three_and_the_tiles_get_all_time_numbers(): void
+    {
+        Carbon::setTestNow('2026-12-02 12:00:00');
+        $t = $this->provisionTenant('Alpha');
+        $this->set($t, ['pto.enabled' => true, 'pto.allowance' => 2, 'pto.allowance_period' => 'quarter',
+            'pto.reset' => 'anniversary', 'pto.carry_over' => true, 'pto.accrue_after' => 3, 'pto.accrue_after_unit' => 'month']);
+        $this->started($t, '2025-11-03');
+        foreach (['2026-03-20', '2026-04-01', '2026-07-03'] as $on) {
+            $this->signedInAs($t['admin'])->postJson("/api/v1/hr/people/{$t['admin']->id}/pto/days",
+                ['days' => [['date' => $on, 'portion' => 1]]])->assertCreated();
+        }
+        $a = $this->inTenant($t['org'], fn () => $this->policy()->for($t['admin']));
+        // 5/3, 8/3 and 11/3 earned in year one (6) less 3 used: 3 carry, none earned since.
+        $this->assertSame([3.0, 3.0, 0.0, 3.0, 6.0, 3.0],
+            [$a['carried'], $a['total'], $a['used'], $a['left'], $a['earned_all'], $a['used_all']]);
+    }
+
 }

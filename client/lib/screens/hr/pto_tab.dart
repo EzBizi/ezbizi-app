@@ -849,8 +849,13 @@ class _PtoTabState extends State<PtoTab> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final caution = ToneColours.of(context, Tone.caution).ink;
-    final total = _num(person['total']);
-    final used = _num(person['used']);
+    // All time on the tiles, the period underneath (Eve 2026-12-02: "the
+    // tabs should show totals, regardless of periods"). Older servers send
+    // only the period numbers.
+    final periodTotal = _num(person['total']);
+    final periodUsed = _num(person['used']);
+    final total = _num(person['earned_all']) ?? periodTotal;
+    final used = _num(person['used_all']) ?? periodUsed;
     final left = _num(person['left']);
     final carried = _num(person['carried']) ?? 0;
     // Days lost at past resets. HR sends 0 when carry-over is on and null
@@ -869,10 +874,12 @@ class _PtoTabState extends State<PtoTab> {
         label: 'Total',
         value: total,
         colour: tone(total),
-        note: total != null && carried > 0
-            ? '${_days(total - carried)} this period + '
+        note: periodTotal == null
+            ? null
+            : carried > 0
+            ? '${_days(periodTotal - carried)} this period + '
                   '${_days(carried)} carried'
-            : null,
+            : '${_days(periodTotal)} this period',
       ),
       _tile(
         context,
@@ -880,7 +887,7 @@ class _PtoTabState extends State<PtoTab> {
         label: 'Used',
         value: used,
         colour: tone(used),
-        note: _usedBeforeReset(person),
+        note: periodUsed == null ? null : '${_days(periodUsed)} this period',
       ),
       _tile(
         context,
@@ -1446,17 +1453,6 @@ class _PtoTabState extends State<PtoTab> {
   }
 
   /// "2 expired", "3 carried", both, or "nothing expired".
-  /// "3 used before the 11/3/2026 reset": days in the window that just
-  /// closed come off what carried, not this period's Used (Eve, 2026-12-01).
-  String? _usedBeforeReset(Map<String, dynamic> person) {
-    final resets = person['resets'];
-    if (resets is! List || resets.isEmpty || resets.first is! Map) return null;
-    final last = resets.first as Map;
-    final used = _num(last['used']) ?? 0;
-    if (used <= 0) return null;
-    return '${_days(used)} used before the ${_date(last['on'])} reset';
-  }
-
   String _resetWords(num? expired, num? carried, [num? used]) {
     final words = [
       if ((used ?? 0) > 0) '${_days(used!)} used',
