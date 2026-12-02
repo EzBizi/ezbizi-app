@@ -74,6 +74,7 @@ class SocialNetworkMark extends StatelessWidget {
     final icon = switch (network) {
       'phone_numbers' => Icons.call_outlined,
       'sending_server' => Icons.outgoing_mail,
+      'stripe' => Icons.credit_card,
       _ => null,
     };
     if (asset == null && icon != null) {
