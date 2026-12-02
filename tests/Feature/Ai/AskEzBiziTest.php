@@ -52,7 +52,9 @@ class AskEzBiziTest extends TestCase
         $t = $this->provisionTenant('Alpha');
         $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
         $this->grok([
+            ['kind' => 'answer'],
             ['calls' => [], 'reply' => 'Hi! Ask me about any screen.'],
+            ['kind' => 'answer'],
             ['calls' => [], 'reply' => 'Card 4111 1111 1111 1111 was on file.'],
         ]);
 
@@ -97,12 +99,12 @@ class AskEzBiziTest extends TestCase
             ['id' => 'm2', 'role' => 'assistant', 'body' => 'Hi.', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
             ['id' => 'm3', 'role' => 'user', 'body' => 'Make Booking look like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
         ]]));
-        $this->grok([['calls' => [], 'reply' => 'SEND_TO_TEAM']]);
+        $this->grok([['kind' => 'change']]);
 
         $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Please, exactly like it'])
             ->assertOk()->assertJsonPath('data.status', 'received')
             ->assertJsonPath('data.messages.4.body', "Sent to the EzBizi team. You'll get updates right here.");
-        $this->assertStringContainsString('never talk about suggestions', end($this->prompts));
+        $this->assertStringContainsString('"change"', end($this->prompts));
         $this->assertSame(0, Suggestion::query()->withoutGlobalScopes()->count());
 
         // The desk sees both unanswered user messages, with the screenshot's id.
@@ -123,6 +125,112 @@ class AskEzBiziTest extends TestCase
 
         // Answered: nothing pending.
         $this->artisan('ask:pending', ['--json' => true])->doesntExpectOutputToContain($thread->id)->assertSuccessful();
-        $this->assertSame('It is not on Jobs.', \App\Http\Controllers\Api\AskEzBiziController::plain('It is *not* on **Jobs**.'));
+        $this->assertSame('It is *not* on **Jobs**.', \App\Http\Controllers\Api\AskEzBiziController::plain('## It is *not* on **Jobs**.'));
+    }
+
+    /** Jose 12-02: mic in Ez AI. Speech to text by the server's Whisper; the audio is not kept. */
+    public function test_dictation_turns_speech_into_text_and_keeps_no_audio(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $heard = [];
+        $this->app->instance(\App\Services\Leads\CallTranscripts::class, new class($heard) extends \App\Services\Leads\CallTranscripts
+        {
+            public function __construct(private array &$heard) {}
+
+            public function whisperSegments(string $audio, int $timeout = 120): ?array
+            {
+                $this->heard[] = $audio;
+
+                return count($this->heard) === 1
+                    ? [['start_s' => 0, 'end_s' => 1, 'text' => ' Make Booking '], ['start_s' => 1, 'end_s' => 2, 'text' => 'look like Workiz.']]
+                    : null;
+            }
+        });
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $audio = \Illuminate\Http\UploadedFile::fake()->createWithContent('voice.m4a', 'AUDIO');
+
+        $this->signedInAs($user)->post('/api/v1/ask/threads/dictate', ['audio' => $audio], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('data.text', 'Make Booking look like Workiz.');
+        $this->assertSame(['AUDIO'], $heard);
+        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles());
+        $this->assertSame(0, AskThread::query()->withoutGlobalScopes()->count());
+
+        // Whisper busy with another job: say so, never a failure.
+        $this->signedInAs($user)->post('/api/v1/ask/threads/dictate', ['audio' => \Illuminate\Http\UploadedFile::fake()->createWithContent('v.m4a', 'X')], ['Accept' => 'application/json'])
+            ->assertStatus(409);
+        $outsider = $this->userWithRole($t, 'Tech', ['ai_assistance.ai.view']);
+        $this->signedInAs($outsider)->post('/api/v1/ask/threads/dictate', ['audio' => \Illuminate\Http\UploadedFile::fake()->createWithContent('v.m4a', 'X')], ['Accept' => 'application/json'])
+            ->assertForbidden();
+    }
+
+    /** Jose 12-02 (Bar's thread): "open Reports › Jobs for Everdoors, last week" lands there, if they reach it. */
+    public function test_opening_a_screen_follows_the_sidebar_gates(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'leads.view', 'leads.local_services.view']);
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => []]));
+        $this->grok([
+            ['kind' => 'open', 'open' => ['module' => 'leads', 'tab' => 'local_services', 'params' => 'from=2026-11-23&to=2026-11-29']],
+            ['kind' => 'open', 'open' => ['module' => 'hr', 'tab' => 'records']],
+        ]);
+
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Open the leads board for last week'])
+            ->assertOk()
+            ->assertJsonPath('data.messages.1.open.path', fn ($p) => str_starts_with($p, '/leads?tab=local_services&') && str_ends_with($p, '&from=2026-11-23&to=2026-11-29'))
+            ->assertJsonPath('data.messages.1.body', fn ($b) => str_starts_with($b, 'Opened '));
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Open HR records'])
+            ->assertOk()->assertJsonPath('data.messages.3.open', null)
+            ->assertJsonPath('data.messages.3.body', fn ($b) => str_starts_with($b, "You don't have access to "));
+    }
+
+    /** Jose 12-02 "MCP powers": a write waits for Confirm, runs as the asker, a 403 stays a 403, audited. */
+    public function test_an_action_runs_only_after_confirm_as_the_asker_and_is_audited(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => []]));
+        $create = ['kind' => 'act', 'act' => ['method' => 'POST', 'path' => 'customers', 'rows' => 1, 'summary' => 'Create the customer **Ann Lee**.',
+            'body' => json_encode(['owning_franchise_id' => $t['franchise']->id, 'name' => 'Ann Lee'])]];
+        $this->grok([$create, $create, ['kind' => 'act', 'act' => ['method' => 'DELETE', 'path' => 'customers/abc', 'rows' => 1, 'summary' => 'Delete it.', 'body' => '']]]);
+
+        $res = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Add customer Ann Lee'])
+            ->assertOk()->assertJsonPath('data.messages.1.action.state', 'pending')
+            ->assertJsonPath('data.messages.1.body', 'Create the customer **Ann Lee**. Tap Confirm to do it, or Cancel.');
+        $this->assertSame(0, \App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->count());
+        $this->assertArrayNotHasKey('body', $res->json('data.messages.1.action'));
+
+        // Without customers.create: EzBizi's own 403, nothing made.
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/actions/".$res->json('data.messages.1.id'), ['decision' => 'confirm'])
+            ->assertOk()->assertJsonPath('data.messages.1.action.state', 'failed')
+            ->assertJsonPath('data.messages.2.body', 'EzBizi refused: you do not have permission for that. Nothing was changed.');
+        $this->assertSame(0, \App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->count());
+
+        // With it: made, as them, audited with the thread.
+        $admin = $t['admin'];
+        $mine = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $admin->id, 'title' => 'y', 'messages' => []]));
+        $this->grok([$create]);
+        $msg = $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/messages", ['body' => 'Add customer Ann Lee'])->json('data.messages.1.id');
+        $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])
+            ->assertOk()->assertJsonPath('data.messages.1.action.state', 'done')->assertJsonPath('data.messages.1.action.status', 201)
+            ->assertJsonPath('data.messages.2.body', fn ($b) => str_starts_with($b, 'Done. EzBizi answered HTTP 201, record '));
+        $this->assertSame(1, \App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->count());
+        $audit = \App\Models\AuditEvent::query()->withoutGlobalScopes()->where('action', 'ask_ezbizi.action')->where('metadata->thread', $mine->id)->sole();
+        $this->assertSame($mine->id, $audit->metadata['thread']);
+        $this->assertSame((string) $admin->id, (string) $audit->actor_id);
+        // Twice is refused.
+        $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])->assertStatus(422);
+
+        // A delete asks a second time.
+        $this->grok([['kind' => 'act', 'act' => ['method' => 'DELETE', 'path' => 'customers/'.\App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->value('id'), 'rows' => 1, 'summary' => 'Delete Ann Lee.', 'body' => '']]]);
+        $del = $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/messages", ['body' => 'Delete her'])->json('data.messages.4');
+        $this->assertTrue($del['action']['twice']);
+        $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$del['id']}", ['decision' => 'confirm'])->assertStatus(409);
+        $this->signedInAs($admin)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$del['id']}", ['decision' => 'cancel'])
+            ->assertOk()->assertJsonPath('data.messages.4.action.state', 'cancelled');
+        $this->assertSame(1, \App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->count());
+
+        // Someone else's thread does not exist for you.
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])->assertNotFound();
     }
 }

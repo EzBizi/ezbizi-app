@@ -182,7 +182,7 @@ final class AppAsk
      * by their own names (prod, 2026-10-26: Grok found no branch called
      * "A-1 Chimney" and refused, though every A-1 branch was in the data).
      */
-    private static function business(User $viewer, bool $ids): string
+    public static function business(User $viewer, bool $ids): string
     {
         $lines = $viewer->reachableCompanies()->sortBy('name')
             ->map(function ($company) use ($viewer, $ids) {
@@ -210,6 +210,23 @@ final class AppAsk
                 && self::allowed(substr($r->uri(), 7)))
             ->map(fn (RouteObject $r) => substr($r->uri(), 7).self::params($r))
             ->unique()->implode("\n");
+    }
+
+    /**
+     * Every tenant write endpoint, "METHOD path [fields]" per line: Ez AI's
+     * actions (Jose 12-02 "MCP powers"), each confirmed by the asker first.
+     * The staff Q&A (answer()) never sees this list; it stays GET-only.
+     */
+    public static function writeCatalogue(): string
+    {
+        return collect(Route::getRoutes()->getRoutes())
+            ->filter(fn (RouteObject $r) => str_starts_with($r->uri(), 'api/v1/')
+                && in_array('tenant', $r->gatherMiddleware(), true)
+                && self::allowed(substr($r->uri(), 7)) && ! str_starts_with($r->uri(), 'api/v1/ask/'))
+            ->flatMap(fn (RouteObject $r) => collect(array_diff($r->methods(), ['GET', 'HEAD', 'OPTIONS']))
+                ->map(fn ($m) => $m.' '.substr($r->uri(), 7).self::params($r)))
+            ->unique()->implode("
+");
     }
 
     /**
@@ -387,7 +404,7 @@ final class AppAsk
         return in_array('tenant', $route->gatherMiddleware(), true);
     }
 
-    private static function allowed(string $path): bool
+    public static function allowed(string $path): bool
     {
         foreach (self::BLOCKED as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix.'/')) {

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:ezbizi_client/core/mic_dictation.dart';
 
 /// AI Assistance › Ez AI (design 220 A): ask, get an answer that points
 /// at a screen; a change goes to the EzBizi team, who reply in the thread.
@@ -62,6 +63,7 @@ void main() {
     Future<http.Response> Function(http.Request r) handler, {
     Size size = const Size(1400, 900),
     Future<PickedBytes?> Function({String accept})? pick,
+    MicDictation? mic,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -83,6 +85,7 @@ void main() {
             formats: DisplayFormats.fallback,
             pickFile: pick ?? ({String accept = ''}) async => null,
             clipboardImage: () async => null,
+            mic: mic,
           ),
         ),
       ),
@@ -240,4 +243,117 @@ void main() {
       endsWith('/ask/threads/t-1'),
     );
   });
+
+  testWidgets('the mic dictates into the box to edit, shows it is '
+      'listening, and cancel sends nothing', (tester) async {
+    final mic = _FakeMic();
+    await pump(tester, (r) async {
+      if (r.url.path.endsWith('/ask/threads/dictate')) {
+        return json({
+          'data': {'text': 'Make Booking look like Workiz.'},
+        });
+      }
+      return json({'data': const []});
+    }, mic: mic);
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('ask-composer')), 'Hi.');
+
+    await tester.tap(find.byKey(const ValueKey('ask-mic')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('ask-listening')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ask-mic-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-listening')), findsNothing);
+    expect(sent.where((r) => r.url.path.endsWith('/dictate')), isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('ask-mic')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('ask-mic')));
+    await tester.pumpAndSettle();
+    expect(sent.last.url.path, endsWith('/ask/threads/dictate'));
+    expect(bodies.last, contains('filename="dictation.m4a"'));
+    // In the box, not sent: the person reads it first.
+    expect(find.text('Hi. Make Booking look like Workiz.'), findsOneWidget);
+    expect(
+      sent.where(
+        (r) => r.method == 'POST' && r.url.path.endsWith('/ask/threads'),
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets('an action waits for Confirm, a delete asks twice, and a '
+      'screen it opened can be opened again', (tester) async {
+    Map<String, Object?> withAction(String state) => {
+      'id': 't-1',
+      'title': 'Delete Ann',
+      'status': null,
+      'messages': [
+        {
+          'id': 'a-1',
+          'role': 'assistant',
+          'body':
+              'Delete the customer Ann Lee. Tap Confirm to do it, or Cancel.',
+          'cites': <Object>[],
+          'files': <Object>[],
+          'action': {
+            'method': 'DELETE',
+            'path': 'customers/c-1',
+            'summary': 'Delete the customer Ann Lee.',
+            'rows': 1,
+            'twice': true,
+            'state': state,
+          },
+          'open': {'path': '/reports?tab=jobs', 'label': 'Reports › Jobs'},
+          'created_at': '2026-12-02T15:00:00Z',
+        },
+      ],
+    };
+    var asked = 0;
+    await pump(tester, (r) async {
+      final p = r.url.path;
+      if (p.endsWith('/actions/a-1')) {
+        asked++;
+        final body = jsonDecode(r.body) as Map;
+        if (body['again'] != true) {
+          return json({'message': 'Confirm once more.', 'again': true}, 409);
+        }
+        return json({'data': withAction('done')});
+      }
+      if (p.endsWith('/ask/threads/t-1')) {
+        return json({'data': withAction('pending')});
+      }
+      return json({
+        'data': [
+          {'id': 't-1', 'title': 'Delete Ann', 'status': null},
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open Reports › Jobs'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('ask-confirm-a-1')));
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+    expect(find.text('Yes, do it'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ask-confirm-a-1')));
+    await tester.pumpAndSettle();
+    expect(asked, 2);
+    expect(jsonDecode(bodies.last), {'decision': 'confirm', 'again': true});
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-confirm-a-1')), findsNothing);
+  });
+}
+
+class _FakeMic extends MicDictation {
+  @override
+  Future<bool> start() async => true;
+
+  @override
+  Future<(String, List<int>)?> stop() async => ('dictation.m4a', [1, 2, 3]);
+
+  @override
+  Future<void> cancel() async {}
 }
