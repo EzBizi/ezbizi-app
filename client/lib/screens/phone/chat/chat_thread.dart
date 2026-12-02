@@ -777,29 +777,34 @@ class _ChatThreadState extends State<ChatThread> {
         ],
       );
     } else {
+      // Scrolls: reactions plus nine actions outgrow a sheet on a phone, and
+      // the last ones were cut off.
       choice = await showModalBottomSheet<String>(
         context: context,
+        isScrollControlled: true,
         builder: (sheet) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (m['deleted'] != true)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: _ReactionBar(
-                    onPick: (e) {
-                      Navigator.of(sheet).pop();
-                      unawaited(_react(m, e));
-                    },
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (m['deleted'] != true)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: _ReactionBar(
+                      onPick: (e) {
+                        Navigator.of(sheet).pop();
+                        unawaited(_react(m, e));
+                      },
+                    ),
                   ),
-                ),
-              for (final (v, l, i) in actions)
-                ListTile(
-                  leading: Icon(i),
-                  title: Text(l),
-                  onTap: () => Navigator.of(sheet).pop(v),
-                ),
-            ],
+                for (final (v, l, i) in actions)
+                  ListTile(
+                    leading: Icon(i),
+                    title: Text(l),
+                    onTap: () => Navigator.of(sheet).pop(v),
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -2397,33 +2402,39 @@ class _BubbleState extends State<_Bubble> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onLongPress: () => widget.onMenu(null),
-        onSecondaryTapDown: (d) => widget.onMenu(d.globalPosition),
-        onDoubleTap: widget.phone ? null : widget.onReply,
-        // Swipe right to reply, as WhatsApp on a phone.
-        onHorizontalDragUpdate: widget.phone
-            ? (d) => setState(() => _drag = (_drag + d.delta.dx).clamp(0, 80))
-            : null,
-        onHorizontalDragEnd: widget.phone
-            ? (_) {
-                if (_drag > 56) widget.onReply();
-                setState(() => _drag = 0);
-              }
-            : null,
-        child: Transform.translate(
-          offset: Offset(_drag, 0),
-          child: Row(
-            mainAxisAlignment: mine
-                ? MainAxisAlignment.end
-                : MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (mine) hoverTools,
-              Flexible(child: bubble),
-              if (!mine) hoverTools,
-            ],
+      // Right-click is the message menu. A Listener, not onSecondaryTapDown:
+      // the text's SelectionArea wins that gesture on a desk (Bar, 01a238ee).
+      child: Listener(
+        onPointerDown: (e) {
+          if (e.buttons == kSecondaryMouseButton) widget.onMenu(e.position);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPress: () => widget.onMenu(null),
+          onDoubleTap: widget.phone ? null : widget.onReply,
+          // Swipe right to reply, as WhatsApp on a phone.
+          onHorizontalDragUpdate: widget.phone
+              ? (d) => setState(() => _drag = (_drag + d.delta.dx).clamp(0, 80))
+              : null,
+          onHorizontalDragEnd: widget.phone
+              ? (_) {
+                  if (_drag > 56) widget.onReply();
+                  setState(() => _drag = 0);
+                }
+              : null,
+          child: Transform.translate(
+            offset: Offset(_drag, 0),
+            child: Row(
+              mainAxisAlignment: mine
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (mine) hoverTools,
+                Flexible(child: bubble),
+                if (!mine) hoverTools,
+              ],
+            ),
           ),
         ),
       ),
@@ -2577,21 +2588,38 @@ class _BubbleState extends State<_Bubble> {
     }
     if (caption.isNotEmpty && m['kind'] != 'call') {
       if (parts.isNotEmpty) parts.add(const SizedBox(height: 4));
-      parts.add(
-        Text.rich(
-          TextSpan(
-            children: richText(
-              caption,
-              theme,
-              mentions: [
-                for (final x
-                    in ((m['meta'] as Map?)?['mentions'] as List? ?? const []))
-                  if (x is Map) '${x['name']}',
-              ],
-            ),
+      final text = Text.rich(
+        TextSpan(
+          children: richText(
+            caption,
+            theme,
+            mentions: [
+              for (final x
+                  in ((m['meta'] as Map?)?['mentions'] as List? ?? const []))
+                if (x is Map) '${x['name']}',
+            ],
           ),
-          style: theme.textTheme.bodyLarge,
         ),
+        style: theme.textTheme.bodyLarge,
+      );
+      // A mouse selects part of a message (Bar, 01a238ee): Windows, macOS,
+      // Linux, and the web on them. A touch screen copies the whole one from
+      // the long-press menu: a selection would take long-press (an iPad's
+      // menu) and swipe-to-reply.
+      const mouseFirst = {
+        TargetPlatform.windows,
+        TargetPlatform.macOS,
+        TargetPlatform.linux,
+      };
+      parts.add(
+        widget.phone || !mouseFirst.contains(defaultTargetPlatform)
+            ? text
+            : SelectionArea(
+                key: ValueKey('chat-select-${m['id']}'),
+                // Right-click stays the message menu (Copy is in it).
+                contextMenuBuilder: (_, _) => const SizedBox.shrink(),
+                child: text,
+              ),
       );
     }
     return parts;
