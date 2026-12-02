@@ -14,6 +14,7 @@ import 'package:http/testing.dart';
 
 /// Phone — Call, Records and Settings, not a coming-soon tab.
 void main() {
+  _compactChipsTest();
   testWidgets('a granted Communication tab is Phone Team Records Reports Settings, not Coming soon', (
     tester,
   ) async {
@@ -2711,6 +2712,24 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+// Suggestion 01a2320e: the Duo's cover is 466 wide, and the sub-tabs went
+// compact only below a 420 WINDOW, so they drew icons and Voicemail wrapped.
+// They go compact by their own width.
+void _compactChipsTest() {
+  testWidgets("at the Duo cover's width the Phone sub-tabs are compact", (
+    tester,
+  ) async {
+    await _pump(tester, size: const Size(466, 900));
+    await _tap(tester, _tab('Phone'));
+    for (final section in ['Dial', 'Team', 'Messages', 'Voicemail']) {
+      final chip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, section),
+      );
+      expect(chip.avatar, isNull, reason: '$section kept its icon');
+    }
+  });
 }
 
 Future<void> _pumpShell(WidgetTester tester) async {

@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/session.dart';
+import 'package:ezbizi_client/core/soft_keyboard.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/main.dart';
 import 'package:ezbizi_client/widgets/module_page_header.dart';
 import 'package:ezbizi_client/widgets/phone_bottom_bar.dart';
 import 'package:ezbizi_client/widgets/scope_switcher.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,6 +66,80 @@ void main() {
       tester.getSize(find.byType(ModuleToolbarScope)).height,
       greaterThanOrEqualTo(300),
     );
+  });
+
+  /// Suggestion 01a2320e (Bar, an iPhone Duo, 12-01): on a touch screen the
+  /// title row tucks away while the page is scrolled down and comes back on
+  /// the way up. A desk keeps it.
+  for (final touch in [true, false]) {
+    testWidgets(
+      'scrolling down ${touch ? 'tucks the title away on touch' : 'keeps the title on a desk'}',
+      (tester) async {
+        final was = hasSoftKeyboard;
+        hasSoftKeyboard = () => touch;
+        addTearDown(() => hasSoftKeyboard = was);
+        await _pump(tester, width: 390, height: 844);
+        final header = find.byKey(const ValueKey('page-header-scroll-away'));
+        final open = tester.getSize(header).height;
+        expect(open, greaterThan(20));
+        final page = tester.element(find.byType(ModuleToolbarScope));
+
+        void scroll(ScrollDirection direction) => UserScrollNotification(
+          metrics: FixedScrollMetrics(
+            minScrollExtent: 0,
+            maxScrollExtent: 2000,
+            pixels: 300,
+            viewportDimension: 600,
+            axisDirection: AxisDirection.down,
+            devicePixelRatio: 1,
+          ),
+          context: page,
+          direction: direction,
+        ).dispatch(page);
+
+        scroll(ScrollDirection.reverse);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(header).height,
+          touch ? 0 : open,
+          reason: touch ? 'the title stayed' : 'a desk lost its title',
+        );
+
+        scroll(ScrollDirection.forward);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(header).height, open);
+      },
+    );
+  }
+
+  /// The same on a Windows machine, touch screen or not, wheel or keys: it is
+  /// a desk (hasSoftKeyboard is false there), so the title never tucks and
+  /// headers never float.
+  testWidgets('a Windows desk keeps the title when its page scrolls', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(hasSoftKeyboard(), isFalse);
+    await _pump(tester, width: 1280, height: 800);
+    final header = find.byKey(const ValueKey('page-header-scroll-away'));
+    final open = tester.getSize(header).height;
+    final page = tester.element(find.byType(ModuleToolbarScope));
+    UserScrollNotification(
+      metrics: FixedScrollMetrics(
+        minScrollExtent: 0,
+        maxScrollExtent: 2000,
+        pixels: 300,
+        viewportDimension: 600,
+        axisDirection: AxisDirection.down,
+        devicePixelRatio: 1,
+      ),
+      context: page,
+      direction: ScrollDirection.reverse,
+    ).dispatch(page);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(header).height, open);
+    debugDefaultTargetPlatformOverride = null;
   });
 
   /// Landscape chrome took ~160 of 411 px: the company picker moves into the

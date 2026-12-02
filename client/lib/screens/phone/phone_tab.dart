@@ -81,22 +81,26 @@ class _PhoneTabState extends State<PhoneTab> {
         // The chips are this tab's strip, so (?) reads the open one from here
         // and runs phone/Phone/Dial, /Team, /Messages or /Voicemail.
         OpenTabMark(_sections[_section].$1, child: const SizedBox.shrink()),
-        Padding(
+        // Compact by the strip's own width, not the window's: the Duo's cover
+        // is 466 wide, so at the window's `< 420` it drew the icons and put
+        // Voicemail on a second line (suggestion 01a2320e).
+        LayoutBuilder(
+          builder: (context, box) {
+            final compact = box.maxWidth < 480;
+            return Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Wrap(
             key: const ValueKey('tour-phone-sections'),
-            spacing: MediaQuery.sizeOf(context).width < 420 ? 6 : 8,
+            spacing: compact ? 6 : 8,
             runSpacing: 8,
             children: [
               for (var i = 0; i < _sections.length; i++)
                 ChoiceChip(
-                  visualDensity: MediaQuery.sizeOf(context).width < 420
-                      ? VisualDensity.compact
-                      : null,
-                  labelPadding: MediaQuery.sizeOf(context).width < 420
+                  visualDensity: compact ? VisualDensity.compact : null,
+                  labelPadding: compact
                       ? const EdgeInsets.symmetric(horizontal: 4)
                       : null,
-                  padding: MediaQuery.sizeOf(context).width < 420
+                  padding: compact
                       ? const EdgeInsets.symmetric(horizontal: 6)
                       : null,
                   // Or the selected chip draws a tick ON TOP of the icon it
@@ -104,7 +108,7 @@ class _PhoneTabState extends State<PhoneTab> {
                   showCheckmark: false,
                   // UI pass 11-16: with icons the four took two lines at
                   // 375 and Voicemail sat alone; a phone drops the icons.
-                  avatar: MediaQuery.sizeOf(context).width < 420
+                  avatar: compact
                       ? null
                       : Icon(
                           _sections[i].$2,
@@ -122,6 +126,8 @@ class _PhoneTabState extends State<PhoneTab> {
                 ),
             ],
           ),
+            );
+          },
         ),
         Divider(height: 1, color: EzBiziTheme.edge(context)),
 
