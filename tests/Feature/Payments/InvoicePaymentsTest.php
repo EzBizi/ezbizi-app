@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Payments;
 
+use App\Models\Franchise;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\PaymentAccount;
@@ -257,11 +258,47 @@ class InvoicePaymentsTest extends TestCase
         $this->assertTrue($data['configured']);
         $this->assertTrue($data['may_connect']);
         $this->assertSame([[$t['company']->id, 'acct_alpha', true]],
-            array_map(fn ($c) => [$c['company_id'], $c['stripe_account_id'], $c['charges_enabled']], $data['companies']));
+            array_map(fn ($c) => [$c['company_id'], $c['stripe_account_id'], $c['charges_enabled']], $data['payees']));
 
         $this->signedInAs($this->userWithRole($t, 'technician'))->getJson('/api/v1/invoices/payments-accounts')->assertForbidden();
         $viewer = $this->userWithRole($t, 'bookkeeper', ['invoices.view']);
         $this->assertFalse($this->signedInAs($viewer)->getJson('/api/v1/invoices/payments-accounts')->assertOk()->json('data.may_connect'));
+    }
+
+    public function test_a_branch_is_paid_into_its_own_account_and_the_others_into_the_company(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $as = $this->signedInAs($t['admin']);
+        $second = $this->inTenant($t['org'], fn () => Franchise::create(['organization_id' => $t['org']->id, 'company_id' => $t['company']->id, 'name' => 'Ohio']));
+
+        // Jose 2026-12-02, "One per branch": the branch connects its own account.
+        $own = $as->postJson('/api/v1/invoices/payments-account/onboarding', ['company_id' => $t['company']->id, 'franchise_id' => $second->id])
+            ->assertOk()->json('data');
+        $this->assertSame([$t['company']->id, $second->id], [$own['company_id'], $own['franchise_id']]);
+        $this->assertSame(['organization_id' => $t['org']->id, 'company_id' => $t['company']->id, 'franchise_id' => $second->id], $this->stripe->accountsCreated[0]);
+        $as->postJson('/api/v1/invoices/payments-account/onboarding', ['company_id' => $t['company']->id])->assertOk();
+        $this->assertCount(2, $this->stripe->accountsCreated);
+
+        // Two branches now: the list names the company, then each branch.
+        $payees = $as->getJson('/api/v1/invoices/payments-accounts')->assertOk()->json('data.payees');
+        $this->assertSame([[null, 'acct_fake2'], [$t['franchise']->id, null], [$second->id, 'acct_fake1']],
+            array_map(fn ($p) => [$p['franchise_id'], $p['stripe_account_id']], $payees));
+
+        // Ohio's invoice pays Ohio's account; the first branch, with none of its own, pays the company's.
+        $this->inTenant($t['org'], fn () => PaymentAccount::query()->update(['charges_enabled' => true]));
+        foreach ([[$second->id, 'acct_fake1', 'INV-1'], [$t['franchise']->id, 'acct_fake2', 'INV-2']] as [$branch, $account, $number]) {
+            $invoice = $this->inTenant($t['org'], fn () => Invoice::query()->create([
+                'company_id' => $t['company']->id, 'franchise_id' => $branch, 'number' => $number, 'issued_on' => today(), 'status' => 'sent',
+                'currency' => 'USD', 'bill_to_type' => 'customer', 'bill_to_name' => 'Pat', 'subtotal_cents' => 5000, 'total_cents' => 5000,
+            ]));
+            $this->get($this->inTenant($t['org'], fn () => InvoiceChannels::payLink($invoice)))->assertRedirect();
+            $this->assertSame($account, end($this->stripe->sessions)['accountId']);
+        }
+
+        // A branch of another company is not this company's to connect.
+        $elsewhere = $this->provisionTenant('Beta');
+        $as->postJson('/api/v1/invoices/payments-account/onboarding', ['company_id' => $t['company']->id, 'franchise_id' => $elsewhere['franchise']->id])
+            ->assertNotFound();
     }
 
     public function test_connecting_creates_one_standard_account_per_company_and_needs_the_approve_tick(): void

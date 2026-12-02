@@ -130,8 +130,13 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
   Map<String, dynamic>? _stripe;
   bool _stripeBusy = false;
 
-  List<Map> get _stripeCompanies =>
-      ((_stripe?['companies'] as List?) ?? const []).cast<Map>();
+  /// Each brand, then each of its branches when it has several (Jose,
+  /// 2026-12-02: "One per branch"): a branch can be paid into its own bank.
+  List<Map> get _stripePayees =>
+      ((_stripe?['payees'] as List?) ?? const []).cast<Map>();
+
+  /// A payee's key: its branch when it is one, else its company.
+  static String _payeeKey(Map c) => '${c['franchise_id'] ?? c['company_id']}';
 
   /// Why a company's Stripe account is not taking payments yet, or null.
   static String? _stripeProblem(Map c) => c['details_submitted'] != true
@@ -428,15 +433,15 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
 
     // A brand's own Stripe account, as the webhooks last left it.
     final stripeRows = [
-      for (final c in _stripeCompanies)
+      for (final c in _stripePayees)
         if (c['stripe_account_id'] != null)
           IntegrationConnection(
-            id: 'stripe:${c['company_id']}',
+            id: 'stripe:${_payeeKey(c)}',
             provider: 'stripe',
             providerLabel: 'Stripe',
             displayName: '${c['name'] ?? ''}',
-            scopeType: 'company',
-            scopeId: '${c['company_id']}',
+            scopeType: c['franchise_id'] == null ? 'company' : 'franchise',
+            scopeId: _payeeKey(c),
             connected: _stripeProblem(c) == null,
             statusReason: _stripeProblem(c),
           ),
@@ -1447,9 +1452,13 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
           padding: const EdgeInsets.only(left: 52, top: 2, bottom: 12),
           child: Text(_purpose['stripe']!, style: theme.textTheme.bodySmall),
         ),
-        for (final c in _stripeCompanies)
+        for (final c in _stripePayees)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
+            padding: EdgeInsets.only(
+              left: c['franchise_id'] == null ? 0 : 24,
+              top: 6,
+              bottom: 6,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -1462,7 +1471,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                             ? 'Not connected'
                             : _stripeProblem(c) ??
                                   'Taking card and bank payments; payouts on.',
-                        key: ValueKey('stripe-state:${c['company_id']}'),
+                        key: ValueKey('stripe-state:${_payeeKey(c)}'),
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -1472,10 +1481,8 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                     (c['stripe_account_id'] == null ||
                         _stripeProblem(c) != null))
                   FilledButton.tonal(
-                    key: ValueKey('stripe-connect:${c['company_id']}'),
-                    onPressed: _stripeBusy
-                        ? null
-                        : () => _connectStripe('${c['company_id']}'),
+                    key: ValueKey('stripe-connect:${_payeeKey(c)}'),
+                    onPressed: _stripeBusy ? null : () => _connectStripe(c),
                     child: Text(
                       c['stripe_account_id'] == null
                           ? 'Connect'
@@ -1498,10 +1505,11 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     );
   }
 
-  Future<void> _connectStripe(String companyId) async {
+  Future<void> _connectStripe(Map payee) async {
     setState(() => _stripeBusy = true);
     final r = await widget.api.post('/invoices/payments-account/onboarding', {
-      'company_id': companyId,
+      'company_id': payee['company_id'],
+      'franchise_id': ?payee['franchise_id'],
     });
     if (!mounted) return;
     setState(() => _stripeBusy = false);

@@ -50,6 +50,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(posted.single, {'company_id': 'co-a1'});
     expect(find.text('Stripe refused: test'), findsOneWidget);
+
+    // A branch connects its own account, into its own bank.
+    expect(_text(tester, 'stripe-state:fr-ct'), 'Not connected');
+    await tester.tap(find.byKey(const ValueKey('stripe-connect:fr-ct')));
+    await tester.pumpAndSettle();
+    expect(posted.last, {'company_id': 'co-a1', 'franchise_id': 'fr-ct'});
   });
 
   testWidgets('without the approve tick: states, no Connect', (tester) async {
@@ -93,10 +99,16 @@ Future<void> _pump(
           'data': {
             'configured': configured,
             'may_connect': mayConnect,
-            'companies': [
+            'payees': [
               {
                 'company_id': 'co-a1',
                 'name': 'A-1 Chimney',
+                'stripe_account_id': null,
+              },
+              {
+                'company_id': 'co-a1',
+                'franchise_id': 'fr-ct',
+                'name': 'A-1 Chimney · Connecticut',
                 'stripe_account_id': null,
               },
               {
