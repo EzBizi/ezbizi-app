@@ -42,7 +42,7 @@ void main() {
     await tester.enterText(box, 'chris');
     await tester.pump();
     // Jennine 12-02: the row says the name that matched, or nobody knows it is them.
-    expect(find.text('Lena Okafor · chris Chris Restivo'), findsOneWidget);
+    expect(find.text('Lena Okafor · Chris Restivo'), findsOneWidget);
     expect(find.text('Omar Feld'), findsNothing);
     await tester.enterText(box, 'lena');
     await tester.pump();

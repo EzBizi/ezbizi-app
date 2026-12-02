@@ -62,10 +62,10 @@ void main() {
     // Jennine 12-02: found by another name, the row says which.
     await tester.enterText(find.byKey(const Key('box')), 'Hi @eddie');
     await tester.pumpAndSettle();
-    expect(find.text('eddie Eddie Lee'), findsOneWidget);
+    expect(find.text('Also known as Eddie Lee'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('box')), 'Hi @bo');
     await tester.pumpAndSettle();
-    expect(find.text('eddie Eddie Lee'), findsNothing);
+    expect(find.text('Also known as Eddie Lee'), findsNothing);
 
     // Deleting the name un-mentions them.
     expect(mentions.ids('Hi'), isEmpty);

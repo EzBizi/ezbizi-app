@@ -28,6 +28,13 @@ class PeopleSearchList extends StatefulWidget {
   /// fills it from its people as it loads.
   static final Map<String, String> aliases = {};
 
+  /// The name part of an alias ("eddie Eddie Alvi" -> "Eddie Alvi"): the
+  /// first word is the email start, which is never shown (desk 12-02).
+  static String? knownAs(String? alias) {
+    final i = alias?.indexOf(' ') ?? -1;
+    return i < 0 ? null : alias!.substring(i + 1).trim();
+  }
+
   @override
   State<PeopleSearchList> createState() => _PeopleSearchListState();
 }
@@ -117,7 +124,7 @@ class _PeopleSearchListState extends State<PeopleSearchList> {
   // Jennine 12-02: a person found by another name ("Eddie" for Adnan Alvi)
   // shows it, or nobody knows the row is them.
   static String _label(MapEntry<String, String> p, String q) {
-    final also = PeopleSearchList.aliases[p.key];
+    final also = PeopleSearchList.knownAs(PeopleSearchList.aliases[p.key]);
     return q.isEmpty || also == null || p.value.toLowerCase().contains(q)
         ? p.value
         : '${p.value} · $also';
