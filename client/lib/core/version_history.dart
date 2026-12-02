@@ -13,7 +13,17 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0693', date: '2 Dec 2026', items: [
+    VersionRelease(version: '0.0.0694', date: '2 Dec 2026', items: [
+      'New EzBizi logo: app icons, the top bar, sign-in, lock screen and emails',
+      'Ez AI has two modes: Assistant answers and does things for you after you confirm, Build sends change requests to the EzBizi team; talk with the mic button, rename conversations, see pictures in the chat',
+      'Ez AI follows the company you have selected, can switch company or branch for you, opens screens you ask for (Reports opens with the dates you asked), and company totals include its sub-companies',
+      'Automations: smaller cards fit more rules on the screen, and each group folds with its count',
+      'Memberships: plans have a length, a number of visits, subscribers and revenue, and Workiz service plans can be brought over',
+      'Work Hours, Paid Time Off: the tiles show all-time totals (earned, used, left) with the period breakdown underneath',
+      'Settings, Integrations, Stripe: each branch connects its own account',
+      'EzTech has its new red icon',
+    ]),
+    VersionRelease(version: '0.0.0693', date: '2 Dec 2026', deployed: '2026-12-02 17:33', items: [
       'Ez AI now sends change requests straight to the EzBizi team, whose replies and progress (Received, Building, Merged, Live) show in the same conversation; replies no longer show stray asterisks',
       'Jobs, Book is laid out like Workiz: client with address and service area, job, schedule and team side by side, with a large Book job button',
       'People pickers show the other name a person is known by when that is what you searched (for example Eddie for Adnan Alvi)',
