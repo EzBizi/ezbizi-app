@@ -77,8 +77,26 @@ void main() {
   });
 
   final today = DateTime(2026, 10, 6, 15, 30);
-  const us = DisplayFormats(dateFormat: 'M/D/YYYY', timeFormat: '12h');
-  const dayFirst = DisplayFormats(dateFormat: 'D/M/YYYY', timeFormat: '24h');
+  // These groups were written for an organization whose weeks start on
+  // Monday (Settings › Week starts on). Sunday is the default; see the
+  // "week starts on" group.
+  const us = DisplayFormats(dateFormat: 'M/D/YYYY', timeFormat: '12h', weekStartsOn: 'monday');
+  const dayFirst = DisplayFormats(dateFormat: 'D/M/YYYY', timeFormat: '24h', weekStartsOn: 'monday');
+  setUp(() => RangePreset.firstWeekday = DateTime.monday);
+
+  group('week starts on (suggestion 01a23790: Sunday by default, a setting)', () {
+    test('the setting reaches the formats, and Sunday is the default', () {
+      expect(DisplayFormats.fromJson(const {'date_format': 'M/D/YYYY'}).firstWeekday, DateTime.sunday);
+      expect(DisplayFormats.fromJson(const {'week_starts_on': 'monday'}).firstWeekday, DateTime.monday);
+    });
+
+    test('a Sunday-first week: this week from Sunday, last week Sunday to Saturday', () {
+      RangePreset.firstWeekday = DateTime.sunday;
+      DateSpan p(String key) => RangePreset.standard.firstWhere((x) => x.key == key).span(DateTime(2026, 10, 6));
+      expect(p('this_week'), DateSpan(DateTime(2026, 10, 4), DateTime(2026, 10, 6)));
+      expect(p('last_week'), DateSpan(DateTime(2026, 9, 27), DateTime(2026, 10, 3)));
+    });
+  });
 
   DateSpan preset(String key) =>
       RangePreset.standard.firstWhere((p) => p.key == key).span(today);
