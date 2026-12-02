@@ -46,7 +46,7 @@ class GlanceRegistry
      */
     public const ORDER = [
         // work_hours beside hr, where its sidebar entry sits (2026-09-24).
-        'hr', 'work_hours', 'customers', 'jobs', 'project_board', 'scheduling', 'inspection', 'marketing',
+        'ask_ezbizi', 'hr', 'work_hours', 'customers', 'jobs', 'project_board', 'scheduling', 'inspection', 'marketing',
         // Ads beside Web Management, where Marketing draws it (2026-11-09).
         'web_management', 'ads_manager', 'phone', 'fleet_management', 'inventory',
         // Sales before Leads, where its sidebar entry sits (2026-10-14).
@@ -150,6 +150,11 @@ class GlanceRegistry
          */
         // The Library is reference material and the assistant is a
         // conversation; neither has a figure worth a home-screen box yet.
+        // Private conversations; nothing of the business to count (Jose 12-01).
+        'ask_ezbizi' => [
+            'label' => 'Ask EzBizi',
+            'sentence' => 'Ask how EzBizi works and turn the answer into a suggestion.',
+        ],
         'ai_assistance' => [
             'label' => 'AI Assistance',
             'sentence' => 'Answers for your team, on WhatsApp and in the app.',
