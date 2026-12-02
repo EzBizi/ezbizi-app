@@ -22,13 +22,12 @@ import 'core/token_store.dart';
 import 'core/version_gate.dart';
 import 'screens/login_screen.dart';
 import 'screens/phone/chat/chat_calls.dart';
-import 'screens/phone/chat/chat_calls_list.dart';
 import 'screens/phone/chat/chat_tab.dart';
 import 'screens/phone/chat/chat_thread.dart';
 import 'screens/update_required_screen.dart';
 import 'widgets/broken_widget_card.dart';
 import 'widgets/delete_account_card.dart';
-import 'widgets/user_avatar.dart';
+import 'widgets/identity_card.dart';
 
 Future<void> main() async {
   IssueReporter.markLaunch();
@@ -156,9 +155,12 @@ class _EzChatHomeState extends State<EzChatHome> {
     final theme = Theme.of(context);
     final me = widget.session.me!;
     final mayChat = me.permissions.contains('phone.chat.view');
-    // Chats · Calls · You (design 213 B1).
-    // The bar steps aside inside a chat, as WhatsApp's does.
+    // Chats · Groups · You (Jose 12-02: no Calls tab; call from the chat).
+    // The bar steps aside inside a chat, as WhatsApp's does, and floats over
+    // the list, which runs to the screen's edge under it.
+    final bar = mayChat && !_inChat;
     return Scaffold(
+      extendBody: true,
       bottomNavigationBar: !mayChat || _inChat
           ? null
           : _PillBar(
@@ -167,27 +169,18 @@ class _EzChatHomeState extends State<EzChatHome> {
               onTap: (i) => setState(() => _tab = i),
             ),
       body: SafeArea(
+        bottom: !bar,
         child: mayChat
             ? IndexedStack(
-                index: _tab,
+                index: _tab == 2 ? 1 : 0,
                 children: [
+                  // One list for Chats and Groups: one store, one poll.
                   ChatTab(
                     api: widget.api,
                     session: widget.session,
+                    groupsOnly: _tab == 1,
                     onOpenChanged: (open) => setState(() => _inChat = open),
                   ),
-                  // Built when first opened, so it reads fresh calls then.
-                  if (_tab == 1)
-                    ChatCallsList(
-                      api: widget.api,
-                      // The (i) on a call opens its chat, on the Chats tab.
-                      onOpenChat: (id) {
-                        setState(() => _tab = 0);
-                        ChatTab.openFromNotification('chat:$id');
-                      },
-                    )
-                  else
-                    const SizedBox(),
                   _You(session: widget.session),
                 ],
               )
@@ -225,8 +218,8 @@ class _EzChatHomeState extends State<EzChatHome> {
   }
 }
 
-/// You: who is signed in, light or dark, and signing out.
-/// Chats · Calls · You as a floating pill, as WhatsApp's bar on iOS.
+/// Chats · Groups · You as a floating pill, as WhatsApp's bar on iOS: low,
+/// just above the home indicator.
 class _PillBar extends StatelessWidget {
   const _PillBar({super.key, required this.index, required this.onTap});
 
@@ -235,7 +228,7 @@ class _PillBar extends StatelessWidget {
 
   static const _items = [
     (Icons.chat_bubble_outline, Icons.chat_bubble, 'Chats'),
-    (Icons.call_outlined, Icons.call, 'Calls'),
+    (Icons.groups_outlined, Icons.groups, 'Groups'),
     (Icons.person_outline, Icons.person, 'You'),
   ];
 
@@ -243,58 +236,57 @@ class _PillBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
-        child: Material(
-          color: scheme.surfaceContainerHigh,
-          elevation: 3,
-          shadowColor: scheme.shadow.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(36),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Row(
-              children: [
-                for (final (i, item) in _items.indexed)
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(30),
-                      onTap: () => onTap(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          color: i == index
-                              ? scheme.secondaryContainer
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              i == index ? item.$2 : item.$1,
-                              color: i == index
-                                  ? scheme.onSecondaryContainer
-                                  : scheme.onSurfaceVariant,
+    // Into the home indicator's band, as WhatsApp's (Jose 12-02).
+    final inset = MediaQuery.viewPaddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(24, 4, 24, inset > 20 ? inset - 14 : 10),
+      child: Material(
+        color: scheme.surfaceContainerHigh,
+        elevation: 3,
+        shadowColor: scheme.shadow.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(36),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Row(
+            children: [
+              for (final (i, item) in _items.indexed)
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(30),
+                    onTap: () => onTap(i),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: i == index
+                            ? scheme.secondaryContainer
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            i == index ? item.$2 : item.$1,
+                            color: i == index
+                                ? scheme.onSecondaryContainer
+                                : scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.$3,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontWeight: i == index
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              item.$3,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: i == index
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       ),
@@ -314,7 +306,13 @@ class _You extends StatelessWidget {
     final light = EzBiziTheme.modeFor(me.theme) == ThemeMode.light;
     return ListView(
       key: const ValueKey('ezchat-you'),
-      padding: const EdgeInsets.all(16),
+      // Clear of the floating bar it scrolls under.
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        16 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Text(
           'You',
@@ -322,55 +320,15 @@ class _You extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 16),
-        // A big photo with the online dot, name and email under it (WhatsApp's
-        // You tab, Jose's reference 11-28).
-        Center(
-          child: Stack(
-            children: [
-              UserAvatar(
-                key: const ValueKey('ezchat-you-photo'),
-                api: session.api,
-                userId: me.id,
-                name: me.name,
-                hasAvatar: me.hasAvatar,
-                radius: 52,
-              ),
-              Positioned(
-                right: 4,
-                bottom: 4,
-                child: Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: theme.colorScheme.surface,
-                      width: 3,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+        const SizedBox(height: 12),
+        // The same profile EzBizi edits: photo, name, phone, address and the
+        // rest, through the same card and endpoints (Jose 12-02).
+        IdentityCard(
+          key: const ValueKey('ezchat-profile'),
+          api: session.api,
+          session: session,
         ),
         const SizedBox(height: 12),
-        Text(
-          me.name,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        Text(
-          me.email,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 20),
         Card(
           margin: EdgeInsets.zero,
           child: SwitchListTile(
