@@ -597,14 +597,16 @@ class EzBiziTheme {
   /// the letters. EzChat and EzTech keep the text until their letters are
   /// approved.
   static Widget wordmark(BuildContext context, {double size = 28, bool onDark = false}) {
-    if (!isEzChat && !isEzTech && !isEzCall) {
+    if (!isEzChat && !isEzCall) {
       final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+      // EzTech has its own approved mark (Jose 12-02, A-U1).
+      final mark = isEzTech ? 'eztech' : 'ezbizi';
       return SvgPicture.asset(
-        dark ? wordmarkDarkAsset : wordmarkLightAsset,
+        'assets/logo/$mark-wordmark-${dark ? 'dark' : 'light'}.svg',
         key: wordmarkKey,
         height: size * 1.5,
         alignment: Alignment.centerLeft,
-        semanticsLabel: 'EzBizi',
+        semanticsLabel: isEzTech ? 'EzTech' : 'EzBizi',
       );
     }
     final onSurface = Theme.of(context).brightness == Brightness.dark
@@ -641,12 +643,11 @@ class EzBiziTheme {
   /// The monogram ("Ez" + the arrow) for a mark 64 px and under, where the
   /// whole wordmark cannot be read (12-02 rebrand).
   static Widget monogram(BuildContext context, {double size = 18}) => SvgPicture.asset(
-        Theme.of(context).brightness == Brightness.dark
-            ? 'assets/logo/ezbizi-monogram-dark.svg'
-            : 'assets/logo/ezbizi-monogram-light.svg',
+        'assets/logo/${isEzTech ? 'eztech' : 'ezbizi'}-monogram-'
+        '${Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light'}.svg',
         width: size,
         height: size,
-        semanticsLabel: 'EzBizi',
+        semanticsLabel: isEzTech ? 'EzTech' : 'EzBizi',
       );
 
   static const Color accent = _cyan;
