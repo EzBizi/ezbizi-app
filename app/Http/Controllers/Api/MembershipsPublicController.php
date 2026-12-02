@@ -177,7 +177,7 @@ class MembershipsPublicController extends Controller
                 'membership_plan_id' => $plan->getKey(),
                 'enrollment'         => Membership::query()->where('customer_id', $c->getKey())->exists() ? 'renewal' : 'new',
                 'starts_on'          => $starts,
-                'ends_on'            => $starts->addYear()->subDay(),
+                'ends_on'            => $starts->addMonths($plan->duration_months ?: 12)->subDay(),
             ]);
             $this->audit->log('membership.created', $membership, metadata: ['by' => 'customer']);
             $this->events->emit('membership.created', $membership, ['after' => MembershipsController::payload($membership)]);

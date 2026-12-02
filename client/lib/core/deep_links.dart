@@ -27,7 +27,13 @@ class DeepLink {
     this.date,
     this.update,
     this.label,
+    this.params = const {},
   });
+
+  /// A `tab` link's other values, e.g. `from`/`to` (YYYY-MM-DD) and filters:
+  /// what Ez AI asked the screen to show (Jose 12-02). A screen that has not
+  /// learned one ignores it.
+  final Map<String, String> params;
 
   /// For a `tab` link (a phone bottom-bar slot, design 208): the tab's label,
   /// for a screen whose tabs are keyed by their words.
@@ -175,6 +181,10 @@ class DeepLinks {
         type: 'tab',
         id: tab,
         label: uri.queryParameters['label'],
+        params: {
+          for (final e in uri.queryParameters.entries)
+            if (e.key != 'tab' && e.key != 'label') e.key: e.value,
+        },
       );
     }
     if (segments.length != 2 ||

@@ -11,6 +11,7 @@ import '../../core/deep_links.dart';
 import '../../core/files.dart';
 import '../../core/mic_dictation.dart';
 import '../../core/pasted_image.dart';
+import '../../core/session.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/list_search.dart';
@@ -31,6 +32,7 @@ class AskTab extends StatefulWidget {
     this.pickFile = Files.pickBytes,
     this.clipboardImage = _clipboardImage,
     this.mic,
+    this.session,
   });
 
   static Future<List<int>?> _clipboardImage() => Pasteboard.image;
@@ -46,6 +48,10 @@ class AskTab extends StatefulWidget {
 
   /// The microphone for dictation; null is the real one.
   final MicDictation? mic;
+
+  /// The signed-in session: its Company · Branch rides with each message, and
+  /// Ez AI switches it when asked (Jose 12-02). Null in tests that need neither.
+  final Session? session;
 
   @override
   State<AskTab> createState() => _AskTabState();
@@ -81,6 +87,19 @@ class _AskTabState extends State<AskTab> {
   DateTime? _listeningSince;
   Timer? _listenTicker;
   bool _transcribing = false;
+
+  /// The mode a new conversation starts in (Jose 12-02): Assistant is Grok,
+  /// Build goes to the EzBizi team. Only Build holders see the toggle.
+  String _mode = 'assistant';
+  bool get _canBuild => widget.session?.me?.can('ask_ezbizi.build') ?? false;
+
+  String? get _view {
+    final scope = widget.session?.me?.scope;
+    if (scope == null) return null;
+    return scope.type == 'organization'
+        ? 'organization'
+        : '${scope.type}:${scope.id}';
+  }
 
   /// The action whose first Confirm asked for a second one.
   String? _confirmAgain;
@@ -189,7 +208,7 @@ class _AskTabState extends State<AskTab> {
       path,
       'files',
       files,
-      fields: {'body': body},
+      fields: {'body': body, if (id == null) 'mode': _mode, 'view': ?_view},
     );
     if (!mounted) return;
     if (!r.ok || r.data is! Map) {
@@ -206,7 +225,8 @@ class _AskTabState extends State<AskTab> {
     final thread = Map<String, dynamic>.from(r.data as Map);
     final newest = _list(thread['messages']).lastOrNull;
     if (newest?['open'] case final Map open) {
-      DeepLinks.openPath('${open['path']}');
+      await _go(open);
+      if (!mounted) return;
     }
     _composer.clear();
     setState(() {
@@ -274,6 +294,41 @@ class _AskTabState extends State<AskTab> {
         );
       }
     });
+  }
+
+  /// To a screen it opened, switching Company · Branch first when it named one.
+  Future<void> _go(Map open) async {
+    final scope = open['scope'];
+    if (scope is String && scope.isNotEmpty && scope != _view) {
+      await widget.session?.setScope(scope);
+    }
+    DeepLinks.openPath('${open['path']}');
+  }
+
+  /// "Send to Build": the request and its attachments go to the EzBizi team.
+  Future<void> _toBuild(Map m) async {
+    final id = _selected;
+    if (id == null || _busy) return;
+    setState(() => _busy = true);
+    final r = await widget.api.post(
+      '/ask/threads/$id/to-build/${m['id']}',
+      const {},
+    );
+    if (!mounted) return;
+    if (!r.ok || r.data is! Map) {
+      setState(() {
+        _busy = false;
+        _error = r.message;
+      });
+      return;
+    }
+    final build = Map<String, dynamic>.from(r.data as Map);
+    setState(() {
+      _busy = false;
+      _thread = build;
+      _selected = '${build['id']}';
+    });
+    await _loadList();
   }
 
   Future<void> _delete() async {
@@ -402,6 +457,7 @@ class _AskTabState extends State<AskTab> {
               ),
               subtitle: Text(
                 [
+                  if (t['mode'] == 'build') 'Build',
                   _statusLabel(t),
                   _when(t['updated_at']),
                 ].where((s) => s.isNotEmpty).join(' · '),
@@ -497,6 +553,22 @@ class _AskTabState extends State<AskTab> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              // A phone's header fits one chip: the status; the list says Build.
+              if (thread != null && !phone) ...[
+                Chip(
+                  key: const ValueKey('ask-mode'),
+                  avatar: Icon(
+                    thread['mode'] == 'build'
+                        ? Icons.construction
+                        : Icons.auto_awesome,
+                    size: 16,
+                  ),
+                  label: Text(
+                    thread['mode'] == 'build' ? 'Build' : 'Assistant',
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               if (thread?['status'] != null)
                 Chip(
                   key: const ValueKey('ask-stage'),
@@ -660,6 +732,7 @@ class _AskTabState extends State<AskTab> {
               if (files.isNotEmpty ||
                   cites.isNotEmpty ||
                   m['open'] is Map ||
+                  (m['offer_build'] == true && _canBuild) ||
                   ((m['media'] as List?)?.isNotEmpty ?? false)) ...[
                 const SizedBox(height: 8),
                 Wrap(
@@ -668,12 +741,19 @@ class _AskTabState extends State<AskTab> {
                   children: [
                     for (final f in files) _fileChip(m, f),
                     for (final c in cites) _citeChip(c),
+                    if (m['offer_build'] == true && _canBuild)
+                      ActionChip(
+                        key: ValueKey('ask-to-build-${m['id']}'),
+                        avatar: const Icon(Icons.construction, size: 16),
+                        label: const Text('Send to Build'),
+                        onPressed: _busy ? null : () => _toBuild(m),
+                      ),
                     if (m['open'] case final Map open)
                       ActionChip(
                         key: ValueKey('ask-open-${m['id']}'),
                         avatar: const Icon(Icons.open_in_new, size: 16),
                         label: Text('Open ${open['label']}'),
-                        onPressed: () => DeepLinks.openPath('${open['path']}'),
+                        onPressed: () => _go(open),
                       ),
                     for (final u in (m['media'] as List?) ?? const [])
                       if (u is String && u.toLowerCase().endsWith('.mp4'))
@@ -820,6 +900,32 @@ class _AskTabState extends State<AskTab> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_canBuild && _selected == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<String>(
+                key: const ValueKey('ask-mode-toggle'),
+                segments: const [
+                  ButtonSegment(
+                    value: 'assistant',
+                    icon: Icon(Icons.auto_awesome),
+                    label: Text('Assistant'),
+                  ),
+                  ButtonSegment(
+                    value: 'build',
+                    icon: Icon(Icons.construction),
+                    label: Text('Build'),
+                  ),
+                ],
+                selected: {_mode},
+                onSelectionChanged: _busy
+                    ? null
+                    : (v) => setState(() => _mode = v.first),
+              ),
+            ),
+          ),
         if (_files.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -956,7 +1062,9 @@ class _AskTabState extends State<AskTab> {
 /// *x* and **x** as bold, the way the AI writes emphasis (Bar 12-02: the
 /// asterisks showed). A bare asterisk (2*3) and _x_ stay as written.
 TextSpan emphasis(String text) {
-  final bold = RegExp(r'\*\*(\S(?:[^*\n]*\S)?)\*\*|(?<![*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])');
+  final bold = RegExp(
+    r'\*\*(\S(?:[^*\n]*\S)?)\*\*|(?<![*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])',
+  );
   final spans = <InlineSpan>[];
   var at = 0;
   for (final m in bold.allMatches(text)) {

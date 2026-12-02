@@ -99,6 +99,28 @@ class EzBiziTheme {
     );
   }
 
+  /// EzCall's brand purple (Jose 12-02: "App icon should be purple"). Icon and
+  /// large fills only; text uses the darker primary below (#6D28D9 on white
+  /// is 7.1:1).
+  static const ezCallPurple = Color(0xFF7C3AED);
+
+  static ThemeData ezCall(Brightness brightness) {
+    final base = _build(brightness);
+    final dark = brightness == Brightness.dark;
+    final seeded = ColorScheme.fromSeed(seedColor: ezCallPurple, brightness: brightness);
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        primary: dark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9),
+        onPrimary: dark ? _ink : Colors.white,
+        primaryContainer: seeded.primaryContainer,
+        onPrimaryContainer: seeded.onPrimaryContainer,
+        secondary: dark ? const Color(0xFFA78BFA) : const Color(0xFF5B21B6),
+        secondaryContainer: seeded.secondaryContainer,
+        onSecondaryContainer: seeded.onSecondaryContainer,
+      ),
+    );
+  }
+
   static ThemeData ezChat(Brightness brightness) {
     final base = _build(brightness);
     final dark = brightness == Brightness.dark;
@@ -564,6 +586,9 @@ class EzBiziTheme {
   /// The app the wordmark names when it is EzTech (main_eztech.dart).
   static bool isEzTech = false;
 
+  /// The app the wordmark names when it is EzCall (main_ezcall.dart).
+  static bool isEzCall = false;
+
   /// EzBizi draws Jose's vector wordmark (12-02 rebrand, assets/brand): the
   /// light file has a black "Bizi" and arrow, the dark file white ones, so it
   /// follows the theme like the text did. [onDark] forces the white one on a
@@ -572,7 +597,7 @@ class EzBiziTheme {
   /// the letters. EzChat and EzTech keep the text until their letters are
   /// approved.
   static Widget wordmark(BuildContext context, {double size = 28, bool onDark = false}) {
-    if (!isEzChat && !isEzTech) {
+    if (!isEzChat && !isEzTech && !isEzCall) {
       final dark = onDark || Theme.of(context).brightness == Brightness.dark;
       return SvgPicture.asset(
         dark ? wordmarkDarkAsset : wordmarkLightAsset,
@@ -596,11 +621,11 @@ class EzBiziTheme {
               fontSize: size,
               fontWeight: FontWeight.w800,
               letterSpacing: -1,
-              color: isEzTech ? ezTechRed : isEzChat ? ezChatGreen : _cyan,
+              color: isEzCall ? ezCallPurple : isEzTech ? ezTechRed : isEzChat ? ezChatGreen : _cyan,
             ),
           ),
           TextSpan(
-            text: isEzTech ? 'Tech' : isEzChat ? 'Chat' : 'Bizi',
+            text: isEzCall ? 'Call' : isEzTech ? 'Tech' : isEzChat ? 'Chat' : 'Bizi',
             style: TextStyle(
               fontSize: size,
               fontWeight: FontWeight.w800,
