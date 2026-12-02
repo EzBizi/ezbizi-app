@@ -709,7 +709,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // other module takes the link from [DeepLinks].
     if (DeepLinks.fromUri(AppWindow.start ?? Uri.base) case final link?) {
       if (link.module == 'leads') {
-        _leadsOpen = link.id;
+        if (link.type != 'tab' && link.type != 'filter') _leadsOpen = link.id;
+        if (link.type == 'tab') _leadsSource = link.id;
       } else {
         DeepLinks.open(link);
       }
@@ -939,6 +940,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// any other way.
   String? _leadsOpen;
 
+  /// The source strip entry Leads opens on, from a tab link.
+  String? _leadsSource;
+
   /// One module screen, with the one destination that accepts a filter.
   ///
   /// A special case at a single site rather than a third argument on every
@@ -955,6 +959,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// notification and then from a form one would leave the first filter in
   /// place. Changing the key rebuilds the screen, which re-runs initState.
   Widget _screenFor(String key, ModuleScreen screen) {
+    if (key == 'leads' && _leadsSource != null && _leadsOpen == null) {
+      return LeadsScreen(
+        key: ValueKey('source|$_leadsSource'),
+        api: widget.api,
+        session: widget.session,
+        initialSource: _leadsSource,
+      );
+    }
     if (key == 'leads' && _leadsOpen != null) {
       return LeadsScreen(
         key: ValueKey('open|$_leadsOpen'),
@@ -967,14 +979,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return screen.build(widget.api, widget.session);
   }
 
-  void _show(_Rail rail, String id, {String? openLead}) => setState(() {
-    _leadsOpen = openLead;
-    _rail = rail;
-    _selected = id;
-    widget.address?.push(_pathFor(rail, id));
-    unawaited(_heartbeat?.enter(id) ?? Future.value());
-    _titleWindow(id);
-  });
+  void _show(_Rail rail, String id, {String? openLead, String? source}) =>
+      setState(() {
+        _leadsOpen = openLead;
+        _leadsSource = source;
+        _rail = rail;
+        _selected = id;
+        widget.address?.push(_pathFor(rail, id));
+        unawaited(_heartbeat?.enter(id) ?? Future.value());
+        _titleWindow(id);
+      });
 
   /// Another screen sending someone here ([OpenDestination]): read the id the
   /// way a typed URL is read, so a child module opens inside its parent.
@@ -984,8 +998,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     DeepLinks.module.value = null;
     // Leads opens one lead through its constructor, not DeepLinks.
     if (key == 'leads') {
-      if (DeepLinks.take('leads') case final lead?) {
-        _show(_Rail.modules, 'leads', openLead: lead.id);
+      // A source tab (/leads?tab=local_services) is not a lead (Ez AI, 12-02).
+      if (DeepLinks.take('leads') case final link?) {
+        if (link.type == 'tab') {
+          _show(_Rail.modules, 'leads', source: link.id);
+        } else if (link.type != 'filter') {
+          _show(_Rail.modules, 'leads', openLead: link.id);
+        } else {
+          _show(_Rail.modules, 'leads');
+        }
         return;
       }
     }
