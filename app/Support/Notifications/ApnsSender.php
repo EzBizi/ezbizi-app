@@ -331,9 +331,12 @@ class ApnsSender
 
     private function topicFor(DeviceToken $device): string
     {
-        return $device->app === 'ezchat'
-            ? (string) config('services.apns.ezchat_topic', 'com.ezbizi.ezchat')
-            : (string) $this->settings()['topic'];
+        return match ($device->app) {
+            'ezchat' => (string) config('services.apns.ezchat_topic', 'com.ezbizi.ezchat'),
+            // EzTech, the technician companion (Jose 2026-12-02).
+            'eztech' => (string) config('services.apns.eztech_topic', 'com.ezbizi.eztech'),
+            default => (string) $this->settings()['topic'],
+        };
     }
 
     private function endpoint(): string
