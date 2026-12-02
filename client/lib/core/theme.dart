@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// The EzBizi look — cyan on white, from the brand mark (ezbizi.com).
 ///
@@ -554,6 +555,8 @@ class EzBiziTheme {
   /// split across two spans, so `find.text('EzBizi')` finds nothing and reads
   /// as absence rather than as the wrong finder.
   static const wordmarkKey = Key('ezbizi-wordmark');
+  static const wordmarkLightAsset = 'assets/logo/ezbizi-wordmark-light.svg';
+  static const wordmarkDarkAsset = 'assets/logo/ezbizi-wordmark-dark.svg';
 
   /// The app the wordmark names: EzBizi, or EzChat (main_ezchat.dart).
   static bool isEzChat = false;
@@ -561,7 +564,24 @@ class EzBiziTheme {
   /// The app the wordmark names when it is EzTech (main_eztech.dart).
   static bool isEzTech = false;
 
-  static Widget wordmark(BuildContext context, {double size = 28}) {
+  /// EzBizi draws Jose's vector wordmark (12-02 rebrand, assets/brand): the
+  /// light file has a black "Bizi" and arrow, the dark file white ones, so it
+  /// follows the theme like the text did. [onDark] forces the white one on a
+  /// surface that is navy in both themes (the sign-in panel). [size] is the
+  /// old text size; the drawing is 1.5x as tall because its arrow sits above
+  /// the letters. EzChat and EzTech keep the text until their letters are
+  /// approved.
+  static Widget wordmark(BuildContext context, {double size = 28, bool onDark = false}) {
+    if (!isEzChat && !isEzTech) {
+      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+      return SvgPicture.asset(
+        dark ? wordmarkDarkAsset : wordmarkLightAsset,
+        key: wordmarkKey,
+        height: size * 1.5,
+        alignment: Alignment.centerLeft,
+        semanticsLabel: 'EzBizi',
+      );
+    }
     final onSurface = Theme.of(context).brightness == Brightness.dark
         ? Colors.white
         : _ink;
@@ -592,6 +612,17 @@ class EzBiziTheme {
       ),
     );
   }
+
+  /// The monogram ("Ez" + the arrow) for a mark 64 px and under, where the
+  /// whole wordmark cannot be read (12-02 rebrand).
+  static Widget monogram(BuildContext context, {double size = 18}) => SvgPicture.asset(
+        Theme.of(context).brightness == Brightness.dark
+            ? 'assets/logo/ezbizi-monogram-dark.svg'
+            : 'assets/logo/ezbizi-monogram-light.svg',
+        width: size,
+        height: size,
+        semanticsLabel: 'EzBizi',
+      );
 
   static const Color accent = _cyan;
 
