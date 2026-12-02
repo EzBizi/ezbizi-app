@@ -168,6 +168,8 @@ final class InvoicePaymentsController extends Controller
 
         match ($event['type'] ?? '') {
             'account.updated' => $this->accountUpdated($object),
+            'v2.core.account[requirements].updated',
+            'v2.core.account[configuration.merchant].capability_status_updated' => $this->accountChanged((string) ($event['related_object']['id'] ?? '')),
             // ACH completes the session unpaid and is paid when it settles.
             'checkout.session.completed', 'checkout.session.async_payment_succeeded' => ($object['payment_status'] ?? null) === 'paid'
                 ? $this->sessionPaid($accountId, $object) : null,
@@ -176,6 +178,15 @@ final class InvoicePaymentsController extends Controller
         };
 
         return response('', 200);
+    }
+
+    /** A v2 thin event names the account but carries no data: read its flags from Stripe. */
+    private function accountChanged(string $accountId): void
+    {
+        $known = $accountId !== '' && $this->tenant->runWithoutTenant(fn () => PaymentAccount::query()->where('stripe_account_id', $accountId)->exists());
+        if ($known) {
+            $this->accountUpdated(['id' => $accountId] + $this->stripe->retrieveAccount($accountId));
+        }
     }
 
     private function accountUpdated(array $account): void
