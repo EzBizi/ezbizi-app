@@ -171,9 +171,10 @@ class WhatsAppWebhookController extends Controller
             // A tapped menu row arrives as `interactive`, carrying the row's id
             // and title. The id is what the bot acts on; the title is what the
             // person saw, so it is what the history records as their words.
+            // A template's quick-reply tap ("Send list", "Approve") arrives as `button`: text + payload.
             $picked = $message['interactive']['list_reply']
                 ?? $message['interactive']['button_reply']
-                ?? null;
+                ?? (isset($message['button']['text']) ? ['id' => $message['button']['payload'] ?? null, 'title' => $message['button']['text']] : null);
 
             $row = WhatsAppMessage::updateOrCreate(
                 ['wamid' => $wamid],
