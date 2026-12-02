@@ -113,4 +113,29 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/suggestion/file", ['body' => 'again'])->assertStatus(422);
         $this->signedInAs($user)->deleteJson("/api/v1/ask/threads/{$thread->id}")->assertStatus(422);
     }
+
+    /** Eve 12-02: the bot offered to file it, she said "Yes", and nothing was filed. */
+    public function test_saying_yes_in_the_chat_files_it_with_the_screenshot(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $shot = ['name' => 'pasted-1.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/pasted-1.png'];
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => [
+            ['id' => 'm1', 'role' => 'user', 'body' => 'Make Booking look like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
+            ['id' => 'm2', 'role' => 'assistant', 'body' => 'Want me to file it?', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
+        ]]));
+        $this->grok([
+            ['calls' => [], 'reply' => 'FILE_SUGGESTION_NOW'],
+            ['body' => 'Make the Jobs Booking tab look like Workiz.', 'module' => 'jobs'],
+        ]);
+
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Yes'])
+            ->assertOk()->assertJsonPath('data.suggestion.status', 'new')
+            ->assertJsonPath('data.messages.3.body', 'Filed as your suggestion (status: New). Its progress shows beside this chat.');
+
+        $s = Suggestion::query()->withoutGlobalScopes()->sole();
+        $this->assertSame($user->id, $s->user_id);
+        $this->assertSame('pasted-1.png', $s->files[0]['name']);
+        $this->assertSame('It is not on Jobs.', \App\Http\Controllers\Api\AskEzBiziController::plain('It is *not* on **Jobs**.'));
+    }
 }

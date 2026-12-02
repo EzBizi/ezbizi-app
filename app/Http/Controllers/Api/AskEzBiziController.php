@@ -70,7 +70,12 @@ class AskEzBiziController extends Controller
     /** A draft for the client to preview and edit; nothing is filed. */
     public function draft(Request $request, string $id): JsonResponse
     {
-        $thread = $this->mine($request, $id);
+        return response()->json(['data' => $this->makeDraft($this->mine($request, $id))]);
+    }
+
+    /** @return array{body: string, module: ?string} */
+    private function makeDraft(AskThread $thread): array
+    {
         abort_unless(GrokCli::configured(), 503, 'The AI is not available right now. Try again in a minute.');
 
         $modules = collect(app(ModuleRegistry::class)->all())->map(fn ($m) => $m->key.' = '.$m->label)->implode("\n");
@@ -91,10 +96,10 @@ class AskEzBiziController extends Controller
 
         $module = (string) ($d['module'] ?? '');
 
-        return response()->json(['data' => [
+        return [
             'body' => self::redact(Str::limit(trim((string) ($d['body'] ?? '')), 2000, '')),
             'module' => in_array($module, $this->moduleKeys(), true) ? $module : null,
-        ]]);
+        ];
     }
 
     /** Files it into the suggestions table: the desk's queue, routing and pop-ups as they are. */
@@ -109,21 +114,28 @@ class AskEzBiziController extends Controller
             'module' => ['nullable', 'string', Rule::in($this->moduleKeys())],
         ]);
         abort_if(trim($input['body']) === '', 422, 'Write the suggestion first.');
+        $this->fileSuggestion($thread, $request->user()->getKey(), $input['body'], $input['module'] ?? null);
 
+        return response()->json(['data' => $this->present($thread->fresh())]);
+    }
+
+    /** The button and the chat's "yes" file the same way: thread screenshots go with it, the asker owns it. */
+    private function fileSuggestion(AskThread $thread, $userId, string $body, ?string $module): Suggestion
+    {
         // Screenshots from the conversation go with it (Suggestion's cap).
         $files = collect($thread->messages)->where('role', 'user')->flatMap(fn ($m) => $m['files'] ?? [])
             ->take(Suggestion::MAX_FILES)->values()->all();
 
         $suggestion = Suggestion::create([
-            'user_id' => $request->user()->getKey(),
-            'body' => trim($input['body']),
-            'module' => $input['module'] ?? null,
+            'user_id' => $userId,
+            'body' => trim($body),
+            'module' => $module,
             'files' => $files ?: null,
             'status' => Suggestion::STATUS_NEW,
         ]);
         $thread->update(['suggestion_id' => $suggestion->id]);
 
-        return response()->json(['data' => $this->present($thread->fresh())]);
+        return $suggestion;
     }
 
     public function destroy(Request $request, string $id): JsonResponse
@@ -169,10 +181,17 @@ class AskEzBiziController extends Controller
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
         }
 
+        $reply = (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way, or make it a suggestion.');
+        if (str_contains($reply, self::FILE_MARKER)) {
+            $reply = $this->fileFromChat($request, $thread);
+            $thread->refresh();
+            $messages = $thread->messages;
+        }
+
         $messages[] = [
             'id' => (string) Str::uuid(),
             'role' => 'assistant',
-            'body' => self::redact($a['reply'] ?? 'I could not find an answer to that. Try asking another way, or make it a suggestion.'),
+            'body' => self::plain(self::redact($reply)),
             'cites' => self::cites($a['read'] ?? []),
             'files' => [],
             'media' => $a['media'] ?? [],
@@ -181,6 +200,32 @@ class AskEzBiziController extends Controller
         $thread->update(['messages' => $messages]);
 
         return $thread;
+    }
+
+    /** The model's "the user said yes, file it" (Eve 12-02: it offered, she agreed, nothing was filed). */
+    private const FILE_MARKER = 'FILE_SUGGESTION_NOW';
+
+    /** Files the thread the way the button does; the reply says only what actually happened. */
+    private function fileFromChat(Request $request, AskThread $thread): string
+    {
+        if ($thread->suggestion_id !== null) {
+            return 'This conversation is already a suggestion. Its progress shows beside the chat.';
+        }
+        try {
+            $d = $this->makeDraft($thread);
+            abort_if($d['body'] === '', 503);
+            $s = $this->fileSuggestion($thread, $request->user()->getKey(), $d['body'], $d['module']);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
+            return 'I could not file it just now. Tap "Make this a suggestion" above the chat to file it yourself.';
+        }
+
+        return 'Filed as your suggestion (status: '.Str::headline($s->status).'). Its progress shows beside this chat.';
+    }
+
+    /** No markdown in a plain-text bubble: *not* → not. */
+    public static function plain(string $text): string
+    {
+        return preg_replace(['/\*\*(\S(?:[^*\n]*\S)?)\*\*/', '/(?<![*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])/', '/^#{1,6}\s+/m'], ['$1', '$1', ''], $text) ?? $text;
     }
 
     /** What Ez AI adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
@@ -193,7 +238,9 @@ class AskEzBiziController extends Controller
         return "\n\nYou are answering inside the app's Ez AI tab, for someone who helps run the business and "
             .'shapes the software. Questions can be about the data ("why does Reports show 28?": read it and explain '
             .'which records make the number) or about the app itself ("can EzBizi do X?": answer from the modules and '
-            .'tabs below; when it cannot, say so plainly and offer to make it a suggestion). Never repeat a password, '
+            .'tabs below; when it cannot, say so plainly and offer to file it as a suggestion). When the user agrees to file it, or asks you '
+            .'to, reply with exactly '.self::FILE_MARKER.' and nothing else: the app files it and tells them. Never say '
+            .'you did something you did not do. Plain text only, no markdown or asterisks. Never repeat a password, '
             .'key, token or card number, and nothing about another organization. '
             ."\n\nTHE APP'S MODULES AND TABS:\n{$map}\n\nCONVERSATION SO FAR (oldest first):\n".$this->transcript($thread, self::TURNS, skipLast: true)."\n";
     }
