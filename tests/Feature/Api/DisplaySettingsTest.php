@@ -112,7 +112,7 @@ class DisplaySettingsTest extends TestCase
         // The whole point. Before this, the key was absent and a client that
         // wanted to honour the setting had nowhere to read it from.
         $this->assertSame(
-            ['date_format' => 'M/D/YYYY', 'time_format' => '12h', 'phone.incoming_popup' => true],
+            ['date_format' => 'M/D/YYYY', 'time_format' => '12h', 'phone.incoming_popup' => true, 'week_starts_on' => 'sunday'],
             $me['display'],
         );
     }
