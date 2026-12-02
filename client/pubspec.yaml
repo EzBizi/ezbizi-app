@@ -195,6 +195,10 @@ flutter:
     - assets/logo/eztech-wordmark-dark.svg
     - assets/logo/eztech-monogram-light.svg
     - assets/logo/eztech-monogram-dark.svg
+    - assets/logo/ezcall-wordmark-light.svg
+    - assets/logo/ezcall-wordmark-dark.svg
+    - assets/logo/ezcall-monogram-light.svg
+    - assets/logo/ezcall-monogram-dark.svg
 
     # The Twilio Voice JS SDK and the page that hosts it, for Windows. Vendored
     # rather than fetched: WebView2 serves this folder from a virtual host so

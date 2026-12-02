@@ -7,6 +7,7 @@ import 'package:ezbizi_client/core/token_store.dart';
 import 'package:ezbizi_client/main_ezcall.dart';
 import 'package:ezbizi_client/screens/login_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -40,8 +41,12 @@ void main() {
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.title, 'EzCall');
     expect(app.theme!.colorScheme.primary, const Color(0xFF6D28D9));
-    final mark = tester.widget<RichText>(find.byKey(EzBiziTheme.wordmarkKey));
-    expect(mark.text.toPlainText(), 'EzCall');
+    // The approved EzCall mark (Jose 12-02), not EzBizi's.
+    final mark = tester.widget<SvgPicture>(find.byKey(EzBiziTheme.wordmarkKey));
+    expect(
+      (mark.bytesLoader as SvgAssetLoader).assetName,
+      'assets/logo/ezcall-wordmark-light.svg',
+    );
     await tester.pumpWidget(const SizedBox());
   });
 
