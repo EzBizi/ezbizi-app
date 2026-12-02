@@ -52,7 +52,7 @@ RUN_GATES=1
 UPLOAD=0
 ALLOW_DIRTY=0
 ANDROID_APK=0
-# A companion app built from this same project: ezchat (EzChat) or ezfield (EzField).
+# A companion app built from this same project: ezchat (EzChat) or eztech (EzTech).
 COMP=""
 TARGETS=()
 
@@ -66,9 +66,9 @@ while [ $# -gt 0 ]; do
     --allow-dirty) ALLOW_DIRTY=1; shift ;;
     --apk)         ANDROID_APK=1; shift ;;
     --ezchat)      COMP=ezchat; COMP_NAME=EzChat; shift ;;
-    --ezfield)     COMP=ezfield; COMP_NAME=EzField; shift ;;
+    --eztech)     COMP=eztech; COMP_NAME=EzTech; shift ;;
     *) echo "unknown argument: $1" >&2
-       echo "usage: $0 [windows|linux|android|macos|ios]... [--api-base URL] [--face customer|staff] [--skip-gates] [--upload] [--allow-dirty] [--apk] [--ezchat|--ezfield]" >&2
+       echo "usage: $0 [windows|linux|android|macos|ios]... [--api-base URL] [--face customer|staff] [--skip-gates] [--upload] [--allow-dirty] [--apk] [--ezchat|--eztech]" >&2
        exit 2 ;;
   esac
 done
@@ -198,7 +198,7 @@ build_locally() {
     #
     # It is not part of a release. Play still gets the .aab.
     android)
-      # --ezchat / --ezfield: same gradle project; EZBIZI_APP switches
+      # --ezchat / --eztech: same gradle project; EZBIZI_APP switches
       # applicationId, label and icon (build.gradle.kts), -t picks the entrypoint.
       local ez=()
       if [ -n "$COMP" ]; then export EZBIZI_APP=$COMP; ez=(-t "lib/main_${COMP}.dart" "--dart-define=EZBIZI_APP=${COMP}"); fi
@@ -374,7 +374,7 @@ if wants macos || wants ios; then
 # found". Every Apple build hit this; none had been run since BUILT_AT was added.
 MAC_DEFINES="${MAC_DEFINES} --dart-define=BUILT_AT='${BUILT_AT}'"
 MAC_DEFINES="${MAC_DEFINES} --build-name=${VERSION} --build-number=${BUILD_NUMBER}"
-# --ezchat / --ezfield: the iOS build is that companion app instead of EzBizi.
+# --ezchat / --eztech: the iOS build is that companion app instead of EzBizi.
 IOS_NAME=EzBizi
 if [ -n "$COMP" ]; then
   IOS_NAME=$COMP_NAME

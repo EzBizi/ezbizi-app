@@ -340,8 +340,8 @@ class NotificationDispatcher
 
         $devices = DeviceToken::query()
             // EzChat handsets get chat messages and call rings only (ChatController);
-            // EzField is the technician's whole app, so it gets what EzBizi gets.
-            ->whereIn('app', ['ezbizi', 'ezfield'])
+            // EzTech is the technician's whole app, so it gets what EzBizi gets.
+            ->whereIn('app', ['ezbizi', 'eztech'])
             ->whereIn('user_id', $recipients->map->getKey()->all())
             ->get();
 

@@ -790,19 +790,19 @@ class NotificationPushTest extends TestCase
         Http::assertSent(fn ($r) => $r->header('apns-topic')[0] === 'com.ezbizi.ezchat');
     }
 
-    /** EzField is the technician's whole app: it is sent what EzBizi is, on its own APNs topic. */
-    public function test_an_ezfield_iphone_gets_ezbizi_notifications_on_its_own_topic(): void
+    /** EzTech is the technician's whole app: it is sent what EzBizi is, on its own APNs topic. */
+    public function test_an_eztech_iphone_gets_ezbizi_notifications_on_its_own_topic(): void
     {
         Http::fake([self::APNS => Http::response('', 200)]);
         $this->configureApns();
-        $tenant = $this->provisionTenant('Ezf');
-        $device = $this->device($tenant, $tenant['admin']->id, 'token-ezfield-iphone');
-        $this->inTenant($tenant['org'], fn () => $device->forceFill(['platform' => 'ios', 'app' => 'ezfield'])->save());
+        $tenant = $this->provisionTenant('Ezt');
+        $device = $this->device($tenant, $tenant['admin']->id, 'token-eztech-iphone');
+        $this->inTenant($tenant['org'], fn () => $device->forceFill(['platform' => 'ios', 'app' => 'eztech'])->save());
 
         $this->inTenant($tenant['org'], fn () => $this->dispatcher()->dispatch(
             title: 'New Live Chat Lead', subject: $tenant['org'], source: 'automation',
         ));
 
-        Http::assertSent(fn ($r) => $r->header('apns-topic')[0] === 'com.ezbizi.ezfield');
+        Http::assertSent(fn ($r) => $r->header('apns-topic')[0] === 'com.ezbizi.eztech');
     }
 }

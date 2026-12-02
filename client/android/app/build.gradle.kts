@@ -62,8 +62,8 @@ val hasUploadKey = keyProperties.getProperty("storeFile") != null
 /** EZBIZI_APP=ezchat builds EzChat, the chat companion (see defaultConfig). */
 val ezChat = System.getenv("EZBIZI_APP") == "ezchat"
 
-/** EZBIZI_APP=ezfield builds EzField, the technician companion (Jose 2026-12-02). */
-val ezField = System.getenv("EZBIZI_APP") == "ezfield"
+/** EZBIZI_APP=eztech builds EzTech, the technician companion (Jose 2026-12-02). */
+val ezTech = System.getenv("EZBIZI_APP") == "eztech"
 
 android {
     namespace = "com.ezbizi.ezbizi_client"
@@ -93,7 +93,7 @@ android {
         // the package name on the Play Console exactly.
         applicationId = when {
             ezChat -> "com.ezbizi.ezchat"
-            ezField -> "com.ezbizi.ezfield"
+            ezTech -> "com.ezbizi.eztech"
             else -> "com.ezbizi.app"
         }
 
@@ -104,12 +104,12 @@ android {
         // --flavor mandatory on every Android build anybody runs.
         manifestPlaceholders["appLabel"] = when {
             ezChat -> "EzChat"
-            ezField -> "EzField"
+            ezTech -> "EzTech"
             else -> "EzBizi"
         }
         manifestPlaceholders["appIcon"] = when {
             ezChat && file("src/main/res/mipmap-hdpi/ic_launcher_ezchat.png").exists() -> "@mipmap/ic_launcher_ezchat"
-            ezField && file("src/main/res/mipmap-hdpi/ic_launcher_ezfield.png").exists() -> "@mipmap/ic_launcher_ezfield"
+            ezTech && file("src/main/res/mipmap-hdpi/ic_launcher_eztech.png").exists() -> "@mipmap/ic_launcher_eztech"
             else -> "@mipmap/ic_launcher"
         }
 

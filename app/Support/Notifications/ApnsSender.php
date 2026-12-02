@@ -333,8 +333,8 @@ class ApnsSender
     {
         return match ($device->app) {
             'ezchat' => (string) config('services.apns.ezchat_topic', 'com.ezbizi.ezchat'),
-            // EzField, the technician companion (Jose 2026-12-02).
-            'ezfield' => (string) config('services.apns.ezfield_topic', 'com.ezbizi.ezfield'),
+            // EzTech, the technician companion (Jose 2026-12-02).
+            'eztech' => (string) config('services.apns.eztech_topic', 'com.ezbizi.eztech'),
             default => (string) $this->settings()['topic'],
         };
     }
