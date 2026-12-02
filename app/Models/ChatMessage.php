@@ -34,6 +34,9 @@ class ChatMessage extends Model implements HoldsPersonalData
     protected function casts(): array
     {
         return [
+            // Encrypted at rest with the app key (Jose 12-02). Search reads it
+            // back in PHP (ChatController::search), not with SQL LIKE.
+            'body' => 'encrypted',
             'forwarded' => 'boolean',
             'meta' => 'array',
             'reactions' => 'array',

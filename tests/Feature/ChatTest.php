@@ -17,6 +17,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
 
@@ -498,5 +499,52 @@ class ChatTest extends TestCase
         $this->assertSame('voice', $sent['kind']);
         $this->assertSame(3, $sent['meta']['seconds']);
         $this->assertSame(3, ChatMessage::query()->withoutGlobalScopes()->find($sent['id'])->meta['seconds']);
+    }
+
+    /** Jose 12-02: chat text and files are encrypted at rest; people read them as before. */
+    public function test_messages_and_files_are_encrypted_at_rest_and_still_searchable(): void
+    {
+        Storage::fake(config('filesystems.default'));
+        $chat = $this->direct($this->bar, $this->ana);
+        $sent = $this->say($this->bar, $chat, 'Gate code is 4471 for Hartford');
+
+        $raw = \DB::table('chat_messages')->where('id', $sent['id'])->value('body');
+        $this->assertStringNotContainsString('4471', $raw, 'stored as ciphertext');
+        $this->assertSame('Gate code is 4471 for Hartford', \Crypt::decryptString($raw));
+        $this->signedInAs($this->ana)->getJson("/api/v1/chat/chats/{$chat}/messages")
+            ->assertJsonPath('data.0.body', 'Gate code is 4471 for Hartford');
+
+        // Search still finds it, any case, and only for the chat's members.
+        $this->signedInAs($this->ana)->getJson('/api/v1/chat/search?q=hartFORD')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $sent['id']);
+        $this->signedInAs($this->ana)->getJson('/api/v1/chat/search?q=nothing-like-it')->assertJsonCount(0, 'data');
+        $this->signedInAs($this->eve)->getJson('/api/v1/chat/search?q=hartford')->assertJsonCount(0, 'data');
+
+        // A file: encrypted on disk, the same bytes to a member.
+        $photo = UploadedFile::fake()->image('van.jpg', 40, 40);
+        $original = file_get_contents($photo->getRealPath());
+        $file = $this->signedInAs($this->bar)->post("/api/v1/chat/chats/{$chat}/messages", ['file' => $photo],
+            ['Accept' => 'application/json'])->assertCreated()->json('data.attachment.id');
+        $attachment = Attachment::query()->withoutGlobalScopes()->find($file);
+        $this->assertTrue($attachment->encrypted);
+        $this->assertNotSame($original, Storage::disk($attachment->disk)->get($attachment->path));
+        $this->assertSame($original, $this->signedInAs($this->ana)->get("/api/v1/attachments/{$file}")->assertOk()->streamedContent());
+    }
+
+    public function test_the_migration_encrypts_old_plain_bodies_once(): void
+    {
+        $chat = $this->direct($this->bar, $this->ana);
+        $sent = $this->say($this->bar, $chat, 'already encrypted');
+        $old = (string) Str::uuid7();
+        \DB::table('chat_messages')->insert([
+            'id' => $old, 'organization_id' => $this->t['org']->id, 'chat_id' => $chat, 'sender_id' => $this->ana->id,
+            'kind' => 'text', 'body' => 'written before encryption', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $before = \DB::table('chat_messages')->where('id', $sent['id'])->value('body');
+
+        (require base_path('database/migrations/2026_12_02_120000_encrypt_chat_message_bodies.php'))->up();
+
+        $this->assertSame('written before encryption', \Crypt::decryptString(\DB::table('chat_messages')->where('id', $old)->value('body')));
+        $this->assertSame($before, \DB::table('chat_messages')->where('id', $sent['id'])->value('body'), 'not encrypted twice');
     }
 }
