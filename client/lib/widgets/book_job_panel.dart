@@ -723,6 +723,10 @@ class _BookJobPanelState extends State<BookJobPanel> {
             if (_scheduled)
               FilledButton(
                 key: const ValueKey('book-submit'),
+                // Big, as Workiz's Save on the page (Eve, 2026-12-02).
+                style: widget.page
+                    ? FilledButton.styleFrom(minimumSize: const Size(200, 48))
+                    : null,
                 onPressed: !_busy && needsBook.isEmpty
                     ? () => _book(scheduled: true)
                     : null,
@@ -769,32 +773,44 @@ class _BookJobPanelState extends State<BookJobPanel> {
             const SizedBox(height: 12),
           ],
         ];
+        // Laid out as Workiz's job page (Eve, 2026-12-02): tags on top; the
+        // client with the address, then the job, on the left; the schedule
+        // and team on the right.
         final form = [
           section(
             'client',
             'Client',
-            _clientDone,
-            _clientSummary(),
-            _client(theme),
-          ),
-          section(
-            'location',
-            'Service location',
-            _locationDone,
-            _locationSummary(),
-            _location(theme),
+            _clientDone && _locationDone,
+            [
+              _clientSummary(),
+              _locationSummary(),
+            ].where((s) => s.isNotEmpty).join(' · '),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _client(theme),
+                const SizedBox(height: 12),
+                _location(theme),
+              ],
+            ),
           ),
           section(
             'details',
-            'Job details',
+            'Job',
             _detailsDone,
             _title.text.trim(),
             _details(theme),
           ),
         ];
+        // Workiz's slim tags row over the record, not a card.
+        final tags = Padding(
+          key: const ValueKey('book-tags-row'),
+          padding: const EdgeInsets.only(bottom: 16),
+          child: _tagsField(inline: true),
+        );
         final when = section(
           'schedule',
-          'When',
+          'Schedule',
           _scheduled ? _scheduleDone : true,
           _scheduled ? _start.text : 'Unscheduled',
           _schedule(theme),
@@ -803,29 +819,37 @@ class _BookJobPanelState extends State<BookJobPanel> {
         if (box.maxWidth < 960) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [...top, ...form, when],
+            children: [...top, tags, ...form, when],
           );
         }
-        return Column(
-          key: const ValueKey('book-two-columns'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ...top,
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        // Two even columns at Workiz's width, not stretched across a wide
+        // window.
+        return Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1240),
+            child: Column(
+              key: const ValueKey('book-two-columns'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  flex: 5,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: form,
-                  ),
+                ...top,
+                tags,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: form,
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(child: when),
+                  ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(flex: 6, child: when),
               ],
             ),
-          ],
+          ),
         );
       },
     );
@@ -858,7 +882,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Wrap(
-              alignment: WrapAlignment.end,
+              alignment: WrapAlignment.center,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               runSpacing: 6,
@@ -968,7 +992,12 @@ class _BookJobPanelState extends State<BookJobPanel> {
     final open = !phone || _open.contains(id);
     final header = Row(
       children: [
-        Text(title, style: theme.textTheme.titleSmall),
+        Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         if (done) ...[
           const SizedBox(width: 6),
           Icon(
@@ -998,9 +1027,10 @@ class _BookJobPanelState extends State<BookJobPanel> {
 
     return Container(
       key: ValueKey('book-section-$id'),
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
         border: Border.all(color: EzBiziTheme.edge(context)),
         borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
       ),
@@ -1015,7 +1045,12 @@ class _BookJobPanelState extends State<BookJobPanel> {
                   child: header,
                 )
               : header,
-          if (open) ...[const SizedBox(height: 10), child],
+          if (open) ...[
+            const SizedBox(height: 8),
+            const Divider(height: 1),
+            const SizedBox(height: 14),
+            child,
+          ],
         ],
       ),
     );
@@ -1415,8 +1450,6 @@ class _BookJobPanelState extends State<BookJobPanel> {
         const SizedBox(height: 12),
         _services(theme),
         const SizedBox(height: 8),
-        _tagsField(),
-        const SizedBox(height: 8),
         // ponytail: no rich-text editor in the app; plain text into the HTML field.
         TextField(
           key: const ValueKey('book-description'),
@@ -1545,7 +1578,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
   }
 
   /// Saved on the job and set in Workiz; Enter adds one.
-  Widget _tagsField() {
+  Widget _tagsField({bool inline = false}) {
     void add(String typed) {
       final t = typed.trim();
       if (t.isEmpty || _tags.length >= 20) return;
@@ -1553,6 +1586,36 @@ class _BookJobPanelState extends State<BookJobPanel> {
         _tags.add(t);
         _tagInput.clear();
       });
+    }
+
+    if (inline) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('Tags:', style: Theme.of(context).textTheme.titleSmall),
+          for (final t in _tags)
+            InputChip(
+              key: ValueKey('book-tag-$t'),
+              label: Text(t),
+              onDeleted: _busy ? null : () => setState(() => _tags.remove(t)),
+            ),
+          SizedBox(
+            width: 220,
+            child: TextField(
+              key: const ValueKey('book-tag-input'),
+              controller: _tagInput,
+              enabled: !_busy && _tags.length < 20,
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: '+ Add a tag, then Enter',
+              ),
+              onSubmitted: add,
+            ),
+          ),
+        ],
+      );
     }
 
     return Column(
@@ -1725,8 +1788,14 @@ class _BookJobPanelState extends State<BookJobPanel> {
             ),
           ],
           _only('recurrence'),
-          const SizedBox(height: 10),
-          Text('Team', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 20),
+          Text(
+            'Team',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Divider(height: 16),
           const SizedBox(height: 4),
           if (_areaId == null)
             Text('Pick a service area to see who covers it.', style: muted)
