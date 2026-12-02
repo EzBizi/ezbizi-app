@@ -209,3 +209,6 @@ String? previewUrl(List<int> bytes, String mime) {
 void releasePreviewUrl(String url) => web.URL.revokeObjectURL(url);
 
 bool get underTest => false;
+
+/// The browser's own file input already offers the library on a phone.
+Future<PickedBytes?> pickFromLibrary() => pickImage();

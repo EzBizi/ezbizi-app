@@ -29,7 +29,7 @@ class AskTab extends StatefulWidget {
     super.key,
     required this.api,
     required this.formats,
-    this.pickFile = Files.pickBytes,
+    this.pickFile,
     this.clipboardImage = _clipboardImage,
     this.mic,
     this.session,
@@ -41,7 +41,8 @@ class AskTab extends StatefulWidget {
   final DisplayFormats formats;
 
   /// The file dialog. A parameter so a test can hand back a file.
-  final Future<PickedBytes?> Function({String accept}) pickFile;
+  /// A test's file; null is Files.pickFrom (Photo Library / Take Photo / Files on a phone).
+  final Future<PickedBytes?> Function({String accept})? pickFile;
 
   /// The clipboard's picture, or null.
   final Future<List<int>?> Function() clipboardImage;
@@ -184,7 +185,11 @@ class _AskTabState extends State<AskTab> {
 
   Future<void> _attach() async {
     if (_files.length >= _maxFiles) return;
-    final picked = await widget.pickFile(accept: _accept);
+    final pick = widget.pickFile;
+    final Future<PickedBytes?> picking = pick != null
+        ? pick(accept: _accept)
+        : Files.pickFrom(context, accept: _accept);
+    final picked = await picking;
     if (picked == null || !mounted) return;
     setState(() => _files.add(picked));
   }
