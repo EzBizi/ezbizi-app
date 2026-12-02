@@ -101,37 +101,6 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ai_assistance/WhatsApp groups': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'tour-ai_assistance-whatsapp',
-        title: 'WhatsApp groups',
-        body:
-            'Where each report is sent, and who gets it. Until a group is a '
-            'real WhatsApp group, its report goes privately to each member.',
-      ),
-      TourStep(
-        anchor: 'whatsapp-unset',
-        title: 'Not set up yet',
-        body:
-            'Reports with no group, so nothing sends them. Click one to make '
-            'its group.',
-      ),
-      TourStep(
-        anchor: 'whatsapp-new',
-        title: 'Make a group',
-        body: 'Pick the report it gets, name it, and tick who is in it.',
-      ),
-      TourStep(
-        anchor: 'tour-ai_assistance-whatsapp-groups',
-        title: 'The groups',
-        body:
-            'Each with its report and members, up to 8. A member marked no '
-            'phone receives nothing.',
-      ),
-    ],
-  ),
   'ai_assistance/Ask EzBizi': Tour(
     version: 1,
     steps: [
@@ -149,58 +118,6 @@ const Map<String, Tour> assistTours = {
         body:
             'Only you see them. Each says where it stands: answered, or the '
             'stage of the suggestion it became.',
-      ),
-    ],
-  ),
-  'ai_assistance/Staff bot': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'tour-ai_assistance-staff-bot',
-        title: 'Staff bot',
-        body:
-            "The staff WhatsApp line's menus, one for each group of roles. "
-            'Each topic links to what answers it.',
-      ),
-      TourStep(
-        anchor: 'staff-bot-empty',
-        title: 'No menus yet',
-        body:
-            'Until there is one, everybody on the staff line gets the Library.',
-      ),
-      TourStep(
-        anchor: 'tour-ai_assistance-staff-bot-menus',
-        title: 'The menus',
-        body:
-            'Each with how many topics it has, how many need content, and the '
-            'roles that get it. Click one to open it.',
-      ),
-      TourStep(
-        anchor: 'staff-bot-new-menu',
-        title: 'Add a menu',
-        body: 'Type its name, such as Office, then Add menu.',
-      ),
-      TourStep(
-        anchor: 'tour-ai_assistance-staff-bot-who',
-        title: 'Who gets it',
-        body:
-            'Tick the roles that get this menu. A role in no menu gets the '
-            'Library; a role in two gets the first.',
-      ),
-      TourStep(
-        anchor: 'staff-bot-items',
-        title: 'Its topics',
-        body:
-            "In WhatsApp's order: drag one to move it, click one to edit it. "
-            'Needs content means nothing answers it yet.',
-      ),
-      TourStep(
-        anchor: 'staff-bot-source',
-        title: 'The answer',
-        body:
-            "A Training guide's chapter or section, a Library entry, or a "
-            'report. Linked, not copied: change the guide and the bot says the '
-            'new words.',
       ),
     ],
   ),

@@ -1039,8 +1039,6 @@ class ModuleServiceProvider extends ServiceProvider
                 // face, every endpoint behind them asks for manage, and the
                 // screen drew neither without it while the editor said nothing.
                 actionRequires: [
-                    'whatsapp_groups.view' => ['ai_assistance.manage'],
-                    'staff_bot.view' => ['ai_assistance.manage'],
                 ],
                 actionLabels: ['manage' => 'Edit answers and settings', 'command' => 'Do things from WhatsApp'],
                 tabs: [
@@ -1050,13 +1048,7 @@ class ModuleServiceProvider extends ServiceProvider
                     new TabDefinition('parts', 'Parts'),
                     new TabDefinition('manuals', 'Manuals'),
                     new TabDefinition('answers', 'Answers'),
-                    // Where each WhatsApp report goes (docs/REPLACING-RODRIGO-BOT.md).
-                    new TabDefinition('whatsapp_groups', 'WhatsApp groups'),
-                    // The staff line's menu for each role (Jose, 2026-10-13: "One
-                    // number, menu by role"; UI queue 88).
-                    new TabDefinition('staff_bot', 'Staff bot'),
-                    // Ask EzBizi (Jose, 2026-12-01): chat about the app, filed as a Suggestion.
-                    new TabDefinition('ask', 'Ask EzBizi'),
+                    // WhatsApp groups and Staff bot retired 2026-12-01 (EzChat replaces staff WhatsApp).
                     new TabDefinition('settings', 'Settings'),
                 ],
                 auditActionPrefixes: ['assistant_entry', 'assistant_part', 'assistant_manual', 'assistant_answer', 'whatsapp_group', 'staff_bot', 'telegram_link'],

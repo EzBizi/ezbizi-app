@@ -118,8 +118,7 @@ void main() {
       'screens/task_board_sensitive.dart': 1,
       'widgets/disconnect_panel.dart': 1,
       'widgets/two_factor_card.dart': 2,
-      // A rename, an inline add or a one-box prompt, after tapping it.
-      'screens/ai_assistance/whatsapp_groups_tab.dart': 1,
+      // A rename, an inline add or a one-box prompt, after tapping it.
       'screens/customers/customer_tags.dart': 1,
       'screens/customers/memberships_members.dart': 1,
       'screens/financials_screen.dart': 1,
