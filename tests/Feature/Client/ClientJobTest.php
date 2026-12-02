@@ -32,4 +32,11 @@ class ClientJobTest extends TestCase
         $this->getJson('/api/v1/client/job/'.rawurlencode($token.'x'))->assertNotFound();
         $this->getJson('/api/v1/client/job/'.rawurlencode(explode('.', $token)[0]))->assertNotFound();
     }
+
+    public function test_the_client_host_serves_the_app_without_the_word_ezbizi(): void
+    {
+        $html = $this->get('http://client.ezbizi.com/j/abc')->assertOk()->getContent();
+        $this->assertStringContainsString('/api/v1/client', $html);
+        $this->assertStringNotContainsStringIgnoringCase('ezbizi', preg_replace('/ezclient[-\w]*|EZCLIENT/i', '', $html));
+    }
 }
