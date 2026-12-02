@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 /// Whether this device types on an on-screen keyboard (a phone or tablet,
@@ -88,9 +89,126 @@ class _FoldWhileTypingState extends State<FoldWhileTyping>
 
   @override
   Widget build(BuildContext context) => Visibility(
-    visible: !(_up &&
-        (MediaQuery.sizeOf(context).width < 900 || typingShort(context))),
+    visible:
+        !(_up &&
+            (MediaQuery.sizeOf(context).width < 900 || typingShort(context))),
     maintainState: true,
     child: widget.child,
   );
+}
+
+/// Wherever there is a box to type in, the keyboard can be put away (Bar,
+/// suggestion 01a238ec, 12-02). Wraps every app's screens once, in
+/// `MaterialApp.builder`:
+///
+/// * A tap outside the box closes it. Flutter keeps the keyboard up on a
+///   phone's touch; this closes it when the finger LIFTS, so the button or
+///   row under it still gets its tap and nothing moves before it does. A
+///   box's own controls (a composer's Send, a picker's list) stay inside its
+///   `TextFieldTapRegion` and keep it open. A desk is unchanged.
+/// * A drag closes it: [dragClosesKeyboard], the apps' scroll behaviour.
+/// * On an iPhone a number or phone pad has no return key, so a "Done" bar
+///   sits on top of it. Multi-line boxes keep Enter as a new line.
+class KeyboardCloser extends StatefulWidget {
+  const KeyboardCloser({super.key, required this.child});
+
+  final Widget child;
+
+  /// The height of the "Done" bar.
+  static const double barHeight = 44;
+
+  @override
+  State<KeyboardCloser> createState() => _KeyboardCloserState();
+}
+
+class _KeyboardCloserState extends State<KeyboardCloser> {
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_focusChanged);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_focusChanged);
+    super.dispose();
+  }
+
+  void _focusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// The focused box is an iPhone number or phone pad.
+  bool _padWithoutReturn() {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
+    final box = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    final type = box?.widget.keyboardType.index;
+    return type == TextInputType.number.index ||
+        type == TextInputType.phone.index;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final done = keyboard > 0 && _padWithoutReturn();
+    final child = Actions(
+      actions: {
+        EditableTextTapUpOutsideIntent:
+            CallbackAction<EditableTextTapUpOutsideIntent>(
+              onInvoke: (intent) {
+                final kind = intent.pointerUpEvent.kind;
+                if (hasSoftKeyboard() &&
+                    (kind == PointerDeviceKind.touch ||
+                        kind == PointerDeviceKind.stylus)) {
+                  intent.focusNode.unfocus();
+                }
+                return null;
+              },
+            ),
+      },
+      child: widget.child,
+    );
+    // One shape either way: the bar coming up must not rebuild the screen
+    // (and drop the focus) it sits on. The screens shrink by the bar too, so
+    // it never covers the box.
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: MediaQuery(
+            data: done
+                ? media.copyWith(
+                    viewInsets: media.viewInsets.copyWith(
+                      bottom: keyboard + KeyboardCloser.barHeight,
+                    ),
+                  )
+                : media,
+            child: child,
+          ),
+        ),
+        if (done)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: keyboard,
+            height: KeyboardCloser.barHeight,
+            child: TextFieldTapRegion(
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: const Key('keyboard-done'),
+                    onPressed: () =>
+                        FocusManager.instance.primaryFocus?.unfocus(),
+                    child: const Text('Done'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }

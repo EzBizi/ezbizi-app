@@ -501,11 +501,14 @@ class _AssistantTabState extends State<AssistantTab> {
         ),
       ),
       const SizedBox(width: 8),
-      IconButton.filled(
-        key: const Key('assistant-send'),
-        tooltip: 'Ask',
-        onPressed: _ask,
-        icon: const Icon(Icons.arrow_upward),
+      // Sending keeps the keyboard up (Bar 01a238ec).
+      TextFieldTapRegion(
+        child: IconButton.filled(
+          key: const Key('assistant-send'),
+          tooltip: 'Ask',
+          onPressed: _ask,
+          icon: const Icon(Icons.arrow_upward),
+        ),
       ),
     ],
   );

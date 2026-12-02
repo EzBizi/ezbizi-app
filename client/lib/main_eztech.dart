@@ -14,6 +14,7 @@ import 'widgets/app_switcher.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
+import 'core/soft_keyboard.dart';
 import 'core/field_tracker.dart';
 import 'core/issue_reporter.dart';
 import 'core/machine_services.dart';
@@ -95,6 +96,9 @@ class _EzTechAppState extends State<EzTechApp> {
     theme: EzBiziTheme.ezTech(Brightness.light),
     darkTheme: EzBiziTheme.ezTech(Brightness.dark),
     themeMode: EzBiziTheme.modeFor(_session.me?.theme ?? 'system'),
+    // The keyboard closes as it does in EzBizi (Bar 01a238ec).
+    scrollBehavior: dragClosesKeyboard,
+    builder: (context, child) => KeyboardCloser(child: child!),
     home: _home(),
   );
 
