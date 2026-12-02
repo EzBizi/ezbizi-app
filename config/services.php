@@ -547,6 +547,8 @@ return [
         'topic' => env('APNS_TOPIC', 'com.ezbizi.app'),
         // EzChat, the chat companion app (its own bundle id).
         'ezchat_topic' => env('APNS_EZCHAT_TOPIC', 'com.ezbizi.ezchat'),
+        // EzField, the technician companion app (Jose 2026-12-02).
+        'ezfield_topic' => env('APNS_EZFIELD_TOPIC', 'com.ezbizi.ezfield'),
         'production' => env('APNS_PRODUCTION', true),
     ],
 

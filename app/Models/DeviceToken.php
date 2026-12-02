@@ -29,7 +29,7 @@ class DeviceToken extends Model implements HoldsPersonalData
     public const PLATFORMS = ['android', 'ios'];
 
     /** The apps a token can belong to; see the add_app_to_device_tokens migration. */
-    public const APPS = ['ezbizi', 'ezchat'];
+    public const APPS = ['ezbizi', 'ezchat', 'ezfield'];
 
     protected $fillable = [
         'organization_id', 'user_id', 'platform', 'app', 'capabilities', 'token', 'last_registered_at', 'created_at',

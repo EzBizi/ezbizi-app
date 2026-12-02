@@ -236,7 +236,7 @@ class AuthController extends Controller
             'code'     => ['nullable', 'string'],
             'remember' => ['sometimes', 'boolean'],
             // EzChat: password only, and a chat-only token back (ChatToken).
-            'app'      => ['nullable', 'in:ezbizi,ezchat'],
+            'app'      => ['nullable', 'in:ezbizi,ezchat,ezfield'],
         ]);
         $chatOnly = ($credentials['app'] ?? null) === 'ezchat';
 
@@ -314,7 +314,7 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
             'code'     => ['nullable', 'string'],
             'remember' => ['sometimes', 'boolean'],
-            'app'      => ['nullable', 'in:ezbizi,ezchat'],
+            'app'      => ['nullable', 'in:ezbizi,ezchat,ezfield'],
         ]);
         $chatOnly = ($input['app'] ?? null) === 'ezchat';
 
