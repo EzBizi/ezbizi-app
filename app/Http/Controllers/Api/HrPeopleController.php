@@ -1277,6 +1277,8 @@ class HrPeopleController extends Controller
                     'used' => $answer['used'],
                     'left' => $answer['left'],
                     'carried' => $answer['carried'],
+                    'earned_all' => $answer['earned_all'] ?? null,
+                    'used_all' => $answer['used_all'] ?? null,
                     'expired' => $answer['expired'],
                     'would_expire' => $answer['would_expire'],
                     'resets' => $answer['resets'],
