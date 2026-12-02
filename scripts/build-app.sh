@@ -54,6 +54,7 @@ ALLOW_DIRTY=0
 ANDROID_APK=0
 # A companion app built from this same project: ezchat (EzChat) or eztech (EzTech).
 COMP=""
+COMP_NAME=""  # set -u: the iOS ssh script expands it even when no companion app is built (0692 iOS failed on it)
 TARGETS=()
 
 while [ $# -gt 0 ]; do
@@ -67,8 +68,9 @@ while [ $# -gt 0 ]; do
     --apk)         ANDROID_APK=1; shift ;;
     --ezchat)      COMP=ezchat; COMP_NAME=EzChat; shift ;;
     --eztech)     COMP=eztech; COMP_NAME=EzTech; shift ;;
+    --ezcall)     COMP=ezcall; COMP_NAME=EzCall; shift ;;
     *) echo "unknown argument: $1" >&2
-       echo "usage: $0 [windows|linux|android|macos|ios]... [--api-base URL] [--face customer|staff] [--skip-gates] [--upload] [--allow-dirty] [--apk] [--ezchat|--eztech]" >&2
+       echo "usage: $0 [windows|linux|android|macos|ios]... [--api-base URL] [--face customer|staff] [--skip-gates] [--upload] [--allow-dirty] [--apk] [--ezchat|--eztech|--ezcall]" >&2
        exit 2 ;;
   esac
 done

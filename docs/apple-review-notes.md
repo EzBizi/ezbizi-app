@@ -135,14 +135,45 @@ EzBizi's own or entered by the customer about their own business.
 
 ---
 
-# App Privacy label — what to declare for the Field release
+# App Privacy labels (checked 2026-12-02 against the live apps)
 
-App Store Connect -> App Privacy. Not reachable through the API, so this is a
-portal step. Decided 2026-09-30 against Apple's own definitions
-(developer.apple.com/app-store/app-privacy-details), not from memory.
+App Store Connect -> App Privacy; not reachable through the API (portal only).
+Every type below is **linked to the user, not used for tracking, purpose App
+Functionality**. Decided against Apple's definitions
+(developer.apple.com/app-store/app-privacy-details).
 
-| Data type | Linked to user | Tracking | Purpose |
-|---|---|---|---|
+| Type | EzBizi | EzChat | EzTech | Why |
+|---|---|---|---|---|
+| Contact Info: Name, Email Address | yes | yes | yes | the account |
+| Contact Info: Phone Number | yes | yes (12-02) | yes | profile (EzChat's You tab edits it since 0692), staff records |
+| Contact Info: Physical Address | yes | yes (12-02) | yes (12-02) | profile address, customers |
+| Location: Precise Location | **missing** | - | yes | Field tracking while on the clock |
+| User Content: Photos or Videos | yes | yes | yes | job photos, inspections, Chat, attachments |
+| User Content: Audio Data | yes | yes | yes | voice notes, calls, safety recordings (transcribed, audio deleted) |
+| User Content: Emails or Text Messages | yes | yes | - | SMS, email, Chat |
+| User Content: Customer Support | **missing** | - | - | suggestions and issue reports |
+| User Content: Other User Content | yes | yes | yes | notes, messages, inspection reports |
+| Identifiers: User ID | yes | yes | yes | account id |
+| Diagnostics: Crash Data, Other Diagnostic Data | **missing** | yes (added 12-02) | yes | IssueReporter sends app errors with the signed-in user |
+| Other Data Types | yes | yes (12-02) | yes | birth date and gender on the profile; battery, model, OS and app version while sharing location (see below) |
+
+**EzBizi is locked**: App Store Connect refuses label edits while a version is
+in review ("remove macOS 0.0.0690 from review"). Add Precise Location, Customer
+Support, Crash Data and Other Diagnostic Data (same answers) once 0.0.0690 is
+out of review. Precise Location was decided 2026-09-30 and never reached the
+live label.
+
+No Device ID: the device fields are model name and OS version; identifierForVendor
+is never read. No Contacts: no app reads the address book. No third-party
+analytics or ad SDK in any of the three.
+
+"Other Data Types" covers what the phone sends while sharing location
+(5600d4e5): battery level and charging state, device model name, iOS version,
+app version. Latest value only, shown to the technician's manager. Not "Other
+Diagnostic Data": Apple defines that by purpose (technical diagnostics); this is
+collected so a manager can see a technician's phone.
+
+---|---|---|---|
 | Location -> **Precise Location** | Yes | No | App Functionality |
 | **Other Data Types** | Yes | No | App Functionality |
 

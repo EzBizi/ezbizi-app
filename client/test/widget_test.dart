@@ -11,6 +11,7 @@ import 'package:ezbizi_client/screens/signup_screen.dart';
 import 'package:ezbizi_client/screens/staff/modules_screen.dart';
 import 'package:ezbizi_client/screens/staff/staff_login_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -290,15 +291,13 @@ void main() {
     await tester.pumpWidget(const EzBiziApp());
     await tester.pump();
 
-    // No longer inside a Card: the sign-in form sits directly on the surface
-    // beside the identity panel. Found by type instead.
-    final wordmark = tester.widget<RichText>(find.byType(RichText).first);
-
-    final spans = (wordmark.text as TextSpan).children!;
-    final bizi =
-        spans.firstWhere((s) => (s as TextSpan).text == 'Bizi') as TextSpan;
-
-    expect(bizi.style!.color, Colors.white);
+    // The wordmark is Jose's drawing since the 12-02 rebrand: the dark file
+    // has the white "Bizi" and arrow. The light one would vanish here.
+    final marks = tester.widgetList<SvgPicture>(find.byKey(EzBiziTheme.wordmarkKey));
+    expect(marks, isNotEmpty);
+    for (final mark in marks) {
+      expect((mark.bytesLoader as SvgAssetLoader).assetName, EzBiziTheme.wordmarkDarkAsset);
+    }
   });
 
   test('the API base URL is a build flag, never a hardcoded host', () {

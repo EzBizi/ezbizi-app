@@ -365,31 +365,7 @@ class _PtoTabState extends State<PtoTab> {
             orElse: () => _mine ?? const {},
           );
 
-    final query = _search.text.trim().toLowerCase();
-    final listed = [
-      for (final person in _people)
-        if ('${person['name']}'.toLowerCase().contains(query) &&
-            (_role == null || _roleKey(person) == _role) &&
-            switch (_filter) {
-              _Filter.everyone => true,
-              _Filter.canUse => _canUse(person),
-              _Filter.notYet => !_canUse(person),
-            })
-          person,
-    ];
-
-    // The roles the rows carry, each once, by name.
-    final roles = <String, String>{
-      for (final person in _people)
-        ?_roleKey(person): _roleName(person) ?? _roleKey(person) ?? '',
-    };
-    final roleOptions = [
-      const SearchOption<String>(value: null, label: 'All roles'),
-      for (final entry
-          in (roles.entries.toList()
-            ..sort((a, b) => a.value.compareTo(b.value))))
-        SearchOption<String>(value: entry.key, label: entry.value),
-    ];
+    final listed = _listed();
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,52 +376,7 @@ class _PtoTabState extends State<PtoTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
-                child: ListSearch(
-                  key: const Key('pto-search'),
-                  controller: _search,
-                  hint: 'Search people',
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
-                child: SegmentedButton<_Filter>(
-                  key: const Key('pto-filter'),
-                  showSelectedIcon: false,
-                  style: const ButtonStyle(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  segments: const [
-                    ButtonSegment(
-                      value: _Filter.everyone,
-                      label: Text('Everyone'),
-                    ),
-                    ButtonSegment(
-                      value: _Filter.canUse,
-                      label: Text('Can use'),
-                    ),
-                    ButtonSegment(
-                      value: _Filter.notYet,
-                      label: Text('Not yet'),
-                    ),
-                  ],
-                  selected: {_filter},
-                  onSelectionChanged: (v) => setState(() => _filter = v.first),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
-                child: SearchPickerField<String>(
-                  key: const Key('pto-role'),
-                  value: _role,
-                  options: roleOptions,
-                  label: 'Role',
-                  isDense: true,
-                  onChanged: (v) => setState(() => _role = v),
-                ),
-              ),
+              ..._listControls(const EdgeInsets.fromLTRB(16, 0, 8, 0)),
               Expanded(
                 child: listed.isEmpty
                     ? Padding(
@@ -601,6 +532,77 @@ class _PtoTabState extends State<PtoTab> {
     return '$n ${n == 1 ? word : '${word}s'}';
   }
 
+  /// Who the list shows: search, Everyone/Can use/Not yet and Role, the
+  /// same on desktop and phone (Bar 2026-12-02: no search on the phone).
+  List<Map<String, dynamic>> _listed({bool withoutMe = false}) {
+    final query = _search.text.trim().toLowerCase();
+    return [
+      for (final person in _people)
+        if ((!withoutMe || person['id']?.toString() != _me) &&
+            '${person['name']}'.toLowerCase().contains(query) &&
+            (_role == null || _roleKey(person) == _role) &&
+            switch (_filter) {
+              _Filter.everyone => true,
+              _Filter.canUse => _canUse(person),
+              _Filter.notYet => !_canUse(person),
+            })
+          person,
+    ];
+  }
+
+  List<Widget> _listControls(EdgeInsets pad) {
+    // The roles the rows carry, each once, by name.
+    final roles = <String, String>{
+      for (final person in _people)
+        ?_roleKey(person): _roleName(person) ?? _roleKey(person) ?? '',
+    };
+    final roleOptions = [
+      const SearchOption<String>(value: null, label: 'All roles'),
+      for (final entry
+          in (roles.entries.toList()
+            ..sort((a, b) => a.value.compareTo(b.value))))
+        SearchOption<String>(value: entry.key, label: entry.value),
+    ];
+
+    return [
+      Padding(
+        padding: pad.copyWith(top: 12),
+        child: ListSearch(
+          key: const Key('pto-search'),
+          controller: _search,
+          hint: 'Search people',
+          onChanged: (_) => setState(() {}),
+        ),
+      ),
+      Padding(
+        padding: pad.copyWith(top: 10),
+        child: SegmentedButton<_Filter>(
+          key: const Key('pto-filter'),
+          showSelectedIcon: false,
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          segments: const [
+            ButtonSegment(value: _Filter.everyone, label: Text('Everyone')),
+            ButtonSegment(value: _Filter.canUse, label: Text('Can use')),
+            ButtonSegment(value: _Filter.notYet, label: Text('Not yet')),
+          ],
+          selected: {_filter},
+          onSelectionChanged: (v) => setState(() => _filter = v.first),
+        ),
+      ),
+      Padding(
+        padding: pad.copyWith(top: 10),
+        child: SearchPickerField<String>(
+          key: const Key('pto-role'),
+          value: _role,
+          options: roleOptions,
+          label: 'Role',
+          isDense: true,
+          onChanged: (v) => setState(() => _role = v),
+        ),
+      ),
+    ];
+  }
+
   // ── phone 4: you first, everybody after ──────────────────────────
 
   Widget _phone(BuildContext context, {Widget? header}) {
@@ -633,10 +635,7 @@ class _PtoTabState extends State<PtoTab> {
     }
 
     final mine = _mine;
-    final others = [
-      for (final person in _people)
-        if (person['id']?.toString() != _me) person,
-    ];
+    final others = _listed(withoutMe: true);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -646,7 +645,7 @@ class _PtoTabState extends State<PtoTab> {
         // — the suggestion this came from was somebody asking about her own
         // days — so the top answers that without a tap.
         if (mine != null) _panel(context, mine, heading: 'You', phone: true),
-        if (others.isNotEmpty) ...[
+        if (_people.any((p) => p['id']?.toString() != _me)) ...[
           const SizedBox(height: 28),
           Text(
             'Everyone you can see',
@@ -655,7 +654,13 @@ class _PtoTabState extends State<PtoTab> {
               fontWeight: FontWeight.w700,
             ),
           ),
+          ..._listControls(EdgeInsets.zero),
           const SizedBox(height: 8),
+          if (others.isEmpty)
+            Text(
+              'Nobody matches.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           for (final person in others)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -849,8 +854,13 @@ class _PtoTabState extends State<PtoTab> {
   }) {
     final scheme = Theme.of(context).colorScheme;
     final caution = ToneColours.of(context, Tone.caution).ink;
-    final total = _num(person['total']);
-    final used = _num(person['used']);
+    // All time on the tiles, the period underneath (Eve 2026-12-02: "the
+    // tabs should show totals, regardless of periods"). Older servers send
+    // only the period numbers.
+    final periodTotal = _num(person['total']);
+    final periodUsed = _num(person['used']);
+    final total = _num(person['earned_all']) ?? periodTotal;
+    final used = _num(person['used_all']) ?? periodUsed;
     final left = _num(person['left']);
     final carried = _num(person['carried']) ?? 0;
     // Days lost at past resets. HR sends 0 when carry-over is on and null
@@ -869,10 +879,12 @@ class _PtoTabState extends State<PtoTab> {
         label: 'Total',
         value: total,
         colour: tone(total),
-        note: total != null && carried > 0
-            ? '${_days(total - carried)} this period + '
+        note: periodTotal == null
+            ? null
+            : carried > 0
+            ? '${_days(periodTotal - carried)} this period + '
                   '${_days(carried)} carried'
-            : null,
+            : '${_days(periodTotal)} this period',
       ),
       _tile(
         context,
@@ -880,7 +892,7 @@ class _PtoTabState extends State<PtoTab> {
         label: 'Used',
         value: used,
         colour: tone(used),
-        note: _usedBeforeReset(person),
+        note: periodUsed == null ? null : '${_days(periodUsed)} this period',
       ),
       _tile(
         context,
@@ -1446,17 +1458,6 @@ class _PtoTabState extends State<PtoTab> {
   }
 
   /// "2 expired", "3 carried", both, or "nothing expired".
-  /// "3 used before the 11/3/2026 reset": days in the window that just
-  /// closed come off what carried, not this period's Used (Eve, 2026-12-01).
-  String? _usedBeforeReset(Map<String, dynamic> person) {
-    final resets = person['resets'];
-    if (resets is! List || resets.isEmpty || resets.first is! Map) return null;
-    final last = resets.first as Map;
-    final used = _num(last['used']) ?? 0;
-    if (used <= 0) return null;
-    return '${_days(used)} used before the ${_date(last['on'])} reset';
-  }
-
   String _resetWords(num? expired, num? carried, [num? used]) {
     final words = [
       if ((used ?? 0) > 0) '${_days(used!)} used',

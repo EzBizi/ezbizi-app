@@ -62,6 +62,52 @@ void main() {
     expect(find.text('7 left'), findsNothing);
   });
 
+  testWidgets('phone: the list has the search and filters too (Bar '
+      '2026-12-02)', (tester) async {
+    await _pump(tester, _body(), width: 390, height: 844);
+    final search = find.byKey(const Key('pto-search'));
+    await tester.scrollUntilVisible(
+      search,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const Key('pto-filter')), findsOneWidget);
+    await tester.enterText(search, 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.text('Dana Reyes'), findsNothing);
+    expect(find.text('Nobody matches.'), findsOneWidget);
+    await tester.enterText(search, 'dan');
+    await tester.pumpAndSettle();
+    expect(find.text('Nobody matches.'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Dana Reyes'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Dana Reyes'), findsOneWidget);
+  });
+
+  testWidgets('tiles show all-time Total and Used, the period underneath '
+      '(Eve 2026-12-02)', (tester) async {
+    final body = _body();
+    final dana = (body['data'] as List).first as Map<String, dynamic>;
+    dana['earned_all'] = 20;
+    dana['used_all'] = 8;
+    await _pump(tester, body, width: 1200);
+    await tester.tap(find.text('Dana Reyes'));
+    await tester.pumpAndSettle();
+
+    Finder inTile(String k, String text) => find.descendant(
+      of: find.byKey(Key('pto-tile-$k')),
+      matching: find.text(text),
+    );
+    expect(inTile('total', '20'), findsOneWidget);
+    expect(inTile('total', '10 this period + 2 carried'), findsOneWidget);
+    expect(inTile('used', '8'), findsOneWidget);
+    expect(inTile('used', '5 this period'), findsOneWidget);
+    expect(inTile('left', '7'), findsOneWidget);
+  });
+
   testWidgets('the panel: four tiles, carried in the Total, and the period '
       'bar', (tester) async {
     await _pump(tester, _body(), width: 1200);
@@ -405,15 +451,27 @@ void main() {
     );
     // The Balances · Requests segment (design 146) sits above "You", so the
     // list below is built once it is scrolled near.
-    await tester.scrollUntilVisible(find.text('Everyone you can see'), 100);
+    await tester.scrollUntilVisible(
+      find.text('Everyone you can see'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(
       tester.getTopLeft(find.byKey(const Key('pto-tile-total'))).dy,
       lessThan(tester.getTopLeft(find.text('Everyone you can see')).dy),
     );
 
-    await tester.scrollUntilVisible(find.text('7 left'), 200);
+    await tester.scrollUntilVisible(
+      find.text('7 left'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('7 left'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Start date unknown'), 200);
+    await tester.scrollUntilVisible(
+      find.text('Start date unknown'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Start date unknown'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -435,7 +493,11 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
     expect(find.text('You'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Everyone you can see'), 100);
+    await tester.scrollUntilVisible(
+      find.text('Everyone you can see'),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Everyone you can see'), findsOneWidget);
   });
 
@@ -507,7 +569,11 @@ void main() {
     };
     expect(widths, hasLength(1));
 
-    await tester.scrollUntilVisible(find.text('0 left · 3 expired'), 200);
+    await tester.scrollUntilVisible(
+      find.text('0 left · 3 expired'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('0 left · 3 expired'), findsOneWidget);
     expect(tester.takeException(), isNull);
 

@@ -16,7 +16,7 @@ class AiPersonReviewsTest extends TestCase
     use BuildsTenants;
     use RefreshDatabase;
 
-    private function scored(array $t, string $person, int $score, string $at): void
+    private function scored(array $t, string $person, int $score, string $at): string
     {
         $id = uniqid('rc');
         DB::table('call_report_transcripts')->insert([
@@ -28,6 +28,8 @@ class AiPersonReviewsTest extends TestCase
             'checks' => json_encode(['offered_time' => false, 'greeted' => true]), 'strength' => 'Friendly.',
             'improve' => 'Offer a day.', 'created_at' => now(), 'updated_at' => now(),
         ]);
+
+        return $id;
     }
 
     public function test_one_review_per_person_with_enough_calls_and_an_arithmetic_trend(): void
@@ -41,6 +43,10 @@ class AiPersonReviewsTest extends TestCase
             $this->scored($t, 'Natalie Escobar', $s, '2026-10-11 15:00:00');   // the day before
         }
         $this->scored($t, 'Eli Deblinger', 7, '2026-10-12 15:00:00');          // too few: no review
+        // Excluded from rating by hand (Jose, 2026-12-02): in no review.
+        $broken = $this->scored($t, 'Natalie Escobar', 1, '2026-10-12 16:00:00');
+        DB::table('call_report_overrides')->insert(['id' => (string) Str::uuid(), 'organization_id' => $t['org']->id, 'call_id' => $broken,
+            'field' => 'rating', 'value' => 'excluded', 'reason' => 'Headset broke', 'created_at' => now(), 'updated_at' => now()]);
         Process::fake(['*' => Process::result(json_encode(['structuredOutput' => [
             'summary' => 'Warm and quick.', 'strengths' => ['Greets well', 'Clear on price', 'extra'], 'work_on' => ['Offer a day'],
         ]]))]);

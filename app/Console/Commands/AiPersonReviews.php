@@ -2,11 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Models\CallReportOverride;
 use App\Models\CallReportPersonReview;
 use App\Models\Organization;
 use App\Support\Ai\GrokCli;
 use App\Support\Reports\Experimental\PerformancePeople;
 use App\Support\Reports\ReportView;
+use App\Support\Settings\OrgTimezone;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -33,7 +35,7 @@ class AiPersonReviews extends Command
         }
 
         $weekly = $this->argument('period') === 'weekly';
-        $zone = \App\Support\Settings\OrgTimezone::of();
+        $zone = OrgTimezone::of();
         $day = $this->option('date') ? CarbonImmutable::parse($this->option('date'), $zone)
             : CarbonImmutable::now($zone)->subDays($weekly ? 7 : 1);
         [$from, $to] = $weekly ? [$day->startOfWeek(), $day->endOfWeek()] : [$day->startOfDay(), $day->endOfDay()];
@@ -97,6 +99,7 @@ class AiPersonReviews extends Command
             ->whereNotNull('s.score')
             ->whereNotNull('t.answered_by')
             ->whereNotIn('t.call_id', $training)
+            ->where(fn ($w) => CallReportOverride::rated($w, 's.organization_id', 's.call_id'))
             ->whereBetween('t.call_started_at', [$from->utc(), $to->utc()])
             ->get(['t.answered_by', 's.score', 's.checks', 's.strength', 's.improve']);
     }

@@ -13,7 +13,43 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0692', date: '2 Dec 2026', items: [
+    VersionRelease(version: '0.0.0696', date: '2 Dec 2026', items: [
+      'Ez AI now follows you: tap the bubble on any screen to ask, open or do something without leaving where you are',
+      'On iPhone and Android, attaching a file asks Photo Library, Take Photo or Files, so screenshots and photos can be added',
+      'Managers can exclude a call from a person rating, with a reason, on the call report; it stops counting in Scoring and the Leaderboard',
+      'Task Board: search hides groups with no matching tasks, and a half-written update is no longer lost when you minimise or switch windows',
+      'Phones and tablets: while you type in a list search, the rows it finds stay visible above the keyboard',
+      'Memberships: an Offered list of plans waiting for the customer to approve',
+      'Final icons for EzChat, EzTech and EzCall',
+    ]),
+    VersionRelease(version: '0.0.0695', date: '2 Dec 2026', deployed: '2026-12-02 21:26', items: [
+      'Switch app: click the EzBizi logo to open EzChat, EzTech or EzCall inside EzBizi, and their logo to come back',
+      'Ez AI answers faster, does what you ask in your data after you confirm, opens Jobs, Customers, Task Board and Leads already filtered, and AI Assistance now lives inside Ez AI as Knowledge',
+      'New icons for EzChat and EzTech',
+      'Windows: updates no longer fail on a file in use by the lighting engine',
+      'EzChat: messages from the EzBizi bot send notifications again',
+      'Work Hours, Paid Time Off: search and filters on phones',
+      'Memberships: plans offered but not yet paid are kept on a follow-up list, apart from members',
+    ]),
+    VersionRelease(version: '0.0.0694', date: '2 Dec 2026', deployed: '2026-12-02 19:34', items: [
+      'New EzBizi logo: app icons, the top bar, sign-in, lock screen and emails',
+      'Ez AI has two modes: Assistant answers and does things for you after you confirm, Build sends change requests to the EzBizi team; talk with the mic button, rename conversations, see pictures in the chat',
+      'Ez AI follows the company you have selected, can switch company or branch for you, opens screens you ask for (Reports opens with the dates you asked), and company totals include its sub-companies',
+      'Automations: smaller cards fit more rules on the screen, and each group folds with its count',
+      'Memberships: plans have a length, a number of visits, subscribers and revenue, and Workiz service plans can be brought over',
+      'Work Hours, Paid Time Off: the tiles show all-time totals (earned, used, left) with the period breakdown underneath',
+      'Settings, Integrations, Stripe: each branch connects its own account',
+      'EzTech has its new red icon',
+    ]),
+    VersionRelease(version: '0.0.0693', date: '2 Dec 2026', deployed: '2026-12-02 17:33', items: [
+      'Ez AI now sends change requests straight to the EzBizi team, whose replies and progress (Received, Building, Merged, Live) show in the same conversation; replies no longer show stray asterisks',
+      'Jobs, Book is laid out like Workiz: client with address and service area, job, schedule and team side by side, with a large Book job button',
+      'People pickers show the other name a person is known by when that is what you searched (for example Eddie for Adnan Alvi)',
+      'HR, PTO: every day off is listed, including days before the last yearly reset, without switching the year',
+      'Automatic texts to customers go from the company texting line (Settings, Phone, Texting line), never from a staff member line',
+      'iPhone: the EzBizi app builds again (0691 and 0692 skipped iPhone)',
+    ]),
+    VersionRelease(version: '0.0.0692', date: '2 Dec 2026', deployed: '2026-12-02 16:08', items: [
       'Ask EzBizi is now called Ez AI, and its button reads New conversation',
       'EzTech, the technicians app: inspections, reports, the review QR code, your profile and the clock, with the same location sharing and safety recording as EzBizi',
       'EzChat: tabs are Chats, Groups, Calls and You; Calls is your call history, the list runs to the bottom of the screen, and You edits your full profile',

@@ -66,6 +66,9 @@ class TokensController extends Controller
             // credential, and only the phone knows which one it can receive.
             'platform' => ['sometimes', 'nullable', Rule::in(['ios', 'android'])],
 
+            // Which app is asking (EzCall 12-02): its push credential is its own.
+            'app' => ['sometimes', 'nullable', Rule::in(\App\Models\DeviceToken::APPS)],
+
             // WHICH INSTALL IS ASKING.
             //
             // A Voice identity now names a device as well as a person, because
@@ -114,7 +117,7 @@ class TokensController extends Controller
         }
 
         $identity = ClientIdentity::of($user, $deviceId);
-        $token = $this->twilio->accessToken($connection, $identity, $input['platform'] ?? null);
+        $token = $this->twilio->accessToken($connection, $identity, $input['platform'] ?? null, $input['app'] ?? 'ezbizi');
 
         return response()->json([
             'token' => $token,

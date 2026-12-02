@@ -159,6 +159,35 @@ class MembershipsApiTest extends TestCase
             ->assertOk()->assertJsonPath('data.estimated_gross_minor', 40000);
     }
 
+    public function test_a_plan_has_a_duration_and_visits_and_shows_its_subscribers_and_revenue(): void
+    {
+        $id = $this->signedInAs($this->alpha['admin'])->postJson('/api/v1/memberships/plans', [
+            'name' => 'Annual Chimney Maintenance', 'price_minor' => 31990, 'billing' => 'monthly',
+            'duration_months' => 24, 'visits_per_plan' => 2,
+        ])->assertCreated()->json('data.id');
+        $member = $this->join($id, ['starts_on' => '2026-12-02', 'paid_minor' => 5000]);
+        $this->assertSame('2028-12-01', $member['ends_on'], 'The plan length, not a fixed year.');
+
+        $plan = collect($this->signedInAs($this->alpha['admin'])->getJson('/api/v1/memberships/plans')->json('data'))->firstWhere('id', $id);
+        $this->assertSame(24, $plan['duration_months']);
+        $this->assertSame(2, $plan['visits_per_plan']);
+        $this->assertSame(1, $plan['subscribers']);
+        $this->assertSame(5000, $plan['collected_minor']);
+    }
+
+    public function test_an_offer_is_on_the_follow_up_list_not_the_members(): void
+    {
+        $plan = $this->plan();
+        $id = $this->join($plan)['id'];
+        $this->inTenant($this->alpha['org'], fn () => Membership::query()->whereKey($id)->update(['offered_at' => now()]));
+
+        $api = $this->signedInAs($this->alpha['admin']);
+        $this->assertSame([], $api->getJson('/api/v1/memberships')->json('data'));
+        $this->assertSame(0, collect($api->getJson('/api/v1/memberships/plans')->json('data'))->firstWhere('id', $plan)['subscribers']);
+        $offers = $api->getJson('/api/v1/memberships?state=offered')->assertOk()->json('data');
+        $this->assertSame([[$id, 'offered']], array_map(fn ($r) => [$r['id'], $r['status']], $offers));
+    }
+
     private function aCustomer(string $franchiseId): string
     {
         return $this->inTenant($this->alpha['org'], fn () => Customer::create([

@@ -77,6 +77,12 @@ void main() {
     await settle(5);
     await binding.takeScreenshot('03-calls');
 
+    // The Groups tab (Jose 12-02). Through the bar: "Groups" is a chip too.
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('ezchat-bar')), matching: find.text('Groups')));
+    await settle(3);
+    await binding.takeScreenshot('04-groups');
+
     // Back to Chats: a wide layout hides the bottom bar once a thread is open,
     // so the thread is shot last.
     await tester.tap(find.text('Chats').last);

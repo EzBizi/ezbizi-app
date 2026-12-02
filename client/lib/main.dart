@@ -23,10 +23,15 @@ import 'core/monitoring_heartbeat.dart';
 import 'core/permissions.dart';
 import 'core/remote_control_service.dart';
 import 'core/punch_position.dart';
+import 'core/app_mode.dart';
 import 'core/session.dart';
 import 'core/sidebar_order.dart';
 import 'core/staff_session.dart';
 import 'core/theme.dart';
+import 'main_ezcall.dart' show EzCallHome;
+import 'main_ezchat.dart' show EzChatHome;
+import 'main_eztech.dart' show EzTechHome;
+import 'widgets/app_switcher.dart';
 import 'core/ui_strings.dart';
 import 'core/clock_window.dart';
 import 'core/version_gate.dart';
@@ -77,6 +82,8 @@ import 'screens/phone/voice_view.dart';
 
 Future<void> main() async {
   IssueReporter.markLaunch();
+  // This is the app that holds the others (Jose 12-02): its logo switches.
+  AppModes.hosted = true;
   // Bindings first: TokenStore.init reaches a platform channel (the keychain),
   // and a channel used before this call throws.
   WidgetsFlutterBinding.ensureInitialized();
@@ -433,7 +440,7 @@ class _EzBiziAppState extends State<EzBiziApp> {
       return MachineScope(
         api: _api,
         session: _session,
-        child: HomeShell(api: _api, session: _session, address: _address),
+        child: AppModeHost(api: _api, session: _session, address: _address),
       );
     }
 
@@ -818,7 +825,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     // stop(), not dispose(): the service is a singleton that outlives this
     // widget, and the next person to sign in is not this person.
-    if (!AppWindow.secondary) PhoneCallService.current.stop();
+    // Kept on a switch to EzCall, which rings on the same desk (app_mode.dart).
+    if (!AppWindow.secondary && !AppModes.keepDesk(widget.session)) {
+      PhoneCallService.current.stop();
+    }
 
     _clockPoll?.cancel();
     _accessPoll?.cancel();
@@ -1475,7 +1485,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             title: LayoutBuilder(
               builder: (context, constraints) {
                 final brand = <Widget>[
-                  EzBiziTheme.wordmark(context, size: 20),
+                  AppSwitcherMark(session: widget.session, size: 20),
                   const SizedBox(width: 14),
                   Container(
                     width: 1,
@@ -2513,7 +2523,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
             final header = Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
-              child: EzBiziTheme.wordmark(context, size: 20),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppSwitcherMark(session: widget.session, size: 20),
+              ),
             );
 
             // The phone has the easy half of this problem: its sidebar is
@@ -4206,4 +4219,82 @@ class _HiddenWhileTypingState extends State<_HiddenWhileTyping> {
       ),
     ),
   );
+}
+
+
+/// The signed-in app: EzBizi's shell, or the companion app picked from the
+/// logo (Jose 12-02), on this device's last choice. A companion keeps its own
+/// home, tabs and colours; EzChat and EzCall get a slim bar whose logo
+/// switches back, EzTech's home already carries its logo.
+class AppModeHost extends StatefulWidget {
+  const AppModeHost({super.key, required this.api, required this.session, required this.address});
+
+  final ApiClient api;
+  final Session session;
+  final Address address;
+
+  @override
+  State<AppModeHost> createState() => _AppModeHostState();
+}
+
+class _AppModeHostState extends State<AppModeHost> {
+  @override
+  void initState() {
+    super.initState();
+    AppModes.load(widget.session);
+  }
+
+  @override
+  void dispose() {
+    if (!widget.session.signedIn) AppModes.signedOut();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AppMode>(
+      valueListenable: AppModes.mode,
+      builder: (context, mode, _) {
+        // A role that lost the app since it was picked falls back to EzBizi.
+        if (mode == AppMode.ezbizi || !AppModes.allowed(widget.session).contains(mode)) {
+          return HomeShell(api: widget.api, session: widget.session, address: widget.address);
+        }
+        final b = Theme.of(context).brightness;
+        final theme = switch (mode) {
+          AppMode.ezchat => EzBiziTheme.ezChat(b),
+          AppMode.eztech => EzBiziTheme.ezTech(b),
+          _ => EzBiziTheme.ezCall(b),
+        };
+        final home = switch (mode) {
+          AppMode.ezchat => EzChatHome(api: widget.api, session: widget.session),
+          AppMode.eztech => EzTechHome(api: widget.api, session: widget.session),
+          _ => EzCallHome(api: widget.api, session: widget.session),
+        };
+        return Theme(
+          key: ValueKey('app-mode:${mode.name}'),
+          data: theme,
+          child: Builder(
+            builder: (context) => mode == AppMode.eztech
+                ? home
+                : Material(
+                    color: theme.colorScheme.surface,
+                    child: Column(children: [
+                      SafeArea(
+                        bottom: false,
+                        child: SizedBox(
+                          height: 56,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(children: [AppSwitcherMark(session: widget.session, size: 22)]),
+                          ),
+                        ),
+                      ),
+                      Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: home)),
+                    ]),
+                  ),
+          ),
+        );
+      },
+    );
+  }
 }

@@ -270,10 +270,12 @@ class PtoPolicy
         $usedRows = $usedQuery()->whereNotNull('used_on')->where('used_on', '<', $from->toDateString())
             ->get(['used_on', 'days']);
         $carriedIn = 0.0;
+        $earnedBefore = 0.0;
         $resets = [];
         for ($i = 1; $i < count($bounds); $i++) {
             [$a, $b] = [$bounds[$i - 1], $bounds[$i]];
             $earned = $reset === 'period' ? $allowance : ($periods($b) - $periods($a)) * $allowance;
+            $earnedBefore += $earned;
             $spent = (float) $usedRows->filter(fn ($r) => $r->used_on->gte($a) && $r->used_on->lt($b))->sum('days');
             $leftover = max(0.0, $earned + $carriedIn - $spent);
             $carriedIn = $carryOver ? $leftover : 0.0;
@@ -294,6 +296,9 @@ class PtoPolicy
             'used' => round($usedNow, 2),
             'left' => round($total - $usedNow, 2),
             'carried' => round($carried, 2),
+            // All time, for the tiles (Eve 2026-12-02: "the tabs should show totals, regardless of periods").
+            'earned_all' => round($earnedBefore + $earnedNow, 2),
+            'used_all' => round((float) $usedQuery()->sum('days'), 2),
             'expired' => round($expired, 2),
             // Newest first, the last 24.
             'resets' => array_slice(array_reverse($resets), 0, 24),

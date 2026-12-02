@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/soft_keyboard.dart';
+
 /// The one search box a list carries (UI review 2026-11-02 #4: three styles
 /// for the same control — outlined, filled full-width, small filled).
 ///
@@ -35,11 +37,26 @@ class ListSearch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The rows it narrows are the point of typing: on a phone the field
+    // stopped just above the keyboard and every row was under it (Work Hours
+    // › Paid Time Off › Balances, mobile review 12-02). On a touch screen the
+    // field scrolls up to keep a quarter of the screen below it (measured to
+    // fit above the keyboard from a 678 Duo cover up). A phone on its side is
+    // too short and keeps Flutter's 20, so the field itself is never pushed
+    // off the top; a desk never scrolls on a click. The screen's height, not
+    // the keyboard's: inside a Scaffold body MediaQuery's viewInsets is zero.
+    final size = MediaQuery.sizeOf(context);
     final field = TextField(
       controller: controller,
       autofocus: autofocus,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
+      scrollPadding: EdgeInsets.fromLTRB(
+        20,
+        20,
+        20,
+        hasSoftKeyboard() && size.height >= 600 ? size.height / 4 : 20,
+      ),
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         isDense: true,
@@ -59,7 +76,7 @@ class ListSearch extends StatelessWidget {
               ),
       ),
     );
-    final phone = MediaQuery.sizeOf(context).width < phoneBreak;
+    final phone = size.width < phoneBreak;
     return SizedBox(
       height: height,
       width: phone ? double.infinity : width,

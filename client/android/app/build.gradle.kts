@@ -65,7 +65,12 @@ val ezChat = System.getenv("EZBIZI_APP") == "ezchat"
 /** EZBIZI_APP=eztech builds EzTech, the technician companion (Jose 2026-12-02). */
 val ezTech = System.getenv("EZBIZI_APP") == "eztech"
 
+/** EZBIZI_APP=ezcall builds EzCall, the calls-and-texts companion (Jose 2026-12-02). */
+val ezCall = System.getenv("EZBIZI_APP") == "ezcall"
+
 android {
+    // EzTech overlays a manifest that strips the call service (src/eztech).
+    if (ezTech) sourceSets.getByName("release").manifest.srcFile("src/eztech/AndroidManifest.xml")
     namespace = "com.ezbizi.ezbizi_client"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -94,6 +99,7 @@ android {
         applicationId = when {
             ezChat -> "com.ezbizi.ezchat"
             ezTech -> "com.ezbizi.eztech"
+            ezCall -> "com.ezbizi.ezcall"
             else -> "com.ezbizi.app"
         }
 
@@ -105,11 +111,13 @@ android {
         manifestPlaceholders["appLabel"] = when {
             ezChat -> "EzChat"
             ezTech -> "EzTech"
+            ezCall -> "EzCall"
             else -> "EzBizi"
         }
         manifestPlaceholders["appIcon"] = when {
             ezChat && file("src/main/res/mipmap-hdpi/ic_launcher_ezchat.png").exists() -> "@mipmap/ic_launcher_ezchat"
             ezTech && file("src/main/res/mipmap-hdpi/ic_launcher_eztech.png").exists() -> "@mipmap/ic_launcher_eztech"
+            ezCall && file("src/main/res/mipmap-hdpi/ic_launcher_ezcall.png").exists() -> "@mipmap/ic_launcher_ezcall"
             else -> "@mipmap/ic_launcher"
         }
 

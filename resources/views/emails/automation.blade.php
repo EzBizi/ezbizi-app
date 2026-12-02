@@ -40,7 +40,7 @@
 <td style="background-color: #0A2233; background-image: linear-gradient(135deg, #071018, #0A2233 55%, #06384E); border-radius: 12px 12px 0 0; padding: 16px 22px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr>
-<td style="font-size: 20px; font-weight: 800; letter-spacing: -0.5px; line-height: 26px;"><img src="{{ $icon }}" width="26" height="26" alt="" style="vertical-align: middle; border-radius: 7px; margin-right: 8px;"><span style="color: #00B4D8;">Ez</span><span style="color: #ffffff;">Bizi</span></td>
+<td style="font-size: 20px; font-weight: 800; letter-spacing: -0.5px; line-height: 26px;"><img src="{{ $icon }}" width="26" height="26" alt="" style="vertical-align: middle; margin-right: 8px;"><span style="color: #00AEEF;">Ez</span><span style="color: #ffffff;">Bizi</span></td>
 <td align="right" style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #9FD6E6;">{{ $kind }}</td>
 </tr>
 </table>
@@ -52,7 +52,7 @@
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr>
 <td style="font-size: 18px; font-weight: 800; color: #060808;">{{ $business }}</td>
-<td align="right" style="font-size: 11px; color: #5B6672; white-space: nowrap;"><img src="{{ $icon }}" width="16" height="16" alt="" style="vertical-align: middle; border-radius: 4px; margin-right: 4px;">via EzBizi</td>
+<td align="right" style="font-size: 11px; color: #5B6672; white-space: nowrap;"><img src="{{ $iconLight }}" width="16" height="16" alt="" style="vertical-align: middle; margin-right: 4px;">via EzBizi</td>
 </tr>
 </table>
 </td>
