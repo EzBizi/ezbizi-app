@@ -2102,6 +2102,47 @@ void main() {
     });
   });
 
+  /// Merav, 2026-12-02: the open jobs every 3 hours, 7 AM to 7 PM. The repeat
+  /// opens filled in and is saved back: before, Save dropped repeat_until and
+  /// the rule ran once a day.
+  testWidgets('a repeating schedule opens filled in and saves unchanged', (
+    tester,
+  ) async {
+    Map<String, dynamic>? sent;
+
+    await _pump(
+      tester,
+      _handler(
+        catalogue: _catalogueWithTheClock(),
+        onUpdate: (body) => sent = body,
+        detail: {
+          ..._detail,
+          'trigger_key': 'automation.schedule_reached',
+          'conditions': null,
+          'schedule': {
+            'kind': 'daily',
+            'time': '07:00',
+            'repeat_until': '19:00',
+            'repeat_every': 3,
+            'timezone': 'America/New_York',
+          },
+        },
+      ),
+    );
+
+    await _tap(tester, find.byType(PopupMenuButton<String>));
+    await _tap(tester, find.text('Open and edit'));
+    await _tap(tester, find.text('Save changes'));
+
+    expect(sent!['schedule'], {
+      'kind': 'daily',
+      'time': '07:00',
+      'timezone': 'America/New_York',
+      'repeat_until': '19:00',
+      'repeat_every': 3,
+    });
+  });
+
   /// Jose, 2026-10-09: opened rules showed the WhatsApp step with no number
   /// or template, and would not save. The form keeps that step in its own
   /// state, which nothing filled from the saved rule.

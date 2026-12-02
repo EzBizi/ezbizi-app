@@ -54,8 +54,10 @@ class AutomationSchedule
     /**
      * repeat_until: again every hour after `time`, up to this time, on the same days (the Wednesday
      * losses wait for the P&L, audit 2026-11-11). A step with nothing to say yet sends nothing.
+     * repeat_every: every that many hours instead of every hour (Merav, 2026-12-02: the open jobs
+     * "every 3 hours between 7am to 8pm" is 07:00 until 19:00 every 3).
      *
-     * @param  array{kind: string, time: string, repeat_until?: string, days?: string[], day_of_month?: int, timezone: string}  $schedule
+     * @param  array{kind: string, time: string, repeat_until?: string, repeat_every?: int, days?: string[], day_of_month?: int, timezone: string}  $schedule
      */
     public function __construct(private readonly array $schedule)
     {
@@ -96,6 +98,10 @@ class AutomationSchedule
         if (array_key_exists('repeat_until', $schedule) && (! is_string($schedule['repeat_until'])
             || ! preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $schedule['repeat_until']) || $schedule['repeat_until'] < $schedule['time'])) {
             throw new InvalidArgumentException('Repeat hourly until a time written as HH:MM, no earlier than the first run.');
+        }
+        if (array_key_exists('repeat_every', $schedule) && (! is_int($schedule['repeat_every'])
+            || $schedule['repeat_every'] < 1 || $schedule['repeat_every'] > 12 || ! array_key_exists('repeat_until', $schedule))) {
+            throw new InvalidArgumentException('Repeat every 1 to 12 hours, until a time.');
         }
 
         $zone = $schedule['timezone'] ?? null;
@@ -157,8 +163,8 @@ class AutomationSchedule
         [$untilHour, $untilMinute] = array_map('intval', explode(':', $this->schedule['repeat_until'] ?? $this->schedule['time']));
         $last = max($hour, $untilHour - ($untilMinute < $minute ? 1 : 0));
 
-        // The earliest of the day's hourly slots; one slot without repeat_until.
-        return collect(range($hour, $last))->map(fn (int $h) => $this->nextAt($after, $h, $minute))->sortBy(fn (Carbon $at) => $at->getTimestamp())->first();
+        // The earliest of the day's slots, every repeat_every hours; one slot without repeat_until.
+        return collect(range($hour, $last, (int) ($this->schedule['repeat_every'] ?? 1)))->map(fn (int $h) => $this->nextAt($after, $h, $minute))->sortBy(fn (Carbon $at) => $at->getTimestamp())->first();
     }
 
     private function nextAt(Carbon $after, int $hour, int $minute): Carbon

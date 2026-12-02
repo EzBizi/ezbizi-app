@@ -103,18 +103,19 @@ final class WorkizWebSession
      * One internal call. JSON in and out; the cookie jar follows Set-Cookie,
      * so a franchise switch carries into the next call. A $file
      * ['name', 'bytes', 'mime'] goes as Workiz's own `the_file` multipart
-     * field, with $json as the other form fields.
+     * field, with $json as the other form fields. $headers adds to Workiz's
+     * own (the reporting service also wants React and Cache: Reports' open jobs).
      *
      * @return array{data: mixed, refused: ?string}
      */
-    public static function call(SocialConnection $connection, string $path, ?array $json = null, string $form = '', ?array $file = null): array
+    public static function call(SocialConnection $connection, string $path, ?array $json = null, string $form = '', ?array $file = null, array $headers = []): array
     {
         $cred = (array) $connection->credentials;
         $request = Http::withoutRedirecting()->withHeaders([
             'Cookie' => self::cookieHeader((array) ($cred['cookies'] ?? [])),
             'Origin' => self::ORIGIN, 'Referer' => self::ORIGIN.'/root/home', 'X-Requested-With' => 'XMLHttpRequest',
             'User-Id' => (string) ($cred['user_id'] ?? ''), 'Account-Id' => (string) ($cred['account_id'] ?? ''), 'Accept' => 'application/json',
-        ])->timeout(60);
+        ] + $headers)->timeout(60);
 
         $response = match (true) {
             $file !== null => $request->attach('the_file', $file['bytes'], $file['name'], ['Content-Type' => $file['mime']])

@@ -9,6 +9,22 @@ void main() {
   String? words(Map<String, dynamic> s, [DisplayFormats f = twelve]) =>
       scheduleWords({'time': '20:00', 'timezone': zone, ...s}, f);
 
+  test('a repeating rule says how often and until when', () {
+    expect(
+      words({
+        'kind': 'daily',
+        'time': '07:00',
+        'repeat_until': '19:00',
+        'repeat_every': 3,
+      }),
+      'Every day 7:00 AM (New York), every 3 hours until 7:00 PM',
+    );
+    expect(
+      words({'kind': 'daily', 'time': '10:00', 'repeat_until': '20:00'}),
+      'Every day 10:00 AM (New York), hourly until 8:00 PM',
+    );
+  });
+
   test('a weekly rule names its days, its time and its clock', () {
     expect(
       words({

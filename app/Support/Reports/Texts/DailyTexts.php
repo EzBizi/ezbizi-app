@@ -52,7 +52,14 @@ final class DailyTexts
         'evening' => 'Daily 8 PM · jobs created, Google Ads, Meta Ads',
         'weekly' => 'Weekly · revenue, jobs, dispatchers, ads, Local Services',
         'weekly_company' => 'Weekly company report · every branch in a PDF',
+        'open_jobs' => 'Open jobs to close or update · a message per branch',
     ];
+
+    /**
+     * Kinds sent as a message per branch, at every run rather than once a day: what is open now
+     * (Merav, 2026-12-02: the open jobs "every 3 hours between 7am to 8pm"). A branch with none is skipped.
+     */
+    public const PER_BRANCH = ['open_jobs'];
 
     /** kind => the report's name in its title; its first heading, when that says the same, is dropped under the title. */
     public const NAMES = [
@@ -67,6 +74,7 @@ final class DailyTexts
         'evening' => 'Daily 8 PM report',
         'weekly' => 'Weekly report',
         'weekly_company' => 'Weekly company report',
+        'open_jobs' => 'Open jobs',
     ];
 
     /** kind => the emoji its title starts with, its heading's where it has one (Jose, 2026-11-10). */
@@ -82,6 +90,7 @@ final class DailyTexts
         'evening' => "\u{1F319}",
         'weekly' => "\u{1F4C5}",
         'weekly_company' => "\u{1F4D1}",
+        'open_jobs' => "\u{2757}",
     ];
 
     /** A text's own date: "Mon, Nov 9, 2026", "Nov 3 - Nov 9, 2026". */
@@ -98,18 +107,7 @@ final class DailyTexts
     /** @param list<string>|null $branches */
     public function render(string $kind, Organization $organization, CarbonImmutable $day, ?array $branches = null): string
     {
-        $this->at = $day;
-        $this->locations = LocationOrder::positions();
-        // The listed branches in the list's order, every other branch after (Shoval, 2026-11-09).
-        $list = LocationOrder::sort(Franchise::query()->switchedOn()
-            ->when($branches !== null, fn ($q) => $q->whereIn('id', $branches))
-            ->orderBy('name')->get());
-        // A listed name is one branch: A-1's "Texas", not AngiSweep's.
-        $this->claimed = LocationOrder::claimed($list, $this->locations);
-        // One company's branches read as "Texas"; several companies' need theirs, unless the business listed it by name.
-        $several = $list->pluck('company_id')->unique()->count() > 1;
-        $this->several = $several;
-        $this->name = fn (Franchise $b) => ! $several || ($this->locations !== [] && $this->listed($b)) ? (string) $b->name : BranchName::of($b);
+        $list = $this->branches($day, $branches);
 
         $text = match ($kind) {
             'ppc' => $this->ppc($list, $day),
@@ -120,6 +118,7 @@ final class DailyTexts
             'weekly_reviews' => $this->weeklyReviews($list, $day),
             'weekly_company' => $this->weeklyCompany($list, $day),
             'job_assignments' => $this->jobAssignments($list, $day, $day),
+            'open_jobs' => implode(self::RULE, array_column($this->messages('open_jobs', '', $organization, $day, $branches), 1)),
             'revenue_collected' => $this->revenue($list, $day->subDay(), $day->subDay()),
             'evening' => implode(self::RULE, [$this->jobsCreated($list, $day, $day), $this->googleAds($list, $day, $day), $this->metaAds($list, $day, $day)]),
             'weekly' => implode(self::RULE, [
@@ -137,6 +136,58 @@ final class DailyTexts
 
         // One blank line between sections, never a run of them (Meta Ads with no branch line, 2026-11-11).
         return $text === '' ? '' : (string) preg_replace("/\n{3,}/", "\n\n", implode("\n\n", [$text, ...$this->stale($kind, $list)]));
+    }
+
+    /**
+     * What one send is: the text under its title, or for a PER_BRANCH kind a message per branch
+     * that has something. Each carries what tells it apart in the send ('' for a single one).
+     *
+     * @param  list<string>|null  $branches
+     * @return list<array{0: string, 1: string, 2: string}> title, text, branch id
+     */
+    public function messages(string $kind, string $whose, Organization $organization, CarbonImmutable $day, ?array $branches = null): array
+    {
+        if (! in_array($kind, self::PER_BRANCH, true)) {
+            [$title, $text] = $this->headed($kind, $whose, $organization, $day, $branches);
+
+            return trim($text) === '' ? [] : [[$title, $text, '']];
+        }
+        // Read live from Workiz at every run (Merav: "you need to update the list by yourself from workiz").
+        $read = OpenJobs::read($day);
+        $order = $this->branches($day, $branches)->pluck('id')->flip();
+        $out = [];
+        $accounts = collect($read['rows'])->filter(fn (array $r) => $branches === null || isset($order[$r['franchise_id']]))
+            ->groupBy('account')->sortBy(fn ($rows, $account) => [$order[$rows->first()['franchise_id']] ?? PHP_INT_MAX, $account]);
+        foreach ($accounts as $account => $rows) {
+            $out[] = [self::ICONS[$kind].' '.$account.' · '.self::NAMES[$kind].' · '.$day->format('D, M j, g:i A'),
+                $this->openJobs((string) $account, $rows, $read['at'], $read['note']), (string) $account];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The branches a text covers, in the business's location order, and how each is named.
+     *
+     * @param  list<string>|null  $branches
+     * @return Collection<int, Franchise>
+     */
+    private function branches(CarbonImmutable $day, ?array $branches): Collection
+    {
+        $this->at = $day;
+        $this->locations = LocationOrder::positions();
+        // The listed branches in the list's order, every other branch after (Shoval, 2026-11-09).
+        $list = LocationOrder::sort(Franchise::query()->switchedOn()
+            ->when($branches !== null, fn ($q) => $q->whereIn('id', $branches))
+            ->orderBy('name')->get());
+        // A listed name is one branch: A-1's "Texas", not AngiSweep's.
+        $this->claimed = LocationOrder::claimed($list, $this->locations);
+        // One company's branches read as "Texas"; several companies' need theirs, unless the business listed it by name.
+        $several = $list->pluck('company_id')->unique()->count() > 1;
+        $this->several = $several;
+        $this->name = fn (Franchise $b) => ! $several || ($this->locations !== [] && $this->listed($b)) ? (string) $b->name : BranchName::of($b);
+
+        return $list;
     }
 
     /**
@@ -801,6 +852,31 @@ final class DailyTexts
         // The count first, then a technician a line (Jose, 2026-11-11: "not even relaying any information").
         return implode("\n", [...$lines, '', '*TOTAL: '.$jobs->count().' In Progress '.($jobs->count() === 1 ? 'job' : 'jobs').'*',
             $assigned.' assigned · '.($jobs->count() - $assigned).' unassigned', ...$each]);
+    }
+
+    /**
+     * One Workiz account's open jobs as Merav sends them (2026-12-02): her ATTENTION note, the
+     * account, when it was read, then each technician (or crew) with "#job - Client" a line, the
+     * most jobs first, Unassigned last of its size.
+     *
+     * @param  Collection<int, array{crew: string, serial: string, client: string}>  $rows
+     */
+    private function openJobs(string $account, Collection $rows, CarbonImmutable $at, ?string $note): string
+    {
+        $lines = ["ATTENTION \u{2757}\u{FE0F}", '',
+            'The system shows that the following Jobs are still open. Please close them or post an update today.', '',
+            'Area managers, please make sure all jobs are closed or updated by the end of the day.', '',
+            $account, 'As of '.$at->format('g:i A'), ...($note === null ? [] : [$note])];
+        $groups = $rows->groupBy('crew')->sortBy(fn ($jobs, $who) => [-$jobs->count(), $who === 'Unassigned' ? 1 : 0, mb_strtolower((string) $who)]);
+        foreach ($groups as $who => $jobs) {
+            $lines[] = '';
+            $lines[] = (string) $who;
+            foreach ($jobs->sortBy(fn ($j) => (int) $j['serial']) as $job) {
+                $lines[] = '#'.$job['serial'].' - '.$job['client'];
+            }
+        }
+
+        return implode("\n", $lines);
     }
 
     /** Each branch's technicians on the jobs scheduled that day: completed, canceled, sales, and deposits on their jobs. */

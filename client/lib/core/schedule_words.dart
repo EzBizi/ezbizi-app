@@ -27,7 +27,17 @@ String? scheduleWords(Object? schedule, DisplayFormats formats) {
     _ => null,
   };
 
-  return when == null ? null : '$when $clock';
+  if (when == null) return null;
+  // Again until a time: "Every day 7:00 AM, every 3 hours until 7:00 PM".
+  final until = RegExp(
+    r'^(\d{2}):(\d{2})$',
+  ).firstMatch('${schedule['repeat_until']}');
+  if (until == null) return '$when $clock';
+  final every = schedule['repeat_every'];
+  final step = every is int && every > 1 ? 'every $every hours' : 'hourly';
+
+  return '$when $clock, $step until '
+      '${formats.formatTime(int.parse(until[1]!), int.parse(until[2]!))}';
 }
 
 /// "Sundays", "Mondays and Thursdays", "Mon, Wed, Fri", "Every day".

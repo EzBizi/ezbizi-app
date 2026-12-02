@@ -455,6 +455,14 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
   int _scheduleDayOfMonth = 1;
   String? _scheduleZone;
 
+  /// Again after the first run, until this time: empty runs it once (the
+  /// Wednesday losses, audit 11-11). Kept on save, or editing the rule would
+  /// quietly drop it.
+  final TextEditingController _scheduleUntil = TextEditingController();
+
+  /// Every this many hours until then (Merav 12-02: every 3 hours, 7am-7pm).
+  int _scheduleEvery = 1;
+
   /// Is the picked trigger the clock?
   ///
   /// Compared against the server's own key rather than a guess: the catalogue
@@ -1015,6 +1023,7 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
     _name.dispose();
     _description.dispose();
     _scheduleTime.dispose();
+    _scheduleUntil.dispose();
     _rehearsalTimer?.cancel();
 
     for (final condition in _conditions) {
@@ -3662,6 +3671,12 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
 
     final day = stored['day_of_month'];
     if (day is int && day >= 1 && day <= 31) _scheduleDayOfMonth = day;
+
+    final until = stored['repeat_until'];
+    if (until is String) _scheduleUntil.text = until;
+
+    final every = stored['repeat_every'];
+    if (every is int && every >= 1 && every <= 12) _scheduleEvery = every;
   }
 
   /// The schedule as the API takes it — only the keys this kind uses.
@@ -3675,6 +3690,10 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
     'timezone': _scheduleZone,
     if (_scheduleKind == 'weekly') 'days': _scheduleDays.toList()..sort(),
     if (_scheduleKind == 'monthly') 'day_of_month': _scheduleDayOfMonth,
+    if (_scheduleUntil.text.trim().isNotEmpty)
+      'repeat_until': _scheduleUntil.text.trim(),
+    if (_scheduleUntil.text.trim().isNotEmpty && _scheduleEvery > 1)
+      'repeat_every': _scheduleEvery,
   };
 
   /// Why this schedule cannot be saved yet, or null when it can.
@@ -3699,6 +3718,13 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
 
     if (_scheduleKind == 'weekly' && _scheduleDays.isEmpty) {
       return 'Pick at least one day, or this rule never comes round.';
+    }
+
+    final until = _scheduleUntil.text.trim();
+    if (until.isNotEmpty &&
+        (!RegExp(r'^([01]\d|2[0-3]):[0-5]\d$').hasMatch(until) ||
+            until.compareTo(_scheduleTime.text.trim()) < 0)) {
+      return 'Write "Repeat until" as HH:MM, no earlier than the first run.';
     }
 
     return null;
@@ -3798,6 +3824,43 @@ class _AutomationBuilderState extends State<AutomationBuilder> {
                 onChanged: (z) => setState(() => _scheduleZone = z),
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 140,
+              child: TextField(
+                key: const ValueKey('schedule-repeat-until'),
+                controller: _scheduleUntil,
+                decoration: const InputDecoration(
+                  labelText: 'Repeat until',
+                  hintText: '19:00',
+                  helperText: 'Empty: once',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            const SizedBox(width: 12),
+            if (_scheduleUntil.text.trim().isNotEmpty)
+              SizedBox(
+                width: 200,
+                child: SearchPickerField<int>(
+                  key: const ValueKey('schedule-repeat-every'),
+                  value: _scheduleEvery,
+                  label: 'Every',
+                  options: [
+                    for (var h = 1; h <= 12; h++)
+                      SearchOption(
+                        value: h,
+                        label: h == 1 ? 'hour' : '$h hours',
+                      ),
+                  ],
+                  onChanged: (h) => setState(() => _scheduleEvery = h ?? 1),
+                ),
+              ),
           ],
         ),
         const SizedBox(height: 6),

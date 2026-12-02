@@ -4472,23 +4472,31 @@ class ActionRunner
             : ViewScope::forStoredAutomationScope($creator, $automation->scope_type, $automation->scope_id)->franchiseIds();
         // A company's rule says whose report it is (Ace Fireplace's daily beside A-1's, 2026-11-09).
         $company = $automation->scope_type === 'company' ? Company::query()->find($automation->scope_id)?->name : null;
-        [$title, $text] = app(DailyTexts::class)->headed($kind, $company ?? $org->name, $org, $day, $branches);
-        if (trim($text) === '') {
+        // One message, or one per branch for the open jobs (Merav, 2026-12-02).
+        $messages = app(DailyTexts::class)->messages($kind, $company ?? $org->name, $org, $day, $branches);
+        if ($messages === []) {
             return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => 'Nothing to report today, so nothing was sent.'];
         }
-
-        // Once per rule, report, day and person: a retried or re-run rule does not send it twice.
-        $sent = self::deliverReportText((string) ($action['from'] ?? ''), self::idList($action['user_ids'] ?? []),
-            $automation->scope_type, $automation->scope_id, $title, $text, "report.text:{$automation->id}:{$kind}:{$day->toDateString()}",
-            app(DailyTexts::class)->attachment($kind, $org, $day, $branches));
-        if (is_string($sent)) {
-            return ['type' => $type, 'ok' => false, 'detail' => $sent];
+        // Once per rule, report, day and person: a retried or re-run rule does not send it twice. A PER_BRANCH
+        // report is what is open now, so once per run instead: every run of an every-3-hours rule sends.
+        $once = "report.text:{$automation->id}:{$kind}:".(in_array($kind, DailyTexts::PER_BRANCH, true) ? $day->format('Y-m-d\TH') : $day->toDateString());
+        $sent = 0;
+        foreach ($messages as [$title, $text, $part]) {
+            $to = self::deliverReportText((string) ($action['from'] ?? ''), self::idList($action['user_ids'] ?? []),
+                $automation->scope_type, $automation->scope_id, $title, $text, $once.($part === '' ? '' : ":{$part}"),
+                app(DailyTexts::class)->attachment($kind, $org, $day, $branches));
+            if (is_string($to)) {
+                return ['type' => $type, 'ok' => false, 'detail' => $to];
+            }
+            $sent += $to;
         }
+        $what = count($messages) === 1 ? "\"{$messages[0][0]}\" to WhatsApp for {$sent} ".($sent === 1 ? 'person' : 'people')
+            : count($messages)." messages to WhatsApp, {$sent} in all";
 
         return $sent === 0
             // Mostly the hourly repeat after it went (2026-11-11 read "nobody has a phone" all afternoon after the morning send).
             ? ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => 'Nothing sent: everyone chosen already got it today, has no phone number, or cannot see reports here.']
-            : ['type' => $type, 'ok' => true, 'detail' => "Handed \"{$title}\" to WhatsApp for {$sent} ".($sent === 1 ? 'person' : 'people').'.'];
+            : ['type' => $type, 'ok' => true, 'detail' => "Handed {$what}."];
     }
 
     /**
