@@ -13,7 +13,16 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0694', date: '2 Dec 2026', items: [
+    VersionRelease(version: '0.0.0695', date: '2 Dec 2026', items: [
+      'Switch app: click the EzBizi logo to open EzChat, EzTech or EzCall inside EzBizi, and their logo to come back',
+      'Ez AI answers faster, does what you ask in your data after you confirm, opens Jobs, Customers, Task Board and Leads already filtered, and AI Assistance now lives inside Ez AI as Knowledge',
+      'New icons for EzChat and EzTech',
+      'Windows: updates no longer fail on a file in use by the lighting engine',
+      'EzChat: messages from the EzBizi bot send notifications again',
+      'Work Hours, Paid Time Off: search and filters on phones',
+      'Memberships: plans offered but not yet paid are kept on a follow-up list, apart from members',
+    ]),
+    VersionRelease(version: '0.0.0694', date: '2 Dec 2026', deployed: '2026-12-02 19:34', items: [
       'New EzBizi logo: app icons, the top bar, sign-in, lock screen and emails',
       'Ez AI has two modes: Assistant answers and does things for you after you confirm, Build sends change requests to the EzBizi team; talk with the mic button, rename conversations, see pictures in the chat',
       'Ez AI follows the company you have selected, can switch company or branch for you, opens screens you ask for (Reports opens with the dates you asked), and company totals include its sub-companies',
