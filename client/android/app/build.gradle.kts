@@ -69,6 +69,8 @@ val ezTech = System.getenv("EZBIZI_APP") == "eztech"
 val ezCall = System.getenv("EZBIZI_APP") == "ezcall"
 
 android {
+    // EzTech overlays a manifest that strips the call service (src/eztech).
+    if (ezTech) sourceSets.getByName("release").manifest.srcFile("src/eztech/AndroidManifest.xml")
     namespace = "com.ezbizi.ezbizi_client"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
