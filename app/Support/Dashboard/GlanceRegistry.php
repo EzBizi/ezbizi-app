@@ -153,10 +153,10 @@ class GlanceRegistry
         // Private conversations; nothing of the business to count (Jose 12-01).
         'ask_ezbizi' => [
             'label' => 'Ez AI',
-            'sentence' => 'Ask how EzBizi works and turn the answer into a suggestion.',
+            'sentence' => 'Ask anything, have it done or opened for you; changes go to the EzBizi team.',
         ],
         'ai_assistance' => [
-            'label' => 'AI Assistance',
+            'label' => 'Knowledge',
             'sentence' => 'Answers for your team, on WhatsApp and in the app.',
         ],
         // Reference cards; nothing to count on the home screen.

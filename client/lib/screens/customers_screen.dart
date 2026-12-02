@@ -1206,6 +1206,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
   void _takeLink() {
     if (!mounted || DeepLinks.pending.value?.module != 'customers') return;
     final link = DeepLinks.take('customers')!;
+    // Ez AI's "open Customers, search Smith": the list, narrowed.
+    if (link.type == 'filter') {
+      setState(() => _search.text = link.params['search'] ?? '');
+      _load();
+      return;
+    }
     final row = <String, dynamic>{'id': link.id};
     if (MediaQuery.sizeOf(context).width >= _tableFrom) {
       _dock(row);
