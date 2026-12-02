@@ -13,7 +13,17 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0691', date: '2 Dec 2026', items: [
+    VersionRelease(version: '0.0.0692', date: '2 Dec 2026', items: [
+      'Ask EzBizi is now called Ez AI, and its button reads New conversation',
+      'EzTech, the technicians app: inspections, reports, the review QR code, your profile and the clock, with the same location sharing and safety recording as EzBizi',
+      'EzChat: tabs are Chats, Groups, Calls and You; Calls is your call history, the list runs to the bottom of the screen, and You edits your full profile',
+      'EzChat messages are now stored encrypted',
+      'Settings, Integrations, Stripe: connect card and bank payments per brand, and per branch where each branch has its own bank',
+      'Phones and foldables: Communication, Voicemail filters and every page title now scroll out of the way, so messages fill the screen; desktop unchanged',
+      'Missed-call alerts keep running while RingCentral briefly limits one account',
+      'Windows: the hidden phone window no longer appears on the dashboard',
+    ]),
+    VersionRelease(version: '0.0.0691', date: '2 Dec 2026', deployed: '2026-12-02 14:36', items: [
       'Ask EzBizi is its own tab under Work, right after Dashboard, for Eve, Merav and Administrators',
       'AI Assistance: the WhatsApp groups and Staff bot tabs are gone; staff reports now also arrive in EzChat from the EzBizi bot, and WhatsApp stops for each person once they open a report there',
       'EzChat: ask the EzBizi bot a question in its chat and it answers',
