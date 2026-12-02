@@ -13,7 +13,7 @@ import 'package:http/testing.dart';
 import 'package:ezbizi_client/core/mic_dictation.dart';
 import 'package:ezbizi_client/core/session.dart';
 
-/// AI Assistance › Ez AI (design 220 A): ask, get an answer that points
+/// AI Assistance › EzAI (design 220 A): ask, get an answer that points
 /// at a screen; a change goes to the EzBizi team, who reply in the thread.
 void main() {
   const answer = {
@@ -514,6 +514,101 @@ void main() {
       'title': 'Tips',
     });
     expect(find.text('Tips'), findsWidgets);
+  });
+
+  testWidgets('a team reply with an HTML preview draws it in a frame, not '
+      'as a file chip', (tester) async {
+    await pump(tester, (r) async {
+      if (r.url.path.contains('/files/t-9/0')) {
+        return http.Response('<h1>Proposed</h1>', 200);
+      }
+      if (r.url.path.endsWith('/ask/threads/t-1')) {
+        return json({
+          'data': {
+            'id': 't-1',
+            'title': 'Booking tab',
+            'mode': 'build',
+            'status': 'building',
+            'messages': [
+              {
+                'id': 't-9',
+                'role': 'team',
+                'body': 'Here is how it will look.',
+                'cites': <Object>[],
+                'files': [
+                  {
+                    'index': 0,
+                    'name': 'booking-proposed.html',
+                    'mime': 'text/html',
+                    'size': 17,
+                  },
+                ],
+                'created_at': '2026-12-02T15:00:00Z',
+              },
+            ],
+          },
+        });
+      }
+      return json({
+        'data': [
+          {
+            'id': 't-1',
+            'title': 'Booking tab',
+            'mode': 'build',
+            'status': 'building',
+          },
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-preview-t-9-0')), findsOneWidget);
+    expect(find.text('Preview: booking-proposed'), findsOneWidget);
+    expect(find.text('DRAFT'), findsOneWidget);
+    expect(
+      find.widgetWithText(ActionChip, 'booking-proposed.html'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('an answer carries its real steps, folded to one line that '
+      'opens', (tester) async {
+    await pump(tester, (r) async {
+      if (r.url.path.endsWith('/ask/threads/t-1')) {
+        return json({
+          'data': {
+            ...thread(),
+            'messages': [
+              {
+                ...answer,
+                'steps': [
+                  {
+                    'label': 'Understanding your message',
+                    'done': true,
+                    'ms': 900,
+                  },
+                  {'label': 'Reading Jobs · 170 found', 'done': true, 'ms': 0},
+                ],
+                'thought_ms': 1400,
+              },
+            ],
+          },
+        });
+      }
+      return json({
+        'data': [
+          {'id': 't-1', 'title': 'Tip field on invoices', 'status': null},
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thought for 1.4s · 2 steps'), findsOneWidget);
+    expect(find.text('Reading Jobs · 170 found'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('ez-ai-trace-summary')));
+    await tester.pump();
+    expect(find.text('Reading Jobs · 170 found'), findsOneWidget);
+    expect(find.text('0.9s'), findsOneWidget);
   });
 }
 

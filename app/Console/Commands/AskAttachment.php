@@ -6,12 +6,12 @@ use App\Models\AskThread;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
-/** Where an Ez AI attachment lives, so the team can copy it and look (id from ask:pending: thread:message:index). */
+/** Where an EzAI attachment lives, so the team can copy it and look (id from ask:pending: thread:message:index). */
 class AskAttachment extends Command
 {
     protected $signature = 'ask:attachment {id}';
 
-    protected $description = 'Print the storage path of an Ez AI attachment';
+    protected $description = 'Print the storage path of an EzAI attachment';
 
     public function handle(): int
     {

@@ -25,6 +25,15 @@ final class AppAsk
 {
     public const MAX_CALLS = 3;
 
+    /**
+     * Told of each read as it lands: (path, how many rows, or null). EzAI's
+     * live thinking trace (Jose 12-02) shows these real steps, never invented
+     * ones. ponytail: a static hook for one listener; a dispatcher if a second appears.
+     *
+     * @var (\Closure(string, ?int): void)|null
+     */
+    public static ?\Closure $onRead = null;
+
     private const BLOCKED = ['auth', 'staff', 'mcp', 'me/api-keys', 'me/sessions'];
 
     private const MAX_CHARS = 12000;
@@ -222,7 +231,7 @@ final class AppAsk
     }
 
     /**
-     * Every tenant write endpoint, "METHOD path [fields]" per line: Ez AI's
+     * Every tenant write endpoint, "METHOD path [fields]" per line: EzAI's
      * actions (Jose 12-02 "MCP powers"), each confirmed by the asker first.
      * The staff Q&A (answer()) never sees this list; it stays GET-only.
      */
@@ -298,7 +307,7 @@ final class AppAsk
         // chat has no current view, and Jose's stored view (one company) read
         // tomorrow's board as empty (prod, 2026-10-26). ViewScope resolves
         // "organization" to the highest view they reach, never above it.
-        // Ez AI passes the screen's own view (Jose 12-02: answers follow the company switch); ViewScope still clamps it to reach.
+        // EzAI passes the screen's own view (Jose 12-02: answers follow the company switch); ViewScope still clamps it to reach.
         $as->headers->set('X-EzBizi-View', $view ?? ViewScope::ORGANIZATION);
 
         try {
@@ -316,9 +325,14 @@ final class AppAsk
                 $raw = (string) $response->getContent();
                 // Only JSON reaches Grok: audio, files and pages (an LSA recording) never do.
                 $json = str_contains((string) $response->headers->get('Content-Type'), 'json');
+                $decoded = $json ? json_decode($raw, true) : null;
                 $out[$path] = $response->getStatusCode() >= 400
                     ? 'HTTP '.$response->getStatusCode().($response->getStatusCode() === 422 ? ': '.mb_substr($raw, 0, 400) : '')
-                    : ($json ? self::cut(json_decode($raw, true) ?? $raw) : 'not readable here');
+                    : ($json ? self::cut($decoded ?? $raw) : 'not readable here');
+                if (self::$onRead !== null) {
+                    $rows = is_array($decoded['data'] ?? null) && array_is_list($decoded['data']) ? count($decoded['data']) : null;
+                    (self::$onRead)($path, $response->getStatusCode() < 400 ? ($decoded['meta']['total'] ?? $rows) : null);
+                }
             }
 
             return $out;

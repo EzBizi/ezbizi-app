@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// Ez AI is the only AI module (Jose 12-02): Chat, and Knowledge where AI
+/// EzAI is the only AI module (Jose 12-02): Chat, and Knowledge where AI
 /// Assistance's tabs now live; an old AI Assistance link lands on Knowledge.
 void main() {
   Future<void> pump(WidgetTester tester, List<String> modules) async {

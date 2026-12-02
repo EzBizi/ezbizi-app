@@ -31,7 +31,7 @@ class DeepLink {
   });
 
   /// A `tab` link's other values, e.g. `from`/`to` (YYYY-MM-DD) and filters:
-  /// what Ez AI asked the screen to show (Jose 12-02). A screen that has not
+  /// what EzAI asked the screen to show (Jose 12-02). A screen that has not
   /// learned one ignores it.
   final Map<String, String> params;
 
@@ -187,7 +187,7 @@ class DeepLinks {
         },
       );
     }
-    // /jobs?search=…&status=…: Ez AI asking a list to open narrowed (Jose
+    // /jobs?search=…&status=…: EzAI asking a list to open narrowed (Jose
     // 12-02). A screen that has not learned a value ignores it.
     if (segments.length == 1 && uri.queryParameters.isNotEmpty) {
       return DeepLink(

@@ -110,12 +110,12 @@ final Map<String, ModuleScreen> moduleScreens = {
     (api, session) => WorkHoursScreen(api: api, session: session),
   ),
   'ai_assistance': ModuleScreen(
-    Icons.smart_toy_outlined,
+    Icons.menu_book_outlined,
     (api, session) => AiAssistanceScreen(api: api, session: session),
   ),
-  // Ez AI, its own sidebar entry (Jose 2026-12-01), out of AI Assistance.
+  // EzAI, its own sidebar entry (Jose 2026-12-01), out of AI Assistance.
   'ask_ezbizi': ModuleScreen(
-    Icons.question_answer_outlined,
+    Icons.smart_toy_outlined,
     // Chat and Knowledge (AI Assistance folded in, Jose 12-02).
     (api, session) => EzAiScreen(api: api, session: session),
   ),

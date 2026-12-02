@@ -228,7 +228,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   final Map<String, String> _linked = {};
   int _linkGen = 0;
 
-  /// Ez AI's "Reports › Jobs, last week" (Jose 12-02): the group, the pill
+  /// EzAI's "Reports › Jobs, last week" (Jose 12-02): the group, the pill
   /// and the range, when this person holds that report.
   void _takeTabLink(DeepLink link) {
     final to = _linkTabs[link.id];

@@ -7,7 +7,10 @@ import 'package:ezbizi_client/screens/phone/chat/chat_tab.dart';
 import 'package:ezbizi_client/screens/phone/chat/chat_thread.dart';
 import 'package:ezbizi_client/screens/phone_screen.dart';
 import 'package:ezbizi_client/widgets/tab_bar_like.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -181,6 +184,110 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.sent.single['reply_to_id'], 'm-1');
+  });
+
+  // Bar 01a238ee: copy a message. On a phone, long-press then Copy; the sheet
+  // scrolls, so its last action stays reachable on a small screen.
+  testWidgets('phone: long-press, Copy puts the message on the clipboard', (
+    tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final fake = _Fake();
+    await _pump(tester, fake, size: const Size(390, 800));
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(_inThread('Is the van back?'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete').last.hitTestable(), findsOneWidget);
+    await tester.ensureVisible(find.text('Copy').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy').last);
+    await tester.pump();
+    expect(copied, 'Is the van back?');
+    expect(find.text('Copied'), findsOneWidget);
+  });
+
+  // Bar 01a238ee: with a mouse, part of a message can be selected and copied;
+  // right-click is still the message menu.
+  testWidgets('desk: select part of a message; right-click is the menu', (
+    tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    // A mouse-first platform: Windows here (and the web on it).
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    final fake = _Fake();
+    await _pump(tester, fake);
+    await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-select-m-1')), findsOneWidget);
+
+    // Drag across the text from its left edge, then Ctrl+C.
+    final text = _inThread('Is the van back?');
+    final start = tester.getTopLeft(text) + const Offset(1, 8);
+    final end = tester.getTopRight(text) + const Offset(-1, 8);
+    final mouse = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await mouse.moveTo(end);
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied, isNotNull, reason: 'the selection was copied');
+    expect('Is the van back?'.contains(copied!), isTrue);
+    expect(copied!.length, greaterThan(4));
+
+    await tester.tap(
+      text,
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Copy'),
+      findsOneWidget,
+      reason: 'our menu, not the text one',
+    );
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
   });
 
   // Desk 11-27: @mentions. Typing @ in a group lists its people; picking one

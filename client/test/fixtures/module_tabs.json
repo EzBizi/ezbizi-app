@@ -54,7 +54,7 @@
             "tabs": []
         },
         "ask_ezbizi": {
-            "label": "Ez AI",
+            "label": "EzAI",
             "parent": null,
             "tabs": [
                 "Chat"

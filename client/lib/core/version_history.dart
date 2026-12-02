@@ -13,7 +13,16 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0695', date: '2 Dec 2026', items: [
+    VersionRelease(version: '0.0.0696', date: '2 Dec 2026', items: [
+      'Ez AI now follows you: tap the bubble on any screen to ask, open or do something without leaving where you are',
+      'On iPhone and Android, attaching a file asks Photo Library, Take Photo or Files, so screenshots and photos can be added',
+      'Managers can exclude a call from a person rating, with a reason, on the call report; it stops counting in Scoring and the Leaderboard',
+      'Task Board: search hides groups with no matching tasks, and a half-written update is no longer lost when you minimise or switch windows',
+      'Phones and tablets: while you type in a list search, the rows it finds stay visible above the keyboard',
+      'Memberships: an Offered list of plans waiting for the customer to approve',
+      'Final icons for EzChat, EzTech and EzCall',
+    ]),
+    VersionRelease(version: '0.0.0695', date: '2 Dec 2026', deployed: '2026-12-02 21:26', items: [
       'Switch app: click the EzBizi logo to open EzChat, EzTech or EzCall inside EzBizi, and their logo to come back',
       'Ez AI answers faster, does what you ask in your data after you confirm, opens Jobs, Customers, Task Board and Leads already filtered, and AI Assistance now lives inside Ez AI as Knowledge',
       'New icons for EzChat and EzTech',

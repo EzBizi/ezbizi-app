@@ -449,7 +449,7 @@ void main() {
   });
 
   // Review item 14: one bar for every tab, Last 7 days first, carried along.
-  testWidgets('an Ez AI link opens its report with the range it asked for', (
+  testWidgets('an EzAI link opens its report with the range it asked for', (
     tester,
   ) async {
     final asked = <Map<String, String>>[];

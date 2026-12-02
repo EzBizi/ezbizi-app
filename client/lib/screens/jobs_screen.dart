@@ -1495,7 +1495,7 @@ class _JobsScreenState extends State<JobsScreen> {
   void _takeLink() {
     if (!mounted || DeepLinks.pending.value?.module != 'jobs') return;
     final link = DeepLinks.take('jobs')!;
-    // Ez AI's "open Jobs, submitted, search Smith": the list, narrowed.
+    // EzAI's "open Jobs, submitted, search Smith": the list, narrowed.
     if (link.type == 'filter') {
       setState(() {
         _search.text = link.params['search'] ?? '';

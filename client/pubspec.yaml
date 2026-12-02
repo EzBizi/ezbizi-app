@@ -188,6 +188,14 @@ flutter:
     - assets/logo/ezbizi-monogram-dark.svg
     # EzChat's approved lockup (Jose 12-02, U1: bubble, "Ez" green, By EzBizi).
     # PNG, not SVG: its drop shadows are SVG filters flutter_svg drops.
+    # Flat horizontal wordmarks for headers, cut from the kit's lockups (Jose 12-02: the
+    # lockup squeezed into a header was unreadable).
+    - assets/logo/ezchat-wordmark-h-light.svg
+    - assets/logo/ezchat-wordmark-h-dark.svg
+    - assets/logo/eztech-wordmark-h-light.svg
+    - assets/logo/eztech-wordmark-h-dark.svg
+    - assets/logo/ezcall-wordmark-h-light.svg
+    - assets/logo/ezcall-wordmark-h-dark.svg
     - assets/logo/ezchat-wordmark-light.png
     - assets/logo/ezchat-wordmark-dark.png
     # EzTech's (Jose 12-02, A-U1: red "Ez", upright gear).
