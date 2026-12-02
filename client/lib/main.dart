@@ -506,10 +506,16 @@ class HomeShell extends StatefulWidget {
     required this.api,
     required this.session,
     this.address,
+    this.focus,
   });
 
   final ApiClient api;
   final Session session;
+
+  /// A companion app picked from the logo (app_mode.dart), drawn below this
+  /// shell's own top bar in place of the sidebar and page on a wide screen:
+  /// the bar is the constant, the body is the app (Jose 12-02 on 0695).
+  final Widget? focus;
 
   /// The address bar, so a reload opens the same place. Null in tests that
   /// are only asking which destinations exist.
@@ -2064,6 +2070,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+              if (wide && widget.focus != null)
+                Expanded(child: widget.focus!)
+              else
               Expanded(
                 child: Row(
                   children: [
@@ -4157,6 +4166,9 @@ class _ClockInElsewhereState extends State<_ClockInElsewhere> {
 /// left the module list -54 px, so nothing could be opened but by search
 /// (Android emulator, mobile review 11-24). A touch device under 560 tall keeps
 /// the phone shape; a tablet in landscape is taller and stays desktop.
+/// The shell's own breakpoint, for the app switcher's host.
+bool wideShell(BuildContext context) => _wideShell(context);
+
 bool _wideShell(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
   return size.width >= 900 && !(hasSoftKeyboard() && size.height < 560);
@@ -4256,10 +4268,32 @@ class _AppModeHostState extends State<AppModeHost> {
       valueListenable: AppModes.mode,
       builder: (context, mode, _) {
         // A role that lost the app since it was picked falls back to EzBizi.
-        if (mode == AppMode.ezbizi || !AppModes.allowed(widget.session).contains(mode)) {
-          return HomeShell(api: widget.api, session: widget.session, address: widget.address);
-        }
+        final ezbizi = mode == AppMode.ezbizi || !AppModes.allowed(widget.session).contains(mode);
         final b = Theme.of(context).brightness;
+        // Wide: one HomeShell in every mode, so its top bar (company, clock,
+        // calls, bell) is the constant and the phone desk is never torn down.
+        if (ezbizi || wideShell(context)) {
+          return HomeShell(
+            api: widget.api,
+            session: widget.session,
+            address: widget.address,
+            focus: ezbizi
+                ? null
+                : Theme(
+                    key: ValueKey('app-mode:${mode.name}'),
+                    data: switch (mode) {
+                      AppMode.ezchat => EzBiziTheme.ezChat(b),
+                      AppMode.eztech => EzBiziTheme.ezTech(b),
+                      _ => EzBiziTheme.ezCall(b),
+                    },
+                    child: switch (mode) {
+                      AppMode.ezchat => EzChatHome(api: widget.api, session: widget.session),
+                      AppMode.eztech => EzTechHome(api: widget.api, session: widget.session),
+                      _ => EzCallHome(api: widget.api, session: widget.session),
+                    },
+                  ),
+          );
+        }
         final theme = switch (mode) {
           AppMode.ezchat => EzBiziTheme.ezChat(b),
           AppMode.eztech => EzBiziTheme.ezTech(b),

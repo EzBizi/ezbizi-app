@@ -16,6 +16,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'core/app_mode.dart';
+import 'widgets/app_switcher.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
@@ -182,8 +183,10 @@ class _EzCallHomeState extends State<EzCallHome> {
       );
     }
 
+    // Inside EzBizi on a wide screen: a rail, the shell's own call strip.
+    final rail = companionWide(context);
     return Scaffold(
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: rail ? null : NavigationBar(
         key: const ValueKey('ezcall-bar'),
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() {
@@ -214,10 +217,30 @@ class _EzCallHomeState extends State<EzCallHome> {
         ],
       ),
       body: SafeArea(
-        child: Column(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The ring and the call in progress, above every tab.
-            IncomingCallBar(onOpenDial: () => setState(() => _tab = 0)),
+            if (rail) ...[
+              CompanionRail(
+                items: const [
+                  (Icons.phone_outlined, Icons.phone, 'Calls'),
+                  (Icons.sms_outlined, Icons.sms, 'Messages'),
+                  (Icons.voicemail_outlined, Icons.voicemail, 'Voicemail'),
+                  (Icons.person_outline, Icons.person, 'You'),
+                ],
+                index: _tab,
+                onTap: (i) => setState(() {
+                  _tab = i;
+                  _visits++;
+                }),
+              ),
+              const VerticalDivider(width: 1),
+            ],
+            Expanded(child: Column(
+          children: [
+            // The ring and the call in progress, above every tab. EzBizi's
+            // shell draws its own when this is shown inside it.
+            if (!rail) IncomingCallBar(onOpenDial: () => setState(() => _tab = 0)),
             Expanded(
               child: IndexedStack(
                 index: _tab,
@@ -239,10 +262,21 @@ class _EzCallHomeState extends State<EzCallHome> {
                     session: widget.session,
                     reloadToken: _tab == 2 ? _visits : 0,
                   ),
-                  _You(session: widget.session),
+                  // A form, not a page: a readable width beside the rail (audit 12-02).
+                  companionWide(context)
+                      ? Align(
+                          alignment: Alignment.topLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 760),
+                            child: _You(session: widget.session),
+                          ),
+                        )
+                      : _You(session: widget.session),
                 ],
               ),
             ),
+          ],
+        )),
           ],
         ),
       ),
