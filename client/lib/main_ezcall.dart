@@ -7,8 +7,10 @@
 // Communication (Dial, Recent calls, Messages, Voicemail) and the ringing desk,
 // nothing else. Built with `-t lib/main_ezcall.dart` and EZBIZI_APP=ezcall.
 //
-// ponytail: part 1 reuses PhoneTab as it is; the layout follows UI-UX's
-// approved render when it lands.
+// Layout: UI-UX option 1 (12-02) — Calls · Messages · Voicemail · You along
+// the bottom; each tab is the pane the Phone tab already uses, on the same
+// rows. ponytail: the full-screen incoming/in-call designs, tab badges and
+// per-line ring toggles come next.
 
 import 'dart:async';
 
@@ -25,8 +27,11 @@ import 'core/theme.dart';
 import 'core/token_store.dart';
 import 'core/version_gate.dart';
 import 'screens/login_screen.dart';
-import 'screens/phone/phone_tab.dart';
+import 'screens/phone/call_tab.dart';
+import 'screens/phone/records_tab.dart';
+import 'screens/phone/voicemails_pane.dart';
 import 'screens/update_required_screen.dart';
+import 'widgets/availability_button.dart';
 import 'widgets/broken_widget_card.dart';
 import 'widgets/delete_account_card.dart';
 import 'widgets/identity_card.dart';
@@ -104,7 +109,7 @@ class _EzCallAppState extends State<EzCallApp> {
   }
 }
 
-/// Signed in: Phone (Dial · Team · Messages · Voicemail) and You. A role
+/// Signed in: Calls · Messages · Voicemail · You (UI-UX option 1). A role
 /// without Communication is told so — same permission as in EzBizi.
 class EzCallHome extends StatefulWidget {
   const EzCallHome({super.key, required this.api, required this.session});
@@ -118,6 +123,9 @@ class EzCallHome extends StatefulWidget {
 
 class _EzCallHomeState extends State<EzCallHome> {
   int _tab = 0;
+
+  /// Bumped when Messages or Voicemail is opened, so it re-reads.
+  int _visits = 0;
 
   bool get _mayPhone =>
       widget.session.me?.permissions.contains('phone.view') ?? false;
@@ -176,12 +184,25 @@ class _EzCallHomeState extends State<EzCallHome> {
       bottomNavigationBar: NavigationBar(
         key: const ValueKey('ezcall-bar'),
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) => setState(() {
+          _tab = i;
+          _visits++;
+        }),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.phone_outlined),
             selectedIcon: Icon(Icons.phone),
-            label: 'Phone',
+            label: 'Calls',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.sms_outlined),
+            selectedIcon: Icon(Icons.sms),
+            label: 'Messages',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.voicemail_outlined),
+            selectedIcon: Icon(Icons.voicemail),
+            label: 'Voicemail',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
@@ -199,7 +220,23 @@ class _EzCallHomeState extends State<EzCallHome> {
               child: IndexedStack(
                 index: _tab,
                 children: [
-                  PhoneTab(api: widget.api, session: widget.session),
+                  // Recent calls, "Calling as" line picker and the Keypad
+                  // button: the Dial face of the desk, kept alive so the
+                  // softphone never deregisters on a tab switch.
+                  CallTab(api: widget.api, session: widget.session),
+                  RecordsTab(
+                    api: widget.api,
+                    session: widget.session,
+                    initialFilter: RecordsFilter.sms,
+                    showFilters: false,
+                    reloadToken: _tab == 1 ? _visits : 0,
+                    loadOnStart: false,
+                  ),
+                  VoicemailsPane(
+                    api: widget.api,
+                    session: widget.session,
+                    reloadToken: _tab == 2 ? _visits : 0,
+                  ),
                   _You(session: widget.session),
                 ],
               ),
@@ -231,6 +268,17 @@ class _You extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         IdentityCard(api: session.api, session: session),
+        const SizedBox(height: 12),
+        // Available / Do not disturb: EzBizi's own control, same presence.
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            key: const ValueKey('ezcall-status'),
+            leading: const Icon(Icons.circle_notifications_outlined),
+            title: const Text('Status'),
+            trailing: AvailabilityButton(api: session.api),
+          ),
+        ),
         const SizedBox(height: 12),
         Card(
           margin: EdgeInsets.zero,
