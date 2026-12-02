@@ -168,6 +168,27 @@ class LabelCallTranscriptsTest extends TestCase
         $this->assertSame(0, \App\Models\AutomationEvent::withoutGlobalScopes()->where('event_key', 'lead.call_complaint')->count());
     }
 
+    /** Desk, 2026-11-30: a call filed late (a catch-up after a RingCentral 429) texts nobody; an on-time one still does. */
+    public function test_a_call_filed_after_the_announce_window_raises_nothing(): void
+    {
+        Process::fake(['*' => Process::result(json_encode(['structuredOutput' => [
+            'turns' => [['speaker' => 'Customer', 'text' => self::RAW]],
+            'summary' => 'Unhappy, did not book.', 'next_step' => '',
+            'complaint' => false, 'asked_price' => false, 'asked_availability' => false, 'booked' => false,
+        ]]))]);
+        $late = $this->aCall();
+        // Ended 148 s after it began; filed 2 h later, past the 60-minute window.
+        $this->inTenant($this->t['org'], fn () => $late->forceFill(['occurred_at' => now()->subHours(3)])->save());
+        $onTime = $this->aCall();
+        $this->inTenant($this->t['org'], fn () => $onTime->forceFill(['occurred_at' => now()->subMinutes(30)])->save());
+
+        $this->artisan('ezbizi:label-call-transcripts')->assertSuccessful();
+
+        $events = \App\Models\AutomationEvent::withoutGlobalScopes()->get();
+        $this->assertSame([$onTime->lead_id], $events->where('event_key', 'lead.call_not_booked')->pluck('subject_id')->all());
+        $this->assertSame('Unhappy, did not book.', $this->reread($late)->call_summary, 'still read and stored');
+    }
+
     /** Desk, 2026-11-02: a transferred call is two transcripts on one lead, and alerted twice. */
     public function test_one_call_in_two_transcripts_alerts_once(): void
     {

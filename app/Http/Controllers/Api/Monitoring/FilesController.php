@@ -103,6 +103,9 @@ class FilesController extends Controller
      */
     private const MAX_DOWNLOAD_BYTES = 5 * 1024 * 1024;
 
+    /** Never sent to a desktop: anything that runs when opened. */
+    public const REFUSED_UPLOAD_TYPES = ['exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'js', 'scr', 'lnk', 'com', 'pif', 'cpl', 'hta', 'jse', 'vbe', 'wsf', 'reg'];
+
     /** Entries the agent may return for one directory. A huge folder is paged by the agent, not dumped. */
     private const MAX_ENTRIES = 2000;
 
@@ -223,7 +226,7 @@ class FilesController extends Controller
         }
 
         $data = $request->validate([
-            'op' => ['required', 'string', 'in:list,download'],
+            'op' => ['required', 'string', 'in:list,download,upload'],
             // A path the agent resolves on its own disk. `present`, not
             // `required`: the EMPTY string is the roots ("This PC" → the
             // drives), and `required` rejects an empty string, which 422'd
@@ -237,17 +240,42 @@ class FilesController extends Controller
             // A big download comes in pieces: each request names where its
             // piece starts, and the agent answers up to 4 MB from there.
             'offset' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            // op:upload (Jose, 2026-12-01). A bare file name, never a path:
+            // where it lands is `path` ('' = the user's Desktop), decided by
+            // the agent inside the user's profile.
+            'name' => ['required_if:op,upload', 'nullable', 'string', 'max:255', 'regex:/^[^\\\\\/:*?"<>|]+$/', 'not_in:.,..'],
+            'content_base64' => ['required_if:op,upload', 'nullable', 'string'],
         ]);
 
-        // The roots: '' reaches the agent, which reads it as "the drives".
+        // The roots: '' reaches the agent, which reads it as "the drives";
+        // for an upload it means the Desktop.
         $path = $data['path'] ?? '';
+
+        if ($data['op'] === 'upload') {
+            $this->authorize('sendFiles', MonitoredDevice::class);
+
+            $extension = strtolower(pathinfo($data['name'], PATHINFO_EXTENSION));
+            if (in_array($extension, self::REFUSED_UPLOAD_TYPES, true)) {
+                abort(422, 'Programs and scripts cannot be sent to a desktop. Send a document, picture or archive instead.');
+            }
+
+            if (strlen($data['content_base64'] ?? '') > self::base64Ceiling()) {
+                abort(422, 'Files over 5 MB cannot be sent yet.');
+            }
+        }
 
         $requestId = (string) Str::uuid();
 
         $queueKey = $this->requestQueueKey($device->id);
         $queue = Cache::get($queueKey, []);
         $queue[] = ['id' => $requestId, 'op' => $data['op'], 'path' => $path]
-            + (isset($data['offset']) ? ['offset' => (int) $data['offset']] : []);
+            + (isset($data['offset']) ? ['offset' => (int) $data['offset']] : [])
+            + ($data['op'] === 'upload' ? [
+                'name' => $data['name'],
+                'content_base64' => $data['content_base64'] ?? '',
+                // Shown to the person at the desk: who put a file there.
+                'sender' => $request->user()->name,
+            ] : []);
 
         if (count($queue) > self::MAX_PENDING_PER_DEVICE) {
             $queue = array_slice($queue, -self::MAX_PENDING_PER_DEVICE);
@@ -265,7 +293,15 @@ class FilesController extends Controller
         if ($offset === 0) {
             Cache::put($pieceKey, true, 3600);
         }
-        if ($offset === 0 || ! Cache::has($pieceKey)) {
+        if ($data['op'] === 'upload') {
+            // Every send: who (the actor), which device, what, how big, where.
+            $this->audit->log('monitoring.files.sent', $device, [], [
+                'name' => $data['name'],
+                'bytes' => intdiv(strlen($data['content_base64'] ?? '') * 3, 4),
+                'destination' => $path === '' ? 'Desktop' : $path,
+                'device' => $device->label,
+            ]);
+        } elseif ($offset === 0 || ! Cache::has($pieceKey)) {
             $this->audit->log(
                 $data['op'] === 'download'
                     ? 'monitoring.files.downloaded'
@@ -361,8 +397,10 @@ class FilesController extends Controller
         $data = $request->validate([
             'device_key' => ['required', 'string', 'max:64'],
             'status' => ['required', 'string', 'in:ready,error'],
-            'op' => ['required_if:status,ready', 'string', 'in:list,download'],
-            'error' => ['required_if:status,error', 'string', 'in:access_denied,not_found,too_large,unreadable'],
+            'op' => ['required_if:status,ready', 'string', 'in:list,download,upload'],
+            'error' => ['required_if:status,error', 'string', 'in:access_denied,not_found,too_large,unreadable,refused_type,outside_profile'],
+            // op:upload: where the file was written on the device.
+            'saved_path' => ['sometimes', 'nullable', 'string', 'max:4096'],
 
             // nullable, not just string: the roots answer echoes path:'' and
             // ConvertEmptyStringsToNull makes it null before validation — the
@@ -462,6 +500,10 @@ class FilesController extends Controller
                     'path' => $q['path'],
                 ], $data['quick_links'] ?? []),
             ];
+        }
+
+        if ($data['op'] === 'upload') {
+            return ['status' => 'ready', 'op' => 'upload', 'saved_path' => $data['saved_path'] ?? null];
         }
 
         return [

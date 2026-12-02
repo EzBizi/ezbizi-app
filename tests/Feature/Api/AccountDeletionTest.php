@@ -37,6 +37,37 @@ class AccountDeletionTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => $email]);
     }
 
+    /**
+     * EzChat (App Review 5.1.1(v), desk 11-30): its chat-only token reaches
+     * the deletion preview and DELETE me, the password still guards it, and
+     * nothing else of the CRM opens up.
+     */
+    public function test_an_ezchat_token_can_delete_its_own_account(): void
+    {
+        $tenant = $this->provisionTenant('Alpha');
+        $member = $this->userWithRole($tenant, 'Technician', ['phone.chat.view'], 'chatter@alpha.test');
+
+        $token = $this->postJson('/api/v1/auth/login', [
+            'email' => 'chatter@alpha.test', 'password' => 'a-real-password', 'app' => 'ezchat',
+        ])->assertOk()->json('token');
+        $chat = function () use ($token) {
+            $this->app['auth']->forgetGuards();
+
+            return $this->withToken($token);
+        };
+
+        $chat()->getJson('/api/v1/me/deletion')->assertOk();
+        $chat()->getJson('/api/v1/me/sessions')->assertForbidden()->assertJsonPath('code', 'chat_only_token');
+        $chat()->deleteJson('/api/v1/me', ['password' => 'not-the-password', 'confirm' => 'DELETE'])
+            ->assertUnauthorized()->assertJsonPath('code', 'invalid_credentials');
+        $this->assertDatabaseHas('users', ['email' => 'chatter@alpha.test']);
+
+        $chat()->deleteJson('/api/v1/me', ['password' => 'a-real-password', 'confirm' => 'DELETE'])
+            ->assertOk()->assertJsonPath('data.deleted', true);
+        $this->assertDatabaseMissing('users', ['email' => 'chatter@alpha.test']);
+        $chat()->getJson('/api/v1/me')->assertUnauthorized();
+    }
+
     public function test_the_password_is_required_and_checked(): void
     {
         $tenant = $this->provisionTenant('Bravo');

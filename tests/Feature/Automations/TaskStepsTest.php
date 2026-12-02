@@ -204,6 +204,60 @@ class TaskStepsTest extends TestCase
         });
     }
 
+    /** Jose 11-30 (row 74): a missed-call task gets "Missed call at <branch time>" with the caller, and its owner is @mentioned; a repeat call adds another. */
+    public function test_a_missed_call_task_carries_the_time_and_mentions_its_owner(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $this->inTenant($t['org'], function () use ($t) {
+            $t['franchise']->forceFill(['timezone' => 'America/New_York'])->save();
+            $owner = $this->userWithRole($t, 'Dispatcher', ['tasks.view', 'tasks.edit']);
+            $rule = Automation::create(['name' => 'R', 'trigger_key' => 'reports.call.missed', 'is_active' => false, 'created_by' => $t['admin']->id]);
+            $call = fn (string $at) => new AutomationEvent(['event_key' => 'reports.call.missed', 'payload' => ['started_at' => $at, 'from' => '+13055550101'],
+                'scope_snapshot' => ['type' => 'franchise', 'id' => $t['franchise']->id, 'company_chain' => []]]);
+            $step = ['type' => 'task.create', 'title' => 'Call back +13055550101', 'dedupe' => '{{from}}', 'assignee' => 'user:'.$owner->id];
+
+            $made = app(ActionRunner::class)->run($step, $call('2026-11-30T19:05:00Z'), null, automation: $rule);
+            $this->assertTrue($made['ok'], $made['detail']);
+            $task = Task::query()->sole();
+            $update = \App\Models\TaskUpdate::query()->where('task_id', $task->id)->sole();
+            $this->assertSame('Missed call at 2:05 PM EST, Mon Nov 30 from +13055550101. @'.$owner->name, $update->body);
+            $this->assertSame([(string) $owner->id], $update->mentions);
+            $this->assertTrue(\App\Models\Notification::query()->where('user_id', $owner->id)->exists(), 'the owner is told');
+
+            app(ActionRunner::class)->run($step, $call('2026-11-30T20:10:00Z'), null, automation: $rule);
+            $this->assertSame(1, Task::query()->count(), 'one task per caller');
+            $this->assertSame(2, \App\Models\TaskUpdate::query()->where('task_id', $task->id)->count(), 'the repeat call is on it too');
+        });
+    }
+
+    /** Row 74 backfill: an open call-back task without the update gets one, tagged but not rung; a second run adds nothing. */
+    public function test_the_backfill_adds_the_missed_call_update_once_without_a_bell(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $owner = $this->userWithRole($t, 'Dispatcher', ['tasks.view', 'tasks.edit']);
+        $task = $this->inTenant($t['org'], function () use ($t, $owner) {
+            $rule = Automation::create(['name' => 'R', 'trigger_key' => 'reports.call.missed', 'is_active' => false, 'created_by' => $t['admin']->id]);
+            app(ActionRunner::class)->run(['type' => 'task.create', 'title' => 'Call back +13055550101', 'assignee' => 'user:'.$owner->id],
+                new AutomationEvent(['event_key' => 'reports.call.missed', 'payload' => ['from' => '+13055550101'],
+                    'scope_snapshot' => ['type' => 'franchise', 'id' => $t['franchise']->id, 'company_chain' => []]]), null, automation: $rule);
+            \App\Models\TaskUpdate::query()->forceDelete(); // made before row 74
+            \App\Models\Notification::query()->delete();
+
+            return Task::query()->sole();
+        });
+
+        $this->artisan('ezbizi:backfill-missed-call-notes')->expectsOutputToContain('1 open')->assertSuccessful();
+        $this->artisan('ezbizi:backfill-missed-call-notes')->assertSuccessful();
+
+        $this->inTenant($t['org'], function () use ($task, $owner) {
+            $update = \App\Models\TaskUpdate::query()->where('task_id', $task->id)->sole();
+            $this->assertStringStartsWith('Missed call at ', $update->body);
+            $this->assertStringContainsString('from +13055550101. @'.$owner->name, $update->body);
+            $this->assertSame([(string) $owner->id], $update->mentions);
+            $this->assertSame(0, \App\Models\Notification::query()->count(), 'no bell for an old task');
+        });
+    }
+
     /** Jose, 2026-11-17: Area blank on every missed-call task. A label picks the option; an unknown one is left blank and said. */
     public function test_an_option_column_takes_a_label_and_leaves_an_unknown_one_blank(): void
     {
@@ -335,6 +389,7 @@ class TaskStepsTest extends TestCase
     public function test_a_status_change_undone_before_the_rule_runs_is_not_acted_on(): void
     {
         $t = $this->provisionTenant('Alpha');
+        \Illuminate\Support\Facades\Queue::fake();   // the worker is late here, so the undo lands first
         $this->inTenant($t['org'], function () use ($t) {
             $board = TaskBoard::query()->where('franchise_id', $t['franchise']->id)->first();
             $rule = Automation::create(['organization_id' => $t['org']->id, 'name' => 'To Done', 'trigger_key' => 'task.status_changed', 'is_active' => true, 'created_by' => $t['admin']->id]);
@@ -527,8 +582,10 @@ class TaskStepsTest extends TestCase
             $this->assertSame($board->id, Task::query()->sole()->board_id, 'the named board, not the company one');
 
             $again = app(ActionRunner::class)->run($step, $event('(281) 555-0100'), null, automation: $rule);
-            $this->assertTrue($again['skipped'] ?? false, $again['detail']);
+            // Row 74: a repeat missed call is no second task, but an update on the first.
+            $this->assertTrue($again['ok'], $again['detail']);
             $this->assertSame(1, Task::query()->count());
+            $this->assertSame(2, \App\Models\TaskUpdate::query()->where('body', 'like', 'Missed call at %from (281) 555-0100.%')->count());
 
             app(ActionRunner::class)->run($step, $event('(305) 555-0101'), null, automation: $rule);
             $this->assertSame(2, Task::query()->count(), 'another caller is another task');

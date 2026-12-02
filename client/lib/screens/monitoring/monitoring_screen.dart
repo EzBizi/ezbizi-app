@@ -77,34 +77,48 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
     final me = widget.session.me;
     bool can(String key) => me?.can(key) ?? false;
 
+    // Three groups (design 218, Jose 2026-12-01); see [_groupOf].
     return [
       if (can('monitoring.general.view'))
         (_SubTab.general, 'General', Icons.account_tree_outlined),
+      // Office floor plans, with each desk's person on them.
       if (can('monitoring.map.view'))
-        (_SubTab.map, 'Map', Icons.map_outlined),
+        (_SubTab.map, 'Floor plan', Icons.map_outlined),
       // Activity and API activity open this screen without monitoring.view
       // (2026-11-25), so PC Specs is no longer reached by everybody here.
       if (can('monitoring.view'))
         (_SubTab.pcSpecs, 'PC Specs', Icons.computer_outlined),
       if (can('monitoring.files.view'))
         (_SubTab.files, 'Files', Icons.folder_open_outlined),
-      if (can('monitoring.cameras.view'))
-        (_SubTab.cameraMonitoring, 'Camera Monitoring', Icons.videocam_outlined),
       if (can('monitoring.screenshots.view'))
         (
           _SubTab.desktopMonitoring,
-          'Desktop Monitoring',
+          'Desktop',
           Icons.screenshot_monitor_outlined,
         ),
-      // Moved from Settings (Jose, 2026-11-25).
-      if (can('monitoring.activity.view'))
-        (_SubTab.activity, 'Activity', Icons.history),
-      if (can('monitoring.api_activity.view'))
-        (_SubTab.apiActivity, 'API activity', Icons.manage_search_outlined),
+      if (can('monitoring.cameras.view'))
+        (_SubTab.cameraMonitoring, 'Live view', Icons.videocam_outlined),
       if (can('monitoring.lighting.manage'))
         (_SubTab.lighting, 'Lighting', Icons.light_mode_outlined),
+      // Moved from Settings (Jose, 2026-11-25).
+      if (can('monitoring.activity.view'))
+        (_SubTab.activity, 'Team activity', Icons.history),
+      if (can('monitoring.api_activity.view'))
+        (_SubTab.apiActivity, 'API activity', Icons.manage_search_outlined),
     ];
   }
+
+  /// The group a pane is drawn in (design 218): Devices, Cameras, Activity.
+  static (String, IconData) _groupOf(_SubTab tab) => switch (tab) {
+    _SubTab.cameraMonitoring ||
+    _SubTab.lighting => ('Cameras', Icons.videocam_outlined),
+    _SubTab.activity ||
+    _SubTab.apiActivity => ('Activity', Icons.history),
+    _ => ('Devices', Icons.computer_outlined),
+  };
+
+  /// The pane last open in each group, so a group reopens where it was left.
+  final Map<String, _SubTab> _lastIn = {};
 
   /// The tab actually shown: the chosen one if it is on the strip, else the
   /// first that is. hr_screen's pattern, which TabBarLike's own comment says
@@ -125,6 +139,19 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
       );
     }
     final active = _activeTab;
+    final group = _groupOf(active).$1;
+    _lastIn[group] = active;
+    final groups = <(String, IconData)>[
+      for (final t in shown)
+        _groupOf(t.$1),
+    ].fold<List<(String, IconData)>>(
+      [],
+      (out, g) => out.any((o) => o.$1 == g.$1) ? out : [...out, g],
+    );
+    final inGroup = [
+      for (final t in shown)
+        if (_groupOf(t.$1).$1 == group) t,
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,11 +160,35 @@ class _MonitoringScreenState extends State<MonitoringScreen> {
           color: Theme.of(context).colorScheme.surface,
           child: TabBarLike(
             key: const ValueKey('tour-monitoring-tabs'),
-            labels: [for (final tab in shown) (tab.$2, tab.$3)],
-            selected: shown.indexWhere((tab) => tab.$1 == active),
-            onSelected: (i) => setState(() => _active = shown[i].$1),
+            labels: [for (final g in groups) (g.$1, g.$2)],
+            selected: groups.indexWhere((g) => g.$1 == group),
+            onSelected: (i) => setState(() {
+              final name = groups[i].$1;
+              final panes = [
+                for (final t in shown)
+                  if (_groupOf(t.$1).$1 == name) t.$1,
+              ];
+              final last = _lastIn[name];
+              _active = last != null && panes.contains(last)
+                  ? last
+                  : panes.first;
+            }),
           ),
         ),
+        if (inGroup.length > 1)
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: TabBarLike(
+              key: const ValueKey('monitoring-pills'),
+              level: TabLevel.secondary,
+              labels: [for (final t in inGroup) (t.$2, t.$3)],
+              selected: inGroup.indexWhere((t) => t.$1 == active),
+              onSelected: (i) => setState(() {
+                _active = inGroup[i].$1;
+                _lastIn[group] = _active;
+              }),
+            ),
+          ),
         const Divider(height: 1),
         Expanded(child: _body(active)),
       ],

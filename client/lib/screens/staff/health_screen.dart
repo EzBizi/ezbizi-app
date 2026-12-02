@@ -401,6 +401,7 @@ class _HealthScreenState extends State<HealthScreen> {
         'native_crash' => 'Crash',
         'freeze' => 'Freeze',
         'api_failure' => 'Failed call',
+        'webview_parked' => 'Stray web view',
         _ => 'Issue',
       };
 

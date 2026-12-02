@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project Management stage rules</title>
+<style>
+:root{--bg:#f3f6f9;--ink:#16191c;--mut:#5b6670;--pri:#0b6e8a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11151a;--ink:#e8ecef;--mut:#9aa6b0;--pri:#4fb3cf}}
+:root[data-theme="dark"]{--bg:#11151a;--ink:#e8ecef;--mut:#9aa6b0;--pri:#4fb3cf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
+h1{font-size:18px;margin:0 0 4px}.lead{margin:0 0 18px;color:var(--mut);max-width:1100px}
+.opt{margin-bottom:40px}.opt>h2{font-size:15px;margin:0 0 2px}.opt>p{margin:0 0 10px;color:var(--mut);font-size:12.5px;max-width:1100px}
+.rec{color:var(--pri)}
+/* the app, dark as Jose runs it */
+.ps{--cv:#0b0f14;--sf:#151b21;--sf2:#1b232b;--tx:#e8ecef;--mt:#9aa6b0;--ln:#2c343d;--sel:#004c6b;--pr:#00aeef;--onpr:#00131c;--tag:#d16bd6;--ok:#4fd18b;--warn:#f0b84a}
+.ps .app{border-radius:12px;border:1px solid var(--ln);background:var(--cv);color:var(--tx);overflow:hidden;max-width:1180px}
+.ps .hd{padding:12px 18px 0;background:var(--cv)}
+.ps .ttl{font-weight:800;font-size:20px}
+.ps .tabs{display:flex;gap:16px;font-size:12px;color:var(--mt);padding:8px 0 0;border-bottom:1px solid var(--ln)}
+.ps .tabs span{padding-bottom:7px}.ps .tabs .on{color:var(--pr);border-bottom:2px solid var(--pr)}
+.ps .sub{display:flex;gap:6px;padding:10px 18px}
+.ps .sub span{padding:5px 12px;border-radius:14px;font-size:12px;font-weight:600;color:var(--mt)}.ps .sub .on{background:var(--sel);color:var(--tx)}
+.ps .body{padding:0 18px 18px}
+.ps .card{background:var(--sf);border:1px solid var(--ln);border-radius:12px}
+.ps .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--ln);border-radius:8px;padding:4px 10px;font-size:12px;color:var(--tx);white-space:nowrap}
+.ps .chip.on{background:var(--sel);border-color:var(--pr)}
+.ps .chip.on:before{content:"✓";font-size:11px}
+.ps .chip.tg{background:var(--tag);border-color:var(--tag);color:#1a0b1b;font-weight:600}
+.ps .chip.tg:after{content:"×";margin-left:4px}
+.ps .chip.add{color:var(--pr);border-style:dashed}
+.ps .chips{display:flex;flex-wrap:wrap;gap:6px}
+.ps .seg{display:inline-flex;width:max-content;border:1px solid var(--ln);border-radius:8px;overflow:hidden}
+.ps .seg span{padding:5px 12px;font-size:12px;color:var(--mt);border-left:1px solid var(--ln)}.ps .seg span:first-child{border-left:0}
+.ps .seg .on{background:var(--sel);color:var(--tx);font-weight:600}
+.ps .lbl{font-size:12px;color:var(--mt);font-weight:600}
+.ps .hint{font-size:11.5px;color:var(--mt)}
+.ps .btn{display:inline-block;background:var(--pr);color:var(--onpr);font-weight:700;border-radius:8px;padding:7px 16px;font-size:12px}
+.ps .btn.ghost{background:none;color:var(--pr);border:1px solid var(--ln)}
+.ps .srch{display:flex;align-items:center;gap:8px;border:1px solid var(--ln);border-radius:8px;padding:7px 10px;color:var(--mt);font-size:12px;background:var(--sf2)}
+.ps .cnt{font-size:11px;color:var(--mt);margin-left:auto}
+/* option 1: master / detail */
+.o1{display:grid;grid-template-columns:270px 1fr;gap:14px}
+.o1 .rail{padding:10px}
+.o1 .st{padding:9px 10px;border-radius:8px;margin-top:4px}
+.o1 .st b{display:flex;font-size:13px}.o1 .st .hint{margin-top:2px}
+.o1 .st.on{background:var(--sel)}
+.o1 .ed{padding:16px 18px}
+.o1 .ed h3{margin:0;font-size:16px}
+.frm{display:grid;grid-template-columns:150px 1fr;gap:14px 16px;align-items:start;margin-top:14px}
+.frm .lbl{padding-top:5px}
+.o1 .foot,.savebar{display:flex;align-items:center;gap:10px;border-top:1px solid var(--ln);padding:12px 18px;margin:16px -18px -16px;background:var(--sf2);border-radius:0 0 12px 12px}
+.dot{width:8px;height:8px;border-radius:4px;background:var(--warn);display:inline-block}
+.need{display:flex;flex-wrap:wrap;gap:6px}
+/* option 2: one table */
+.o2 table{width:100%;border-collapse:collapse;font-size:12px}
+.o2 th{text-align:left;font-size:11px;color:var(--mt);font-weight:600;padding:9px 12px;border-bottom:1px solid var(--ln)}
+.o2 td{padding:10px 12px;border-bottom:1px solid var(--ln);vertical-align:top}
+.o2 tr.open td{background:var(--sf2)}
+.o2 .edit{padding:14px 16px;background:var(--sf2);border-bottom:1px solid var(--ln)}
+.o2 .mut{color:var(--mt)}
+/* option 3: sentences */
+.o3{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.o3 .card{padding:14px 16px}
+.o3 h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center}
+.o3 .sen{line-height:2.3;font-size:13px}
+.o3 .sel{display:inline-block;border-bottom:1px dashed var(--pr);color:var(--pr);font-weight:600;padding:0 2px}
+/* phones */
+.phones{display:flex;gap:24px;flex-wrap:wrap}
+.ph{width:340px;border-radius:26px;border:8px solid #000;background:var(--cv);color:var(--tx);overflow:hidden;height:700px;display:flex;flex-direction:column;position:relative}
+.ph .top{padding:12px 14px 6px}.ph .top .ttl{font-size:17px}
+.ph .scroll{flex:1;overflow:hidden;padding:0 12px}
+.ph .row{background:var(--sf);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.ph .row b{display:flex;align-items:center}
+.ph .stack{display:grid;gap:10px;margin-top:10px}
+.ph .bot{border-top:1px solid var(--ln);background:var(--sf2);padding:10px 14px;display:flex;align-items:center;gap:8px}
+.ph .back{color:var(--pr);font-size:12px;font-weight:600}
+.cap{font-size:12px;color:var(--mut);margin-top:6px;max-width:340px}
+</style></head><body>
+<h1>215 · Project Management › Settings › Stages</h1>
+<p class="lead">Jose 2026-11-30: "i feel we can improve the ui-ux for the project management settings, it looks poorly done". Today each stage is a wide card: the Scheduled date box floats alone at the far right, the tag rule is a sentence split around a dropdown, labels are small grey text, and six Save buttons each save every stage. Same rules, same saves to the server; only the layout changes. Status and tag names below are the real ones on A-1 Chimney.</p>
+
+<!-- ============ OPTION 1 ============ -->
+<div class="opt ps"><h2 class="rec">1 · Stage list + one editor (recommended)</h2>
+<p>The six stages down the left, each with its rule in one line, so you see every rule at a glance. Click one and its rule opens on the right as a labelled form: Status, Has tags (All of / Any of), Never with tags, Scheduled date, all with buttons instead of dropdowns. Ready to Schedule's "needs before it moves on" sits inside that stage. One Save bar for the stage rules, which tells you when something is unsaved.</p>
+<div class="app">
+ <div class="hd"><div class="ttl">Project Management</div>
+  <div class="tabs"><span>Dashboard</span><span>Inbox</span><span>Unscheduled · 296</span><span>Ready to Schedule · 2</span><span>Scheduled · 93</span><span>In Progress · 325</span><span>Done Waiting Payment · 2383</span><span>Complete · 34410</span><span class="on">Settings</span></div></div>
+ <div class="sub"><span>Columns</span><span class="on">Stages</span><span>Team</span><span>Parts &amp; suppliers</span><span>Client texts</span></div>
+ <div class="body"><div class="o1">
+  <div class="card rail">
+   <div class="srch">⌕ Find a stage, status or tag</div>
+   <div class="st"><b>Unscheduled</b><div class="hint">Pending, Submitted · no date</div></div>
+   <div class="st"><b>Ready to Schedule</b><div class="hint">Pending · DEPOSIT RECEIVED · no date</div></div>
+   <div class="st"><b>Scheduled</b><div class="hint">Submitted · date set</div></div>
+   <div class="st on"><b>In Progress <span class="cnt">325 jobs</span></b><div class="hint">In progress · date set</div></div>
+   <div class="st"><b>Done Waiting Payment</b><div class="hint">done pending approval</div></div>
+   <div class="st"><b>Complete</b><div class="hint">Done</div></div>
+  </div>
+  <div class="card ed">
+   <h3>In Progress</h3>
+   <div class="hint">A job shows here when it matches every line below.</div>
+   <div class="frm">
+    <div class="lbl">Status is one of</div>
+    <div class="chips"><span class="chip">Done</span><span class="chip">Canceled</span><span class="chip">done pending approval</span><span class="chip">Submitted</span><span class="chip">Pending</span><span class="chip on">In progress</span></div>
+    <div class="lbl">Has tags</div>
+    <div><div class="seg"><span class="on">All of</span><span>Any of</span></div> <span class="chips" style="display:inline-flex;margin-left:8px"><span class="chip add">+ Add tag</span></span><div class="hint" style="margin-top:4px">None chosen: tags don't matter.</div></div>
+    <div class="lbl">Never with tags</div>
+    <div class="chips"><span class="chip add">+ Add tag</span></div>
+    <div class="lbl">Scheduled date</div>
+    <div class="seg"><span>Any</span><span class="on">Must be set</span><span>Must be empty</span></div>
+   </div>
+   <div class="foot"><span class="dot"></span><span class="hint">1 stage changed</span><span style="margin-left:auto" class="btn ghost">Undo</span><span class="btn">Save stages</span></div>
+  </div>
+ </div></div>
+</div>
+<div class="app" style="padding:10px 14px;margin-top:8px;font-size:12px">Ready to Schedule open: one more line, <b>Needs before it moves on</b>: <span class="chips" style="display:inline-flex"><span class="chip on">Service Area</span><span class="chip on">Technician</span><span class="chip">Repair Team / Contractor</span><span class="chip">An attachment</span><span class="chip">A note</span></span></div>
+</div>
+
+<!-- ============ OPTION 2 ============ -->
+<div class="opt ps"><h2>2 · One table, a row opens to edit</h2>
+<p>Every stage is a row; its rule reads across in columns. Click a row and it opens underneath with the same buttons as option 1. Best overview, but long status lists wrap the row tall.</p>
+<div class="app">
+ <div class="sub"><span>Columns</span><span class="on">Stages</span><span>Team</span><span>Parts &amp; suppliers</span><span>Client texts</span><span style="margin-left:auto;width:260px" class="srch">⌕ Find a stage, status or tag</span></div>
+ <div class="body"><div class="card o2"><table>
+  <tr><th style="width:190px">Stage</th><th>Status is one of</th><th>Has tags</th><th>Never with</th><th style="width:130px">Scheduled date</th></tr>
+  <tr><td><b>Unscheduled</b></td><td>Pending, Submitted</td><td class="mut">—</td><td class="mut">—</td><td>Must be empty</td></tr>
+  <tr><td><b>Ready to Schedule</b></td><td>Pending</td><td><span class="chip tg">DEPOSIT RECEIVED</span></td><td class="mut">—</td><td>Must be empty</td></tr>
+  <tr><td><b>Scheduled</b></td><td>Submitted</td><td class="mut">—</td><td class="mut">—</td><td>Must be set</td></tr>
+  <tr class="open"><td><b>In Progress</b> ▾</td><td>In progress</td><td class="mut">—</td><td class="mut">—</td><td>Must be set</td></tr>
+  <tr><td colspan="5" class="edit"><div class="frm" style="margin:0">
+    <div class="lbl">Status is one of</div><div class="chips"><span class="chip">Done</span><span class="chip">Canceled</span><span class="chip">done pending approval</span><span class="chip">Submitted</span><span class="chip">Pending</span><span class="chip on">In progress</span></div>
+    <div class="lbl">Has tags</div><div><div class="seg"><span class="on">All of</span><span>Any of</span></div> <span class="chip add" style="margin-left:8px">+ Add tag</span></div>
+    <div class="lbl">Never with tags</div><div><span class="chip add">+ Add tag</span></div>
+    <div class="lbl">Scheduled date</div><div class="seg"><span>Any</span><span class="on">Must be set</span><span>Must be empty</span></div>
+  </div></td></tr>
+  <tr><td><b>Done Waiting Payment</b></td><td>done pending approval</td><td class="mut">—</td><td class="mut">—</td><td>Any</td></tr>
+  <tr><td><b>Complete</b></td><td>Done</td><td class="mut">—</td><td class="mut">—</td><td>Any</td></tr>
+ </table>
+ <div class="savebar" style="margin:0"><span class="dot"></span><span class="hint">1 stage changed</span><span style="margin-left:auto" class="btn">Save stages</span></div></div></div>
+</div></div>
+
+<!-- ============ OPTION 3 ============ -->
+<div class="opt ps"><h2>3 · Each stage as a sentence</h2>
+<p>Two columns of small cards; each rule reads as one sentence with the blanks to click. Friendly, but the choices hide behind the blanks, so you can't see the other statuses without opening one.</p>
+<div class="app">
+ <div class="sub"><span>Columns</span><span class="on">Stages</span><span>Team</span><span>Parts &amp; suppliers</span><span>Client texts</span><span style="margin-left:auto;width:260px" class="srch">⌕ Find a stage, status or tag</span></div>
+ <div class="body"><div class="o3">
+  <div class="card"><h3>Unscheduled <span class="cnt">296 jobs</span></h3><div class="sen">Jobs whose status is <span class="sel">Pending or Submitted</span>, with <span class="sel">any tags</span>, and the scheduled date <span class="sel">empty</span>.</div></div>
+  <div class="card"><h3>Ready to Schedule <span class="cnt">2 jobs</span></h3><div class="sen">Jobs whose status is <span class="sel">Pending</span>, tagged <span class="sel">all of</span> <span class="chip tg">DEPOSIT RECEIVED</span>, and the scheduled date <span class="sel">empty</span>. Moves on once it has <span class="sel">Service Area, Technician</span>.</div></div>
+  <div class="card"><h3>Scheduled <span class="cnt">93 jobs</span></h3><div class="sen">Jobs whose status is <span class="sel">Submitted</span>, with <span class="sel">any tags</span>, and the scheduled date <span class="sel">set</span>.</div></div>
+  <div class="card"><h3>In Progress <span class="cnt">325 jobs</span></h3><div class="sen">Jobs whose status is <span class="sel">In progress</span>, with <span class="sel">any tags</span>, and the scheduled date <span class="sel">set</span>.</div></div>
+  <div class="card"><h3>Done Waiting Payment <span class="cnt">2383 jobs</span></h3><div class="sen">Jobs whose status is <span class="sel">done pending approval</span>, with <span class="sel">any tags</span>, any scheduled date.</div></div>
+  <div class="card"><h3>Complete <span class="cnt">34410 jobs</span></h3><div class="sen">Jobs whose status is <span class="sel">Done</span>, with <span class="sel">any tags</span>, any scheduled date.</div></div>
+ </div>
+ <div class="card savebar" style="margin:12px 0 0;border-radius:12px"><span class="dot"></span><span class="hint">1 stage changed</span><span style="margin-left:auto" class="btn">Save stages</span></div></div>
+</div></div>
+
+<!-- ============ PHONES ============ -->
+<div class="opt ps"><h2>Phone</h2>
+<p>4 goes with 1, 5 with 2, 6 with 3. Designed for the phone, not shrunk.</p>
+<div class="phones">
+ <div><div class="ph">
+  <div class="top"><div class="ttl" style="font-weight:800">Settings › Stages</div></div>
+  <div class="scroll">
+   <div class="srch" style="margin-bottom:8px">⌕ Find a stage, status or tag</div>
+   <div class="row"><b>Unscheduled <span class="cnt">›</span></b><div class="hint">Pending, Submitted · no date</div></div>
+   <div class="row"><b>Ready to Schedule <span class="cnt">›</span></b><div class="hint">Pending · DEPOSIT RECEIVED · no date</div></div>
+   <div class="row" style="border-color:var(--pr)"><b>In Progress <span class="cnt">325 ▾</span></b>
+    <div class="stack">
+     <div><div class="lbl">Status is one of</div><div class="chips" style="margin-top:4px"><span class="chip">Done</span><span class="chip">Canceled</span><span class="chip">Submitted</span><span class="chip">Pending</span><span class="chip">done pending approval</span><span class="chip on">In progress</span></div></div>
+     <div><div class="lbl">Has tags</div><div style="margin-top:4px"><div class="seg"><span class="on">All of</span><span>Any of</span></div> <span class="chip add">+ Add</span></div></div>
+     <div><div class="lbl">Never with tags</div><div style="margin-top:4px"><span class="chip add">+ Add tag</span></div></div>
+     <div><div class="lbl">Scheduled date</div><div class="seg" style="margin-top:4px"><span>Any</span><span class="on">Set</span><span>Empty</span></div></div>
+    </div></div>
+   <div class="row"><b>Done Waiting Payment <span class="cnt">›</span></b><div class="hint">done pending approval</div></div>
+  </div>
+  <div class="bot"><span class="dot"></span><span class="hint">1 changed</span><span style="margin-left:auto" class="btn">Save</span></div>
+ </div><div class="cap"><b class="rec">4 (recommended)</b> · The same list; tapping a stage opens it in place, one at a time. Save stays at the bottom.</div></div>
+
+ <div><div class="ph">
+  <div class="top"><span class="back">‹ Stages</span><div class="ttl" style="font-weight:800;margin-top:4px">In Progress</div><div class="hint">325 jobs match</div></div>
+  <div class="scroll"><div class="stack" style="margin-top:6px">
+   <div class="row"><div class="lbl">Status is one of</div><div class="chips" style="margin-top:6px"><span class="chip">Done</span><span class="chip">Canceled</span><span class="chip">Submitted</span><span class="chip">Pending</span><span class="chip">done pending approval</span><span class="chip on">In progress</span></div></div>
+   <div class="row"><div class="lbl">Has tags</div><div style="margin-top:6px"><div class="seg"><span class="on">All of</span><span>Any of</span></div></div><div style="margin-top:6px"><span class="chip add">+ Add tag</span></div></div>
+   <div class="row"><div class="lbl">Never with tags</div><div style="margin-top:6px"><span class="chip add">+ Add tag</span></div></div>
+   <div class="row"><div class="lbl">Scheduled date</div><div class="seg" style="margin-top:6px"><span>Any</span><span class="on">Must be set</span><span>Empty</span></div></div>
+  </div></div>
+  <div class="bot"><span class="dot"></span><span class="hint">Changed</span><span style="margin-left:auto" class="btn">Save</span></div>
+ </div><div class="cap"><b>5</b> · The table becomes a list; a stage opens on its own page with a back arrow.</div></div>
+
+ <div><div class="ph">
+  <div class="top"><div class="ttl" style="font-weight:800">Settings › Stages</div></div>
+  <div class="scroll">
+   <div class="srch" style="margin-bottom:8px">⌕ Find a stage, status or tag</div>
+   <div class="row"><b>Unscheduled</b><div class="o3"><div class="sen" style="line-height:2.1">Status <span class="sel">Pending or Submitted</span>, <span class="sel">any tags</span>, date <span class="sel">empty</span>.</div></div></div>
+   <div class="row"><b>Ready to Schedule</b><div class="o3"><div class="sen" style="line-height:2.1">Status <span class="sel">Pending</span>, tagged <span class="chip tg">DEPOSIT RECEIVED</span>, date <span class="sel">empty</span>.</div></div></div>
+   <div class="row"><b>Scheduled</b><div class="o3"><div class="sen" style="line-height:2.1">Status <span class="sel">Submitted</span>, <span class="sel">any tags</span>, date <span class="sel">set</span>.</div></div></div>
+   <div class="row"><b>In Progress</b><div class="o3"><div class="sen" style="line-height:2.1">Status <span class="sel">In progress</span>, <span class="sel">any tags</span>, date <span class="sel">set</span>.</div></div></div>
+  </div>
+  <div class="bot"><span class="dot"></span><span class="hint">1 changed</span><span style="margin-left:auto" class="btn">Save</span></div>
+ </div><div class="cap"><b>6</b> · Sentences, one per stage; a blank opens a picker sheet.</div></div>
+</div></div>
+</body></html>

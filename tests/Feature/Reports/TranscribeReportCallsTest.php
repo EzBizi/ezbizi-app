@@ -6,6 +6,7 @@ use App\Models\CallReportTranscript;
 use App\Models\Lead;
 use App\Models\LeadConversation;
 use App\Models\SocialConnection;
+use App\Services\Leads\CallTranscripts;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -109,6 +110,25 @@ class TranscribeReportCallsTest extends TestCase
         $this->artisan('ezbizi:transcribe-report-calls', ['--organization' => $tenant['org']->id, '--days' => 1])->assertSuccessful();
 
         $this->assertEqualsCanonicalizing(['rc-a1', 'rc-ever'], CallReportTranscript::withoutGlobalScopes()->pluck('call_id')->all());
+    }
+
+    /** Health sweep 12-01: one 429 on a recording cools the account; its calls wait for the next run, not "failed" for good. */
+    public function test_a_refused_recording_leaves_the_calls_for_the_next_run(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-05 15:00', 'America/New_York'));
+        config(['app.timezone' => 'America/New_York', 'experimental_reports.transcribe' => true]);
+        $this->mock(CallTranscripts::class, fn ($m) => $m->shouldReceive('local')->andReturn(true));
+        $tenant = $this->asRingCentralEnvOwner($this->provisionTenant('Alpha'));
+        $this->ringCentral([
+            $this->rcCall('rc-1', '+12125550001', '2026-10-05T17:00:00Z', 'A1 - New Client'),
+            $this->rcCall('rc-2', '+12125550002', '2026-10-05T17:05:00Z', 'A1 - New Client'),
+        ]);
+        Http::fake(['*/recording/*' => Http::response('', 429, ['Retry-After' => '60'])]);
+
+        $this->artisan('ezbizi:transcribe-report-calls', ['--organization' => $tenant['org']->id, '--days' => 1])->assertSuccessful();
+
+        $this->assertSame(0, CallReportTranscript::withoutGlobalScopes()->count());
+        $this->assertCount(1, collect(Http::recorded())->filter(fn ($pair) => str_contains($pair[0]->url(), '/recording/')));
     }
 
     /** Off by default: nothing is read or written until it is switched on. */

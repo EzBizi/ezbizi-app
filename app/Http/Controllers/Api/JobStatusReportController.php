@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Franchise;
+use App\Support\Reports\ReportJobs;
 use App\Support\Reports\ReportView;
 use App\Support\Reports\Texts\BranchName;
 use App\Support\Settings\Lists\BusinessLists;
@@ -53,7 +54,10 @@ class JobStatusReportController extends Controller
         $zone = ReportView::zone();
         $base = DB::table('jobs as j')->where('j.organization_id', app(TenantContext::class)->idOrFail())->whereNull('j.deleted_at')
             ->where(fn ($w) => ReportView::whereInView($w, 'j.franchise_id'))
-            ->leftJoin('workiz_jobs as w', 'w.job_id', '=', 'j.id');
+            ->leftJoin('workiz_jobs as w', 'w.job_id', '=', 'j.id')
+            // The source Workiz's reports credit: a sub-contracted job's company (ReportJobs::jobs).
+            ->leftJoin('workiz_records as ec', fn ($on) => $on->on('ec.franchise_id', '=', 'w.franchise_id')
+                ->where('ec.type', 'external_company')->whereRaw("ec.remote_id = concat('EC-', w.external_company_id)"));
         if ($cancelled) {
             // A day either side in SQL, the exact day in PHP: the two clocks differ by hours.
             $base->whereBetween(DB::raw('coalesce(w.booked_at, j.created_at)'),
@@ -64,10 +68,17 @@ class JobStatusReportController extends Controller
 
         $jobs = (clone $base)->leftJoin('customers as cu', 'cu.id', '=', 'j.customer_id')
             ->whereIn(DB::raw('lower(trim(j.status))'), $statuses === [] ? [''] : $statuses)
-            ->get(['j.id', 'j.number', 'j.franchise_id', 'j.status', 'j.sub_status', 'j.job_source', 'j.job_type', 'j.amount_minor',
-                'j.created_by_label', 'j.created_at', 'j.updated_at', 'w.booked_at', 'w.last_status_update', 'w.serial_id', 'cu.name as client', 'cu.phone'])
+            ->get(['j.id', 'j.number', 'j.franchise_id', 'j.status', 'j.sub_status', 'j.job_type', 'j.amount_minor',
+                'j.created_by_label', 'j.created_at', 'j.updated_at', 'w.booked_at', 'w.last_status_update', 'w.serial_id', 'cu.name as client', 'cu.phone',
+                // Workiz's source and Team, as every other report reads them (desk audit 11-30: EzBizi's were empty).
+                DB::raw("coalesce(nullif(trim(json_unquote(json_extract(ec.payload, '$.company_name'))), ''), nullif(trim(w.job_source), ''), j.job_source) as job_source"),
+                DB::raw("json_extract(w.payload, '$.Team') as team")])
             ->filter($inDates)->values();
-        $all = $cancelled ? (clone $base)->get(['w.booked_at', 'j.created_at'])->filter($inDates)->count() : null;
+        // Jobs created, without duplicates, as Jobs › Overview counts them (ReportJobs::created): Workiz's.
+        // An EzBizi job with no Workiz copy is not one of them (desk re-audit 12-01: 50 at A-1 since 11-02).
+        $all = $cancelled ? ReportJobs::created((clone $base)->whereNotNull('w.id')->get(['w.booked_at', 'j.created_at', 'w.franchise_id', 'w.client_id', DB::raw('coalesce(w.status, j.status) as status'),
+            DB::raw("json_extract(w.payload, '$.Tags') as tags"), DB::raw("cast(json_unquote(json_extract(w.payload, '$.JobTotalPrice')) as decimal(12,2)) as total")])
+            ->filter($inDates))->count() : null;
 
         $techs = DB::table('job_technicians as jt')->join('scheduling_technicians as t', 't.id', '=', 'jt.technician_id')
             ->whereIn('jt.job_id', $jobs->pluck('id')->all())->orderBy('t.name')->get(['jt.job_id', 't.name'])
@@ -89,7 +100,7 @@ class JobStatusReportController extends Controller
             'job_type' => trim((string) $j->job_type) ?: null,
             'status' => $j->status,
             'reason' => trim((string) $j->sub_status) ?: null,
-            'techs' => $techs[$j->id] ?? [],
+            'techs' => ReportJobs::teamNames($j->team) ?: ($techs[$j->id] ?? []),
             'value_minor' => (int) $j->amount_minor,
             'created_by' => $j->created_by_label,
         ])->sortBy('created_at', SORT_REGULAR, $cancelled)->values();

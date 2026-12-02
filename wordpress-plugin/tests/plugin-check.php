@@ -1170,6 +1170,13 @@ check('phones only', str_contains($c, '@media (min-width:768px)'), true);
 check('fades rather than slides', str_contains($c, 'ezbizi-chat-fade'), true);
 check('and tells analytics', str_contains($c, "event:'ezbizi_chat_'+e"), true);
 check('the face leads the button when there is one', str_contains($c, 'ezbizi-face ezbizi-face-launch'), true);
+check('outside the hours it hides by default', str_contains($c, 'if(true){if(root.parentNode)root.parentNode.removeChild(root)'), true);
+$toula['widgets']['chat']['offline'] = 'form';
+$toula['widgets']['chat']['away'] = 'Back at 8, leave a note';
+$GLOBALS['http_next'] = ['code' => 200, 'body' => json_encode($toula)];
+ezbizi_fetch();
+$off = $GLOBALS['sc']['ezbizi_chat']([]);
+check('or stays as a leave-a-message form', str_contains($off, 'if(false){') && str_contains($off, 'Back at 8, leave a note'), true);
 $toula['widgets']['chat']['agent_name'] = '';
 $GLOBALS['http_next'] = ['code' => 200, 'body' => json_encode($toula)];
 ezbizi_fetch();
@@ -1456,6 +1463,9 @@ function preset_payload(array $values = [], array $pages = [], array $extra = []
                 'google_map' => [
                     'map_type' => ['type' => 'choice', 'choices' => ['roadmap', 'satellite', 'hybrid', 'terrain']],
                     'directions' => ['type' => 'bool'],
+                    'markers' => ['type' => 'text', 'max' => 2000],
+                    'scroll_zoom' => ['type' => 'bool'],
+                    'latitude' => ['type' => 'text', 'max' => 20],
                 ],
                 'post_title' => [
                     'tag' => ['type' => 'choice', 'choices' => ['none', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'div']],
@@ -1467,9 +1477,14 @@ function preset_payload(array $values = [], array $pages = [], array $extra = []
                     'clock' => ['type' => 'choice', 'choices' => ['12', '24']],
                     'status' => ['type' => 'bool'],
                     'show_closed' => ['type' => 'bool'],
+                    'special' => ['type' => 'text', 'max' => 1000],
                 ],
                 'contact_info' => [
                     'extra_phones' => ['type' => 'text', 'max' => 500],
+                    'phone' => ['type' => 'bool'],
+                    'email' => ['type' => 'bool'],
+                    'address' => ['type' => 'bool'],
+                    'license' => ['type' => 'bool'],
                     'labels' => ['type' => 'bool'],
                     'phone_icon' => ['type' => 'choice', 'choices' => ['auto', 'mobile', 'none']],
                     'hours' => ['type' => 'bool'],
@@ -1627,6 +1642,11 @@ check('the default zoom', str_contains($map, 'z=14'), true);
 check('the default height', str_contains($map, 'height:320px'), true);
 check('lazy, so a map below the fold costs the page nothing', str_contains($map, 'loading="lazy"'), true);
 check('and named, so it is not announced as "frame"', str_contains($map, 'title="A-1 Chimney on Google Maps"'), true);
+$pins = $GLOBALS['sc']['ezbizi_google_map'](['markers' => '40.9, -74.1 | Branch; nonsense']);
+check('more pins switch to the interactive map', str_contains($pins, 'leaflet') && ! str_contains($pins, '<iframe'), true);
+check('with the extra pin and the bad line dropped', str_contains($pins, '[40.9,-74.1,"Branch"]'), true);
+check('the wheel can be turned off', str_contains($GLOBALS['sc']['ezbizi_google_map'](['scroll_zoom' => 'no']), '"wheel":false'), true);
+check('a centre of its own', str_contains($GLOBALS['sc']['ezbizi_google_map'](['latitude' => '41.5']), 'q=41.5,-74.2765'), true);
 
 $tall = $GLOBALS['sc']['ezbizi_google_map'](['preset' => 'tall']);
 check('a named preset changes the height', str_contains($tall, 'height:600px'), true);
@@ -1694,6 +1714,11 @@ check('seven days of it', substr_count($table, '<tr'), 7);
 check('on the clock the line uses', str_contains($table, '8:00 AM – 5:00 PM'), true);
 check('a closed day says so', str_contains($table, 'Closed'), true);
 check('and exactly one day is today', substr_count($table, 'aria-current="true"'), 1);
+
+$sp = $GLOBALS['sc']['ezbizi_hours_table'](['special' => '2099-12-25 | Christmas | closed; 2099-12-20..2099-12-31 | Winter | 10:00-14:00; 2000-01-01 | Old | closed; bad | x']);
+check('upcoming special hours are listed', str_contains($sp, 'Christmas · Dec 25') && str_contains($sp, 'Winter · Dec 20 – Dec 31'), true);
+check('with their hours', str_contains($sp, '10:00 AM – 2:00 PM'), true);
+check('past ones and bad lines are dropped', str_contains($sp, 'Old') || str_contains($sp, '>bad'), false);
 
 $tight = $GLOBALS['sc']['ezbizi_hours_table'](['preset' => 'tight']);
 check('a named preset tightens it', str_contains($tight, 'font-size:.92em'), true);
@@ -2072,7 +2097,7 @@ elementor_present();
 $manager = new Elementor_Widgets_Manager;
 do_action('elementor/widgets/register', $manager);
 
-check('every widget is registered', count($manager->registered), 21);
+check('every widget is registered', count($manager->registered), 23);
 check('the form, under a name Elementor can address', isset($manager->registered['ezbizi-form']), true);
 check('the chat too', isset($manager->registered['ezbizi-chat']), true);
 
@@ -2227,6 +2252,9 @@ check('links can be switched off', str_contains($contact(['links' => 'no']), 'ma
 $more = $contact(['labels' => 'yes', 'extra_phones' => 'Fax | 555-0101; 555-0102', 'phone_icon' => 'none']);
 check('more numbers than two', str_contains($more, 'tel:5550101') && str_contains($more, 'tel:5550102'), true);
 check('each with its own label', str_contains($more, '>Fax<'), true);
+$mail = $GLOBALS['sc']['ezbizi_email_block']([]);
+check('the email widget shows only the email', str_contains($mail, 'office@a1.test') && ! str_contains($mail, '984-4344'), true);
+check('the location widget has no email', str_contains($GLOBALS['sc']['ezbizi_location_block']([]), 'office@a1.test'), false);
 check('a section can drop its icon', substr_count($more, 'ezbizi-contact-phone"><span class="ezbizi-contact-icon"'), 0);
 
 echo PHP_EOL . "The call to action does what Toula's list asks" . PHP_EOL;

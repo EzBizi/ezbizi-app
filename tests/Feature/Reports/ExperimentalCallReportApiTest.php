@@ -124,12 +124,12 @@ class ExperimentalCallReportApiTest extends TestCase
         $this->inTenant($tenant['org'], fn () => $doors->forceFill(['company_id' => $other->id])->save());
         $this->workizBranchAt($tenant, $doors, 'doors');
 
-        // One scored call of the first company's account.
+        // One scored call of the first company's account: call 1 of its log (connected()).
         config(['services.grok_cli.since' => '2026-09-01']);
         $this->inTenant($tenant['org'], function () use ($tenant) {
-            CallReportTranscript::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => 'c-1', 'transcript' => 'x',
+            CallReportTranscript::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => '1', 'transcript' => 'x',
                 'source' => 'whisper', 'answered_by' => 'Trey Brannan', 'call_started_at' => '2026-09-14 15:00:00']);
-            CallReportScore::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => 'c-1', 'score' => 8, 'checks' => []]);
+            CallReportScore::query()->create(['organization_id' => $tenant['org']->id, 'call_id' => '1', 'score' => 8, 'checks' => []]);
         });
 
         $as = fn (string $view) => $this->signedInAs($tenant['admin'])->withHeader('X-EzBizi-View', $view)
@@ -407,6 +407,29 @@ class ExperimentalCallReportApiTest extends TestCase
         // audio into somebody's Downloads folder.
         $this->assertSame('inline', $response->headers->get('Content-Disposition'));
         $this->assertSame('ID3-and-then-some', $response->getContent());
+    }
+
+    /** Desk audit 11-30: Performance counted Workiz's $0 copy of a finished job; Jobs › Overview does not. */
+    public function test_a_workiz_copy_of_a_job_is_not_a_second_job(): void
+    {
+        $tenant = $this->asRingCentralEnvOwner($this->provisionTenant('Alpha'));
+        $this->connected($tenant);
+        $nationwide = $this->inTenant($tenant['org'], fn () => WorkizJob::query()->value('connection_id'));
+        // A copy is known by its client's other job (12-01): the job already there is the one it copies.
+        $this->inTenant($tenant['org'], fn () => WorkizJob::query()->where('connection_id', $nationwide)->first()->forceFill(['client_id' => 9001])->save());
+        $this->inTenant($tenant['org'], fn () => WorkizJob::query()->create([
+            'franchise_id' => SocialConnection::query()->find($nationwide)->scope_id, 'connection_id' => $nationwide, 'client_id' => 9001,
+            'remote_id' => 'COPY1', 'booked_at' => '2026-09-14 09:30:00', 'synced_at' => now(),
+            'payload' => ['Phone' => '2125551212', 'CreatedBy' => 'Trey Brannan', 'CreatedDate' => '2026-09-14 09:30:00',
+                'Status' => 'done pending approval', 'JobTotalPrice' => 0],
+        ]));
+
+        $body = $this->signedInAs($tenant['admin'])
+            ->getJson('/api/v1/reports/experimental/calls?day=2026-09-14&timezone=America/New_York')
+            ->assertOk()->json();
+
+        $this->assertSame(1, $body['totals']['jobs']);
+        $this->assertSame(1, collect($body['people'])->firstWhere('person', 'Trey Brannan')['jobs']);
     }
 
     // ── jobs come from the synced copy (2026-10-06) ──────────────────

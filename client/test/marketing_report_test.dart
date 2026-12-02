@@ -75,15 +75,17 @@ void main() {
                   'clicks': 40,
                   'conversions': 5,
                   'cost_minor': 3000000,
-                  'leads': 10,
-                  'leads_to_jobs': 20.0,
-                  'lead_jobs': 2,
+                  'leads': 2,
+                  'leads_to_jobs': 50.0,
+                  'lead_jobs': 1,
                   'jobs_created': 2,
                   'cost_per_job_minor': 1500000,
                   'done_jobs': 1,
                   'gross_minor': 100000,
                   'profit_minor': 50000,
                   'net_profit_minor': -2950000,
+                  // Workiz's Sales report misses a done job: the estimate.
+                  'profit_estimated': true,
                 },
                 {
                   'branch': 'Connecticut',
@@ -129,14 +131,20 @@ void main() {
         find.descendant(of: table, matching: find.text(text));
     expect(inTable(r'$30,000.00'), findsNWidgets(2), reason: 'row and Total');
     expect(inTable(r'$15,000.00'), findsOneWidget);
-    // Leads → jobs on the Total uses the row's formula (review item 15).
-    expect(inTable('20.0%'), findsNWidgets(2), reason: 'row and Total');
-    expect(inTable('−\$29,500.00'), findsNWidgets(2));
+    // Leads → done on the Total uses the row's formula (review item 15).
+    expect(inTable('50.0%'), findsNWidgets(2), reason: 'row and Total');
+    // Leads are the jobs without duplicates (Jose 11-30), and say so.
+    expect(find.text('LEADS (JOBS WITHOUT DUPLICATES)'), findsOneWidget);
+    expect(find.text('1 done · 50.0%'), findsOneWidget);
+    expect(inTable('−\$29,500.00'), findsOneWidget, reason: 'the Total');
+    expect(inTable('≈ −\$29,500.00'), findsOneWidget, reason: 'estimated');
     // Total: $30,000 over 3 jobs, the one known profit.
     expect(inTable('Total'), findsOneWidget);
     expect(inTable(r'$10,000.00'), findsOneWidget);
     // Profit on the first row, gross on the second, and the Total's profit.
-    expect(inTable(r'$500.00'), findsNWidgets(3));
+    expect(inTable(r'$500.00'), findsNWidgets(2));
+    expect(inTable(r'≈ $500.00'), findsOneWidget);
+    expect(find.text('partly estimated, after ad cost'), findsOneWidget);
     // The figures read the Total.
     expect(find.byKey(const Key('marketing-fact-cost')), findsOneWidget);
     expect(

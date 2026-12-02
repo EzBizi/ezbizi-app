@@ -618,7 +618,7 @@ const Map<String, Tour> marketingTours = {
   ),
 
   // ── Monitoring ───────────────────────────────────────────────────
-  'monitoring/General': Tour(
+  'monitoring/Devices/General': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -638,7 +638,7 @@ const Map<String, Tour> marketingTours = {
       ),
     ],
   ),
-  'monitoring/Map': Tour(
+  'monitoring/Devices/Floor plan': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -686,7 +686,7 @@ const Map<String, Tour> marketingTours = {
       ),
     ],
   ),
-  'monitoring/PC Specs': Tour(
+  'monitoring/Devices/PC Specs': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -722,7 +722,7 @@ const Map<String, Tour> marketingTours = {
       ),
     ],
   ),
-  'monitoring/Files': Tour(
+  'monitoring/Devices/Files': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -768,7 +768,7 @@ const Map<String, Tour> marketingTours = {
       ),
     ],
   ),
-  'monitoring/Camera Monitoring': Tour(
+  'monitoring/Cameras/Live view': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -790,7 +790,7 @@ const Map<String, Tour> marketingTours = {
       ),
     ],
   ),
-  'monitoring/Desktop Monitoring': Tour(
+  'monitoring/Devices/Desktop': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -828,7 +828,7 @@ const Map<String, Tour> marketingTours = {
       ),
     ],
   ),
-  'monitoring/Lighting': Tour(
+  'monitoring/Cameras/Lighting': Tour(
     version: 1,
     steps: [
       TourStep(

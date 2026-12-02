@@ -7,6 +7,7 @@ import '../../core/contracts.dart';
 import '../../core/document_html.dart';
 import '../../core/theme.dart';
 import '../../widgets/error_note.dart';
+import '../../widgets/placeholder_text.dart';
 import 'contract_document_page.dart';
 
 /// Writing the contract, beside the page it makes.
@@ -487,8 +488,7 @@ class ContractWriting extends StatelessWidget {
                   focusedBorder: InputBorder.none,
                   disabledBorder: InputBorder.none,
                   contentPadding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-                  hintText: _hint(),
-                  hintMaxLines: 6,
+                  hint: PlaceholderText(_hint(), maxLines: 6),
                 ),
               ),
             ),

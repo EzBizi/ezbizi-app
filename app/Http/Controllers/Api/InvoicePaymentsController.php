@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Organization;
 use App\Models\PaymentAccount;
+use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Invoices\Invoicing;
 use App\Support\Payments\StripeGateway;
@@ -115,7 +116,11 @@ final class InvoicePaymentsController extends Controller
             try {
                 $session = $this->stripe->createCheckoutSession($account->stripe_account_id, [
                     'mode' => 'payment',
-                    'payment_method_types' => ['card', 'us_bank_account'],
+                    // API 2026-09-30.endive refuses `payment_method_types`, and
+                    // Managed Payments (Stripe as seller, needs tax codes) is on
+                    // by default; both measured in the sandbox 2026-12-01.
+                    'allowed_payment_method_types' => ['card', 'us_bank_account'],
+                    'managed_payments' => ['enabled' => false],
                     'line_items' => [['quantity' => 1, 'price_data' => [
                         'currency' => strtolower((string) ($found->currency ?: 'usd')),
                         'unit_amount' => $due,
@@ -201,27 +206,66 @@ final class InvoicePaymentsController extends Controller
         });
     }
 
-    /** Stripe sends the charge's running total refunded; record the part not yet recorded. */
+    /** A refund made in the Stripe Dashboard. */
     private function chargeRefunded(string $accountId, array $charge): void
     {
         $intent = (string) ($charge['payment_intent'] ?? '');
         $paid = $intent === '' ? null : $this->tenant->runWithoutTenant(fn () => InvoicePayment::query()
-            ->where('provider', 'stripe')->where('provider_reference', $intent)->first());
+            ->where('provider', 'stripe')->where('kind', 'charge')->where('provider_reference', $intent)->first());
         $invoice = $paid ? $this->invoiceOn($accountId, $paid->invoice_id) : null;
-        if ($invoice === null) {
-            return;
+        if ($invoice !== null) {
+            $this->inTenantOf($invoice->organization_id, fn () => $this->recordRefunds($invoice, $paid, $charge, null));
         }
+    }
 
-        $this->inTenantOf($invoice->organization_id, function () use ($invoice, $charge, $paid) {
-            $total = (int) ($charge['amount_refunded'] ?? 0);
-            $recorded = (int) InvoicePayment::query()->where('provider', 'stripe')->where('kind', 'refund')
-                ->where('reference', $paid->provider_reference)->sum('amount_cents');
-            if ($total > $recorded) {
-                $this->once($invoice, $charge['id'].':'.$total, [
-                    'kind' => 'refund', 'amount_cents' => $total - $recorded, 'method' => $paid->method, 'reference' => $paid->provider_reference,
-                ]);
-            }
-        });
+    /**
+     * A refund made from the invoice (InvoicesController::refund checks the
+     * role and the view): sent to Stripe, then recorded exactly as the
+     * charge.refunded that follows would record it, so that event finds
+     * nothing left to do.
+     */
+    public function refundOnline(Invoice $invoice, InvoicePayment $paid, int $cents, User $user): void
+    {
+        $account = PaymentAccount::query()->where('company_id', $invoice->company_id)->first();
+        if ($paid->provider !== 'stripe' || $paid->kind !== 'charge' || $account === null) {
+            throw ValidationException::withMessages(['payment' => 'Only a payment taken online is refunded through Stripe. Record any other refund with Record payment › Refund.']);
+        }
+        $left = self::refundableCents($paid, $invoice->payments);
+        if ($cents > $left) {
+            throw ValidationException::withMessages(['amount' => 'At most $'.number_format($left / 100, 2).' of this payment is left to refund.']);
+        }
+        try {
+            $charge = $this->stripe->refund($account->stripe_account_id, (string) $paid->provider_reference, $cents,
+                'refund:'.$paid->id.':'.($paid->amount_cents - $left).':'.$cents);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+        $this->recordRefunds($invoice, $paid, $charge, $user);
+    }
+
+    /** What is still refundable on a Stripe charge, given the invoice's payments. */
+    public static function refundableCents(InvoicePayment $paid, iterable $payments): int
+    {
+        if ($paid->provider !== 'stripe' || $paid->kind !== 'charge') {
+            return 0;
+        }
+        $refunded = collect($payments)->filter(fn (InvoicePayment $p) => $p->provider === 'stripe' && $p->kind === 'refund'
+            && $p->reference === $paid->provider_reference)->sum('amount_cents');
+
+        return max(0, $paid->amount_cents - (int) $refunded);
+    }
+
+    /** Stripe reports the charge's running total refunded; record the part not yet recorded. */
+    private function recordRefunds(Invoice $invoice, InvoicePayment $paid, array $charge, ?User $user): void
+    {
+        $total = (int) ($charge['amount_refunded'] ?? 0);
+        $recorded = (int) InvoicePayment::query()->where('provider', 'stripe')->where('kind', 'refund')
+            ->where('reference', $paid->provider_reference)->sum('amount_cents');
+        if ($total > $recorded) {
+            $this->once($invoice, $charge['id'].':'.$total, [
+                'kind' => 'refund', 'amount_cents' => $total - $recorded, 'method' => $paid->method, 'reference' => $paid->provider_reference,
+            ], $user);
+        }
     }
 
     /** The invoice named by Stripe, if it belongs to the company whose account sent the event. */
@@ -236,10 +280,10 @@ final class InvoicePaymentsController extends Controller
     }
 
     /** One invoice_payments row per Stripe reference, under the invoice's lock. */
-    private function once(Invoice $invoice, string $reference, array $row): void
+    private function once(Invoice $invoice, string $reference, array $row, ?User $user = null): void
     {
         try {
-            DB::transaction(function () use ($invoice, $reference, $row) {
+            DB::transaction(function () use ($invoice, $reference, $row, $user) {
                 $locked = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
                 if (InvoicePayment::query()->where('provider', 'stripe')->where('provider_reference', $reference)->exists()) {
                     return;
@@ -250,7 +294,7 @@ final class InvoicePaymentsController extends Controller
 
                     return;
                 }
-                $this->invoicing->recordPayment(null, $locked, $row + [
+                $this->invoicing->recordPayment($user, $locked, $row + [
                     'paid_on' => today()->toDateString(), 'provider' => 'stripe', 'provider_reference' => $reference,
                 ]);
             });

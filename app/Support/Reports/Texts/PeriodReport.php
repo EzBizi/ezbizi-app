@@ -8,6 +8,7 @@ use App\Support\Files\HardenedPdf;
 use App\Support\Reports\Airtable\AirtablePnl;
 use App\Support\Reports\Airtable\ReportSources;
 use App\Support\Reports\LocationOrder;
+use App\Support\Reports\MarketingReport;
 use App\Support\Reports\ReportJobs;
 use App\Support\Settings\OrgTimezone;
 use Carbon\CarbonImmutable;
@@ -15,12 +16,14 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The weekly and monthly PDF, per branch and consolidated, for any
- * organization: ad sources (created and closed), field performance with
- * deposits, repair teams, refunds and disputes, the profit and loss, and HQ
- * office expenses on the consolidated one. The Airtable parts come from the
- * tables the organization mapped in Financials → Settings (ReportSources);
- * colours from its goals (ReportGoals). Not here yet: LSA by location,
- * reviews, monthly bills.
+ * organization: ad sources (created and closed, with Workiz's profit), field
+ * performance with deposits, open deposits, repair teams, refunds and
+ * disputes, Google reviews by technician, the profit and loss, when Workiz was
+ * last read; on the consolidated one technician sales across companies, what
+ * lost money, HQ office expenses and the office cost per job. The Airtable
+ * parts come from the tables the organization mapped in Financials → Settings
+ * (ReportSources); colours from its goals (ReportGoals). Not here yet: LSA by
+ * location, monthly bills.
  *
  * Workiz stamps are the account's own clock, compared as wall-clock text.
  * The Meta session sends it, after the approver approves.
@@ -96,6 +99,12 @@ final class PeriodReport
      */
     public function consolidated(Organization $organization, string $from, string $to, ?array $only = null): string
     {
+        return HardenedPdf::render($this->consolidatedHtml($organization, $from, $to, $only), 'letter');
+    }
+
+    /** The page the consolidated PDF is printed from. @param  list<string>|null  $only */
+    public function consolidatedHtml(Organization $organization, string $from, string $to, ?array $only = null): string
+    {
         $branches = Franchise::query()->withoutGlobalScopes()
             ->where('organization_id', $organization->getKey())
             ->switchedOn()
@@ -111,18 +120,35 @@ final class PeriodReport
         }
 
         $summary = [];
+        $sales = [];
+        $losing = [];
+        $unjudged = [];
+        $created = 0;
         $body = '';
+        // Four weeks to the end date, for the office cost per job (A1 Leads' last-4-weeks average).
+        $four = [CarbonImmutable::parse($to)->subDays(27)->toDateString().' 00:00:00', $to.' 23:59:59'];
 
         foreach ($branches as $branch) {
             $f = $this->figures($branch, $from, $to);
             $pnl = $this->profitAndLoss($branch, $from, $to);
+            $created += ReportJobs::created(ReportJobs::jobs((string) $branch->getKey())->whereBetween('j.booked_at', $four)->get())->count();
+
+            // Technician sales across companies, ranked inside each (A1 Leads 8cccaa25, e18675d1).
+            foreach (array_values(array_filter($f['techs'], fn ($t) => $t['done'] > 0)) as $i => $t) {
+                $sales[] = [$i === 0 ? BranchName::of($branch) : '', $t['name'], (string) $t['done'], self::money($t['gross']),
+                    ($t['profit'] ?? null) === null ? '—' : self::money($t['profit']), self::money($t['gross'] / $t['done'])];
+            }
+
+            [$lost, $unknown] = self::losing(app(MarketingReport::class)->forBranch($branch, $from, $to));
+            $losing = [...$losing, ...$lost];
+            $unjudged = [...$unjudged, ...$unknown];
             $summary[] = [
                 BranchName::of($branch),
                 (string) array_sum(array_column($f['created'], 'all')),
                 (string) array_sum(array_column($f['closed'], 'done')),
                 (string) array_sum(array_column($f['closed'], 'canceled')),
                 self::money(array_sum(array_column($f['closed'], 'gross'))),
-                self::money(array_sum(array_column($f['techs'], 'deposits'))),
+                $f['payments_read'] ? self::money(array_sum(array_column($f['techs'], 'deposits'))) : '—',
                 $pnl['income'] === null ? '—' : self::money($pnl['income']),
                 $pnl['net'] === null ? '—' : self::money($pnl['net']),
                 $pnl['income'] ? self::percent($pnl['net'] / $pnl['income']) : '—',
@@ -132,12 +158,46 @@ final class PeriodReport
                 .$this->sections($f, $pnl, (string) $branch->getKey(), $from, $to, (string) $branch->organization_id).'</div>';
         }
 
-        $head = '<h2>Company summary</h2>'.self::table(
-            ['Company', 'Jobs created', 'Done', 'Canceled', 'Gross', 'Deposits', 'P&L income', 'Net', 'Margin'],
-            $summary,
-        ).'<h2>HQ office expenses</h2>'.app(AirtableSections::class)->hqExpenses((string) $organization->getKey(), $from, $to);
+        $cents = fn (?int $minor) => $minor === null ? '—' : self::money($minor / 100);
+        usort($losing, fn ($a, $b) => $a['net_profit_minor'] <=> $b['net_profit_minor']);
+        $office = app(AirtableSections::class)->hqExpenseCents((string) $organization->getKey(), substr($four[0], 0, 10), $to);
 
-        return HardenedPdf::render($this->page($this->title($organization->name.' Consolidated', $from, $to), $head.$body), 'letter');
+        $head = '<h2>Company summary</h2>'.self::table(
+            ['Company', 'Jobs created', 'Done', 'Closed as cancelled', 'Gross', 'Deposits', 'P&L income', 'Net', 'Margin'],
+            $summary,
+        ).'<h2>Technician sales</h2>'.($sales === [] ? '<p class="na">No jobs were done.</p>' : self::table(
+            ['Company', 'Technician', 'Done', 'Gross', 'Profit', 'Avg sale'], $sales,
+        ).'<p class="na">Jobs done in the dates; a job worked by two is split between them. Profit: Workiz\'s Sales report.</p>')
+            .'<h2>Losing money</h2>'.($losing === [] ? ($unjudged === [] ? '<p class="na">No source with an ad cost made less than it cost.</p>' : '') : self::table(
+                ['Company', 'Source', 'Cost', 'Jobs created', 'Done', 'Gross', 'Profit', 'Net', 'Cost / sales'],
+                [...array_map(fn ($m) => [$m['branch'], $m['source'], $cents($m['cost_minor']), (string) $m['jobs_created'], (string) $m['done_jobs'],
+                    $cents($m['gross_minor']), $cents($m['profit_minor']).($m['profit_estimated'] ?? false ? ' (est.)' : ''), $cents($m['net_profit_minor']),
+                    $m['gross_minor'] ? self::percent(($m['cost_minor'] ?? 0) / $m['gross_minor']) : '—'], $losing),
+                    ['Total', '', $cents(array_sum(array_column($losing, 'cost_minor'))), '', '', '', '', $cents(array_sum(array_column($losing, 'net_profit_minor'))), '']],
+            ).'<p class="na">Net = profit less ad cost. Profit is Workiz\'s; (est.): its gross times the branch\'s P&amp;L margin, as Marketing shows it.</p>')
+            .($unjudged === [] ? '' : '<p class="na">Unavailable, no profit to set the ad cost against: '.e(implode(', ', $unjudged)).'.</p>')
+            .'<h2>HQ office expenses</h2>'.app(AirtableSections::class)->hqExpenses((string) $organization->getKey(), $from, $to)
+            .($office === null || $created === 0 ? '' : '<p>Office cost per job created, last 4 weeks: <b>'.e(self::money($office / 100 / $created)).'</b> ('
+                .e(self::money($office / 100)).' over '.$created.' jobs, '.e(CarbonImmutable::parse($four[0])->format('M j')).' – '.e(CarbonImmutable::parse($to)->format('M j')).').</p>');
+
+        return $this->page($this->title($organization->name.' Consolidated', $from, $to), $head.$body);
+    }
+
+    /**
+     * What lost money (A1 Leads' areas losing money): the Marketing rows whose profit is under
+     * their ad cost, and those with an ad cost and no profit to set it against, which are not
+     * judged, never an all-clear.
+     *
+     * @param  list<array<string, mixed>>  $rows  MarketingReport rows
+     * @return array{0: list<array<string, mixed>>, 1: list<string>}
+     */
+    public static function losing(array $rows): array
+    {
+        $lost = array_values(array_filter($rows, fn ($m) => ($m['net_profit_minor'] ?? 0) < 0));
+        $unknown = array_values(array_map(fn ($m) => $m['branch'].' '.$m['source'],
+            array_filter($rows, fn ($m) => ($m['net_profit_minor'] ?? null) === null && ($m['cost_minor'] ?? 0) > 0)));
+
+        return [$lost, $unknown];
     }
 
     private function branch(Franchise $branch, string $from, string $to): string
@@ -166,37 +226,101 @@ final class PeriodReport
         $canceled = array_sum(array_column($f['closed'], 'canceled'));
         $gross = array_sum(array_column($f['closed'], 'gross'));
         $kpis = '<h2>Key figures</h2>'.self::table(
-            ['Jobs created', 'Close rate', 'Done', 'Canceled', 'Canc%', 'Gross', 'Avg sale', 'Deposits', 'Net margin'],
+            ['Jobs created', 'Close rate', 'Done', 'Closed as cancelled', 'Canc%', 'Gross', 'Avg sale', 'Deposits', 'Net margin'],
             [[(string) $created['all'], e(self::share($created['done'], $created['all'])), (string) $done, (string) $canceled,
                 $cancel($canceled, $done + $canceled), e(self::money($gross)), $avg($gross, $done),
-                e(self::money(array_sum(array_column($f['techs'], 'deposits')))),
+                ($f['payments_read'] ?? true) ? e(self::money(array_sum(array_column($f['techs'], 'deposits')))) : '—',
                 $pnl['income'] ? e(self::percent($pnl['net'] / $pnl['income'])) : '—']],
             raw: true,
-        ).'<p class="na">Close rate: jobs created in the dates that are done. Canc%: of the jobs closed in the dates.</p>';
+        ).'<p class="na">Jobs created: booked in the dates, without duplicates. Close rate: of those, the ones now Done. Done, Closed as cancelled, Gross: closed in the dates, whenever booked. Canc%: of the jobs closed in the dates.</p>';
         $reasons = $f['reasons'] ?? [];
         $breakdown = '<h2>Cancellation breakdown</h2>'.($reasons === [] ? '<p class="na">No jobs were canceled.</p>' : self::table(
-            ['Reason', 'Canceled', 'Share'],
-            array_map(fn ($why, $n) => [e($why), (string) $n, e(self::share($n, $canceled))], array_keys($reasons), $reasons),
+            ['Reason', 'Canceled', 'Share', 'Service area', 'Job #s'],
+            array_map(fn ($why, $n) => [e($why), (string) $n, e(self::share($n, $canceled)),
+                e(implode(', ', array_map(fn ($area, $jobs) => $area.' ('.count($jobs).')', array_keys($f['cancels'][$why] ?? []), $f['cancels'][$why] ?? []))),
+                e(implode(', ', array_merge([], ...array_values($f['cancels'][$why] ?? [])))),
+            ], array_keys($reasons), $reasons),
             raw: true,
         ));
+        // Workiz's own profit (its Sales report); a dash when a done job is not in it yet.
+        $profit = fn (?float $p, int $done) => $p === null ? ['—', '—'] : [e(self::money($p)), $done ? e(self::money($p / $done)) : '—'];
+        $deposits = $f['deposits'] ?? [];
+        $depositSum = fn ($k) => self::money(array_sum(array_column($deposits, $k)));
+        $open = $deposits === [] ? '<p class="na">No money was taken on a job still open.</p>' : self::table(
+            ['Technician', 'Jobs', 'Total', 'Collected', 'Remaining'],
+            [...array_map(fn ($d) => [$d['name'], (string) $d['jobs'], self::money($d['total']), self::money($d['collected']), self::money($d['remaining'])], $deposits),
+                ['Total', '', $depositSum('total'), $depositSum('collected'), $depositSum('remaining')]],
+        ).'<p class="na">Jobs not done or canceled that a payment came in for in these dates, at their price and amount due now; a job worked by two is split between them.</p>';
+        if (! ($f['payments_read'] ?? true)) {
+            // No Workiz payments ever read for the branch (Everdoors, 11-30): unavailable, never $0.
+            $open = '<p class="na">Unavailable: no Workiz payments are read for this branch yet, so Deposits show a dash.</p>';
+        }
 
         return $kpis.'<h2>Ad sources - created</h2>'
             .self::table(['Source', 'All', 'Done', 'Open', 'Canc', 'Canc%', 'Gross', 'Avg sale'], $sourceRows($f['created'], true), raw: true)
             .'<h2>Ad sources - closed</h2>'
-            .self::table(['Source', 'Done', 'Canc', 'Canc%', 'Gross', 'Avg sale'], $sourceRows($f['closed'], false), raw: true)
+            .self::table(['Source', 'Done', 'Canc', 'Canc%', 'Gross', 'Avg sale', 'Profit', 'Avg profit'],
+                array_map(fn ($cells, $r) => [...$cells, ...$profit($r['profit'] ?? null, $r['done'])], $sourceRows($f['closed'], false), array_values($f['closed'])), raw: true)
+            .'<p class="na">Profit: Workiz\'s Sales report, per job. A dash: a done job is not in it yet.</p>'
             .$breakdown
             // Jose's list, 2026-11-03: "Add Tech KPI's breakdown".
             .'<h2>Field performance (by tech)</h2>'
-            .self::table(['Technician', 'Done', 'Canc', 'Canc%', 'Tech-caused canc', 'Gross', 'Share of gross', 'Avg sale', 'Deposits'], array_map(fn ($t) => [
+            .self::table(['Technician', 'Done', 'Canc', 'Canc%', 'Tech-caused canc', 'Gross', 'Share of gross', 'Avg sale', 'Profit', 'Deposits'], array_map(fn ($t) => [
                 e($t['name']), (string) $t['done'], (string) $t['canceled'],
                 $cancel($t['canceled'], $t['done'] + $t['canceled']),
                 (string) ($t['tech_canceled'] ?? 0),
                 e(self::money($t['gross'])), e($gross > 0 ? self::percent($t['gross'] / $gross) : '—'),
-                $avg($t['gross'], $t['done']), e(self::money($t['deposits'])),
+                $avg($t['gross'], $t['done']), $profit($t['profit'], $t['done'])[0], ($f['payments_read'] ?? true) ? e(self::money($t['deposits'])) : '—',
             ], $f['techs']), raw: true)
+            .'<h2>Open deposits</h2>'.$open
             .($branchId === null ? '' : '<h2>Repair teams</h2>'.$airtable->repairTeams($org, $branchId, $from, $to, $this->options['goals'] ?? [])
                 .'<h2>Refunds, disputes and returned checks</h2>'.$airtable->refunds($org, $branchId, $from, $to))
-            .'<h2>Profit &amp; loss</h2>'.$this->pnlSection($pnl);
+            .($branchId === null ? '' : $this->reviews($branchId, $from, $to))
+            .'<h2>Profit &amp; loss</h2>'.$this->pnlSection($pnl)
+            .($branchId === null ? '' : $this->readAt($branchId));
+    }
+
+    /**
+     * Google reviews posted in the dates, and by who did the job they are about (A1 Leads
+     * 8cccaa25): the review's job, else a review link's match counted as Review Links counts it.
+     */
+    private function reviews(string $branchId, string $from, string $to): string
+    {
+        $zone = OrgTimezone::of();
+        $match = "(select m.job_id from review_link_matches m where m.review_id = v.id and m.status != 'rejected'"
+            ." and (m.confidence != 'possible' or m.status = 'confirmed') limit 1)";
+        $rows = DB::table('reviews as v')->where('v.franchise_id', $branchId)->whereNull('v.removed_at')->whereBetween('v.rating', [1, 5])
+            ->whereBetween('v.reviewed_at', [CarbonImmutable::parse($from, $zone)->startOfDay()->utc(), CarbonImmutable::parse($to, $zone)->endOfDay()->utc()])
+            ->leftJoin('jobs as j', 'j.id', '=', DB::raw("coalesce(v.job_id, {$match})"))
+            ->leftJoin('users as u', 'u.id', '=', 'j.performed_by_user_id')
+            ->get(['v.rating', 'u.name']);
+        if ($rows->isEmpty()) {
+            return '<h2>Google reviews</h2><p class="na">No Google reviews in these dates.</p>';
+        }
+        $line = fn (string $name, $group) => [$name, (string) $group->count(), (string) $group->where('rating', '>=', 4)->count(),
+            (string) $group->where('rating', '<=', 3)->count(), number_format((float) $group->avg('rating'), 2)];
+        $none = 'No technician match';
+        $people = $rows->groupBy(fn ($r) => $r->name ?? $none)
+            ->sortBy(fn ($g, $name) => [$name === $none, -$g->count(), $name]);
+
+        return '<h2>Google reviews</h2>'.self::table(['', 'Reviews', '4–5 stars', '1–3 stars', 'Average'], [$line('All', $rows)])
+            .'<h2>Reviews by technician</h2>'.self::table(['Technician', 'Reviews', '4–5 stars', '1–3 stars', 'Average'],
+                $people->map(fn ($g, $name) => $line((string) $name, $g))->values()->all())
+            .'<p class="na">A review counts for whoever did its job: the job it was matched to, or the review link that led to it.</p>';
+    }
+
+    /** When each Workiz source was last read: a report over an old read is not the whole period (A1 Leads 1aabe104). */
+    private function readAt(string $branchId): string
+    {
+        $zone = OrgTimezone::of();
+        $parts = [];
+        foreach (['jobs' => 'jobs', 'payments' => 'payments', 'sales' => 'the Sales report (profit)'] as $what => $label) {
+            $at = ReportJobs::syncedAt($branchId, $what);
+            $parts[] = $label.' '.($at === null ? 'never' : CarbonImmutable::parse($at, 'UTC')->setTimezone($zone)->format('M j, g:i A')
+                .(CarbonImmutable::parse($at, 'UTC')->lessThan(now()->subDay()) ? ' (over a day ago)' : ''));
+        }
+
+        return '<p class="na">Read from Workiz: '.e(implode('; ', $parts)).'.</p>';
     }
 
     private function pnlSection(array $pnl): string
@@ -264,7 +388,7 @@ final class PeriodReport
     {
         $range = [$from.' 00:00:00', $to.' 23:59:59'];
         $jobs = fn () => ReportJobs::jobs((string) $branch->getKey());
-        $row = fn () => ['all' => 0, 'done' => 0, 'open' => 0, 'canceled' => 0, 'gross' => 0.0];
+        $row = fn () => ['all' => 0, 'done' => 0, 'open' => 0, 'canceled' => 0, 'gross' => 0.0, 'profit' => 0.0];
         $source = fn ($v) => trim((string) $v) ?: 'No source';
 
         // Created: everything booked in the period, as it stands now.
@@ -291,30 +415,41 @@ final class PeriodReport
         $techs = [];
         $reasons = [];
         $when = $scheduled ? 'j.scheduled_for' : DB::raw('coalesce(j.closed_at, j.last_status_update)');
-        foreach ($jobs()->whereBetween($when, $range)->whereIn('j.status', ['Done', 'Canceled'])->get()->filter($kept) as $job) {
+        $cancels = [];
+        $closedJobs = $jobs()->whereBetween($when, $range)->whereIn('j.status', ['Done', 'Canceled'])->get()->filter($kept);
+        // Workiz's own profit per done job (its Sales report). A done job it has no row for
+        // leaves its source's and team's profit unknown, never too low (A1 Leads 093aa450).
+        $profits = ReportJobs::profits((string) $branch->getKey(), $closedJobs->where('status', 'Done')->mapWithKeys(fn ($j) => [(string) $j->ref => (float) $j->total])->all());
+        $plus = fn (?float $sum, ?float $add) => $sum === null || $add === null ? null : $sum + $add;
+        foreach ($closedJobs as $job) {
             $s = $source($job->job_source);
             $kind = self::kind($job->status);
             $price = $kind === 'done' ? (float) $job->total : 0.0;
+            $profit = $kind === 'done' ? ($profits[(string) $job->ref] ?? null) : 0.0;
             $closed[$s] ??= $row();
             $closed[$s][$kind]++;
             $closed[$s]['gross'] += $price;
+            $closed[$s]['profit'] = $plus($closed[$s]['profit'], $profit);
             // Jose's list, 2026-11-03: "Add Cancellation Breakdown". Workiz's
             // sub-status is the reason; most cancels carry none.
             $techFault = false;
             if ($kind === 'canceled') {
                 $why = trim((string) ($job->sub_status ?? '')) ?: 'No reason given';
                 $reasons[$why] = ($reasons[$why] ?? 0) + 1;
+                // Where and which: A1's cancellations by tag, service area and job number (667bf5a2).
+                $cancels[$why][trim((string) $job->service_area) ?: 'No service area'][] = (string) ($job->serial ?: $job->ref);
                 $techFault = self::techFault($why);
             }
 
             $team = ReportJobs::team($job);
             foreach ($team as $tech) {
                 $id = (string) ($tech['id'] ?? $tech['Name'] ?? 'none');
-                $techs[$id] ??= ['name' => trim((string) ($tech['Name'] ?? 'Unassigned')), 'done' => 0, 'canceled' => 0, 'tech_canceled' => 0, 'gross' => 0.0, 'deposits' => 0.0];
+                $techs[$id] ??= ['name' => trim((string) ($tech['Name'] ?? 'Unassigned')), 'done' => 0, 'canceled' => 0, 'tech_canceled' => 0, 'gross' => 0.0, 'profit' => 0.0, 'deposits' => 0.0];
                 $techs[$id][$kind]++;
                 $techs[$id]['tech_canceled'] += (int) $techFault;
                 // A job worked by two shares its price, so totals stay the job's.
                 $techs[$id]['gross'] += $price / count($team);
+                $techs[$id]['profit'] = $plus($techs[$id]['profit'], $profit === null ? null : $profit / count($team));
             }
         }
 
@@ -325,7 +460,7 @@ final class PeriodReport
             $team = json_decode((string) $payment->team, true) ?: [['id' => (string) $payment->user_ref]];
             foreach ($team as $tech) {
                 $id = (string) ($tech['id'] ?? $tech['Name'] ?? 'none');
-                $techs[$id] ??= ['name' => trim((string) ($tech['Name'] ?? '')) ?: self::collector($names[$id] ?? null, $id), 'done' => 0, 'canceled' => 0, 'tech_canceled' => 0, 'gross' => 0.0, 'deposits' => 0.0];
+                $techs[$id] ??= ['name' => trim((string) ($tech['Name'] ?? '')) ?: self::collector($names[$id] ?? null, $id), 'done' => 0, 'canceled' => 0, 'tech_canceled' => 0, 'gross' => 0.0, 'profit' => 0.0, 'deposits' => 0.0];
                 $techs[$id]['deposits'] += (float) $payment->amount / count($team);
             }
         }
@@ -336,7 +471,25 @@ final class PeriodReport
         usort($techs, fn ($a, $b) => [$b['gross'], $b['deposits']] <=> [$a['gross'], $a['deposits']]);
         arsort($reasons);
 
-        return ['created' => $created, 'closed' => $closed, 'techs' => $techs, 'reasons' => $reasons];
+        // Open deposits (A1 Leads 0523f228): money taken on jobs not yet done, per team member like the
+        // price. A done job is out, so a done job's overpayment is never an open balance.
+        $deposits = [];
+        foreach (ReportJobs::deposited((string) $branch->getKey(), ...$range) as $job) {
+            $team = ReportJobs::team($job);
+            foreach ($team as $tech) {
+                $id = (string) ($tech['id'] ?? $tech['Name'] ?? 'none');
+                $deposits[$id] ??= ['name' => trim((string) ($tech['Name'] ?? '')) ?: 'Unassigned', 'jobs' => 0, 'total' => 0.0, 'collected' => 0.0, 'remaining' => 0.0];
+                $deposits[$id]['jobs']++;
+                $deposits[$id]['total'] += (float) $job->total / count($team);
+                $deposits[$id]['collected'] += ((float) $job->total - (float) $job->due) / count($team);
+                $deposits[$id]['remaining'] += (float) $job->due / count($team);
+            }
+        }
+        usort($deposits, fn ($a, $b) => $b['remaining'] <=> $a['remaining']);
+        ksort($cancels);
+
+        return ['created' => $created, 'closed' => $closed, 'techs' => $techs, 'reasons' => $reasons, 'cancels' => $cancels, 'deposits' => $deposits,
+            'payments_read' => ReportJobs::syncedAt((string) $branch->getKey(), 'payments') !== null];
     }
 
     /**

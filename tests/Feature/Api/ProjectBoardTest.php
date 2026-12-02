@@ -75,7 +75,9 @@ class ProjectBoardTest extends TestCase
         // The Settings pickers offer the company's real statuses and tags.
         $options = $this->signedInAs($alpha['admin'])->getJson('/api/v1/project-board/options')->assertOk()->json('data');
         $this->assertSame('Pending', $options['statuses'][0]);
-        $this->assertEqualsCanonicalizing(['WAITING PARTS', 'DEPOSIT'], $options['tags']);
+        $this->assertEqualsCanonicalizing(['WAITING PARTS', 'DEPOSIT'], array_slice($options['tags'], 0, 2));
+        // PROJECT is offered though no job carries it yet (Jose, 2026-11-30), once.
+        $this->assertSame(1, count(array_filter($options['tags'], fn ($t) => strtoupper($t) === 'PROJECT')));
 
         // The dashboard glance counts what the board counts, and nothing of Beta's.
         $data = app(ProjectBoardGlance::class)
@@ -430,7 +432,7 @@ class ProjectBoardTest extends TestCase
         $costs = "/api/v1/project-board/jobs/{$id}/project-costs";
 
         $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertUnprocessable()
-            ->assertJsonPath('errors.status.0', 'A Project job needs its Parts cost and Labor cost before it is complete. Add them in Project Management.');
+            ->assertJsonPath('errors.status.0', 'This job needs Parts cost and Labor cost before it is complete. Do them in Project Management.');
         $api->patchJson("/api/v1/jobs/{$plain}", ['status' => $done])->assertOk();
 
         $api->patchJson($costs, ['parts_cost_minor' => 12000, 'labor_kind' => 'team', 'labor_helper' => true])->assertUnprocessable();
@@ -439,6 +441,40 @@ class ProjectBoardTest extends TestCase
         $api->patchJson($costs, ['parts_cost_minor' => 0, 'labor_kind' => 'contractor', 'labor_price_minor' => 150000])
             ->assertOk()->assertJsonPath('data.labor_cost', 150000);
         $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertOk();
+    }
+
+    /**
+     * Jose's PM flow, 2026-11-23: a board job is Done only when its parts are
+     * in and the PM signed off the quality review and the financials; the
+     * review shows the job's money and what still holds it.
+     */
+    public function test_a_board_job_is_done_only_after_parts_in_and_the_pm_quality_and_financials_sign_off(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        [$id, $done, $part] = $this->inTenant($alpha['org'], function () use ($alpha) {
+            app(\App\Support\Settings\SettingsResolver::class)->set('jobs.earned_statuses', $alpha['org'],
+                [collect(Job::allowedStatuses($alpha['franchise']))->last()]);
+            $id = $this->job($alpha['franchise'], 'J-1', 'Submitted', null, ['DEPOSIT RECEIVED']);
+            Job::query()->whereKey($id)->update(['amount_minor' => 250000]);
+            $part = \App\Models\JobPart::create(['organization_id' => $alpha['org']->id, 'job_id' => $id, 'kind' => 'order', 'item' => 'Damper', 'quantity' => 1, 'position' => 0]);
+
+            return [$id, \App\Support\Jobs\EarnedStatuses::for($alpha['franchise'])[0], $part->id];
+        });
+        $api = $this->signedInAs($alpha['admin']);
+
+        $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertUnprocessable()->assertJsonPath('errors.status.0',
+            'This job needs every part received, the quality review and the financials review before it is complete. Do them in Project Management.');
+
+        $this->inTenant($alpha['org'], fn () => \App\Models\JobPart::query()->whereKey($part)->update(['received_at' => now()]));
+        $api->postJson("/api/v1/project-board/jobs/{$id}/review", ['step' => 'quality', 'note' => 'Crown sealed'])->assertOk()
+            ->assertJsonPath('data.review.quality.note', 'Crown sealed')->assertJsonPath('data.missing', ['the financials review']);
+        $review = $api->getJson("/api/v1/project-board/jobs/{$id}/review")->assertOk();
+        $this->assertSame(250000, $review->json('data.money.total_minor'));
+        $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertUnprocessable();
+
+        $api->postJson("/api/v1/project-board/jobs/{$id}/review", ['step' => 'financials'])->assertOk()->assertJsonPath('data.missing', []);
+        $api->patchJson("/api/v1/jobs/{$id}", ['status' => $done])->assertOk();
+        $api->postJson("/api/v1/project-board/jobs/{$id}/review", ['step' => 'nope'])->assertUnprocessable();
     }
 
     /** Desk, 2026-11-20, Monday's PM boards: Job Cost, Production job, Total Cost = cost + 10% of the amount. */
@@ -887,9 +923,7 @@ class ProjectBoardTest extends TestCase
         $twilio = new \App\Support\Phone\FakeTwilioGateway;
         $this->app->instance(\App\Support\Phone\TwilioGateway::class, $twilio);
         $alpha = $this->provisionTenant('Alpha');
-        $sends = fn () => collect($twilio->calls)->where('method', 'sendMessage')->map(fn ($c) => [$c['args'][2], explode("
-
-", $c['args'][3])[0]])->values()->all();
+        $sends = fn () => collect($twilio->calls)->where('method', 'sendMessage')->map(fn ($c) => [$c['args'][2], explode("\n\n", $c['args'][3])[0]])->values()->all();
         $id = $this->inTenant($alpha['org'], function () use ($alpha) {
             $c = \App\Models\PhoneConnection::factory()->create(['scope_type' => \App\Models\PhoneConnection::SCOPE_ORGANIZATION,
                 'scope_id' => $alpha['org']->id, 'status' => \App\Models\PhoneConnection::STATUS_CONNECTED]);
@@ -1189,6 +1223,102 @@ class ProjectBoardTest extends TestCase
         $this->travel(7)->days();
         $this->artisan('ezbizi:project-board-client-messages')->assertSuccessful();
         $this->assertSame(2, $sends());
+    }
+
+    /**
+     * Jose + Shoval, 2026-11-23: several appointments per job, each with its
+     * own crew and items, earliest first; the client's text lists them all.
+     */
+    public function test_a_job_takes_several_appointments_and_the_client_text_lists_them_all(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $id = $this->inTenant($alpha['org'], fn () => $this->job($alpha['franchise'], 'J-1', 'Submitted', null, ['DEPOSIT RECEIVED']));
+        $api = $this->signedInAs($alpha['admin']);
+
+        $api->putJson("/api/v1/project-board/jobs/{$id}/appointments", ['appointments' => [
+            ['starts_at' => '2026-12-03 13:00', 'crew' => 'KENNI REPAIR TEAM', 'items' => 'crown'],
+            ['starts_at' => '2026-12-01 09:00', 'crew' => 'Ann', 'items' => 'cap'],
+        ]])->assertOk()->assertJsonPath('data.appointments.0.starts_at', '2026-12-01 09:00');
+        $api->putJson("/api/v1/project-board/jobs/{$id}/appointments", ['appointments' => [['starts_at' => 'tomorrow']]])
+            ->assertStatus(422);
+
+        $text = $this->inTenant($alpha['org'], fn () => app(\App\Support\ProjectBoard\ClientMessages::class)
+            ->fill(Job::query()->find($id), 'Booked: {date}'));
+        $this->assertSame('Booked: Tue, Dec 1 at 9:00 AM (Ann): cap; Thu, Dec 3 at 1:00 PM (KENNI REPAIR TEAM): crown', $text);
+
+        $api->putJson("/api/v1/project-board/jobs/{$id}/appointments", ['appointments' => []])->assertOk();
+        $this->assertSame([], $api->getJson('/api/v1/project-board/jobs?tab=unscheduled')->json('data.0.appointments'));
+    }
+
+    /** Jose + Shoval, 2026-11-23: each repair team's open jobs, with where they are, for the Repair teams tab. */
+    public function test_the_repair_teams_tab_lists_each_teams_open_jobs_with_their_place_and_parts(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $beta = $this->provisionTenant('Beta');
+        $this->inTenant($alpha['org'], function () use ($alpha) {
+            $open = $this->job($alpha['franchise'], 'J-1', 'Submitted', '2026-12-01 09:00:00', ['DEPOSIT RECEIVED', 'KENNI REPAIR TEAM']);
+            WorkizJob::query()->where('job_id', $open)->update(['latitude' => 41.88, 'longitude' => -87.63, 'city' => 'Chicago']);
+            \App\Models\JobPart::create(['organization_id' => $alpha['org']->id, 'job_id' => $open, 'kind' => 'order', 'item' => 'Damper', 'quantity' => 1, 'position' => 0]);
+            $this->job($alpha['franchise'], 'J-2', 'Done', null, ['KENNI REPAIR TEAM']);
+            $this->job($alpha['franchise'], 'J-3', 'Submitted', null, ['DEPOSIT RECEIVED']);
+        });
+        $this->inTenant($beta['org'], fn () => $this->job($beta['franchise'], 'B-1', 'Submitted', null, ['CONTRACTOR: OTHER']));
+
+        $data = $this->signedInAs($alpha['admin'])->getJson('/api/v1/project-board/repair-teams/jobs')->assertOk()->json('data');
+
+        $this->assertSame(['KENNI REPAIR TEAM J-1'], array_map(fn ($j) => $j['team'].' '.$j['number'], $data), 'open, tagged, own tenant only');
+        $this->assertSame([41.88, -87.63, 'Chicago', ['1 × Damper']], [$data[0]['latitude'], $data[0]['longitude'], $data[0]['city'], $data[0]['parts']]);
+    }
+
+    /** Jose's PM flow, 2026-11-23: a deposit tag puts the job on the board, and Automations hears it once. */
+    public function test_a_job_joining_the_board_raises_joined_project_management_once(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        [$on, $off] = $this->inTenant($alpha['org'], fn () => [
+            $this->job($alpha['franchise'], 'J-1', 'Submitted', null, ['DEPOSIT RECEIVED']),
+            $this->job($alpha['franchise'], 'J-2', 'Submitted', null, ['FOLLOW UP']),
+        ]);
+        $this->artisan('ezbizi:project-board-client-messages')->assertSuccessful();
+        $this->artisan('ezbizi:project-board-client-messages')->assertSuccessful();
+
+        $fired = $this->inTenant($alpha['org'], fn () => \App\Models\AutomationEvent::query()
+            ->where('event_key', 'job.joined_project_board')->pluck('subject_id')->all());
+        $this->assertSame([$on], $fired, 'once, and only for the board job');
+        $this->assertNotContains($off, $fired);
+    }
+
+    /**
+     * Jose's PM flow, 2026-11-23: photos taken while a board job is In
+     * Progress become its before/after portfolio; a pair reaches the website
+     * only after the privacy check, and a relabel takes it off.
+     */
+    public function test_in_progress_photos_make_a_before_after_pair_that_goes_on_the_website_only_after_the_privacy_check(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $alpha = $this->provisionTenant('Alpha');
+        $id = $this->inTenant($alpha['org'], fn () => $this->job($alpha['franchise'], 'J-1', 'In Progress', null, ['DEPOSIT RECEIVED']));
+        $api = $this->signedInAs($alpha['admin']);
+        $upload = fn (string $name) => $api->post('/api/v1/attachments', ['attachable_type' => 'jobs', 'attachable_id' => $id,
+            'file' => \Illuminate\Http\UploadedFile::fake()->image($name)], ['Accept' => 'application/json'])->assertCreated();
+
+        $before = $upload('one.jpg')->assertJsonPath('data.label', 'before')->json('data.id');
+        $after = $upload('two.jpg')->assertJsonPath('data.label', 'after')->json('data.id');
+        $api->getJson("/api/v1/jobs/{$id}/portfolio")->assertOk()
+            ->assertJsonPath('data.0.before_id', $before)->assertJsonPath('data.0.after_id', $after)->assertJsonPath('data.0.approved_at', null);
+
+        $api->postJson("/api/v1/jobs/{$id}/photos/{$after}/web", [])->assertUnprocessable();
+        $api->postJson("/api/v1/jobs/{$id}/photos/{$before}/web", ['privacy_checked' => true])->assertUnprocessable();
+        $api->postJson("/api/v1/jobs/{$id}/photos/{$after}/web", ['privacy_checked' => true])->assertOk();
+        $this->assertNotNull($api->getJson("/api/v1/jobs/{$id}/portfolio")->json('data.0.approved_at'));
+
+        // Relabelled as a Before: off the website, and no pair left.
+        $api->patchJson("/api/v1/jobs/{$id}/photos/{$after}", ['label' => 'before'])->assertOk()->assertJsonPath('data.web_approved_at', null);
+        $this->assertSame([], $api->getJson("/api/v1/jobs/{$id}/portfolio")->json('data'));
+
+        // Off the board or not In Progress: no label.
+        $other = $this->inTenant($alpha['org'], fn () => $this->job($alpha['franchise'], 'J-2', 'In Progress', null, []));
+        $api->post('/api/v1/attachments', ['attachable_type' => 'jobs', 'attachable_id' => $other,
+            'file' => \Illuminate\Http\UploadedFile::fake()->image('x.jpg')], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('data.label', null);
     }
 
     private function job(Franchise $franchise, string $number, string $status, ?string $at = null, array $tags = [], array $payload = []): string

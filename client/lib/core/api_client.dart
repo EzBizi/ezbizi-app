@@ -22,6 +22,16 @@ class ApiClient {
   ApiClient({http.Client? client}) : _http = client ?? http.Client();
 
   final http.Client _http;
+
+  /// The longest a JSON call waits for an answer. Just above the server's own
+  /// ceiling (nginx fastcgi_read_timeout 120 s), so it never abandons a call
+  /// the server could still answer; it exists so a request that is never
+  /// answered fails like an unreachable one instead of waiting for ever
+  /// (desk 12-01: four agents silent at the 0689 switch). Uploads and
+  /// downloads are not timed: their length depends on the file, not the
+  /// server. Settable for tests only.
+  static Duration requestTimeout = const Duration(seconds: 130);
+
   String? _token;
   int _tokenGeneration = 0;
   String? _view;
@@ -481,7 +491,8 @@ class ApiClient {
     final authenticated = _token != null;
     final started = DateTime.now();
     try {
-      final response = await request();
+      // A TimeoutException lands in the catch below: status 0, no sign-out.
+      final response = await request().timeout(requestTimeout);
 
       // Server errors are the app's problem to report too (2026-10-15).
       if (response.statusCode >= 500) {

@@ -15,6 +15,7 @@ add_executable(${BINARY_NAME} WIN32
   "monitoring_input.cpp"
   "utils.cpp"
   "watchdog.cpp"
+  "webview_guard.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"

@@ -73,9 +73,9 @@ class AdsCostTest extends TestCase
                 ['customer' => ['currencyCode' => 'USD'], 'campaign' => ['advertisingChannelType' => 'LOCAL_SERVICES'],
                     'metrics' => ['costMicros' => '123450000', 'clicks' => '10', 'conversions' => 4]],
                 ['customer' => ['currencyCode' => 'USD'], 'campaign' => ['advertisingChannelType' => 'SEARCH'],
-                    'metrics' => ['costMicros' => '50000000', 'clicks' => '7', 'conversions' => 1.5]],
+                    'metrics' => ['costMicros' => '50006000', 'clicks' => '7', 'conversions' => 1.5]],
                 ['customer' => ['currencyCode' => 'USD'], 'campaign' => ['advertisingChannelType' => 'PERFORMANCE_MAX'],
-                    'metrics' => ['costMicros' => '1000000', 'clicks' => '1', 'conversions' => 0]],
+                    'metrics' => ['costMicros' => '1006000', 'clicks' => '1', 'conversions' => 0]],
             ]], 200),
         ]);
 
@@ -85,7 +85,8 @@ class AdsCostTest extends TestCase
 
         $this->assertSame(1, $cost['accounts']);
         $this->assertSame(['cost_minor' => 12345, 'clicks' => 10, 'conversions' => 4.0], $cost['lsa']);
-        $this->assertSame(['cost_minor' => 5100, 'clicks' => 8, 'conversions' => 1.5], $cost['ppc']);
+        // $50.006 + $1.006 is $51.01: micros summed, then cents (each campaign cut to a cent read $51.00, desk 12-01).
+        $this->assertSame(['cost_minor' => 5101, 'clicks' => 8, 'conversions' => 1.5], $cost['ppc']);
         $this->assertSame([], $cost['refused']);
 
         // Asked at campaign-channel level, never below.

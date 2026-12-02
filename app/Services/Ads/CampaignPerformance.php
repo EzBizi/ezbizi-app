@@ -565,14 +565,19 @@ class CampaignPerformance
         foreach (['lsa', 'ppc'] as $k) {
             $out[$k] = ['cost_minor' => 0, 'clicks' => 0, 'conversions' => 0.0];
         }
+        $micros = ['lsa' => 0, 'ppc' => 0];
         foreach ($rows as $row) {
             $out['currency'] ??= $row['customer']['currencyCode'] ?? null;
             $k = ($row['campaign']['advertisingChannelType'] ?? '') === 'LOCAL_SERVICES' ? 'lsa' : 'ppc';
             $m = $row['metrics'] ?? [];
-            // micros to cents: 10,000 micros a cent.
-            $out[$k]['cost_minor'] += intdiv((int) ($m['costMicros'] ?? 0), 10_000);
+            $micros[$k] += (int) ($m['costMicros'] ?? 0);
             $out[$k]['clicks'] += (int) ($m['clicks'] ?? 0);
             $out[$k]['conversions'] += (float) ($m['conversions'] ?? 0);
+        }
+        // Micros summed, then to cents once (10,000 a cent), as the Google Ads tab sums them: a cent
+        // cut off each campaign read $17,710.62 against the tab's $17,710.65 (desk re-audit 12-01).
+        foreach ($micros as $k => $sum) {
+            $out[$k]['cost_minor'] = (int) round($sum / 10_000);
         }
 
         return $out;

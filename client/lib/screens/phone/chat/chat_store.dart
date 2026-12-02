@@ -236,6 +236,12 @@ Color senderColor(String name, Brightness b) {
   ).toColor();
 }
 
+/// A count from the server, as a number or as its text ("3"): rows saved before
+/// 12-01 hold a voice note's seconds as text, and `as int` on one greyed the
+/// whole chat.
+int metaInt(Object? v) =>
+    v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
+
 /// The emoji the composer and reactions offer. No package: a list is enough.
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 

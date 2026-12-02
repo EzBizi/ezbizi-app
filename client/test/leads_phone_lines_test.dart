@@ -35,6 +35,32 @@ void main() {
     expect(find.text('Saved.'), findsOneWidget);
   });
 
+  // Desk, 2026-11-30: a lockout is visible on the screen, not silent.
+  testWidgets('each account shows its run, its calls or its cool-down', (
+    tester,
+  ) async {
+    await _pump(tester);
+    expect(find.byKey(const ValueKey('rc-status-c-2')), findsOneWidget);
+    final now = DateTime.utc(2026, 11, 30, 14, 10);
+    String hm(DateTime t) {
+      final l = t.toLocal();
+      return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
+    }
+
+    expect(
+      rcStatusLine({
+        'read_at': '2026-11-30T13:50:00Z',
+        'cooling_until': '14:30:00',
+      }, now: now),
+      'Rate-limited until ${hm(DateTime.utc(2026, 11, 30, 14, 30))} · calls since ${hm(DateTime.utc(2026, 11, 30, 13, 50))} waiting',
+    );
+    expect(
+      rcStatusLine({'ran_at': '2026-11-30T14:00:00Z', 'filed_today': 3}),
+      'Last run ${hm(DateTime.utc(2026, 11, 30, 14))} · 3 calls filed today',
+    );
+    expect(rcStatusLine(null), 'Not run yet');
+  });
+
   testWidgets('search finds a line by name or by digits', (tester) async {
     await _pump(tester);
     await tester.enterText(
@@ -79,6 +105,12 @@ Future<void> _pump(WidgetTester tester) async {
               {
                 'id': 'c-2',
                 'name': 'RingCentral · Everdoors Connecticut (637)',
+                'status': {
+                  'ran_at': '2026-11-30T14:00:00Z',
+                  'read_at': '2026-11-30T13:50:00Z',
+                  'filed_today': 3,
+                  'cooling_until': '14:30:00',
+                },
                 'numbers': [
                   {
                     'number': '+17815550100',

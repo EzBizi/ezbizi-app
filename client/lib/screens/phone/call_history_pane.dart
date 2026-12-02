@@ -389,6 +389,8 @@ class _CallHistoryPaneState extends State<CallHistoryPane> {
       ?row.duration,
       ?row.menuNote,
       ?row.answeredByName,
+      // Which of our numbers (Bar, 12-01).
+      if (row.ourLine != null) '${row.inbound ? 'to' : 'from'} ${row.ourLine}',
     ].join(' · ');
 
     return ListTile(
@@ -508,6 +510,7 @@ class CallRow {
   const CallRow({
     this.id = '',
     this.peerName,
+    this.numberLabel,
     this.answeredByName,
     this.customerId,
     this.customerName,
@@ -595,6 +598,21 @@ class CallRow {
 
   final int? durationSeconds;
 
+  /// Our line on this call, by its name in Settings, else its number
+  /// (Bar, 12-01: which of our numbers the client called).
+  final String? numberLabel;
+  String? get ourLine {
+    final mine = inbound ? to : from;
+    if (!mine.startsWith('+')) return null;
+    final number = formatPhoneNumber(mine);
+    // The number always (that is what was asked for); the line's name after
+    // it when it has one — on prod lines are often named for a person.
+    final label = numberLabel?.trim() ?? '';
+    final named = label.isNotEmpty && label != mine && label != number &&
+        !RegExp(r'^[\d\s()+-]+$').hasMatch(label);
+    return named ? '$number ($label)' : number;
+  }
+
   /// What the caller pressed in the menu, and any extension they typed.
   final String? menuKey;
   final String? extensionDialed;
@@ -610,6 +628,7 @@ class CallRow {
   factory CallRow.fromJson(Map<String, dynamic> json) => CallRow(
     id: (json['id'] ?? '').toString(),
     peerName: json['peer_name'] as String?,
+    numberLabel: json['number_label'] as String?,
     answeredByName: json['answered_by_name'] as String?,
     customerId: json['customer_id'] as String?,
     customerName: json['customer_name'] as String?,

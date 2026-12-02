@@ -944,6 +944,83 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('row 78 (Brian 11-30): newest update first under the '
+      'composer, replies oldest first', (tester) async {
+    Map<String, dynamic> u(String id, String at, {String? parent}) => {
+      'id': id,
+      'parent_id': parent,
+      'body': 'Body $id',
+      'author': {'id': 'u-2', 'name': 'Shoval Ohayon'},
+      'created_at': at,
+      'likes': 0,
+      'liked': false,
+      'seen': 0,
+      'attachments': const [],
+    };
+    // Server order on purpose mixed.
+    thread = [
+      u('r2', '2026-11-20T11:54:00Z', parent: 'old'),
+      u('old', '2026-11-20T09:00:00Z'),
+      u('new', '2026-11-20T12:00:00Z'),
+      u('r1', '2026-11-20T11:46:00Z', parent: 'old'),
+    ];
+    addTearDown(() => thread = const []);
+    await pump(tester);
+    double y(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('task-update-body-$id'))).dy;
+    final composer = tester
+        .getTopLeft(find.byKey(const Key('task-update-body')))
+        .dy;
+    expect(composer, lessThan(y('new')), reason: 'composer on top');
+    expect(y('new'), lessThan(y('old')), reason: 'newest first');
+    expect(y('old'), lessThan(y('r1')));
+    expect(y('r1'), lessThan(y('r2')), reason: 'replies oldest first');
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('row 70: on a phone updates are chat bubbles; wide, plain', (
+    tester,
+  ) async {
+    thread = [
+      {
+        'id': 'u1',
+        'parent_id': null,
+        'body': 'On my way',
+        'author': {'id': 'u-2', 'name': 'Shoval Ohayon'},
+        'created_at': '2026-11-20T10:00:00Z',
+        'likes': 0,
+        'seen': 0,
+        'attachments': const [],
+      },
+    ];
+    addTearDown(() => thread = const []);
+    await pump(tester, width: 390);
+    expect(find.byKey(const ValueKey('task-update-bubble-u1')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('row 70: a wide panel keeps the plain update card', (
+    tester,
+  ) async {
+    thread = [
+      {
+        'id': 'u1',
+        'parent_id': null,
+        'body': 'On my way',
+        'author': {'id': 'u-2', 'name': 'Shoval Ohayon'},
+        'created_at': '2026-11-20T10:00:00Z',
+        'likes': 0,
+        'seen': 0,
+        'attachments': const [],
+      },
+    ];
+    addTearDown(() => thread = const []);
+    await pump(tester);
+    expect(find.byKey(const ValueKey('task-update-body-u1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('task-update-bubble-u1')), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('Chaim 11-24: checklist lines tick, the bell follows, bold '
       'shows, and the composer has its tools', (tester) async {
     thread = [

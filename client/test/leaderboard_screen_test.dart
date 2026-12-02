@@ -517,4 +517,30 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  // 0669 crashed on 11-29: with nothing to compare a server sent the change as [].
+  testWidgets('a team change sent as [] shows the tiles, no arrow', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      1280,
+      board: {
+        'team': {
+          'new_calls': 0,
+          'booked': 0,
+          'booking_rate': null,
+          'answer_rate': null,
+          'score': null,
+          'change': <Object>[],
+        },
+      },
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey('leaderboard-team-Booked')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('▲'), findsNothing);
+  });
 }

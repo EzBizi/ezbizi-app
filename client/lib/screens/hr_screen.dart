@@ -8,9 +8,10 @@ import '../core/session.dart';
 import '../widgets/tab_bar_like.dart';
 import 'hr/contracts_tab.dart';
 import 'hr/dashboard_tab.dart';
+import 'hr/hr_tasks_card.dart';
+import 'hr/org_chart_tab.dart';
 import 'hr/invitations_tab.dart';
 import 'hr/onboarding_tab.dart';
-import 'hr/payroll_tab.dart';
 import 'hr/recruiting_tab.dart';
 import 'hr/records_tab.dart';
 
@@ -54,6 +55,9 @@ class HrScreen extends StatefulWidget {
 
   final ApiClient api;
   final Session session;
+
+  /// The pills under the bar for a group with two panes or more (design 217).
+  static const subTabsKey = ValueKey('hr-subtabs');
 
   @override
   State<HrScreen> createState() => _HrScreenState();
@@ -126,99 +130,175 @@ class _HrScreenState extends State<HrScreen> {
   /// The labels are UiStrings/literals unchanged from before, and the registry
   /// copies them rather than the reverse: an administrator ticking "Work Hours"
   /// must find a tab with that word on it.
-  List<(String, String, IconData, Widget Function())> get _declaredTabs => [
+  /// Design 217 (Jose 2026-12-01 via the desk, "did you improve the UI-UX"):
+  /// the panes grouped by the stage of somebody's employment. A group is a
+  /// top tab, drawn when the reader may open any pane in it; a group with two
+  /// panes or more draws them as pills under the bar. Panes keep their keys
+  /// and their own grants, so roles, deep links and windows are unchanged.
+  static const _groups = <(String, String, IconData)>[
+    // Everyone's own record (design 218, Jose 2026-12-01).
+    ('my_info', 'My Info', Icons.person_outline),
+    ('dashboard', 'Dashboard', Icons.insights_outlined),
+    ('people', 'People', Icons.folder_shared_outlined),
+    ('hiring', 'Hiring', Icons.person_search_outlined),
+    ('onboarding', 'Onboarding', Icons.how_to_reg_outlined),
+    // "Documents" and "Pay & benefits" once a second pane joins each (mass
+    // sign, benefits); one pane under a group's name would hide its word.
+    ('documents', 'Contracts', Icons.description_outlined),
+  ];
+
+  /// Every pane: key, label, icon, builder, the `hr.<grant>.view` that opens
+  /// it, and its group.
+  List<(String, String, IconData, Widget Function(), String, String)>
+  get _declaredTabs => [
+    (
+      'my_info',
+      'My Info',
+      Icons.person_outline,
+      () => MyInfoTab(api: widget.api, session: widget.session),
+      'my_info',
+      'my_info',
+    ),
     (
       'dashboard',
       'Dashboard',
       Icons.insights_outlined,
       () => DashboardTab(api: widget.api, session: widget.session),
+      'dashboard',
+      'dashboard',
     ),
     // Work Hours and Paid time off left for their own module on 2026-09-24
     // (work_hours_screen.dart).
-    // Order is Mia's, 2026-10-02: Records, Contracts, Invitations,
-    // Onboarding.
     (
       'records',
-      'Records',
+      'Directory',
       Icons.folder_shared_outlined,
       () => RecordsTab(
         api: widget.api,
         session: widget.session,
         link: _recordsLink,
       ),
+      'records',
+      'people',
     ),
+    // Company › Ownership, retired into HR (design 219 option A).
     (
-      'contracts',
-      'Contracts',
-      Icons.description_outlined,
-      () => ContractsTab(api: widget.api, session: widget.session),
+      'org_chart',
+      'Org chart',
+      Icons.account_tree_outlined,
+      () => OrgChartTab(api: widget.api, session: widget.session),
+      'org_chart',
+      'people',
+    ),
+    // Design 201 (Shoval, 2026-11-20): applicants, interviews and spend.
+    (
+      'recruiting',
+      'Candidates',
+      Icons.person_search_outlined,
+      () => RecruitingTab(api: widget.api, session: widget.session),
+      'recruiting',
+      'hiring',
     ),
     (
       'invitations',
       'Invitations',
       Icons.mail_outline,
       () => InvitationsTab(api: widget.api, session: widget.session),
+      'invitations',
+      'hiring',
     ),
     (
       'onboarding',
-      'Onboarding',
+      'Joining',
       Icons.how_to_reg_outlined,
       () => OnboardingTab(
         api: widget.api,
         session: widget.session,
         link: _onboardingLink,
       ),
+      'onboarding',
+      'onboarding',
     ),
-    // Design 135 (Jose, 2026-10-22): everyone's salary, W2, dates, role and
-    // contract in one table.
+    // The lists "Start" copies onto somebody (BambooHR review #1); a pill of
+    // their own rather than a button that opened a side panel.
     (
-      'payroll',
-      'Payroll',
-      Icons.payments_outlined,
-      () => PayrollTab(api: widget.api, session: widget.session),
+      'task_lists',
+      'Task lists',
+      Icons.checklist,
+      () => SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: HrTaskListsEditor(
+              api: widget.api,
+              canEdit:
+                  widget.session.me?.refusal('hr.edit', 'change task lists') ==
+                  null,
+            ),
+          ),
+        ),
+      ),
+      'task_lists',
+      'onboarding',
     ),
-    // Design 201 (Shoval, 2026-11-20): applicants, interviews and spend.
     (
-      'recruiting',
-      'Recruiting',
-      Icons.person_search_outlined,
-      () => RecruitingTab(api: widget.api, session: widget.session),
+      'contracts',
+      'Contracts',
+      Icons.description_outlined,
+      () => ContractsTab(api: widget.api, session: widget.session),
+      'contracts',
+      'documents',
     ),
+    // Payroll moved to Work Hours › Payroll › People & rates (design 218).
   ];
 
-  /// The tabs actually drawn: declared, minus the ones this role cannot open.
+  /// The panes actually drawn: declared, minus the ones this role cannot open.
   ///
-  /// One list, read by the bar and by the stack, so the two cannot disagree
+  /// One list, read by the bars and by the stack, so they cannot disagree
   /// about what exists.
-  List<(String, String, IconData, Widget Function())> get _shownTabs => [
+  List<(String, String, IconData, Widget Function(), String, String)>
+  get _shownTabs => [
     for (final tab in _declaredTabs)
-      if (_mayOpen(tab.$1)) tab,
+      if (_mayOpen(tab.$5)) tab,
   ];
 
-  /// The tab actually on screen: `_tab` if they may open it, else the first
-  /// one they may.
-  ///
-  /// `_tab` starts at `dashboard` because that is the right landing pane for
-  /// almost everybody — and a role granted Records and Contracts and nothing
-  /// else holds no such tab. THE FIRST VERSION OF THIS FIX FELL BACK IN THE
-  /// BAR ONLY: the bar highlighted the first tab while the stack compared
-  /// every pane against a key nobody had, so all of them stayed offstage and
-  /// the screen rendered blank. A widget test with two grants and neither of
-  /// them Dashboard caught it; the twenty-six tests that grant all seven
-  /// passed against it.
-  ///
-  /// So the fallback belongs HERE, where both readers get it, rather than in
-  /// the index conversion where only one did.
+  /// The pane actually on screen: `_tab` if they may open it, else the first
+  /// one they may. The fallback lives HERE so the bars and the stack both get
+  /// it (a role with two grants, neither Dashboard, once rendered blank).
   String get _activeTab =>
       _shownTabs.any((tab) => tab.$1 == _tab) || _shownTabs.isEmpty
       ? _tab
       : _shownTabs.first.$1;
 
-  /// Where the active tab sits in what is drawn, for the bar alone.
-  int get _selectedIndex {
-    final at = _shownTabs.indexWhere((tab) => tab.$1 == _activeTab);
+  /// The groups with at least one pane this reader may open.
+  List<(String, String, IconData)> get _shownGroups => [
+    for (final g in _groups)
+      if (_shownTabs.any((t) => t.$6 == g.$1)) g,
+  ];
 
-    return at < 0 ? 0 : at;
+  String get _activeGroup =>
+      _shownTabs.firstWhere((t) => t.$1 == _activeTab).$6;
+
+  /// The panes of the open group, for the pills.
+  List<(String, String, IconData, Widget Function(), String, String)>
+  get _groupTabs => [
+    for (final t in _shownTabs)
+      if (t.$6 == _activeGroup) t,
+  ];
+
+  /// The pane last open in each group, so coming back to Hiring reopens
+  /// Invitations if that is where they were.
+  final Map<String, String> _lastIn = {};
+
+  void _selectGroup(String group) {
+    final panes = [
+      for (final t in _shownTabs)
+        if (t.$6 == group) t.$1,
+    ];
+    final last = _lastIn[group];
+    _select(last != null && panes.contains(last) ? last : panes.first);
   }
 
   /// May this person open one named tab?
@@ -227,12 +307,14 @@ class _HrScreenState extends State<HrScreen> {
   /// session, so a null here is a load that has not finished or a state nobody
   /// designed — and the safe reading of "I do not know yet" is to draw nothing,
   /// not to draw everything.
-  bool _mayOpen(String tab) =>
-      widget.session.me?.permissions.contains('hr.$tab.view') ?? false;
+  bool _mayOpen(String grant) =>
+      widget.session.me?.permissions.contains('hr.$grant.view') ?? false;
 
   void _select(String tab) => setState(() {
     _tab = tab;
     _shown.add(tab);
+    final group = _declaredTabs.where((t) => t.$1 == tab).firstOrNull?.$6;
+    if (group != null) _lastIn[group] = tab;
   });
 
   /// The onboarding a tapped notification named (Notifications, 2026-10-12:
@@ -350,18 +432,32 @@ class _HrScreenState extends State<HrScreen> {
           color: Theme.of(context).colorScheme.surface,
           child: TabBarLike(
             key: const ValueKey('tour-hr-tabs'),
-            labels: [for (final tab in _shownTabs) (tab.$2, tab.$3)],
-            // TabBarLike speaks positions, so the conversion happens HERE and
-            // nowhere else: one place that knows both, rather than an index
-            // leaking back into the state it was just taken out of.
-            selected: _selectedIndex,
-            onSelected: (i) => _select(_shownTabs[i].$1),
+            labels: [for (final g in _shownGroups) (g.$2, g.$3)],
+            selected: _shownGroups.indexWhere((g) => g.$1 == _activeGroup),
+            onSelected: (i) => _selectGroup(_shownGroups[i].$1),
             windowPaths: [
-              for (final tab in _shownTabs)
-                AppWindow.pathFor('hr', tab: tab.$1),
+              for (final g in _shownGroups)
+                AppWindow.pathFor(
+                  'hr',
+                  tab: _shownTabs.firstWhere((t) => t.$6 == g.$1).$1,
+                ),
             ],
           ),
         ),
+        if (_groupTabs.length > 1)
+          Material(
+            color: Theme.of(context).colorScheme.surface,
+            child: TabBarLike(
+              key: HrScreen.subTabsKey,
+              level: TabLevel.secondary,
+              labels: [for (final t in _groupTabs) (t.$2, t.$3)],
+              selected: _groupTabs.indexWhere((t) => t.$1 == _activeTab),
+              onSelected: (i) => _select(_groupTabs[i].$1),
+              windowPaths: [
+                for (final t in _groupTabs) AppWindow.pathFor('hr', tab: t.$1),
+              ],
+            ),
+          ),
         const Divider(height: 1),
         Expanded(
           // Offstage rather than IndexedStack, for the reason automations_screen

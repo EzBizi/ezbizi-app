@@ -42,6 +42,8 @@ class LeadPhoneLinesController extends Controller
                 'id' => $account,
                 'name' => self::accountName($conn),
                 'numbers' => array_map(fn (string $n) => ['number' => $n, 'label' => $names[$n], 'place' => $assigned[$n] ?? null], $mine),
+                // The status line (desk, 2026-11-30): its last run, today's calls, and Reports' cool-down.
+                'status' => \App\Support\Leads\RingCentralStatus::get($account ?? 'env') + ['cooling_until' => $log->coolingUntil()],
             ];
         }
         $log->only(null);
@@ -98,7 +100,7 @@ class LeadPhoneLinesController extends Controller
     }
 
     /** "RingCentral · Everdoors Connecticut": whose account, as its connection is scoped. */
-    private static function accountName(?SocialConnection $conn): string
+    public static function accountName(?SocialConnection $conn): string
     {
         $owner = match ($conn?->scope_type) {
             SocialConnection::SCOPE_COMPANY => Company::query()->whereKey($conn->scope_id)->value('name'),

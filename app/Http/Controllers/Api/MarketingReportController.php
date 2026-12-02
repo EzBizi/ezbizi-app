@@ -52,6 +52,8 @@ class MarketingReportController extends Controller
                 foreach ($branches as $branch) {
                     array_push($rows, ...$report->forBranch($branch, $dates['from'], $dates['to']));
                 }
+                // A sub company's cost no branch takes, so the total is the Google Ads tab's (desk re-audit 12-01).
+                array_push($rows, ...$report->unassigned($branches, $dates['from'], $dates['to']));
 
                 return $rows;
             },

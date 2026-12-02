@@ -227,7 +227,7 @@ void main() {
       // MAP, not General: the floor plan moved to its own tab on 2026-09-22
       // and General became the ownership chart, which is also what the screen
       // now opens on.
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Map'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Floor plan'));
       await tester.pumpAndSettle();
 
       await _choosePlan(tester);
@@ -240,7 +240,7 @@ void main() {
       expect(
         tester
             .widget<ChoiceChip>(
-              find.widgetWithText(ChoiceChip, 'Desktop Monitoring'),
+              find.widgetWithText(ChoiceChip, 'Desktop'),
             )
             .selected,
         isTrue,

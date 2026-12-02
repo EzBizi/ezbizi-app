@@ -41,10 +41,10 @@ final class AppAsk
      *
      * @return array{reply: string, media: list<string>}|null
      */
-    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75): ?array
+    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75, string $context = ''): ?array
     {
         // Traced as the asker's (GrokCli::about): their question and the data read as them.
-        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout));
+        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout, $context));
     }
 
     /**
@@ -60,8 +60,8 @@ final class AppAsk
             && str_contains($data, $u))), 0, 4));
     }
 
-    /** @return array{reply: string, media: list<string>}|null */
-    private static function answerAs(User $viewer, string $question, int $timeout): ?array
+    /** @return array{reply: string, media: list<string>, read: list<string>}|null */
+    private static function answerAs(User $viewer, string $question, int $timeout, string $context = ''): ?array
     {
         $started = microtime(true);
         $left = fn () => $timeout - (int) ceil(microtime(true) - $started);
@@ -99,7 +99,7 @@ final class AppAsk
             .'Expenses per market (branch), weekly expenses by category, average closing rate and cost per '
             .'closed job come from financials/markets with from and to dates (last week = the previous Monday '
             .'to Sunday); amounts there are in cents. '
-            .'Whatever the data does not hold, say so instead of making it up. ';
+            .'Whatever the data does not hold, say so instead of making it up. '.$context;
 
         // One retry: the CLI now and then stops on "max turns reached" (prod 11-07, leads this week).
         $ask = function (string $prompt, array $schema, int $timeout) use ($left) {
@@ -131,7 +131,7 @@ final class AppAsk
         if ($calls === []) {
             $reply = trim((string) ($plan['reply'] ?? ''));
 
-            return $reply === '' ? null : ['reply' => $reply, 'media' => []];
+            return $reply === '' ? null : ['reply' => $reply, 'media' => [], 'read' => []];
         }
 
         // ponytail: 4 rounds of 3 reads; more when an answer measurably needs them.
@@ -169,7 +169,7 @@ final class AppAsk
             $reply = trim((string) ($a['reply'] ?? ''));
             $calls = $last ? [] : array_slice((array) ($a['calls'] ?? []), 0, self::MAX_CALLS);
             if ($calls === []) {
-                return $reply === '' ? null : ['reply' => $reply, 'media' => self::mediaFrom($a['media'] ?? [], json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE))];
+                return $reply === '' ? null : ['reply' => $reply, 'media' => self::mediaFrom($a['media'] ?? [], json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)), 'read' => array_keys($data)];
             }
         }
 

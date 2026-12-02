@@ -36,10 +36,38 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1440, 900),
     double above = 0,
+    bool canEdit = false,
+    List<http.Request>? sent,
   }) async {
     final api = ApiClient(
       client: MockClient((request) async {
         final path = request.url.path;
+        if (path.endsWith('/review')) {
+          if (request.method == 'POST') sent?.add(request);
+          final signed = request.method == 'POST';
+          return _json({
+            'data': {
+              'id': 'j-1-0',
+              'review': signed
+                  ? {
+                      'quality': {'by': 'Dana', 'at': '2026-11-30T10:00:00Z'},
+                    }
+                  : <String, dynamic>{},
+              'money': {
+                'total_minor': 250000,
+                'paid_minor': 100000,
+                'due_minor': 150000,
+              },
+              'missing': signed
+                  ? ['the financials review']
+                  : ['the quality review', 'the financials review'],
+            },
+          });
+        }
+        if (request.method == 'PUT') {
+          sent?.add(request);
+          return _json({'data': <String, dynamic>{}});
+        }
         if (path.endsWith('/me')) {
           return _json({
             'data': {
@@ -96,7 +124,7 @@ void main() {
               for (final k in keys) {'key': k, 'label': k, 'visible': true},
             ],
             'labels': <String, dynamic>{},
-            'can_edit': false,
+            'can_edit': canEdit,
             'sortable': ['customer'],
           },
         });
@@ -124,11 +152,20 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The stages are pills under one Board since design 218: open it.
+    final board = find.descendant(
+      of: find.byKey(const Key('project-board-tabs')),
+      matching: find.text('Board'),
+    );
+    if (board.evaluate().isNotEmpty) {
+      await tester.tap(board);
+      await tester.pumpAndSettle();
+    }
     return session;
   }
 
   Finder tab(String label) => find.descendant(
-    of: find.byKey(const Key('project-board-tabs')),
+    of: find.byKey(const Key('project-board-stages')),
     matching: find.textContaining(RegExp('^$label( ·|\$)')),
   );
 
@@ -168,6 +205,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-board-more')), findsNothing);
     expect(tester.getRect(sidewaysBar().first).bottom, before);
+  });
+
+  testWidgets('the six stages are pills under one Board (design 218)', (
+    tester,
+  ) async {
+    await app(tester);
+    final top = find.byKey(const Key('project-board-tabs'));
+    final stages = find.byKey(const Key('project-board-stages'));
+    // The top strip names the Board, not the stages.
+    expect(
+      find.descendant(of: top, matching: find.text('Board')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: top,
+        matching: find.textContaining(RegExp('^Ready to Schedule')),
+      ),
+      findsNothing,
+    );
+    // Under it, a pill per stage.
+    for (final stage in const [
+      'Unscheduled',
+      'Ready to Schedule',
+      'Scheduled',
+      'In Progress',
+      'Done Waiting Payment',
+      'Complete',
+    ]) {
+      expect(
+        find.descendant(
+          of: stages,
+          matching: find.textContaining(RegExp('^$stage( ·|\$)')),
+        ),
+        findsOneWidget,
+        reason: stage,
+      );
+    }
   });
 
   testWidgets('the Action column is on screen without scrolling', (
@@ -211,7 +286,7 @@ void main() {
       final bar = find.descendant(of: table, matching: sidewaysBar());
       expect(bar, findsWidgets, reason: label);
       expect(tester.getRect(bar.first).bottom, lessThanOrEqualTo(900));
-      final hasAction = key == 'unscheduled' || key == 'ready_to_schedule';
+      final hasAction = key != 'scheduled' && key != 'complete';
       expect(
         find.descendant(of: table, matching: find.text('ACTION')),
         hasAction ? findsOneWidget : findsNothing,
@@ -230,6 +305,79 @@ void main() {
       }
     }
   });
+
+  // Jose + Shoval, 2026-11-23: several visits, each its own crew and items.
+  testWidgets('Ready to Schedule takes several appointments for a job', (
+    tester,
+  ) async {
+    final sent = <http.Request>[];
+    await app(tester, canEdit: true, sent: sent);
+    await tester.tap(tab('Ready to Schedule'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('project-board-appointments:j-1-0')),
+    );
+    await tester.pumpAndSettle();
+    for (final (i, at, items) in [
+      (0, '2026-12-01 09:00', 'cap'),
+      (1, '2026-12-03 13:00', 'crown'),
+    ]) {
+      await tester.tap(find.byKey(const Key('project-board-appointment-add')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(ValueKey('appointment-when-$i')), at);
+      await tester.enterText(
+        find.byKey(ValueKey('appointment-items-$i')),
+        items,
+      );
+    }
+    await tester.tap(find.byKey(const Key('project-board-appointments-save')));
+    await tester.pumpAndSettle();
+
+    expect(
+      sent.single.url.path,
+      endsWith('/project-board/jobs/j-1-0/appointments'),
+    );
+    final body = jsonDecode(sent.single.body) as Map;
+    expect(
+      [
+        for (final a in body['appointments'] as List)
+          '${a['starts_at']} ${a['items']}',
+      ],
+      ['2026-12-01 09:00 cap', '2026-12-03 13:00 crown'],
+    );
+  });
+
+  // Jose's PM flow, 2026-11-23: the PM signs off quality and financials before Done.
+  testWidgets(
+    'In Progress has a Review that signs off a step and says what still holds Done',
+    (tester) async {
+      final sent = <http.Request>[];
+      await app(tester, canEdit: true, sent: sent);
+      await tester.tap(tab('In Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('project-board-review:j-1-0')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Due \$1,500.00'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('project-board-review-sign-quality')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(jsonDecode(sent.single.body)['step'], 'quality');
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('project-board-review-missing')))
+            .data,
+        'Before Done: the financials review.',
+      );
+      expect(
+        find.byKey(const ValueKey('project-board-review-sign-quality')),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets('a width is saved by column key, not position', (tester) async {
     final session = await app(tester);

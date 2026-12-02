@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
+import 'package:ezbizi_client/core/machine_services.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/widgets/controlled_banner.dart';
@@ -69,7 +70,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: EzBiziTheme.light(),
-          home: HomeShell(api: api, session: session, address: null),
+          home: MachineScope(
+          api: api,
+          session: session,
+          child: HomeShell(api: api, session: session, address: null),
+        ),
         ),
       );
       await tester.pumpAndSettle();
@@ -100,6 +105,135 @@ void main() {
       );
     },
   );
+
+  // Desk 12-01: at the 5 pm auto clock-out the server says `lock`, the app
+  // swaps HomeShell for LockScreen, and the agent went silent for the night
+  // on every desk — the shell owned it. The agent belongs to the signed-in
+  // machine, not to the screen showing.
+  testWidgets('the beat survives the shell being replaced (the clock lock)', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var beats = 0;
+    final api = ApiClient(
+      client: MockClient((request) async {
+        if (request.url.path.endsWith('/me')) return _json({'data': _me});
+        if (request.url.path.endsWith('/monitoring/heartbeat')) {
+          beats++;
+          return http.Response('', 204);
+        }
+        return _json({'message': 'Nothing stubbed for this screen.'}, 500);
+      }),
+    );
+    final session = Session(api);
+    await tester.runAsync(() => session.adopt('tok'));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: EzBiziTheme.light(),
+        home: MachineScope(
+          api: api,
+          session: session,
+          child: HomeShell(api: api, session: session, address: null),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The lock screen takes the shell's place, inside the same scope.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MachineScope(api: api, session: session, child: const SizedBox()),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pump();
+
+    expect(beats, greaterThan(0), reason: 'The agent stopped with the shell.');
+
+    // Signing out (the scope going away) does stop it.
+    await tester.pumpWidget(const SizedBox());
+    final after = beats;
+    await tester.pump(const Duration(seconds: 61));
+    expect(beats, after, reason: 'Still beating after sign-out.');
+  });
+
+  // Desk 12-01: across the lock the machine stays online, but nothing looks at
+  // or drives the screen of somebody who is off the clock.
+  testWidgets('while clock-locked: beats, but no capture, live view, control or files', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    var beats = 0;
+    final agent = <String>[];
+    const agentPaths = [
+      '/monitoring/live-wanted',
+      '/monitoring/input-pending',
+      '/monitoring/file-requests',
+      '/monitoring/screenshots',
+    ];
+    final api = ApiClient(
+      client: MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/me')) return _json({'data': _me});
+        if (path.endsWith('/monitoring/heartbeat')) {
+          beats++;
+          return http.Response('', 204);
+        }
+        if (agentPaths.any(path.endsWith)) agent.add(path);
+        if (path.endsWith('/live-wanted')) return _json({'wanted': false});
+        if (path.endsWith('/input-pending')) {
+          return _json({
+            'events': <dynamic>[],
+            'control_wanted': false,
+            'indicator': false,
+          });
+        }
+        if (path.contains('/monitoring/')) return http.Response('', 204);
+        return _json({'message': 'Nothing stubbed for this screen.'}, 500);
+      }),
+    );
+    final session = Session(api);
+    await tester.runAsync(() => session.adopt('tok'));
+
+    // The screen services run on the Windows agent only.
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+
+    Widget app({required bool locked}) => MaterialApp(
+      home: MachineScope(
+        api: api,
+        session: session,
+        locked: locked,
+        child: const SizedBox(),
+      ),
+    );
+
+    await tester.pumpWidget(app(locked: false));
+    await tester.pump(const Duration(seconds: 5));
+    expect(agent, isNotEmpty, reason: 'Control: unlocked, the agent polls.');
+
+    await tester.pumpWidget(app(locked: true));
+    await tester.pump(const Duration(seconds: 1));
+    agent.clear();
+    beats = 0;
+    await tester.pump(const Duration(minutes: 6));
+    expect(beats, greaterThan(0), reason: 'Locked, the machine is still online.');
+    expect(agent, isEmpty, reason: 'Locked, nothing captures or polls.');
+
+    await tester.pumpWidget(app(locked: false));
+    await tester.pump(const Duration(seconds: 5));
+    expect(agent, isNotEmpty, reason: 'Unlocked, the agent resumes.');
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   /// And the beat is what gives the availability icon a minute hand.
   ///
@@ -153,7 +287,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: EzBiziTheme.light(),
-        home: HomeShell(api: api, session: session, address: null),
+        home: MachineScope(
+          api: api,
+          session: session,
+          child: HomeShell(api: api, session: session, address: null),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -227,7 +365,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: EzBiziTheme.light(),
-          home: HomeShell(api: api, session: session, address: null),
+          home: MachineScope(
+          api: api,
+          session: session,
+          child: HomeShell(api: api, session: session, address: null),
+        ),
         ),
       );
       await tester.pump();

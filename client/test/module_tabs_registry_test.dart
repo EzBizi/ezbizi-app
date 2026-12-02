@@ -224,7 +224,12 @@ void main() {
           strip = _strip(tester, 1);
         }
         expect(
-          strip,
+          // A child module may be drawn as a pill inside a group too
+          // (Reports › Marketing › Google Ads, design 218).
+          [
+            for (final label in strip)
+              if (!children.contains(label)) label,
+          ],
           [
             for (final MapEntry(:key, :value) in within.entries)
               if (value == group) key,

@@ -78,6 +78,51 @@ one config value on the branch (`services.stripe.connect_dashboard`). Recommend
 created with the full Stripe Dashboard; Stripe collects fees and carries losses.
 This replaces the 2026-10-13 Express pick.
 
+## 2026-12-01 update: Clover, Helcim, Finix, Stripe
+
+Jose asked to compare Clover, Helcim and Finix against Stripe. Full page: https://claude.ai/artifact/G6JdidNiCjKeDP62NmqDbP. Vendor pages were read 2026-12-01.
+
+**Verdict: Stripe Connect (Standard) stays. The 11-06 decision does not change.**
+
+Scores out of 50, ten criteria weighted equally:
+
+| Processor | Score |
+|---|---|
+| Stripe | 46 |
+| Finix | 34 |
+| Helcim | 28 |
+| Clover | 19 |
+
+**Clover**
+- Each business signs its own Fiserv contract, and the hardware promotion requires a 3-year contract.
+- The home & field plan costs $29.95 a month. Typed-in and online cards cost 3.5% + 10¢.
+- EzBizi cannot take a fee per payment. There is no Tap to Pay on Android, and no Tap to Pay SDK for our own app. ACH is off by default.
+- Payout reporting exists only as a beta endpoint.
+
+**Helcim**
+- Pricing is interchange + 0.50% + 25¢ online and interchange + 0.40% + 8¢ in person. ACH costs 0.5% + 50¢, capped at $8.
+- EzBizi earns no fee per payment, only an undisclosed revenue share.
+- Tap to Pay works only in Helcim's own iPhone app. There is no public sandbox and there are only 3 webhook events.
+
+**Finix**
+- Pricing is interchange + 0.30% + 15¢. EzBizi sets each business's rate and keeps the spread.
+- EzBizi pays $5 per onboarded business and $2.50 per active business each month. A dispute costs $30.
+- Tap to Pay works on iPhone only. There is no Flutter SDK and the PHP library is abandoned. Going live is gated by sales.
+- No public terms say who carries losses. A third-party review says it is set per contract.
+- Revisit Finix at roughly $1M a month of card volume across tenants. This is an estimate.
+
+**Workiz**
+- The new Workiz Pay runs on Adyen (Workiz help, read 12-01). Existing users must register again.
+- Saved cards move only through a processor-to-processor card import.
+
+**Found while researching (fixed d8159adb0, session/money)**
+- Stripe API 2026-09-30.endive refuses `payment_method_types` on Checkout.
+- Managed Payments is on by default and demands tax codes.
+- The Pay link now sends `allowed_payment_method_types` with `managed_payments.enabled = false`. This was verified in the sandbox on a connected account.
+
+**Still to do**
+- Stripe sends v2 account events only to a `connect=false` endpoint, and payment events only to a `connect=true` endpoint. Configure both when going live.
+
 ## Build order
 
 1. **Port `session/payments` onto Invoices** — keep `StripeGateway`, `PaymentAccount`,

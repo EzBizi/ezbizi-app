@@ -90,6 +90,36 @@ void main() {
     expect(find.byKey(ValueKey('job-own-label-${_pdf['id']}')), findsNothing);
   });
 
+  // Jose's PM flow, 2026-11-23: a photo is set Before or After, and an
+  // After's pair goes on the website only after the privacy check.
+  testWidgets('a photo menu sets After, then shows the pair on the website', (
+    tester,
+  ) async {
+    final server = _Server(own: [{..._photo}]);
+    await _pumpFiles(tester, server);
+    final menu = find.byKey(ValueKey('job-own-portfolio-${_photo['id']}'));
+
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('After').last);
+    await tester.pumpAndSettle();
+    final patch =
+        server.requests.lastWhere((r) => r.method == 'PATCH') as http.Request;
+    expect(patch.url.path, endsWith('/photos/${_photo['id']}'));
+    expect(jsonDecode(patch.body), {'label': 'after'});
+
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show the pair on the website…'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-panel-yes')));
+    await tester.pumpAndSettle();
+    final web =
+        server.requests.lastWhere((r) => r.method == 'POST') as http.Request;
+    expect(web.url.path, endsWith('/photos/${_photo['id']}/web'));
+    expect(jsonDecode(web.body), {'privacy_checked': true});
+  });
+
   testWidgets('an upload posts the file against this job', (tester) async {
     final server = _Server(own: const []);
     await _pumpFiles(
@@ -136,7 +166,7 @@ void main() {
   });
 
   testWidgets('Remove asks once, in a panel, then deletes', (tester) async {
-    final server = _Server(own: [_photo]);
+    final server = _Server(own: [{..._photo}]);
     await _pumpFiles(tester, server);
 
     await tester.longPress(
@@ -161,7 +191,7 @@ void main() {
   testWidgets('hovering a tile shows its ✕; Workiz\'s have none', (
     tester,
   ) async {
-    final server = _Server(own: [_photo]);
+    final server = _Server(own: [{..._photo}]);
     await _pumpFiles(tester, server);
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -191,7 +221,7 @@ void main() {
   testWidgets('without Jobs Edit the job\'s files are read only, and say why', (
     tester,
   ) async {
-    final server = _Server(own: [_photo]);
+    final server = _Server(own: [{..._photo}]);
     await _pumpPanel(tester, server, permissions: ['jobs.view']);
     await tester.tap(find.textContaining('Photos & files'));
     await tester.pumpAndSettle();
@@ -360,6 +390,18 @@ class _Server {
     }
     if (path.contains('/attachments/')) {
       return http.Response('', 404);
+    }
+    if (path.contains('/photos/')) {
+      final id = path.split('/photos/').last.split('/').first;
+      final row = own.firstWhere((r) => r['id'] == id);
+      if (request.method == 'PATCH') {
+        row['label'] = (jsonDecode(request.body) as Map)['label'];
+      } else {
+        row['web_approved_at'] = request.method == 'POST'
+            ? '2026-11-30T10:00:00Z'
+            : null;
+      }
+      return _json({'data': row});
     }
     return _json({'data': <dynamic>[]});
   }

@@ -107,7 +107,7 @@ class ReviewAutoReplyTest extends TestCase
 
         $again = $this->fire();
         $this->assertTrue($again['skipped'] ?? false, 'already answered');
-        Http::assertSentCount(2); // one token, one reply
+        Http::assertSentCount(3); // one token, the live check, one reply
     }
 
     /** Sweep 2026-11-04: Jose's saved view was A-1, and his rule refused every Everdoors review. */

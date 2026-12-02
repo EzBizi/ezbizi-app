@@ -588,7 +588,7 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'financials/Lead source results': Tour(
+  'financials/Results': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -744,36 +744,15 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'fleet_management': Tour(
-    version: 1,
+  // Inside Inventory since 2026-12-01: Inventory › Fleet.
+  'inventory/Fleet': Tour(
+    // v2: Fleet's General tab was retired (ed025fe0f); its figures steps went with it.
+    version: 2,
     steps: [
       TourStep(
         anchor: 'tour-fleet_management-tabs',
         title: 'Fleet',
-        body:
-            'General for the overview, and Vehicles for the list, as your role allows.',
-      ),
-      TourStep(
-        anchor: 'fleet-general-vehicles',
-        title: 'The fleet in figures',
-        body:
-            'Vehicles, active, in the shop, out of service, and those nobody '
-            'has the keys to. Click a figure for the vehicles behind it.',
-      ),
-      TourStep(
-        anchor: 'fleet-general-spending',
-        title: 'Spending',
-        body: 'What the fleet cost, by category.',
-      ),
-      TourStep(
-        anchor: 'tour-fleet_management-period',
-        title: 'The period',
-        body: 'Which stretch of time Spending covers.',
-      ),
-      TourStep(
-        anchor: 'tour-fleet_management-attention',
-        title: 'Needs attention',
-        body: 'Anything about a vehicle that wants a look.',
+        body: 'Vehicles, Assignments and Service, as your role allows.',
       ),
       TourStep(
         anchor: 'fleet-list',
@@ -897,49 +876,15 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'company/Ownership': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'tour-company-tabs',
-        title: 'Company',
-        body: 'Who owns what, who owns each step, and the figures.',
-      ),
-      TourStep(
-        anchor: 'company-ownership-search',
-        title: 'Find a person',
-        body: 'People are drawn under who they report to. Set it from the row.',
-      ),
-    ],
-  ),
-  'company/Processes': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'company-steps',
-        title: 'Step owners',
-        body:
-            'Lead to review, with who owns each. Tap a step to set its owner.',
-      ),
-    ],
-  ),
-  'company/KPIs': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'company-kpi-search',
-        title: 'Figures',
-        body: 'Each person over the last 30 days, then the branch goals.',
-      ),
-    ],
-  ),
   'training': Tour(
     version: 1,
     steps: [
       TourStep(
         anchor: 'tour-training-tabs',
-        title: 'Training',
-        body: 'Learn, then Dashboard and Settings, as your role allows.',
+        title: 'Knowledge',
+        body:
+            'Learn, Guidelines, Library, Progress and Settings, as your role '
+            'allows.',
       ),
       TourStep(
         anchor: 'learn-continue',
@@ -976,7 +921,7 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'guidelines': Tour(
+  'training/Guidelines': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -1158,7 +1103,7 @@ const Map<String, Tour> tabTours = {
         anchor: 'tour-hr-tabs',
         title: 'Human Resources',
         body:
-            'Dashboard, Records, Contracts, Invitations and Onboarding, as '
+            'Dashboard, People, Hiring, Onboarding, Contracts and Payroll, as '
             'your role allows.',
       ),
       TourStep(

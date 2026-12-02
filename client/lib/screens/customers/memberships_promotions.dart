@@ -10,6 +10,7 @@ import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/search_picker.dart';
 import '../../widgets/side_panel.dart';
+import '../../widgets/placeholder_text.dart';
 
 /// Customers › Memberships › Promotions (Jose, 2026-11-06, 2026-11-09).
 ///
@@ -72,7 +73,7 @@ class _MembershipsPromotionsState extends State<MembershipsPromotions> {
   final _unticked = <String>{};
   final _search = TextEditingController();
 
-  final _body = TextEditingController();
+  final _body = PlaceholderTextController(known: _promotionTokens);
   final _testTo = TextEditingController();
 
   /// The Leads tab the answers land in; empty keeps them in Promotions.
@@ -938,10 +939,12 @@ class _MembershipsPromotionsState extends State<MembershipsPromotions> {
             maxLines: 6,
             maxLength: 600,
             onChanged: (_) => _changed(() {}),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Message',
-              helperText:
-                  '{first_name} and {company} are filled in for each customer.',
+              helper: PlaceholderText(
+                '{first_name} and {company} are filled in for each customer.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ),
           Text(
@@ -1375,3 +1378,6 @@ class _PhoneMock extends StatelessWidget {
 /// One decoded image per picked picture: a fresh byte copy on every rebuild
 /// re-decoded it on every keystroke (audit 11-27).
 final _pictureImages = Expando<MemoryImage>();
+
+/// What Promotions::send fills in.
+const _promotionTokens = ['{first_name}', '{company}'];

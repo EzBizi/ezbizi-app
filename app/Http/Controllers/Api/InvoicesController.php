@@ -325,6 +325,18 @@ class InvoicesController extends Controller
         return response()->json(['data' => $this->invoiceShape($invoice->fresh(['lines', 'payments']), $request->user())], 201);
     }
 
+    /** Refund a payment taken online, through Stripe (Payments). */
+    public function refund(Request $request, Invoice $invoice, InvoicePayment $payment): JsonResponse
+    {
+        $user = $request->user();
+        $this->may($user, 'edit', $invoice);
+        abort_unless($payment->invoice_id === $invoice->id, Response::HTTP_NOT_FOUND);
+        $amount = $request->validate(['amount' => ['required', 'numeric', 'gt:0', 'max:10000000', 'decimal:0,2']])['amount'];
+        app(InvoicePaymentsController::class)->refundOnline($invoice->load('payments'), $payment, (int) round($amount * 100), $user);
+
+        return response()->json(['data' => $this->invoiceShape($invoice->fresh(['lines', 'payments']), $user)]);
+    }
+
     public function void(Request $request, Invoice $invoice): JsonResponse
     {
         $this->may($request->user(), 'delete', $invoice);
@@ -509,6 +521,7 @@ class InvoicesController extends Controller
             'can_approve' => $i->status === 'draft' && $user->hasPermission('invoices.approve'),
             'can_send' => in_array($i->status, ['approved', 'sent'], true) && $user->hasPermission('invoices.send'),
             'can_record_payment' => in_array($i->status, ['approved', 'sent', 'paid'], true) && $user->hasPermission('invoices.edit'),
+            'can_refund_online' => in_array($i->status, ['approved', 'sent', 'paid'], true) && $user->hasPermission('invoices.edit'),
             'can_void' => in_array($i->status, ['draft', 'approved', 'sent'], true) && $user->hasPermission('invoices.delete'),
             'can_edit' => $i->status === 'draft' && $user->hasPermission('invoices.edit'),
             'id' => $i->id, 'number' => $i->number, 'status' => $i->status, 'overdue' => $i->isOverdue(),
@@ -522,6 +535,7 @@ class InvoicesController extends Controller
             'paid_cents' => $i->paidCents(), 'due_cents' => $i->dueCents(),
             'payments' => $i->payments->map(fn ($p) => ['id' => $p->id, 'kind' => $p->kind, 'paid_on' => $p->paid_on?->toDateString(),
                 'amount_cents' => $p->amount_cents, 'tip_cents' => $p->tip_cents, 'method' => $p->method, 'reference' => $p->reference,
+                'provider' => $p->provider, 'refundable_cents' => InvoicePaymentsController::refundableCents($p, $i->payments),
                 'recorded_by_name' => $names[$p->recorded_by_user_id] ?? null])->values(),
             'source' => ['type' => $i->source_type, 'id' => $i->source_id],
             'has_pdf' => $i->pdf_path !== null,

@@ -1,5 +1,7 @@
 import 'role_mobile_bar.dart';
 import '../widgets/user_avatar.dart';
+import '../core/deep_links.dart';
+import '../widgets/grant_checklist.dart';
 import '../widgets/list_search.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -783,6 +785,11 @@ class _RolePageState extends State<_RolePage> {
   /// them, including the ones this person cannot move.
   late final Set<String> _inboxes = {...widget.heldInboxes};
 
+  /// "Who has it" opened to the full list, and its search.
+  bool _peopleOpen = false;
+  String _peopleQuery = '';
+  final _peopleKey = GlobalKey();
+
   /// Which roles its holders may offer when inviting, or null for "any role
   /// reaching no further than their own" (Jose, 2026-10-01, on Eve's
   /// Suggestion: "select what roles they can offer").
@@ -1109,19 +1116,18 @@ class _RolePageState extends State<_RolePage> {
   /// deliberately NOT true — see the class comment. Switching Email on grants no
   /// mail, because "I ticked Email so they can read everything" is exactly the
   /// assumption the owner asked to make impossible.
-  void _toggleInbox(PermissionModule module, InboxOption inbox) {
+  ///
+  /// Several at once too (the list's "Select all"), with the same rule.
+  void _setInboxes(PermissionModule module, List<String> ids, bool on) {
     setState(() {
       _blocked = null;
-
-      if (_inboxes.contains(inbox.id)) {
-        _inboxes.remove(inbox.id);
+      if (!on) {
+        _inboxes.removeAll(ids);
         return;
       }
-
-      _inboxes.add(inbox.id);
-
+      _inboxes.addAll(ids);
       final viewKey = module.viewKey;
-      if (viewKey != null) _held.add(viewKey);
+      if (viewKey != null && ids.isNotEmpty) _held.add(viewKey);
     });
   }
 
@@ -1192,6 +1198,13 @@ class _RolePageState extends State<_RolePage> {
     });
   }
 
+  void _setInvitable(Set<String> chosen, List<String> ids, bool on) =>
+      setState(() {
+        final next = {...chosen};
+        on ? next.addAll(ids) : next.removeAll(ids);
+        _invitable = next;
+      });
+
   /// Which roles this role's holders may give somebody they invite.
   Widget _whoTheyCanInvite(ThemeData theme) {
     final chosen = _invitable;
@@ -1225,22 +1238,21 @@ class _RolePageState extends State<_RolePage> {
           style: theme.textTheme.bodySmall,
         ),
         if (chosen != null)
-          for (final role in widget.allRoles)
-            CheckboxListTile(
-              key: ValueKey('role-invitable-${role.id}'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(role.name),
-              value: chosen.contains(role.id),
-              onChanged: _writable
-                  ? (on) => setState(() {
-                      final next = {...chosen};
-                      on == true ? next.add(role.id) : next.remove(role.id);
-                      _invitable = next;
-                    })
-                  : null,
-            ),
+          GrantChecklist(
+            key: const ValueKey('role-invitable-list'),
+            keyPrefix: 'role-invitable',
+            searchHint: 'Search roles',
+            enabled: _writable,
+            selected: chosen,
+            rowKey: (item) => ValueKey('role-invitable-${item.id}'),
+            items: [
+              for (final role in widget.allRoles)
+                GrantChecklistItem(id: role.id, title: role.name),
+            ],
+            onChanged: (item, on) => _setInvitable(chosen, [item.id], on),
+            onSetMany: (items, on) =>
+                _setInvitable(chosen, [for (final i in items) i.id], on),
+          ),
       ],
     );
   }
@@ -1592,11 +1604,32 @@ class _RolePageState extends State<_RolePage> {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
     );
-    final counts = Text(
-      '${_people(role.userCount)} · '
-      '${modules == 1 ? '1 module' : '$modules modules'}',
+    final counts = Row(
       key: const ValueKey('role-counts'),
-      style: theme.textTheme.bodySmall,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // "N people" opens "Who has it" below (Jose, 2026-11-30).
+        InkWell(
+          key: const ValueKey('role-counts-people'),
+          onTap: role.userCount == 0 ? null : _showPeople,
+          child: Text(
+            _people(role.userCount),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: role.userCount == 0 ? null : theme.colorScheme.primary,
+              decoration: role.userCount == 0
+                  ? null
+                  : TextDecoration.underline,
+            ),
+          ),
+        ),
+        Flexible(
+          child: Text(
+            ' · ${modules == 1 ? '1 module' : '$modules modules'}',
+            key: const ValueKey('role-counts-modules'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      ],
     );
 
     final search = SizedBox(
@@ -2363,18 +2396,49 @@ class _RolePageState extends State<_RolePage> {
     return key;
   }
 
-  /// "Who has it": a few faces and names, and "+N" for the rest.
+  /// "Who has it": a few faces and names, and "+N" for the rest. Tapping
+  /// "+N" (or "N people" in the header) opens the full list in place (Jose,
+  /// 2026-11-30: "you should be able to see the list as well of said people").
   Widget _whoHasIt(ThemeData theme) {
     final role = widget.role;
     final people = role.people;
-    final shown = (people ?? const <({String id, String name})>[])
-        .take(6)
-        .toList();
+    final all = people ?? const <RoleHolder>[];
+    final shown = all.take(6).toList();
     final rest = role.userCount - shown.length;
     final scheme = theme.colorScheme;
 
+    Widget avatar(RoleHolder person) => switch (widget.api) {
+      final api? => UserAvatar(
+        api: api,
+        userId: person.id,
+        name: person.name,
+        radius: 12,
+      ),
+      null => CircleAvatar(
+        radius: 12,
+        backgroundColor: scheme.primaryContainer,
+        child: Text(
+          initials(person.name),
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onPrimaryContainer,
+          ),
+        ),
+      ),
+    };
+
+    final inactive = all.where((p) => !p.active).length;
+    final unlisted = role.userCount - all.length;
+    final q = _peopleQuery.toLowerCase();
+    final listed = [
+      for (final p in all)
+        if (q.isEmpty ||
+            p.name.toLowerCase().contains(q) ||
+            p.place.toLowerCase().contains(q))
+          p,
+    ];
+
     return Column(
-      key: const ValueKey('role-people'),
+      key: _peopleKey,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Who has it', style: theme.textTheme.titleSmall),
@@ -2389,8 +2453,9 @@ class _RolePageState extends State<_RolePage> {
                 : '${role.userCount} people hold this role.',
             style: theme.textTheme.bodySmall,
           )
-        else
+        else if (!_peopleOpen)
           Wrap(
+            key: const ValueKey('role-people'),
             spacing: 12,
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -2400,38 +2465,85 @@ class _RolePageState extends State<_RolePage> {
                   key: ValueKey('role-person:${person.id}'),
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (widget.api case final api?)
-                      UserAvatar(
-                        api: api,
-                        userId: person.id,
-                        name: person.name,
-                        radius: 12,
-                      )
-                    else
-                      CircleAvatar(
-                        radius: 12,
-                        backgroundColor: scheme.primaryContainer,
-                        child: Text(
-                          initials(person.name),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
+                    avatar(person),
                     const SizedBox(width: 6),
                     Text(person.name, style: theme.textTheme.bodySmall),
                   ],
                 ),
               if (rest > 0)
-                Text(
-                  '+$rest',
+                TextButton(
                   key: const ValueKey('role-people-more'),
-                  style: theme.textTheme.bodySmall,
+                  onPressed: () => setState(() => _peopleOpen = true),
+                  child: Text('+$rest'),
                 ),
             ],
+          )
+        else ...[
+          if (all.length > 8)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ListSearch(
+                key: const ValueKey('role-people-search'),
+                hint: 'Search people',
+                onChanged: (v) => setState(() => _peopleQuery = v.trim()),
+              ),
+            ),
+          // The header number counts deactivated holders too; say so, so the
+          // list and the number never disagree silently.
+          if (inactive > 0 || unlisted > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                [
+                  if (inactive > 0)
+                    '$inactive of the ${role.userCount} '
+                        '${inactive == 1 ? 'is' : 'are'} deactivated and '
+                        'still counted.',
+                  if (unlisted > 0) '+$unlisted not listed.',
+                ].join(' '),
+                key: const ValueKey('role-people-note'),
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          for (final person in listed)
+            ListTile(
+              key: ValueKey('role-person:${person.id}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: avatar(person),
+              title: Text(person.name),
+              subtitle: Text(
+                [
+                  if (person.place.isNotEmpty) person.place,
+                  person.active ? 'Active' : 'Deactivated',
+                ].join(' · '),
+                style: theme.textTheme.bodySmall,
+              ),
+              // Read-only here; the person opens in HR, where they are edited.
+              onTap: () => DeepLinks.open(
+                DeepLink(module: 'hr', type: 'person', id: person.id),
+              ),
+            ),
+          TextButton(
+            key: const ValueKey('role-people-less'),
+            onPressed: () => setState(() {
+              _peopleOpen = false;
+              _peopleQuery = '';
+            }),
+            child: const Text('Show fewer'),
           ),
+        ],
       ],
     );
+  }
+
+  /// "N people" in the header: scroll down to "Who has it" and open it.
+  void _showPeople() {
+    setState(() => _peopleOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _peopleKey.currentContext;
+      if (context != null) Scrollable.ensureVisible(context);
+    });
   }
 
   Widget _lockedNote(ThemeData theme) => _note(
@@ -2696,34 +2808,36 @@ class _RolePageState extends State<_RolePage> {
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(words.instruction, style: theme.textTheme.bodySmall),
         ),
-        for (final inbox in nested)
-          CheckboxListTile(
-            key: ValueKey('inbox:${inbox.id}'),
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            value: _inboxes.contains(inbox.id),
-            // The same control both ways. Revoking is unticking the box that
-            // granted it — there is no second place to go and nothing to undo it
-            // from.
-            onChanged: live && inbox.grantable
-                ? (_) => _toggleInbox(module, inbox)
-                : null,
-            title: Text(inbox.heading, style: TextStyle(color: muted)),
-            // The address as well as the name, whenever they are two different
-            // things. "Support" could be any of four addresses, and which mail a
-            // role can read is the question this row answers.
-            subtitle: inbox.named
-                ? Text(inbox.address, style: theme.textTheme.bodySmall)
-                : null,
-            secondary: inbox.grantable
-                ? null
-                : _lockedMark(
-                    theme,
-                    'You cannot open ${inbox.address} yourself, so you cannot '
-                    'hand it out or take it back.',
-                  ),
-          ),
+        GrantChecklist(
+          key: ValueKey('grants:${module.key}'),
+          keyPrefix: 'grants-${module.key}',
+          searchHint: 'Search ${words.plural}',
+          titleColor: muted,
+          enabled: live,
+          selected: _inboxes,
+          rowKey: (item) => ValueKey('inbox:${item.id}'),
+          items: [
+            for (final inbox in nested)
+              GrantChecklistItem(
+                id: inbox.id,
+                title: inbox.heading,
+                // The address as well as the name, whenever they are two
+                // different things: "Support" could be any of four addresses.
+                subtitle: inbox.named ? inbox.address : null,
+                enabled: inbox.grantable,
+                secondary: inbox.grantable
+                    ? null
+                    : _lockedMark(
+                        theme,
+                        'You cannot open ${inbox.address} yourself, so you '
+                        'cannot hand it out or take it back.',
+                      ),
+              ),
+          ],
+          onChanged: (item, on) => _setInboxes(module, [item.id], on),
+          onSetMany: (items, on) =>
+              _setInboxes(module, [for (final i in items) i.id], on),
+        ),
       ],
     ];
   }

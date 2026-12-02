@@ -1077,7 +1077,7 @@ class SettingRegistry
                 key: 'project_board.client_messages', label: 'Project Management: texts to the client',
                 type: SettingDefinition::TYPE_JSON,
                 default: [
-                    'project_link' => ['on' => false, 'since' => null, 'text' => 'Hi {client_first}, thank you for choosing {company}. Your project is underway, and your project manager is {pm_name} ({pm_phone}). You can see where it stands any time here: {link}'],
+                    'project_link' => ['on' => false, 'since' => null, 'text' => "Hi {client_first}, this is {pm_name}, your project manager at {company}. Thanks for your deposit! I'll keep you posted on parts and scheduling. You can follow your project here: {link}. Questions? Call or text me at {pm_phone}."],
                     'scheduled' => ['on' => false, 'since' => null, 'text' => 'Hi {client_first}, your project with {company} is scheduled for {date}. See it here: {link}'],
                     'day_before' => ['on' => false, 'since' => null, 'text' => 'Hi {client_first}, happy to remind you about your appointment tomorrow, {date}, to complete your project. Our repair crews are booked 7 to 14 days ahead, so moving it may take 1 to 2 weeks.'],
                     'complete' => ['on' => false, 'since' => null, 'text' => 'Thank you for your business, {client_first}. It was a pleasure working on your project with {company}.'],
@@ -1910,6 +1910,17 @@ class SettingRegistry
                 help: 'How far back the call reports read Workiz jobs: a caller with an open job from '
                     .'this window is an existing job, not a lost booking.',
             ),
+            // Jose 12-01: "an option to hide the without duplicates ... we dont need it for everdoors".
+            new SettingDefinition(
+                key: 'reports.show_without_duplicates',
+                label: 'Show "Without duplicates" in Reports › Jobs',
+                type: SettingDefinition::TYPE_BOOL,
+                default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                editPermission: 'reports.settings',
+                help: 'Off: Jobs › Overview shows Jobs created without the second box that leaves out Workiz duplicates. '
+                    .'Per company; the organization view shows it while any company has it on.',
+            ),
             // A1 Leads takeover, 2026-10-16: one switch that stops every call
             // to Google for a business (GoogleToken refuses the token).
             new SettingDefinition(
@@ -2251,6 +2262,13 @@ class SettingRegistry
                 type: SettingDefinition::TYPE_INT, default: 60,
                 allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION],
                 help: 'The HR dashboard lists certifications that expire within this many days.',
+            ),
+            new SettingDefinition(
+                key: 'hr.alerts.expiry_reminder_days', label: 'Expiry reminders (days before)',
+                type: SettingDefinition::TYPE_JSON, default: [60, 30, 14, 7, 1, 0],
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION],
+                help: 'On each of these days before a certification, licence or other dated document expires, '
+                    .'the automation trigger "Document expiring" fires with days_before set, so a rule can remind.',
             ),
             new SettingDefinition(
                 key: 'hr.alerts.quiet_days', label: 'Invitation counts as stalled after (days)',

@@ -19,9 +19,9 @@ import '../../widgets/error_note.dart';
 import 'report_dates.dart';
 
 /// Ad cost against jobs, sales and profit, per branch and Workiz job source
-/// (Jose, 2026-10-12). Profit is an estimate: the source's done-job sales
-/// times the branch's P&L margin before marketing, as the note under the
-/// table says.
+/// (Jose, 2026-10-12). Profit is Workiz's own (its Sales report); when that
+/// is missing a done job, an estimate, marked ≈: the source's done-job sales
+/// times the branch's P&L margin before marketing.
 class MarketingReport extends StatefulWidget {
   const MarketingReport({
     super.key,
@@ -122,6 +122,15 @@ class _MarketingReportState extends State<MarketingReport> {
 
   static String _count(Object? n) => n is num ? formatCount(n.round()) : '—';
 
+  // Jose 11-30: "where it says leads there it should show the amount of jobs
+  // without duplicates"; the server counts them as Jobs › Overview does.
+  static const _leadsHelp =
+      "Workiz jobs booked in these dates, without duplicates: less those with a tag Settings › Lists leaves out of jobs created, and less Workiz's \$0 copies of a finished job. The same count as Jobs › Overview's Without duplicates.";
+
+  // Jose 11-30: this and Jobs' booked value differed with no word why.
+  static const _salesHelp =
+      'Workiz total incl. tax of jobs marked Done in these dates, whenever they were booked.';
+
   /// The explanation, one line per column heading (review item 15).
   static const _help = {
     'clicks':
@@ -130,14 +139,13 @@ class _MarketingReportState extends State<MarketingReport> {
         'From Google Ads (LS Ads is Local Services, PPC the other campaigns).',
     'cost_minor':
         "From Google Ads. Marked * when one of the branch's ad accounts could not be read, so too low.",
-    'leads': 'Leads in these dates.',
-    'leads_to_jobs': 'The share of these leads that became a job.',
-    'jobs_created': 'Workiz jobs booked in these dates.',
+    'leads': _leadsHelp,
+    'leads_to_jobs': 'The share of these leads now marked Done.',
     'done_jobs': 'Jobs marked Done in these dates.',
-    'gross_minor': 'Sales of the jobs marked Done in these dates.',
+    'gross_minor': _salesHelp,
     'profit_minor':
-        "An estimate: Workiz holds no job costs, so gross sales times the branch's P&L margin before marketing.",
-    'net_profit_minor': 'Profit (est.) minus the ad cost.',
+        "Workiz's own, from its Sales report. ≈: it is missing a done job, so an estimate: its sales times the branch's P&L margin before marketing.",
+    'net_profit_minor': 'Profit minus the ad cost.',
   };
 
   static const _columns = <(String, String)>[
@@ -146,13 +154,12 @@ class _MarketingReportState extends State<MarketingReport> {
     ('clicks', 'Clicks'),
     ('conversions', 'Conversions'),
     ('cost_minor', 'Cost'),
-    ('leads', 'Leads'),
-    ('leads_to_jobs', 'Leads → jobs'),
-    ('jobs_created', 'Jobs created'),
+    ('leads', 'Leads (jobs without duplicates)'),
+    ('leads_to_jobs', 'Leads → done'),
     ('cost_per_job_minor', 'Avg cost per job'),
     ('done_jobs', 'Done jobs'),
-    ('gross_minor', 'Gross sales'),
-    ('profit_minor', 'Profit (est.)'),
+    ('gross_minor', 'Sales (jobs done)'),
+    ('profit_minor', 'Profit'),
     ('net_profit_minor', 'Net profit'),
   ];
 
@@ -175,7 +182,12 @@ class _MarketingReportState extends State<MarketingReport> {
     final value = row[key];
     // A sub company's account that names no branch, shared out by jobs
     // (Angi Sweep, Ace, Jose 2026-11-16): an estimate, and the cell says so.
-    final note = key == 'cost_minor' ? row['cost_note'] : null;
+    final note = key == 'cost_minor'
+        ? row['cost_note']
+        : (key == 'profit_minor' || key == 'net_profit_minor') &&
+              row['profit_estimated'] == true
+        ? "An estimate: its sales times the branch's P&L margin; Workiz's Sales report is missing a done job."
+        : null;
     return GridCell(
       note is String ? '≈ $text' : text,
       tooltip: note is String ? note : null,
@@ -208,7 +220,7 @@ class _MarketingReportState extends State<MarketingReport> {
 
     final leads = sum('leads');
     final jobs = sum('jobs_created');
-    // Leads → jobs as each row counts it: the jobs those leads became (review
+    // Leads → done as each row counts it: those of the leads now Done (review
     // item 15), not every job created.
     final leadJobs = sum('lead_jobs');
     final cost = sum('cost_minor');
@@ -252,8 +264,8 @@ class _MarketingReportState extends State<MarketingReport> {
         '${widget.formats.formatTime(at.hour, at.minute)}';
     final figures = [
       ('Ad cost', _money(t['cost_minor'])),
-      ('Leads', _count(t['leads'])),
-      ('Gross sales', _money(t['gross_minor'])),
+      ('Leads (jobs without duplicates)', _count(t['leads'])),
+      ('Sales (jobs done)', _money(t['gross_minor'])),
       ('Net profit', _money(t['net_profit_minor'])),
     ];
     String text(Map<String, dynamic> row, String key) {
@@ -374,20 +386,27 @@ class _MarketingReportState extends State<MarketingReport> {
             value: _money(t['cost_minor']),
           ),
           OverviewFigure(
-            label: 'Leads',
+            label: 'Leads (jobs without duplicates)',
             value: _count(leads),
+            help: _leadsHelp,
             note: t['lead_jobs'] is num
-                ? '${_count(t['lead_jobs'])} became jobs'
+                ? '${_count(t['lead_jobs'])} done'
                       '${t['leads_to_jobs'] is num ? ' · ${t['leads_to_jobs']}%' : ''}'
                 : '',
           ),
-          OverviewFigure(label: 'Gross sales', value: _money(t['gross_minor'])),
+          OverviewFigure(
+            label: 'Sales (jobs done)',
+            value: _money(t['gross_minor']),
+            help: _salesHelp,
+          ),
           OverviewFigure(
             key: const Key('marketing-fact-net'),
             label: 'Net profit',
             value: _money(net),
             tone: net is num && net < 0 ? Tone.bad : null,
-            note: 'estimated, after ad cost',
+            note: _rows.any((r) => r['profit_estimated'] == true)
+                ? 'partly estimated, after ad cost'
+                : 'after ad cost',
           ),
         ],
       ),
@@ -424,10 +443,7 @@ class _MarketingReportState extends State<MarketingReport> {
                 pinned: key == 'branch' || key == 'source',
                 // A phone's card: cost, leads and jobs, net profit beside
                 // the name.
-                main:
-                    key == 'cost_minor' ||
-                    key == 'leads' ||
-                    key == 'jobs_created',
+                main: key == 'cost_minor' || key == 'leads',
                 headline: key == 'net_profit_minor',
                 help: _help[key],
               ),

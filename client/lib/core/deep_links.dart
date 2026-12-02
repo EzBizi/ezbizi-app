@@ -73,6 +73,18 @@ class DeepLinks {
 
   static void openModule(String key) => module.value = key;
 
+  /// A child module opened by its own key (an old `/fleet_management` link):
+  /// the shell shows the parent, and the parent selects this chip and clears
+  /// it. Null when nothing asked for a particular chip.
+  static final ValueNotifier<String?> childTab = ValueNotifier<String?>(null);
+
+  /// Where inside Fleet a figure lands (Inventory › General's Fleet row):
+  /// `assignments`, `service`, or `vehicles:insurance_expiring`. FleetScreen
+  /// takes it and clears it.
+  static final ValueNotifier<String?> fleetTarget = ValueNotifier<String?>(
+    null,
+  );
+
   /// The pending link for [module], consumed — or null when the waiting link
   /// belongs to another module (it stays for that one) or there is none.
   ///

@@ -999,10 +999,49 @@ class HrPeopleController extends Controller
     {
         $this->authorize('view', $user);
 
-        $actor = $request->user();
-
         $this->audit->log('data.record_read', $user);
 
+        return response()->json(['data' => $this->record($user, $request->user(), self: false)]);
+    }
+
+    /**
+     * GET /api/v1/hr/me — My Info (Jose 12-01): the signed-in person's own
+     * record, open to anybody signed in. HR notes are left out, pay is shown
+     * read-only, and `can_edit` says which parts they change themselves
+     * (phone and address via PATCH me/profile, photo via me/avatar,
+     * contacts via hr/me/emergency-contacts); the rest goes through HR.
+     */
+    public function me(Request $request): JsonResponse
+    {
+        $me = $request->user();
+
+        return response()->json(['data' => $this->record($me, $me, self: true) + [
+            'can_edit' => ['phone' => true, 'address' => true, 'emergency_contacts' => true, 'photo' => true],
+            'manager' => ($boss = $me->reports_to_user_id ? User::query()->find($me->reports_to_user_id) : null) === null ? null
+                : ['id' => $boss->id, 'name' => $boss->name, 'has_avatar' => $boss->avatar_path !== null],
+            'direct_reports' => User::query()->where('reports_to_user_id', $me->id)->where('is_active', true)
+                ->orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
+        ]]);
+    }
+
+    /** GET hr/expiring?days=30&q= — certifications and other dated documents expiring or lapsed. */
+    public function expiring(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('hr.records.view'), Response::HTTP_FORBIDDEN);
+        $in = $request->validate(['days' => ['sometimes', 'integer', 'min:1', 'max:365'], 'q' => ['sometimes', 'nullable', 'string', 'max:100']]);
+        $q = mb_strtolower(trim((string) ($in['q'] ?? '')));
+
+        $rows = app(\App\Support\Hr\HrOverview::class)->expiring($request->user(), (int) ($in['days'] ?? 30))
+            ->filter(fn ($r) => $q === '' || str_contains(mb_strtolower($r['name'].' '.$r['certification']), $q))
+            ->map(fn ($r) => $r + ['days_left' => (int) now()->startOfDay()->diffInDays($r['date'], false)])
+            ->values();
+
+        return response()->json(['data' => $rows->all()]);
+    }
+
+    /** One person's record; `$self` is My Info (no HR notes, own pay read-only). */
+    private function record(User $user, User $actor, bool $self): array
+    {
         $user->load('role:id,name', 'assignments.assignedCompany:id,name',
             'assignments.assignedFranchise:id,name,company_id',
             'assignments.assignedFranchise.company:id,name');
@@ -1010,7 +1049,7 @@ class HrPeopleController extends Controller
         $pto = app(PtoPolicy::class);
         $answer = $pto->for($user);
 
-        return response()->json(['data' => $this->present($user, $actor) + [
+        return $this->present($user, $actor) + [
             'middle_name' => $user->middle_name,
             'phone' => $user->phone,
             'address' => $user->address,
@@ -1024,6 +1063,10 @@ class HrPeopleController extends Controller
             'certification_warn_days' => (int) app(SettingsResolver::class)->get('hr.alerts.expiring_days', $user->organization),
             'date_of_birth' => $user->date_of_birth?->toDateString(),
             'started_on' => $answer['started_on'],
+            // End employment: a last day still ahead (stage "Leaving"), and when a former one left.
+            'ending' => HrEndEmploymentController::ending($user),
+            'terminated_on' => $user->is_active ? null : EmploymentEvent::query()->where('user_id', $user->id)
+                ->where('kind', EmploymentEvent::LEFT)->latest('occurred_on')->value('occurred_on'),
             // Only whether it is on file; the photo itself is a reveal on the onboarding.
             // What their unfinished onboarding still needs (Merav, 2026-11-19),
             // as labels; empty when none is open or nothing is missing.
@@ -1040,7 +1083,7 @@ class HrPeopleController extends Controller
             'emergency_contacts' => EmergencyContact::query()->where('user_id', $user->id)
                 ->orderBy('created_at')->get()
                 ->map(fn ($row) => HrPersonDetailsController::present($row))->all(),
-            'notes' => HrNote::query()->with('author:id,name')->where('user_id', $user->id)
+            'notes' => $self ? null : HrNote::query()->with('author:id,name')->where('user_id', $user->id)
                 ->latest()->get()
                 ->map(fn ($row) => HrPersonDetailsController::present($row))->all(),
             'certifications' => PersonCertification::query()->where('user_id', $user->id)
@@ -1052,16 +1095,16 @@ class HrPeopleController extends Controller
             'pto_used' => PtoUsed::query()->where('user_id', $user->id)
                 ->orderByRaw('used_on is null')->orderByDesc('used_on')->latest()->get()
                 ->map(fn ($row) => HrPersonDetailsController::present($row))->all(),
-            'pay_rates' => $actor->hasPermission('hr.pay.view')
+            'pay_rates' => ($self || $actor->hasPermission('hr.pay.view'))
                 ? PayRate::query()->where('user_id', $user->id)
                     ->orderByDesc('effective_on')->get()
                     ->map(fn ($row) => HrPersonDetailsController::present($row))->all()
                 : null,
             // Which of those applies today, and the next one dated ahead (a rate
             // stage, Merav 2026-11-17), as ids into pay_rates.
-            'pay_rate_now' => $actor->hasPermission('hr.pay.view')
+            'pay_rate_now' => ($self || $actor->hasPermission('hr.pay.view'))
                 ? PayRate::rateOn($user->id, now()->toDateString())?->id : null,
-            'pay_rate_next' => $actor->hasPermission('hr.pay.view')
+            'pay_rate_next' => ($self || $actor->hasPermission('hr.pay.view'))
                 ? PayRate::query()->where('user_id', $user->id)->where('basis', 'hourly')
                     ->whereDate('effective_on', '>', now()->toDateString())->orderBy('effective_on')->value('id')
                 : null,
@@ -1075,7 +1118,7 @@ class HrPeopleController extends Controller
                     'total', 'used', 'left', 'carried', 'expired', 'resets_on',
                 ])->all()
                 : null,
-        ]]);
+        ];
     }
 
     /**

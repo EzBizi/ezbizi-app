@@ -107,6 +107,38 @@ void main() {
     expect(find.textContaining('dialed ext 0101'), findsOneWidget);
   });
 
+  // Bar, 12-01: which of OUR numbers the client called.
+  testWidgets('a recent call names the line it came in on', (tester) async {
+    await _pump(
+      tester,
+      size: const Size(900, 800),
+      calls: [
+        {
+          'id': 'ca-1',
+          'number_id': 'n-1',
+          'number_label': 'Naples line',
+          'direction': 'inbound',
+          'from_e164': '+13055550101',
+          'to_e164': '+12035550142',
+          'status': 'completed',
+          'created_at': '2026-09-08T17:00:00+00:00',
+        },
+        {
+          'id': 'ca-2',
+          'number_id': 'n-2',
+          'direction': 'inbound',
+          'from_e164': '+13055550102',
+          'to_e164': '+12035550143',
+          'status': 'completed',
+          'created_at': '2026-09-08T16:00:00+00:00',
+        },
+      ],
+    );
+
+    expect(find.textContaining('555-0142 (Naples line)'), findsOneWidget);
+    expect(find.textContaining('(203) 555-0143'), findsOneWidget);
+  });
+
   /// The pin survives leaving Communication and coming back.
   ///
   /// ── What Jose reported ───────────────────────────────────────

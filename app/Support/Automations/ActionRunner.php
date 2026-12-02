@@ -82,6 +82,7 @@ use App\Support\Social\SocialProvider;
 use App\Support\Social\WhatsAppCloud;
 use App\Support\Social\WhatsAppGroups;
 use App\Support\Tasks\TaskBoards;
+use App\Support\Tasks\SensitiveTasks;
 use App\Support\Tasks\TaskWriter;
 use App\Support\Tenancy\TenantContext;
 use App\Support\TimeClock\TimeClock;
@@ -482,7 +483,12 @@ class ActionRunner
         // A step whose provider is not connected here is skipped and says so,
         // not failed: an unconnected integration must not switch the rule off
         // (Jose, 2026-10-27: EzBizi is the master; every integration removable).
-        $notConnected = StepReadiness::at($automation?->scope_type, $automation?->scope_id)[$type] ?? null;
+        // Asked at the RECORD's place, as the send resolves its number: an
+        // org-wide rule found no org-level number and skipped every text (desk 11-30).
+        $place = in_array($event->scope_snapshot['type'] ?? null, ['company', 'franchise'], true)
+            ? [$event->scope_snapshot['type'], $event->scope_snapshot['id'] ?? null]
+            : [$automation?->scope_type, $automation?->scope_id];
+        $notConnected = StepReadiness::at(...$place)[$type] ?? null;
         if ($notConnected !== null) {
             return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => 'Not connected: '.$notConnected];
         }
@@ -537,6 +543,7 @@ class ActionRunner
             'inspection_report.workiz' => $this->putInspectionReportOnWorkiz($subject),
             'workiz.job_update' => $this->updateWorkizJob($action, $subject),
             'job.set' => $this->setJob($action, $event, $subject),
+            'complaint.tag_job' => $this->tagComplaintJob($action, $event, $subject),
             'job.source_from_dialed' => $this->sourceFromDialed($automation),
 
             'task.create' => $this->createTask($action, $event, $subject, $automation),
@@ -835,6 +842,44 @@ class ActionRunner
         }
 
         return ['type' => $type, 'ok' => true, 'detail' => 'Set '.implode('; ', $done).' on the job.'];
+    }
+
+    /**
+     * Jose, 2026-12-01: "when ezbizi recognizes a complaint add the Complaint
+     * tag on ezbizi and workiz for said job". The job is the one the complaint's
+     * own source names (the review's or the lead's job_id), never a guess; with
+     * none, a note on the complaint says so. The tag is ADDED to the job's
+     * tags, then Workiz is brought in line through the mirror queue.
+     */
+    private function tagComplaintJob(array $action, AutomationEvent $event, ?Model $subject): array
+    {
+        $type = 'complaint.tag_job';
+        if (! $subject instanceof \App\Models\Complaint) {
+            return ['type' => $type, 'ok' => false, 'detail' => 'This step needs a trigger about a complaint.'];
+        }
+        $tag = trim((string) ($action['tag'] ?? '')) ?: 'Complaint';
+        $source = match ($subject->source_type) {
+            'review' => Review::query()->find($subject->source_id),
+            'lead' => Lead::query()->find($subject->source_id),
+            default => null,
+        };
+        $job = $source?->job_id ? Job::query()->find($source->job_id) : null;
+        if ($job === null) {
+            $note = 'No job is linked to this complaint, so no job was tagged '.$tag.'.';
+            if (! $subject->notes()->where('body', $note)->exists()) {
+                $subject->notes()->create(['organization_id' => $subject->organization_id, 'body' => $note]);
+            }
+
+            return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => $note];
+        }
+        $have = (array) ($job->tags ?? []);
+        if (collect($have)->contains(fn ($t) => strcasecmp(trim((string) $t), $tag) === 0)) {
+            return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => 'The job already has the tag '.$tag.'.'];
+        }
+
+        $result = $this->setJob(['tags' => [...$have, $tag]], $event, $job);
+
+        return ['type' => $type, 'ok' => $result['ok'], 'detail' => $result['ok'] ? 'Tagged the job '.$tag.'.' : $result['detail']];
     }
 
     private function updateWorkizJob(array $action, ?Model $subject): array
@@ -4136,16 +4181,32 @@ class ActionRunner
                 });
             }
 
+            if (in_array($event->event_key, self::MISSED_CALL_EVENTS, true)) {
+                return $this->onTaskBoard('task.create', $automation, $board, function (User $actor) use ($match, $event) {
+                    $this->missedCallNote($match, $actor, $event);
+
+                    return "Added this missed call to the open task \"{$match->title}\" for this caller.";
+                });
+            }
+
             return ['type' => 'task.create', 'ok' => true, 'skipped' => true, 'detail' => "An open task \"{$match->title}\" for this caller is already on that board."];
         }
-        if (($action['dedupe'] ?? '') !== '' && Task::query()->where('board_id', $board->getKey())->whereNull('completed_at')
+        if (($action['dedupe'] ?? '') !== '' && ($same = Task::query()->where('board_id', $board->getKey())->whereNull('completed_at')
             ->when($group !== '', fn ($q) => $q->whereHas('group', fn ($g) => $g->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($group)])))
             ->where(fn ($q) => $q->where('title', mb_substr($title, 0, 255))->when($dedupe !== '' && $dedupe !== 'title', fn ($q) => $q->orWhere('title', 'like', '%'.addcslashes($dedupe, '%_').'%')))
-            ->exists()) {
+            ->first()) !== null) {
+            if (in_array($event->event_key, self::MISSED_CALL_EVENTS, true)) {
+                return $this->onTaskBoard('task.create', $automation, $board, function (User $actor) use ($same, $event) {
+                    $this->missedCallNote($same, $actor, $event);
+
+                    return "Added this missed call to the open task \"{$same->title}\".";
+                });
+            }
+
             return ['type' => 'task.create', 'ok' => true, 'skipped' => true, 'detail' => "An open task \"{$title}\" is already on that board."];
         }
 
-        return $this->onTaskBoard('task.create', $automation, $board, function (User $actor) use ($board, $title, $owners, $about, $record, $subject, $automation, $values, $group, $action) {
+        return $this->onTaskBoard('task.create', $automation, $board, function (User $actor) use ($board, $title, $owners, $about, $record, $subject, $automation, $values, $group, $action, $event) {
             // A rule's group is made on the branch's board the first time it is
             // needed (2026-10-22: a rule's group was on
             // no board). By name, any case; a person's API call still refuses an unknown one.
@@ -4209,6 +4270,9 @@ class ActionRunner
             if ($short !== $title) {
                 app(TaskWriter::class)->comment($made, $actor, $title);
             }
+            if (in_array($event->event_key, self::MISSED_CALL_EVENTS, true)) {
+                $this->missedCallNote($made, $actor, $event);
+            }
             // The board's own Area/Reason/Address/Client/Phone from the lead's job (Jose, 11-19).
             if (! empty($action['fill_from_record'])) { // no lead (a missed call): the number in the title finds the job
                 app(\App\Support\Tasks\TaskRecordFill::class)->fill($made, $subject instanceof Lead ? $subject : null, $actor);
@@ -4216,6 +4280,43 @@ class ActionRunner
 
             return 'Added the task "'.$short.'".'.($unmatched === [] ? '' : ' Left blank, no such option: '.implode(', ', $unmatched).'.');
         });
+    }
+
+    /** The triggers a missed call raises (row 74). */
+    public const MISSED_CALL_EVENTS = ['reports.call.missed', 'lead.missed_call', 'phone.call.missed'];
+
+    /**
+     * Jose 11-30 (row 74): every missed call on a call-back task leaves an
+     * update with when it rang (the branch's time) and who called, and
+     * @mentions the task's owners so they are told.
+     */
+    public function missedCallNote(Task $task, User $actor, AutomationEvent $event, bool $notify = true): void
+    {
+        $p = (array) $event->payload;
+        $board = $task->board;
+        $zone = ($board?->franchise_id ? Franchise::query()->withoutGlobalScopes()->whereKey($board->franchise_id)->value('timezone') : null)
+            ?: (app(SettingsResolver::class)->get('timezone', Organization::query()->findOrFail($task->organization_id)) ?: (string) config('app.timezone'));
+        try {
+            $at = CarbonImmutable::parse((string) ($p['started_at'] ?? $p['occurred_at'] ?? $event->created_at ?? now()));
+        } catch (\Throwable) {
+            $at = CarbonImmutable::now();
+        }
+        $at = $at->setTimezone($zone);
+        $from = trim((string) ($p['from'] ?? $p['from_e164'] ?? $p['phone'] ?? $p['after']['phone'] ?? ''));
+        $owners = User::query()->whereIn('id', $task->owners()->pluck('user_id'))->where('is_active', true)->get();
+        $body = 'Missed call at '.$at->format('g:i A T, D M j').($from !== '' ? ' from '.$from : '').'.'
+            .($owners->isEmpty() ? '' : ' '.$owners->map(fn (User $u) => '@'.$u->name)->implode(' '));
+        $ids = $owners->map(fn (User $u) => (string) $u->getKey())->all();
+        if (! $notify) {
+            // A backfill tags without ringing a bell for every old task.
+            $writer = app(TaskWriter::class);
+            $writer->quiet = true;
+            $writer->comment($task, $actor, $body, array_values(array_diff($ids, [(string) $actor->getKey()])));
+
+            return;
+        }
+        $mentions = app(\App\Support\Notes\NoteActivity::class)->mention($task, $ids, $actor, $task->sensitive ? SensitiveTasks::NOTICE : $body);
+        app(TaskWriter::class)->comment($task, $actor, $body, $mentions);
     }
 
     private function assignTask(array $action, AutomationEvent $event, ?Model $subject, ?Automation $automation): array

@@ -41,7 +41,9 @@ class MondayWebhookController extends Controller
         }
 
         $event = (array) $request->json('event', []);
-        $itemId = (string) ($event['parentItemId'] ?? $event['pulseId'] ?? '');
+        // Monday's delete and archive events name the item as itemId, not pulseId (desk 11-30:
+        // Adeline's two deletes on NW were answered "no item" and stayed live here).
+        $itemId = (string) ($event['parentItemId'] ?? $event['pulseId'] ?? $event['itemId'] ?? '');
         $boardId = (string) ($event['boardId'] ?? '');
         if ($itemId === '' || ! ctype_digit($itemId)) {
             return response()->json(['queued' => 0]);
@@ -62,6 +64,13 @@ class MondayWebhookController extends Controller
             return response()->json(['queued' => 0, 'echo' => true]);
         }
         $targets = $rows->map(fn ($r) => [$r->organization_id, $r->external_ref]);
+        // Moved to another board on Monday (desk 11-30, NW to IL): the board it is on now is read
+        // too, where the sync follows the move.
+        if ($targets->isNotEmpty() && ctype_digit($boardId) && ! $targets->contains(fn ($t) => $t[1] === 'monday:'.$boardId)) {
+            $targets = $targets->merge(TaskBoard::query()->withoutGlobalScopes()->where('external_ref', 'monday:'.$boardId)->whereNull('deleted_at')
+                ->whereIn('organization_id', $targets->pluck(0))->get(['organization_id', 'external_ref'])
+                ->map(fn ($b) => [$b->organization_id, $b->external_ref]));
+        }
         if ($targets->isEmpty() && ctype_digit($boardId)) {
             $targets = TaskBoard::query()->withoutGlobalScopes()->where('external_ref', 'monday:'.$boardId)->whereNull('deleted_at')
                 ->get(['organization_id', 'external_ref'])->map(fn ($b) => [$b->organization_id, $b->external_ref]);
