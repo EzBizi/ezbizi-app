@@ -105,6 +105,25 @@ void main() {
       expect(find.byKey(const ValueKey('member:m-1')), findsNothing);
     });
 
+    testWidgets('offered plans are their own list, never members', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        (api, session) => MembershipsMembers(api: api, session: session),
+      );
+
+      expect(find.byKey(const ValueKey('offered:o-1')), findsNothing);
+      expect(find.text('Sam Offer'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('members-tile-offered')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('members-offered-note')), findsOneWidget);
+      expect(find.byKey(const ValueKey('offered:o-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('member:m-1')), findsNothing);
+    });
+
     testWidgets('renewing soon is the next 30 days, not the rest of the year', (
       tester,
     ) async {
@@ -626,6 +645,13 @@ class _Server {
       });
     }
     if (path.endsWith('/memberships')) {
+      if (request.url.queryParameters['state'] == 'offered') {
+        return _json({
+          'data': [
+            _row('o-1', 'Sam Offer', 'c-9', status: 'offered', endsIn: 364, phone: '+12395550199'),
+          ],
+        });
+      }
       reads++;
       final customer = request.url.queryParameters['customer_id'];
       if (customer == 'c-2') {
