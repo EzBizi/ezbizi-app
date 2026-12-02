@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/deep_links.dart';
 import '../../core/files.dart';
+import '../../core/mic_dictation.dart';
 import '../../core/pasted_image.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
@@ -27,6 +30,7 @@ class AskTab extends StatefulWidget {
     required this.formats,
     this.pickFile = Files.pickBytes,
     this.clipboardImage = _clipboardImage,
+    this.mic,
   });
 
   static Future<List<int>?> _clipboardImage() => Pasteboard.image;
@@ -39,6 +43,9 @@ class AskTab extends StatefulWidget {
 
   /// The clipboard's picture, or null.
   final Future<List<int>?> Function() clipboardImage;
+
+  /// The microphone for dictation; null is the real one.
+  final MicDictation? mic;
 
   @override
   State<AskTab> createState() => _AskTabState();
@@ -69,6 +76,15 @@ class _AskTabState extends State<AskTab> {
 
   bool _confirmDelete = false;
 
+  /// Dictation (Jose 12-02): listening since, and the wait for the words.
+  late final MicDictation _mic = widget.mic ?? MicDictation();
+  DateTime? _listeningSince;
+  Timer? _listenTicker;
+  bool _transcribing = false;
+
+  /// The action whose first Confirm asked for a second one.
+  String? _confirmAgain;
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +95,8 @@ class _AskTabState extends State<AskTab> {
   void dispose() {
     _composer.dispose();
     _scroll.dispose();
+    _listenTicker?.cancel();
+    if (_listeningSince != null) unawaited(_mic.cancel());
     super.dispose();
   }
 
@@ -186,6 +204,10 @@ class _AskTabState extends State<AskTab> {
       return;
     }
     final thread = Map<String, dynamic>.from(r.data as Map);
+    final newest = _list(thread['messages']).lastOrNull;
+    if (newest?['open'] case final Map open) {
+      DeepLinks.openPath('${open['path']}');
+    }
     _composer.clear();
     setState(() {
       _busy = false;
@@ -196,6 +218,62 @@ class _AskTabState extends State<AskTab> {
     });
     _toBottom();
     await _loadList();
+  }
+
+  Future<void> _listen() async {
+    if (_busy || _transcribing || _listeningSince != null) return;
+    if (!await _mic.start()) {
+      if (mounted) {
+        setState(() => _error = 'EzBizi needs the microphone for dictation.');
+      }
+      return;
+    }
+    if (!mounted) return unawaited(_mic.cancel());
+    setState(() {
+      _error = null;
+      _listeningSince = DateTime.now();
+    });
+    _listenTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// Stop listening; [keep] sends the clip for its words, else it is dropped.
+  Future<void> _stopListening({required bool keep}) async {
+    _listenTicker?.cancel();
+    setState(() {
+      _listeningSince = null;
+      _transcribing = keep;
+    });
+    if (!keep) return _mic.cancel();
+    final clip = await _mic.stop();
+    if (clip == null || clip.$2.isEmpty) {
+      if (mounted) setState(() => _transcribing = false);
+      return;
+    }
+    final r = await widget.api.postFile(
+      '/ask/threads/dictate',
+      'audio',
+      clip.$1,
+      clip.$2,
+    );
+    if (!mounted) return;
+    final text = r.ok && r.data is Map
+        ? '${(r.data as Map)['text'] ?? ''}'
+        : '';
+    setState(() {
+      _transcribing = false;
+      if (!r.ok) {
+        _error = r.message;
+      } else if (text.isNotEmpty) {
+        // Into the box to read and edit; never sent by itself.
+        final before = _composer.text.trimRight();
+        _composer.text = before.isEmpty ? text : '$before $text';
+        _composer.selection = TextSelection.collapsed(
+          offset: _composer.text.length,
+        );
+      }
+    });
   }
 
   Future<void> _delete() async {
@@ -232,6 +310,9 @@ class _AskTabState extends State<AskTab> {
     'needs_jose' => 'Needs Jose',
     _ => 'Answered',
   };
+
+  static String _clock(Duration d) =>
+      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   String _when(Object? iso) {
     final at = iso is String ? DateTime.tryParse(iso) : null;
@@ -558,7 +639,7 @@ class _AskTabState extends State<AskTab> {
                     ],
                   ),
                 ),
-              SelectableText('${m['body'] ?? ''}'),
+              SelectableText.rich(emphasis('${m['body'] ?? ''}')),
               for (final url in [
                 for (final u in (m['media'] as List?) ?? const [])
                   if (u is String && !u.toLowerCase().endsWith('.mp4')) u,
@@ -575,8 +656,10 @@ class _AskTabState extends State<AskTab> {
                     ),
                   ),
                 ),
+              if (m['action'] is Map) _actionCard(context, m),
               if (files.isNotEmpty ||
                   cites.isNotEmpty ||
+                  m['open'] is Map ||
                   ((m['media'] as List?)?.isNotEmpty ?? false)) ...[
                 const SizedBox(height: 8),
                 Wrap(
@@ -585,6 +668,13 @@ class _AskTabState extends State<AskTab> {
                   children: [
                     for (final f in files) _fileChip(m, f),
                     for (final c in cites) _citeChip(c),
+                    if (m['open'] case final Map open)
+                      ActionChip(
+                        key: ValueKey('ask-open-${m['id']}'),
+                        avatar: const Icon(Icons.open_in_new, size: 16),
+                        label: Text('Open ${open['label']}'),
+                        onPressed: () => DeepLinks.openPath('${open['path']}'),
+                      ),
                     for (final u in (m['media'] as List?) ?? const [])
                       if (u is String && u.toLowerCase().endsWith('.mp4'))
                         ActionChip(
@@ -603,6 +693,101 @@ class _AskTabState extends State<AskTab> {
         ),
       ),
     );
+  }
+
+  /// "Do this?" (Jose 12-02 "MCP powers"): nothing runs until Confirm.
+  /// A delete or more than 10 records asks a second time.
+  Widget _actionCard(BuildContext context, Map m) {
+    final a = m['action'] as Map;
+    final scheme = Theme.of(context).colorScheme;
+    final state = '${a['state']}';
+    final again = _confirmAgain == m['id'];
+    return Container(
+      key: ValueKey('ask-action-${m['id']}'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: a['twice'] == true ? scheme.error : scheme.outline,
+        ),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${a['method']} ${a['path']}'
+            '${(a['rows'] ?? 1) is int && (a['rows'] as int) > 1 ? ' · ${a['rows']} records' : ''}',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          const SizedBox(height: 8),
+          if (state == 'pending')
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (again)
+                  Text(
+                    'Sure? This deletes or changes many records.',
+                    style: TextStyle(color: scheme.error),
+                  ),
+                FilledButton(
+                  key: ValueKey('ask-confirm-${m['id']}'),
+                  style: again || a['twice'] == true
+                      ? FilledButton.styleFrom(
+                          backgroundColor: scheme.error,
+                          foregroundColor: scheme.onError,
+                        )
+                      : null,
+                  onPressed: _busy ? null : () => _decide(m, 'confirm'),
+                  child: Text(again ? 'Yes, do it' : 'Confirm'),
+                ),
+                TextButton(
+                  key: ValueKey('ask-cancel-${m['id']}'),
+                  onPressed: _busy ? null : () => _decide(m, 'cancel'),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            )
+          else
+            Text(switch (state) {
+              'done' => 'Done',
+              'cancelled' => 'Cancelled',
+              _ => 'Not done',
+            }, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _decide(Map m, String decision) async {
+    final id = _selected;
+    if (id == null || _busy) return;
+    final again = _confirmAgain == m['id'];
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final r = await widget.api.post('/ask/threads/$id/actions/${m['id']}', {
+      'decision': decision,
+      if (again) 'again': true,
+    });
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (r.statusCode == 409) {
+        _confirmAgain = '${m['id']}';
+        return;
+      }
+      _confirmAgain = null;
+      if (!r.ok || r.data is! Map) {
+        _error = r.message;
+        return;
+      }
+      _thread = Map<String, dynamic>.from(r.data as Map);
+    });
+    _toBottom();
   }
 
   Widget _typing(BuildContext context) => Align(
@@ -654,6 +839,42 @@ class _AskTabState extends State<AskTab> {
               ],
             ),
           ),
+        if (_listeningSince != null || _transcribing)
+          Padding(
+            key: const ValueKey('ask-listening'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                if (_transcribing) ...[
+                  const SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('Writing down what you said…')),
+                ] else ...[
+                  Icon(
+                    Icons.fiber_manual_record,
+                    size: 14,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Listening '
+                      '${_clock(DateTime.now().difference(_listeningSince!))}'
+                      ' · tap the mic to stop',
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('ask-mic-cancel'),
+                    onPressed: () => _stopListening(keep: false),
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              ],
+            ),
+          ),
         Row(
           children: [
             IconButton.outlined(
@@ -701,6 +922,24 @@ class _AskTabState extends State<AskTab> {
               ),
             ),
             const SizedBox(width: 8),
+            _listeningSince != null
+                ? IconButton.filled(
+                    key: const ValueKey('ask-mic'),
+                    tooltip: 'Stop and write it down',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
+                    ),
+                    onPressed: () => _stopListening(keep: true),
+                    icon: const Icon(Icons.stop),
+                  )
+                : IconButton.outlined(
+                    key: const ValueKey('ask-mic'),
+                    tooltip: 'Dictate',
+                    onPressed: _busy || _transcribing ? null : _listen,
+                    icon: const Icon(Icons.mic_none),
+                  ),
+            const SizedBox(width: 8),
             IconButton.filled(
               key: const ValueKey('ask-send'),
               tooltip: 'Send',
@@ -712,4 +951,24 @@ class _AskTabState extends State<AskTab> {
       ],
     ),
   );
+}
+
+/// *x* and **x** as bold, the way the AI writes emphasis (Bar 12-02: the
+/// asterisks showed). A bare asterisk (2*3) and _x_ stay as written.
+TextSpan emphasis(String text) {
+  final bold = RegExp(r'\*\*(\S(?:[^*\n]*\S)?)\*\*|(?<![*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])');
+  final spans = <InlineSpan>[];
+  var at = 0;
+  for (final m in bold.allMatches(text)) {
+    if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
+    spans.add(
+      TextSpan(
+        text: m.group(1) ?? m.group(2),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    );
+    at = m.end;
+  }
+  if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+  return TextSpan(children: spans);
 }

@@ -43,7 +43,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>EzBizi does not read your photo library. The camera it uses to add photos to a job is part of a component that can also open the library, and Apple asks every app that includes it to say so.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>EzBizi uses the microphone so you can speak on phone calls made and received in the app, and to record a job visit for your safety when you choose to start a recording. It is also used during voice and video calls with colleagues in Chat. It is used only during a call or a recording you started.</string>
+	<string>EzBizi uses the microphone so you can speak on phone calls made and received in the app, and to record a job visit for your safety when you choose to start a recording. It is also used during voice and video calls with colleagues in Chat, and for Ez AI dictation, where what you say is written into your message. It is used only during a call, a recording or a dictation you started.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

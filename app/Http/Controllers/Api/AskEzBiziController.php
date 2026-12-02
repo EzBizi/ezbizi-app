@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\AskThread;
+use App\Support\Audit\AuditLogger;
+use App\Support\Http\InternalRequest;
+use App\Services\Leads\CallTranscripts;
 use App\Models\Suggestion;
 use App\Support\Ai\AppAsk;
 use App\Support\Ai\GrokCli;
@@ -12,7 +15,9 @@ use App\Support\Modules\ModuleRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -67,6 +72,26 @@ class AskEzBiziController extends Controller
         return response()->json(['data' => $this->present($this->turn($request, $thread, $body, $files))]);
     }
 
+    /**
+     * Ez AI dictation (Jose 12-02 "add mic support"): speech in, text out for
+     * the composer. The server's own Whisper (field recordings, lead calls);
+     * the audio lives in a temp file for the run and is never stored.
+     */
+    public function dictate(Request $request, CallTranscripts $whisper): JsonResponse
+    {
+        $request->validate(['audio' => ['required', 'file', 'max:10240']]);
+        try {
+            $segments = $whisper->whisperSegments((string) $request->file('audio')->get(), 60);
+        } catch (\RuntimeException) {
+            return response()->json(['message' => 'Could not make out the recording. Try again, or type it.'], 503);
+        }
+        if ($segments === null) {
+            return response()->json(['message' => 'Dictation is busy for a moment. Try again in a few seconds.'], 409);
+        }
+
+        return response()->json(['data' => ['text' => trim(implode(' ', array_map(fn ($s) => trim((string) ($s['text'] ?? '')), $segments)))]]);
+    }
+
     public function destroy(Request $request, string $id): JsonResponse
     {
         $thread = $this->mine($request, $id);
@@ -105,13 +130,19 @@ class AskEzBiziController extends Controller
         // ponytail: attachments are stored and shown, the model gets their names only; pass the images when a screenshot question needs them.
         $named = $files === [] ? '' : ' [attached: '.implode(', ', array_column($files, 'name')).']';
         try {
-            $a = AppAsk::answerWithMedia($request->user(), $body.$named, 75, $this->context($thread));
+            $route = $this->route($request, $thread, $body.$named);
+            [$reply, $extra, $a] = match ($route['kind'] ?? 'answer') {
+                'change' => [self::SENT, [], []],
+                'open' => [...$this->open($request, (array) ($route['open'] ?? [])), []],
+                'act' => [...$this->propose((array) ($route['act'] ?? [])), []],
+                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, 75, $this->context($thread))],
+            };
         } catch (\RuntimeException) {
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
         }
 
-        $reply = (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way, or make it a suggestion.');
-        if (str_contains($reply, self::CHANGE_MARKER)) {
+        $reply ??= (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way.');
+        if ($reply === self::SENT || str_contains($reply, self::CHANGE_MARKER)) {
             $reply = self::SENT;
             $thread->status ??= AskThread::RECEIVED;
         }
@@ -123,6 +154,7 @@ class AskEzBiziController extends Controller
             'cites' => self::cites($a['read'] ?? []),
             'files' => [],
             'media' => $a['media'] ?? [],
+            ...$extra,
             'at' => now()->toIso8601String(),
         ];
         $thread->update(['messages' => $messages]);
@@ -130,15 +162,181 @@ class AskEzBiziController extends Controller
         return $thread;
     }
 
+    /**
+     * What this message wants (Jose 12-02): an answer, a change to EzBizi
+     * itself (to the team), a screen opened, or an action done in EzBizi as
+     * the asker. One short call before the answer.
+     *
+     * @return array{kind: string, open?: array, act?: array}
+     */
+    private function route(Request $request, AskThread $thread, string $message): array
+    {
+        $tabs = collect(app(ModuleRegistry::class)->all())
+            ->map(fn ($m) => '- '.$m->key.' ('.$m->label.')'.(empty($m->tabs) ? '' : ': '.collect($m->tabs)->map(fn ($t) => $t->key.' ('.$t->label.')')->implode(', ')))
+            ->implode("\n");
+        $o = ['type' => 'object', 'additionalProperties' => false];
+
+        return GrokCli::ask(
+            'You route one message from a staff member to the EzBizi app\'s assistant. Decide what it wants: '
+            .'"answer" (a question, how-to, numbers to read; also anything unclear), '
+            .'"change" (they ask the EzBizi developers to change, fix or add something in the software itself), '
+            .'"open" (take them to a screen: fill open with the module key, tab key, and when named a record type '
+            .'and id; put company, branch, dates and filters in params as name=value&name=value), or '
+            .'"act" (do something in their data now: create, update or delete a record; fill act with ONE method '
+            .'and path from WRITES with {placeholders} filled from the conversation, body as a JSON object string, '
+            .'rows = how many records it touches, and summary = one plain sentence of exactly what will be done, '
+            .'with the field values). Only paths listed in WRITES; if none fits, "answer". '
+            ."\n\n".AppAsk::business($request->user(), true)
+            ."MODULES AND TABS (key (label)):\n{$tabs}\n\nWRITES:\n".AppAsk::writeCatalogue()
+            ."\n\nCONVERSATION SO FAR:\n".$this->transcript($thread, 6, skipLast: true)."\n\nMESSAGE: {$message}",
+            [...$o, 'required' => ['kind'], 'properties' => [
+                'kind' => ['type' => 'string', 'enum' => ['answer', 'change', 'open', 'act']],
+                'open' => [...$o, 'properties' => ['module' => ['type' => 'string'], 'tab' => ['type' => 'string'],
+                    'record_type' => ['type' => 'string'], 'record_id' => ['type' => 'string'], 'params' => ['type' => 'string']]],
+                'act' => [...$o, 'properties' => ['method' => ['type' => 'string'], 'path' => ['type' => 'string'],
+                    'body' => ['type' => 'string'], 'rows' => ['type' => 'integer'], 'summary' => ['type' => 'string']]],
+            ]],
+            30,
+        );
+    }
+
+    /**
+     * A screen, if the asker reaches it: the sidebar's own gates (the tab's
+     * view permission, or the module's when no tab is named). Carried to the
+     * app as a deep-link path (DeepLinks.openPath).
+     *
+     * @return array{0: string, 1: array}
+     */
+    private function open(Request $request, array $o): array
+    {
+        $module = app(ModuleRegistry::class)->get((string) ($o['module'] ?? ''));
+        if ($module === null) {
+            return ['I could not tell which screen you mean. Try naming the module and tab.', []];
+        }
+        $tab = collect($module->tabs)->first(fn ($t) => $t->key === ($o['tab'] ?? ''));
+        $where = $module->label.($tab ? ' › '.$tab->label : '');
+        if (! $request->user()->hasPermission($tab ? $module->key.'.'.($tab->action ?? $tab->key.'.view') : "{$module->key}.view")) {
+            return ["You don't have access to {$where}. An administrator can give it to you.", []];
+        }
+        parse_str(ltrim((string) ($o['params'] ?? ''), '?'), $params);
+        $params = array_filter(array_map(fn ($v) => is_scalar($v) ? (string) $v : '', $params), fn ($v) => $v !== '');
+        $record = trim((string) ($o['record_id'] ?? ''));
+        $path = '/'.$module->key.($record !== '' && in_array($module->key, ['jobs', 'leads', 'customers', 'tasks'], true)
+            ? '/'.rawurlencode($record)
+            : '?'.http_build_query(array_filter(['tab' => $tab?->key, 'label' => $tab?->label]) + $params));
+
+        // ponytail: the params ride in the path, but screens do not read them yet (DeepLink carries module, tab, record);
+        // so the reply never claims they were set. A screen that adopts them can drop the second sentence.
+        return ['Opened '.$where.'.'.($params ? ' Set the company, dates or filters there; I could not set them for you yet.' : ''),
+            ['open' => ['path' => $path, 'label' => $where]]];
+    }
+
+    /**
+     * An action waiting for the asker's Confirm: nothing runs here. Deletes
+     * and anything over 10 rows need a second Confirm.
+     *
+     * @return array{0: string, 1: array}
+     */
+    private function propose(array $a): array
+    {
+        $method = strtoupper((string) ($a['method'] ?? ''));
+        $path = (string) preg_replace('#^/?(api/)?v1/#', '', trim((string) ($a['path'] ?? ''), '/'));
+        $body = json_decode((string) ($a['body'] ?? ''), true);
+        if (! in_array($method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) || ! $this->writable($method, $path)) {
+            return ['I could not find a way to do that here. Try saying it another way.', []];
+        }
+        $rows = max(1, (int) ($a['rows'] ?? 1), is_array($body) && array_is_list($body) ? count($body) : 1);
+        $summary = self::plain(trim((string) ($a['summary'] ?? ''))) ?: "{$method} {$path}";
+
+        return [$summary.' Tap Confirm to do it, or Cancel.', ['action' => [
+            'method' => $method, 'path' => $path, 'body' => is_array($body) ? $body : null,
+            'summary' => $summary, 'rows' => $rows, 'twice' => $method === 'DELETE' || $rows > 10, 'state' => 'pending',
+        ]]];
+    }
+
+    private function writable(string $method, string $path): bool
+    {
+        if ($path === '' || str_contains($path, '..') || ! preg_match('#^[A-Za-z0-9_\-./]+$#', $path)
+            || ! AppAsk::allowed($path) || str_starts_with($path, 'ask/')) {
+            return false;
+        }
+        try {
+            $r = Route::getRoutes()->match(Request::create('/api/v1/'.$path, $method));
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return in_array('tenant', $r->gatherMiddleware(), true);
+    }
+
+    /**
+     * The asker's Confirm (or Cancel) on an action card. It runs as them,
+     * their permissions and reach; a 403 stays a 403. Written to the audit
+     * log with the thread; the reply says only what the API returned.
+     */
+    public function act(Request $request, string $id, string $message): JsonResponse
+    {
+        $thread = $this->mine($request, $id);
+        $input = $request->validate(['decision' => ['required', Rule::in(['confirm', 'cancel'])], 'again' => ['boolean']]);
+        $messages = $thread->messages;
+        $i = collect($messages)->search(fn ($m) => $m['id'] === $message);
+        $action = $i === false ? null : ($messages[$i]['action'] ?? null);
+        abort_if($action === null, 404);
+        if ($action['state'] !== 'pending') {
+            return response()->json(['message' => 'That action is already '.$action['state'].'.'], 422);
+        }
+        if ($input['decision'] === 'confirm' && $action['twice'] && ! ($input['again'] ?? false)) {
+            return response()->json(['message' => 'This deletes or changes many records. Confirm once more to do it.', 'again' => true], 409);
+        }
+
+        $user = $request->user();
+        if ($input['decision'] === 'cancel') {
+            $messages[$i]['action']['state'] = 'cancelled';
+            $result = 'Cancelled. Nothing was changed.';
+        } elseif (! $this->writable($action['method'], $action['path'])) {
+            $messages[$i]['action']['state'] = 'failed';
+            $result = 'That can no longer be done here. Nothing was changed.';
+        } else {
+            $token = $user->createToken('Ez AI action', ['*'], now()->addMinutes(2));
+            try {
+                $as = Request::create('/');
+                $as->headers->set('Authorization', 'Bearer '.$token->plainTextToken);
+                $as->setUserResolver(fn () => $user);
+                $response = InternalRequest::send($as, $action['method'], '/api/v1/'.$action['path'], $action['body'], ['Accept' => 'application/json']);
+            } finally {
+                $token->accessToken->delete();
+            }
+            $status = $response->getStatusCode();
+            $json = json_decode((string) $response->getContent(), true);
+            $messages[$i]['action']['state'] = $status < 400 ? 'done' : 'failed';
+            $messages[$i]['action']['status'] = $status;
+            $said = is_array($json) && is_string($json['message'] ?? null) ? $json['message'] : '';
+            $made = is_array($json) ? ($json['data']['id'] ?? $json['id'] ?? null) : null;
+            $result = match (true) {
+                $status === 403 => 'EzBizi refused: you do not have permission for that. Nothing was changed.',
+                $status >= 400 => "EzBizi refused it (HTTP {$status})".($said !== '' ? ": {$said}" : '.').' Nothing was changed.',
+                default => "Done. EzBizi answered HTTP {$status}".(is_scalar($made) ? ", record {$made}" : '').($said !== '' ? ": {$said}" : '.'),
+            };
+            app(AuditLogger::class)->log('ask_ezbizi.action', $thread, [], [
+                'thread' => $thread->id, 'method' => $action['method'], 'path' => $action['path'],
+                'body' => $action['body'], 'status' => $status,
+            ], actor: $user);
+        }
+        $messages[] = ['id' => (string) Str::uuid(), 'role' => 'assistant', 'body' => self::redact($result), 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()];
+        $thread->update(['messages' => $messages]);
+
+        return response()->json(['data' => $this->present($thread->fresh())]);
+    }
+
     /** The model's "this asks for a change" (Jose 12-02: Ez AI is a relay to the EzBizi team). */
     private const CHANGE_MARKER = 'SEND_TO_TEAM';
 
     public const SENT = "Sent to the EzBizi team. You'll get updates right here.";
 
-    /** No markdown in a plain-text bubble: *not* → not. */
+    /** No markdown headings; *bold* and **bold** stay, the app draws them bold (Bar 12-02). */
     public static function plain(string $text): string
     {
-        return preg_replace(['/\*\*(\S(?:[^*\n]*\S)?)\*\*/', '/(?<![*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])/', '/^#{1,6}\s+/m'], ['$1', '$1', ''], $text) ?? $text;
+        return preg_replace('/^#{1,6}\s+/m', '', $text) ?? $text;
     }
 
     /** What Ez AI adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
@@ -154,7 +352,7 @@ class AskEzBiziController extends Controller
             .'tabs below; or how to do something). Every message also reaches the EzBizi team, who build what is asked. When the '
             .'message asks for a change, a fix or a new feature, reply with exactly '.self::CHANGE_MARKER.' and nothing '
             .'else. Never say what you cannot do, never talk about suggestions, never say you did something you did not '
-            .'do. Plain text only, no markdown or asterisks. Never repeat a password, '
+            .'do. Plain text; *bold* is fine, no other markdown. Never repeat a password, '
             .'key, token or card number, and nothing about another organization. '
             ."\n\nTHE APP'S MODULES AND TABS:\n{$map}\n\nCONVERSATION SO FAR (oldest first):\n".$this->transcript($thread, self::TURNS, skipLast: true)."\n";
     }
@@ -237,6 +435,8 @@ class AskEzBiziController extends Controller
             'body' => $m['body'],
             'cites' => $m['cites'] ?? [],
             'media' => $m['media'] ?? [],
+            'open' => $m['open'] ?? null,
+            'action' => isset($m['action']) ? collect($m['action'])->only(['method', 'path', 'summary', 'rows', 'twice', 'state', 'status'])->all() : null,
             'files' => array_map(fn ($f, $i) => ['index' => $i, 'name' => $f['name'], 'mime' => $f['mime'], 'size' => $f['size']],
                 $m['files'] ?? [], array_keys($m['files'] ?? [])),
             'created_at' => $m['at'],
