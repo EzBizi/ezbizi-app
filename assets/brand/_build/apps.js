@@ -44,6 +44,15 @@ function dialHandset(){const Rm=150,t=86,a0=-158,a1=-22,A=d=>d*Math.PI/180;const
   for(let k=28;k>=0;k--){const a=A(a0+(a1-a0)*k/28);band.push([(Rm-t/2)*Math.cos(a),(Rm-t/2)*Math.sin(a),0]);}
   const cup=ang=>{const a=A(ang),c=Math.cos(a),s2=Math.sin(a);const r1=Rm-104,r2=Rm+t/2+6,hw=78;return [[r1,-hw,40],[r2,-hw,44],[r2,hw,44],[r1,hw,40]].map(([r,w,rr])=>[r*c-w*s2,r*s2+w*c,rr]);};
   return [band,cup(a0+16),cup(a1-16)].map(p=>rot(mv(p,0,40),-135));}
+// EzCall handsets (Jose 12-02 "change the ezcall icon"): smooth, rounded classic receivers
+function smoothHandset({Rm=150,t=64,a0=-150,a1=-30,hw=70,r1off=-84,r2off=40,cr=62,tilt=-135,waves=false}={}){const A=d=>d*Math.PI/180;const band=[];
+  for(let k=0;k<=32;k++){const a=A(a0+(a1-a0)*k/32);band.push([(Rm+t/2)*Math.cos(a),(Rm+t/2)*Math.sin(a),0]);}
+  for(let k=32;k>=0;k--){const a=A(a0+(a1-a0)*k/32);band.push([(Rm-t/2)*Math.cos(a),(Rm-t/2)*Math.sin(a),0]);}
+  const cup=ang=>{const a=A(ang),c=Math.cos(a),s2=Math.sin(a);return [[Rm+r1off,-hw,cr],[Rm+r2off,-hw,cr*0.7],[Rm+r2off,hw,cr*0.7],[Rm+r1off,hw,cr]].map(([r,w,rr])=>[r*c-w*s2,r*s2+w*c,rr]);};
+  const T=p=>rot(mv(p,0,40),tilt);
+  const out=[band,cup(a0+10),cup(a1-10)].map(p=>rp(T(p)));
+  if(waves){out.push(rp(arcBand(26,-26,104,28,-80,-10)),rp(arcBand(26,-26,154,28,-80,-10)));}
+  return out;}
 const GLYPHS={
   'ezchat:A':{surface:()=>I.glyph('ezchat','A').map(L=>({...L,cuts:[]})),white:()=>I.glyph('ezchat','A'),vc:0.40,ox:-0.004,tx:0.024},
   'eztech:A':{surface:()=>I5.gearUpright(false),white:()=>I5.gearUpright(true),vc:0.5,ox:0},
@@ -52,6 +61,9 @@ const GLYPHS={
   'ezcall:A':{surface:()=>[{solids:[circD(0,0,200)],cuts:[]}],emboss:()=>handsetPolys(-135).map(p=>rp(mv(p,0,-112,0.40))),white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.6,ox:0,nw:0.54,nws:0.58},
   'ezcall:B':{surface:()=>[{solids:[circD(0,0,200)],cuts:[]}],emboss:()=>handsetPolys(-135).map(p=>rp(mv(p,-12,-94,0.34))).concat([rp(arcBand(-8,-100,46,14,-78,-12)),rp(arcBand(-8,-100,68,14,-78,-12))]),
     white:()=>[{solids:handsetPolys(-135).map(p=>rp(mv(p,-20,20,0.86))).concat([rp(arcBand(10,-10,120,30,-80,-10)),rp(arcBand(10,-10,176,30,-80,-10))]),cuts:[]}],vc:0.6,ox:0,nw:0.54,nws:0.58},
+  'ezcall:a':{surface:()=>[{solids:smoothHandset(),cuts:[]}],white:()=>[{solids:smoothHandset(),cuts:[]}],vc:0.5,ox:0,gw:0.70,gh:0.70},
+  'ezcall:b':{surface:()=>[{solids:smoothHandset({Rm:160,t:96,a0:-155,a1:-25,hw:86,r1off:-96,r2off:52,cr:40}),cuts:[]}],white:()=>[{solids:smoothHandset({Rm:160,t:96,a0:-155,a1:-25,hw:86,r1off:-96,r2off:52,cr:40}),cuts:[]}],vc:0.5,ox:0,gw:0.72,gh:0.72},
+  'ezcall:c':{surface:()=>[{solids:smoothHandset({waves:true}),cuts:[]}],white:()=>[{solids:smoothHandset({waves:true}),cuts:[]}],vc:0.55,ox:0,gw:0.72,gh:0.72},
   'ezcall:R':{surface:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.5,ox:0,gw:0.70,gh:0.70},
   'ezcall:D':{surface:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.80,hx:0.645,ox:0,nw:0.33,nws:0.38,gh:0.74,gw:0.74},
   'ezcall:H':{surface:()=>[{solids:fatHandset().map(rp),cuts:[]}],white:()=>[{solids:fatHandset().map(rp),cuts:[]}],vc:0.34,ox:0,nw:0.40,nws:0.40,gh:0.66},
@@ -82,7 +94,7 @@ function u1Body(app,key,W,H,scheme,small){const p=PAL[app],g=GLYPHS[`${app}:${ke
   let gl,nm,by;const byNone=I.byBlock('none');
   if(scheme==='glass'||scheme==='glassdark'){gl=surfaceMark(app,key,{top:'#FFFFFF',bot:'#FFFFFF'},{opacity:0.38});
     // on a dark or unknown background (iOS dark icon, dark logo, dark email) the rest of the name is white, not ink
-    nm=I5.shadowed(nameMark(app,p.EZL,scheme==='glassdark'?WHITE:(p.GLASSNAME||INK)),small?0.5:0.42);by=I5.shadowed(recol(byNone,{'#000000':WHITE}),small?0.55:0.45);}
+    nm=I5.shadowed(nameMark(app,p.EZL,WHITE),small?0.5:0.42); /* Jose 12-02: the text after Ez is white */by=I5.shadowed(recol(byNone,{'#000000':WHITE}),small?0.55:0.45);}
   else if(scheme==='colour'||scheme==='paper'){gl=surfaceMark(app,key,scheme==='paper'?p.PALE:p.SURF,{shadow:scheme==='colour',embossCol:scheme==='paper'?p.PALE.bot:p.EMB});
     nm=I5.shadowed(nameMark(app,p.EZ,INK),scheme==='paper'?0.14:(small?0.30:0.22));by=I5.shadowed(byNone,scheme==='paper'?0.12:(small?0.26:0.18));}
   else{const c=scheme==='black'?'#000000':WHITE;gl=surfaceMark(app,key,{top:c,bot:c},{opacity:scheme==='black'?0.10:0.20});
@@ -97,7 +109,7 @@ function u1Body(app,key,W,H,scheme,small){const p=PAL[app],g=GLYPHS[`${app}:${ke
 function smallBody(app,key,Sz,{name=true,paper=false,frac=1}={}){const p=PAL[app],g=GLYPHS[`${app}:${key}`];
   const fill=paper?{top:p.BG[2],bot:p.BG[0]}:I3.FILLS[app]||{top:'#FFFFFF',bot:'#EEF1F4'};const gl=I.glyphInner(g.white(),fill,{shadow:false});const parts=[];
   if(Sz<=64||!name)parts.push([fitW(gl,0,0,Sz*0.56*frac,Sz*0.5*frac),0]);
-  else{parts.push([fitW(gl,0,0,Sz*0.42*frac,Sz*0.36*frac),0]);parts.push([fitW(paper?nameMark(app,p.EZ,INK):nameMark(app,WHITE,p.SMALLNAME||INK,WHITE),0,0,Sz*0.5*frac,Sz),Sz*0.06*frac]);}
+  else{parts.push([fitW(gl,0,0,Sz*0.42*frac,Sz*0.36*frac),0]);parts.push([fitW(paper?nameMark(app,p.EZ,INK):nameMark(app,p.EZL,WHITE),0,0,Sz*0.5*frac,Sz),Sz*0.06*frac]);}
   const total=parts.reduce((a,[q,gg])=>a+q.h+gg,0);let y=Sz/2-total/2,body='';for(const [q,gg] of parts){y+=gg;body+=q.at(Sz/2,y);y+=q.h;}return body;}
 const svg=(W,H,defs,body)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${defs}</defs>${body}</svg>`;
 // full-bleed square icon; paper=true -> white background (light-mode)
