@@ -603,7 +603,22 @@ class EzBiziTheme {
   /// the letters. EzChat and EzTech keep the text until their letters are
   /// approved. EzChat's is approved (Jose 12-02): its lockup (bubble, name,
   /// By EzBizi) is drawn twice the text's height so "By EzBizi" stays legible.
-  static Widget wordmark(BuildContext context, {double size = 28, bool onDark = false}) {
+  static Widget wordmark(BuildContext context, {double size = 28, bool onDark = false, bool lockup = false}) {
+    // The companions: a flat horizontal wordmark at text height ("Ez" in the
+    // app's colour, the name in ink or white), never the square lockup with
+    // its "By EzBizi" line, which was unreadable at header size (Jose 12-02).
+    // [lockup] keeps the full lockup where there is room for it: sign-in.
+    if (!lockup && (isEzChat || isEzTech || isEzCall)) {
+      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+      final mark = isEzCall ? 'ezcall' : isEzTech ? 'eztech' : 'ezchat';
+      return SvgPicture.asset(
+        'assets/logo/$mark-wordmark-h-${dark ? 'dark' : 'light'}.svg',
+        key: wordmarkKey,
+        height: size * 1.15,
+        alignment: Alignment.centerLeft,
+        semanticsLabel: isEzCall ? 'EzCall' : isEzTech ? 'EzTech' : 'EzChat',
+      );
+    }
     if (isEzChat) {
       final dark = onDark || Theme.of(context).brightness == Brightness.dark;
       return Image.asset(

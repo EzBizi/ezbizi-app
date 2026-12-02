@@ -162,7 +162,7 @@ class _IdentityPanel extends StatelessWidget {
               children: [
                 // The wordmark itself (12-02 rebrand), white on the navy panel
                 // in both themes, where a bolt tile and the name in text were.
-                EzBiziTheme.wordmark(context, size: 26, onDark: true),
+                EzBiziTheme.wordmark(context, size: 26, onDark: true, lockup: true),
 
                 // Even flex above and below the cluster, so it sits on the
                 // panel's true centre instead of drifting downwards.
@@ -309,7 +309,7 @@ class _FormPanel extends StatelessWidget {
                 // Only when the dark panel is gone. Two wordmarks on one screen
                 // is a logo competing with itself.
                 if (showWordmark) ...[
-                  Center(child: EzBiziTheme.wordmark(context, size: 30)),
+                  Center(child: EzBiziTheme.wordmark(context, size: 30, lockup: true)),
                   const SizedBox(height: 36),
                 ],
                 form,
