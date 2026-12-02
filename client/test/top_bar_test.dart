@@ -8,6 +8,7 @@ import 'package:ezbizi_client/main.dart';
 import 'package:ezbizi_client/widgets/module_page_header.dart';
 import 'package:ezbizi_client/widgets/phone_bottom_bar.dart';
 import 'package:ezbizi_client/widgets/scope_switcher.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +111,36 @@ void main() {
       },
     );
   }
+
+  /// The same on a Windows machine, touch screen or not, wheel or keys: it is
+  /// a desk (hasSoftKeyboard is false there), so the title never tucks and
+  /// headers never float.
+  testWidgets('a Windows desk keeps the title when its page scrolls', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(hasSoftKeyboard(), isFalse);
+    await _pump(tester, width: 1280, height: 800);
+    final header = find.byKey(const ValueKey('page-header-scroll-away'));
+    final open = tester.getSize(header).height;
+    final page = tester.element(find.byType(ModuleToolbarScope));
+    UserScrollNotification(
+      metrics: FixedScrollMetrics(
+        minScrollExtent: 0,
+        maxScrollExtent: 2000,
+        pixels: 300,
+        viewportDimension: 600,
+        axisDirection: AxisDirection.down,
+        devicePixelRatio: 1,
+      ),
+      context: page,
+      direction: ScrollDirection.reverse,
+    ).dispatch(page);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(header).height, open);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   /// Landscape chrome took ~160 of 411 px: the company picker moves into the
   /// bar, which has room, and the bottom bar draws its labels beside the icons.
