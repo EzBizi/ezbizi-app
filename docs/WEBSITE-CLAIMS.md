@@ -4186,3 +4186,47 @@ chat_reports 2.
 - No sentence moves for `jobs.appointments` / `jobs.pm_review` (internal job data; `/privacy/` lists no job columns),
   `tasks.open_locked` for Lead Manager (audited), missed-call text fix (rule off), 965 RingCentral duplicates folded
   into their LSA twins, org-wide texts from the company number.
+
+## 2026-12-01: 0.0.0681-0.0.0689 live, and `/privacy/` said Monitoring file access was "reading only"
+
+Production `/download/windows.json` reads 0.0.0689 at `f490d5600`. Before the edits all 10 live pages contained their WP
+post_content (method of 11-15); only WP changes since 11-30 were that run's pages 5 and 8. www `/ezbizi-api.json`
+byte-identical to the app's `/api/v1/openapi.json`.
+
+Three edits, all WP page 8 `/privacy/` (pre-edit copies `~/ezb-wp-bak-20261201b/page-8-before*.html` and
+`page-8-head-before.html` on the websites box; purged bare + www; read back live on both). Last updated already
+1 December, `_ezb_head` unchanged.
+- **The false one: Monitored work computers.** Was: "browse the files on it and download them — reading only, never
+  changing or deleting anything". `383cc377c` (in 0689) adds `op:upload`: a separate `monitoring.files.send` grant
+  (only Administrators hold it, no migration grants it) sends a file the desktop agent writes
+  (`file_access_reader_io.dart` `write`): refused types (exe/msi/bat/ps1/js/lnk/…), only under the user's profile or a
+  folder Windows redirected it to, a numbered name if taken (`exclusive` create, never overwrites), sender's name
+  shown, audited `monitoring.files.sent`. Now: "...Someone with a further permission of its own can **send a file to
+  it** — a document, picture or archive, never a program or script — which lands only inside that person's own
+  folders, under a new name if one is already taken, with the sender's name shown. Nothing on the machine is changed or
+  deleted, and each folder opened, file downloaded and file sent is recorded..." **Trigger:** overwrite, delete, or a
+  program type allowed → this sentence goes false again.
+- **Ask EzBizi (AI › Ask, Merav/Eve/admins):** the staff Q&A sentence said only "the question and what it found" go to
+  xAI. Ask also sends the thread's earlier turns (`TURNS` 8) and, on "make it a suggestion", the conversation (20
+  turns) for Grok to draft it. Added both, plus "Files attached there are kept with the conversation; xAI receives
+  only their names" — **measured in `AskEzBiziController::turn` (`[attached: names]` only).** The desk's reply says
+  "attached pictures go to xAI"; that is wrong at `f490d5600`. If images are ever passed (the `ponytail:` comment
+  there names it), the page's "Only text is sent — never audio, images or files" goes false.
+- **Staff records list:** added emergency contacts (name, relationship, phone; table since 09-29, never listed) and
+  the new end-of-employment details (`employment_events.end_type/reason/rehire_eligible/comment`, 0689): "how and why
+  their employment ended and whether they could be rehired".
+- No sentence moves for: Stripe refunds (no live page names Stripe or payments; forbidden-terms territory), HR change
+  requests / HR tasks / My Info self-edit (internal), reviews auto-linked to jobs + Complaint tag to Workiz (no page
+  names Workiz), missed-call texts re-enabled, 11 more Monday boards, TikTok `disable_auto_auth` (same scopes) and
+  post links to `www.tiktok.com` (a link, not a call), MetaAdInsights city→branch (our side only). 0 new hosts called,
+  scopes, processors, public routes, Google/Meta writes.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split) over the 10
+LIVE pages ok - 4 terms, none present (control `ezbizi` hit all 10), re-run after each edit ok. Stores: Play `200`;
+Apple `resultCount` 1, 0.670. EzChat: Play `200`, Apple `resultCount` 0.
+
+**Desk (12-01, ~23:50 UTC), recorded as given** (`docs/agents/done/website-daily-2026-12-01-desk-reply.md`,
+`91aa672a4`): 0683, 0684, 0686, 0688, 0689 live; 0681/0682/0685/0687 folded; 0 rolled back; 0690 cutting.
+Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of 15, Scheduled Jobs Triplex Group 80 / 0
+elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 57,278 all with `remote_id`. No new publisher.
+chats 23, chat_messages 53, chat_blocks 1, chat_reports 2. ask_threads 0, hr_change_requests 0, hr_tasks 0.

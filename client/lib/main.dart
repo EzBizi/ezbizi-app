@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'core/file_received_notice.dart';
 import 'core/address.dart';
 import 'core/app_window.dart';
 import 'core/api_client.dart';
@@ -13,18 +12,15 @@ import 'core/deep_links.dart';
 import 'core/deployment.dart';
 import 'core/desktop_updater.dart';
 import 'core/files.dart';
-import 'core/live_view_service.dart';
 import 'core/mobile_view_window.dart';
 import 'core/module_screens.dart';
 import 'screens/phone/chat/chat_calls.dart';
 import 'screens/leads_screen.dart';
-import 'core/field_tracker.dart';
 import 'core/issue_reporter.dart';
+import 'core/machine_services.dart';
 import 'core/monitoring_heartbeat.dart';
 import 'core/permissions.dart';
-import 'core/file_access_service.dart';
 import 'core/remote_control_service.dart';
-import 'core/screenshot_service.dart';
 import 'core/punch_position.dart';
 import 'core/session.dart';
 import 'core/sidebar_order.dart';
@@ -58,7 +54,6 @@ import 'screens/staff/staff_shell.dart';
 import 'screens/suggestions_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'core/camera_bridge/bridge_boot.dart';
-import 'core/lighting/lighting_boot.dart';
 import 'core/token_store.dart';
 import 'widgets/build_stamp.dart';
 import 'widgets/module_page_header.dart';
@@ -420,12 +415,24 @@ class _EzBiziAppState extends State<EzBiziApp> {
       // (design 2026-09-08 §3.9). Phones never lock, whatever it says.
       if (_session.me!.timeClock.lock && ClockWindow.canLock) {
         // One lock screen: a second window points at the first.
-        return AppWindow.secondary
-            ? _ClockInElsewhere(session: _session)
-            : LockScreen(api: _api, session: _session);
+        // Inside the same MachineScope as the shell, so the swap to the lock
+        // at the 5 pm auto clock-out keeps the agent beating (desk 12-01) while
+        // `locked` pauses everything that looks at the screen.
+        return MachineScope(
+          api: _api,
+          session: _session,
+          locked: true,
+          child: AppWindow.secondary
+              ? _ClockInElsewhere(session: _session)
+              : LockScreen(api: _api, session: _session),
+        );
       }
 
-      return HomeShell(api: _api, session: _session, address: _address);
+      return MachineScope(
+        api: _api,
+        session: _session,
+        child: HomeShell(api: _api, session: _session, address: _address),
+      );
     }
 
     // A kept session the server could not be asked about: wait for it,
@@ -565,56 +572,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   bool _arrangingDrawer = false;
   void Function()? _stopListening;
 
-  /// Reports this device's presence and which module is on screen
-  /// (2026-08-28-monitoring-pc-specs). Lives here rather than on [EzBiziApp]
-  /// so it only starts beating once somebody is actually signed in and inside
-  /// the shell — a beat posted before that would just be an authenticated
-  /// endpoint refusing a request nobody sent on purpose.
-  ///
-  /// Constructed explicitly in [initState] rather than as an inline `late
-  /// final` field initializer — a `late final` FIELD initializer runs on
-  /// first READ, not at construction. The only reads were in `_show()` and
-  /// `dispose()`, so a session that lands on a deep link and never taps the
-  /// nav rail never read it, never constructed it, and its `Timer.periodic`
-  /// never started: zero beats, not even the keep-alive, contradicting the
-  /// class's own doc comment that the keep-alive fires unconditionally once
-  /// this exists. Assigning it here forces that construction to happen
-  /// exactly once, unconditionally, the moment the shell mounts.
-  MonitoringHeartbeat? _heartbeat;
-
-  /// This device's own periodic screen captures
-  /// (2026-08-31-monitoring-screenshots). Same lifecycle as [_heartbeat] and
-  /// for the same reason — see its doc comment above for why this has to be
-  /// an explicit `initState` assignment rather than a `late final` field
-  /// initializer: the identical lazy-init bug (never constructed, never
-  /// started) would otherwise apply here too.
-  ///
-  /// Null when this person is screen-monitoring exempt (the Lead Developer):
-  /// the capture service is then never constructed, so it never captures.
-  ScreenshotService? _screenshots;
-
-  /// The agent half of Live View (2026-09-02-monitoring-live-view, Part A) —
-  /// polls whether a manager is currently watching this device and, only
-  /// then, captures and uploads. Same lifecycle as [_heartbeat] and
-  /// [_screenshots] and for the same reason: see [_heartbeat]'s doc comment
-  /// above for why this has to be an explicit `initState` assignment.
-  ///
-  /// Null when exempt — it then never polls live-wanted and never uploads.
-  LiveViewService? _liveView;
-
-  /// The agent half of Remote Control (2026-09-02-monitoring-remote-control,
-  /// Part A) — polls this device's input queue and applies a manager's
-  /// mouse/keyboard via the native channel. Same lifecycle as [_liveView] and
-  /// for the same reason: see [_heartbeat]'s doc comment above for why this
-  /// has to be an explicit `initState` assignment.
-  ///
-  /// Null when exempt — it then never polls input-pending and applies nothing.
-  RemoteControlService? _remoteControl;
-  FileAccessService? _fileAccess;
-
-  /// Field GPS sharing, on a phone whose role is tracked. It asks the server
-  /// whether to share and starts or stops itself; null off a phone.
-  FieldTracker? _fieldTracker;
+  /// This machine's heartbeat, for module tracking. Owned by
+  /// [MachineServices] (the sign-in), not this widget: see there.
+  MonitoringHeartbeat? get _heartbeat =>
+      AppWindow.secondary ? null : MachineServices.current?.heartbeat;
+  RemoteControlService? get _remoteControl =>
+      AppWindow.secondary ? null : MachineServices.current?.remoteControl;
 
   /// Ctrl+K / ⌘K from anywhere in the shell; set by _shell, which knows the
   /// destinations (monday port, desk 2026-11-09).
@@ -666,17 +629,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       });
     }
 
-    // SECURITY exemption: the Lead Developer's own device still beats (online)
-    // and reports specs, but never captures, live-views or is remote-driven —
-    // so the heartbeat starts unconditionally while the three capture services
-    // are simply never constructed for an exempt session. The heartbeat is also
-    // told, so it omits the `screenshot` capability from its beat.
-    final exempt = widget.session.me?.screenMonitoringExempt ?? false;
-
+    // The SECURITY exemption (no captures for the Lead Developer's device)
+    // is applied inside MachineServices.
     // A second window (AppWindow) shows screens and nothing else: the
     // heartbeat, monitoring, the shift reminder and the softphone run once,
     // in the first window, or calls would ring and beats count twice.
-    if (!AppWindow.secondary) _startMachineServices(exempt);
+    if (!AppWindow.secondary) _startMachineServices();
 
     // One small block every minute while the organization has the clock on,
     // so an exemption, a schedule change or a server-side close reaches an
@@ -808,55 +766,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   /// What one machine runs once: see [initState].
-  void _startMachineServices(bool exempt) {
-    _heartbeat = MonitoringHeartbeat(
-      widget.api,
-      screenMonitoringExempt: exempt,
-    );
-
-    // RGB lighting a manager sets in Monitoring, and the hardware inventory
-    // (motherboard, RAM, monitors…) that rides in specs. Windows only.
-    startLighting(widget.api);
-
-    // The availability icon, given a minute hand.
-    //
-    // Do Not Disturb set on the web now reaches the desktop's SERVER state
-    // immediately, and the desktop's ICON found out only when something else
-    // made it look — which in practice meant changing tabs. Jose: "the status
-    // now syncs across devices, which is good, but only displays the change
-    // once you change tabs."
-    //
-    // I had claimed the app coming forward would cover it. It does not, and
-    // his report is what showed that: two windows side by side never leave
-    // the screen, so `AppLifecycleState.resumed` never fires and the hook
-    // watching for it can only wait. That claim is corrected where I made it.
-    //
-    // A minute is the wrong answer for a phone ringing and the right one for
-    // an icon: what it prevents is somebody reading a stale dot for the rest
-    // of the afternoon. Anything that must be immediate — a call starting or
-    // ending — already notifies in the same frame.
-    _heartbeat!.onBeat = () {
-      PhoneCallService.current.presenceMayHaveChanged();
-      // A phone account that just got its first line is picked up within a
-      // minute, without a reload (Jose, 2026-11-12).
-      unawaited(PhoneCallService.current.syncAccounts());
-    };
-    _fieldTracker = FieldTracker.startIfPhone(widget.api, widget.session);
+  void _startMachineServices() {
+    // The machine's agent is started by MachineScope, above this shell.
     // So no computer asks somebody who has the phone app to install it.
     markPhoneAppUsed(widget.session);
-    if (!exempt) {
-      // The capture service tells the heartbeat how each attempt went, and
-      // the beat carries it to the server — otherwise a device that cannot
-      // capture at all is indistinguishable from one that has not tried yet.
-      _screenshots = ScreenshotService(
-        widget.api,
-        onOutcome: _heartbeat!.reportCapture,
-      );
-      _liveView = LiveViewService(widget.api);
-      _remoteControl = RemoteControlService(widget.api);
-      _fileAccess = FileAccessService(widget.api);
-      installFileReceivedNotice();
-    }
 
     _reminder = ShiftReminderController(
       api: widget.api,
@@ -876,14 +789,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     Callouts.ready = false;
     _stopListening?.call();
     DeepLinks.module.removeListener(_openRequestedModule);
-    _heartbeat?.dispose();
-    stopLighting();
-    _fieldTracker?.dispose();
-    // Null for an exempt session, where they were never constructed.
-    _screenshots?.dispose();
-    _liveView?.dispose();
-    _remoteControl?.dispose();
-    _fileAccess?.dispose();
 
     if (!AppWindow.secondary) widget.session.removeListener(_followScope);
 

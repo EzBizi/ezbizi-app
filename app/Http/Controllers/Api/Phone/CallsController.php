@@ -303,7 +303,7 @@ class CallsController extends Controller
         }
 
         // Tags in one query (audit 11-27: lazy-loaded per row).
-        $calls = $query->with('tag')->get();
+        $calls = $query->with(['tag', 'number'])->get();
 
         $customerIds = $this->customerIdsByPhone($calls);
         $customerNames = $this->customerNamesById(array_values($customerIds));
@@ -1288,6 +1288,10 @@ class CallsController extends Controller
             'tag_color' => $call->tag?->color,
             'id' => $call->id,
             'number_id' => $call->number_id,
+            // Which of OUR lines it was on (Bar, 12-01: "the number the client
+            // called"), named as the line is named in Settings.
+            'number_label' => $call->number?->label,
+            'number_e164' => $call->number?->e164,
             'connection_id' => $call->connection_id,
             'twilio_sid' => $call->twilio_sid,
             'direction' => $call->direction,
