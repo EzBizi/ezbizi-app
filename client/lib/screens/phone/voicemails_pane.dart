@@ -8,6 +8,7 @@ import '../../core/live_changes.dart';
 import '../../core/session.dart';
 import '../../core/timestamps.dart';
 import '../../core/theme.dart';
+import '../../widgets/async_body.dart';
 import '../../widgets/list_table.dart';
 import '../../widgets/status_pill.dart';
 import 'phone_search.dart';
@@ -223,16 +224,7 @@ class _VoicemailsPaneState extends State<VoicemailsPane> {
       builder: (context, box) {
         final wide = box.maxWidth >= 700;
 
-        if (!wide) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _boxChips(theme),
-              Divider(height: 1, color: EzBiziTheme.edge(context)),
-              Expanded(child: _messageList(theme)),
-            ],
-          );
-        }
+        if (!wide) return _messageList(theme, boxes: true);
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -386,11 +378,20 @@ class _VoicemailsPaneState extends State<VoicemailsPane> {
         message,
   ];
 
-  Widget _messageList(ThemeData theme) {
-    return Column(
+  /// The filters scroll with the messages (suggestion 01a2320e, Bar on an
+  /// iPhone Duo: mailboxes, search, four tiles and the transcript note stood
+  /// fixed above the list and left the cover screen no voicemail at all).
+  Widget _messageList(ThemeData theme, {bool boxes = false}) {
+    return HeaderAboveList(
       key: const ValueKey('tour-phone-voicemail-list'),
+      header: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
+        if (boxes) ...[
+          _boxChips(theme),
+          Divider(height: 1, color: EzBiziTheme.edge(context)),
+        ],
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
           child: Align(
@@ -425,8 +426,10 @@ class _VoicemailsPaneState extends State<VoicemailsPane> {
               ),
             ),
           ),
-        Expanded(child: _cards(theme)),
+        const SizedBox(height: 4),
       ],
+      ),
+      list: _cards(theme),
     );
   }
 

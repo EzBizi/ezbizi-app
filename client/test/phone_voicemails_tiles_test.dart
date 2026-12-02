@@ -55,10 +55,31 @@ void main() {
     expect(asked.last.containsKey('dealt'), isFalse);
     expect(find.text('No messages in this state.'), findsOneWidget);
   });
+
+  // Suggestion 01a2320e (Bar on an iPhone Duo's cover): mailboxes, search,
+  // four tiles and the transcript note stood fixed and no voicemail could be
+  // seen or reached. They scroll away with the messages now.
+  testWidgets('on a small touch screen the filters scroll with the messages', (
+    tester,
+  ) async {
+    await _pump(tester, [], size: const Size(466, 420));
+    final search = find.byType(TextField);
+    expect(search.hitTestable(), findsOneWidget);
+    // From inside the list: a fixed header would only scroll the cards.
+    await tester.dragFrom(const Offset(200, 380), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(search.hitTestable(), findsNothing, reason: 'the filters stayed');
+    expect(find.text('Please ring me back.').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
-Future<void> _pump(WidgetTester tester, List<Map<String, String>> asked) async {
-  tester.view.physicalSize = const Size(1100, 900);
+Future<void> _pump(
+  WidgetTester tester,
+  List<Map<String, String>> asked, {
+  Size size = const Size(1100, 900),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 

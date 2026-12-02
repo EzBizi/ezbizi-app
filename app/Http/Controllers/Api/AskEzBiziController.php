@@ -17,7 +17,7 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Ask EzBizi (Jose, 2026-12-01, design 220 A): chat with an AI that reads the
+ * Ez AI (Jose, 2026-12-01, design 220 A): chat with an AI that reads the
  * app as you (AppAsk: GET-only, your permissions), then file the conversation
  * as a Suggestion and watch it move. Private to the asker, like Suggestions:
  * every query filters user_id, a colleague's thread is a 404, no audit rows.
@@ -183,14 +183,14 @@ class AskEzBiziController extends Controller
         return $thread;
     }
 
-    /** What Ask EzBizi adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
+    /** What Ez AI adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
     private function context(AskThread $thread): string
     {
         $map = collect(app(ModuleRegistry::class)->all())
             ->map(fn ($m) => '- '.$m->label.(empty($m->tabs) ? '' : ': '.collect($m->tabs)->pluck('label')->implode(', ')))
             ->implode("\n");
 
-        return "\n\nYou are answering inside the app's Ask EzBizi tab, for someone who helps run the business and "
+        return "\n\nYou are answering inside the app's Ez AI tab, for someone who helps run the business and "
             .'shapes the software. Questions can be about the data ("why does Reports show 28?": read it and explain '
             .'which records make the number) or about the app itself ("can EzBizi do X?": answer from the modules and '
             .'tabs below; when it cannot, say so plainly and offer to make it a suggestion). Never repeat a password, '

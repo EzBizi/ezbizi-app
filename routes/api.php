@@ -1435,6 +1435,7 @@ Route::prefix('v1')
             Route::post('send-preview', 'preview');
             Route::get('settings', 'settings');
             Route::get('payments-account', [InvoicePaymentsController::class, 'account']);
+            Route::get('payments-accounts', [InvoicePaymentsController::class, 'accounts']);
             Route::post('payments-account/onboarding', [InvoicePaymentsController::class, 'onboarding']);
             Route::get('/', 'index');
             Route::get('{invoice}', 'show');

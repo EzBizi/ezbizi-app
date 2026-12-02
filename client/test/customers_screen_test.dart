@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/session.dart';
+import 'package:ezbizi_client/core/soft_keyboard.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/screens/customers_screen.dart';
 import 'package:ezbizi_client/widgets/search_picker.dart';
@@ -15,6 +16,58 @@ import 'package:http/testing.dart';
 void main() {
   // Jose, 2026-10-16: a caller who is only a lead was not found by a
   // Customers search. Leads are their own rows, never mixed in.
+  // Suggestion 01a2320e: on a touch screen under 900 wide the list's header
+  // floats (NestedScrollView). Paging is the Load more row at the list's end,
+  // so it must still be reachable by scrolling and still ask for page 2.
+  testWidgets('on a touch Duo-sized screen Load more still fetches page 2', (
+    tester,
+  ) async {
+    final was = hasSoftKeyboard;
+    hasSoftKeyboard = () => true;
+    addTearDown(() => hasSoftKeyboard = was);
+    Map<String, dynamic> row(int i) => {
+      ..._alice,
+      'id': 'c-p$i',
+      'name': 'Paged Customer $i',
+      'number': 'C-${2000 + i}',
+    };
+    final pages = <String>[];
+    await _pump(
+      tester,
+      size: const Size(669, 951),
+      onRequest: (request) {
+        if (!request.url.path.endsWith('/customers')) return null;
+        final page = request.url.queryParameters['page'] ?? '1';
+        pages.add(page);
+        final rows = page == '2'
+            ? [for (var i = 30; i < 45; i++) row(i)]
+            : [for (var i = 0; i < 30; i++) row(i)];
+        return _json({
+          'data': rows,
+          'meta': {'total': 45, 'last_page': 2},
+        });
+      },
+    );
+    expect(find.byType(NestedScrollView), findsOneWidget);
+    final more = find.textContaining('Load more');
+    await tester.dragUntilVisible(
+      more,
+      find.byType(NestedScrollView),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(pages, contains('2'));
+    await tester.dragUntilVisible(
+      find.text('Paged Customer 44'),
+      find.byType(NestedScrollView),
+      const Offset(0, -400),
+    );
+    expect(find.text('Paged Customer 44'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a search shows matching leads as their own rows', (tester) async {
     await _pump(
       tester,

@@ -106,7 +106,7 @@ const Map<String, Tour> assistTours = {
     steps: [
       TourStep(
         anchor: 'ask-new',
-        title: 'Ask EzBizi',
+        title: 'Ez AI',
         body:
             'Ask how something works, why a number looks wrong, or whether '
             'EzBizi can do something. Answers point to the screen they are '

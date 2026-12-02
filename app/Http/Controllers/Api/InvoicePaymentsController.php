@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Company;
+use App\Models\Franchise;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
 use App\Models\Organization;
@@ -50,11 +51,11 @@ final class InvoicePaymentsController extends Controller
 
     // ── Signed in: Settings › Invoicing ───────────────────────
 
-    /** GET /invoices/payments-account?company_id= */
+    /** GET /invoices/payments-account?company_id=[&franchise_id=] */
     public function account(Request $request): JsonResponse
     {
-        $company = $this->company($request, 'view');
-        $account = PaymentAccount::query()->where('company_id', $company->id)->first();
+        [$company, $franchise] = $this->place($request, 'view');
+        $account = PaymentAccount::ownedBy($company->id, $franchise?->id);
 
         if ($account !== null && $this->stripe->configured()) {
             try {
@@ -66,25 +67,65 @@ final class InvoicePaymentsController extends Controller
         }
 
         return response()->json(['data' => ['configured' => $this->stripe->configured()]
-            + ($account?->present() ?? ['company_id' => $company->id, 'stripe_account_id' => null])]);
+            + ($account?->present() ?? ['company_id' => $company->id, 'franchise_id' => $franchise?->id, 'stripe_account_id' => null])]);
+    }
+
+    /**
+     * GET /invoices/payments-accounts: every payee in the current view, for
+     * Settings › Integrations' Stripe card: each company (brand), then each of
+     * its branches when it has more than one (Jose, 2026-12-02: "One per
+     * branch"), with its Stripe account. Flags as the webhooks last wrote
+     * them; connecting goes through onboarding() below, the one path there is.
+     */
+    public function accounts(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('invoices.view'), Response::HTTP_FORBIDDEN, 'Your role cannot see invoices.');
+        $scope = ViewScope::forUser($user);
+        $accounts = PaymentAccount::query()->get()->keyBy(fn (PaymentAccount $a) => $a->company_id.'|'.$a->franchise_id);
+        $branches = Franchise::query()->orderBy('name')->get()->groupBy('company_id');
+        $row = fn (Company $c, ?Franchise $f) => ['company_id' => $c->id, 'franchise_id' => $f?->id,
+            'name' => $f === null ? $c->name : $c->name.' · '.$f->name]
+            + ($accounts->get($c->id.'|'.$f?->id)?->present() ?? ['stripe_account_id' => null]);
+
+        $payees = [];
+        foreach (Company::query()->orderBy('name')->get() as $company) {
+            if (! $scope->coversCompany($company->id)) {
+                continue;
+            }
+            $payees[] = $row($company, null);
+            $own = $branches->get($company->id, collect());
+            foreach ($own->count() > 1 ? $own : [] as $branch) {
+                if ($scope->coversFranchise($branch->id)) {
+                    $payees[] = $row($company, $branch);
+                }
+            }
+        }
+
+        return response()->json(['data' => [
+            'configured' => $this->stripe->configured(),
+            'may_connect' => $user->hasPermission('invoices.approve'),
+            'payees' => $payees,
+        ]]);
     }
 
     /** POST /invoices/payments-account/onboarding — start, or resume, Stripe's hosted setup. */
     public function onboarding(Request $request): JsonResponse
     {
         $user = $request->user();
-        $company = $this->company($request, 'approve');
-        $account = PaymentAccount::query()->where('company_id', $company->id)->first();
+        [$company, $franchise] = $this->place($request, 'approve');
+        $account = PaymentAccount::ownedBy($company->id, $franchise?->id);
         $base = rtrim((string) config('app.url'), '/').'/api/v1/payments/pages/';
 
         try {
             if ($account === null) {
-                $account = PaymentAccount::query()->create([
-                    'company_id' => $company->id,
+                $place = array_filter(['company_id' => $company->id, 'franchise_id' => $franchise?->id]);
+                $account = PaymentAccount::query()->create($place + [
                     'stripe_account_id' => $this->stripe->createConnectedAccount(
-                        ['organization_id' => $user->organization_id, 'company_id' => $company->id], $user->email, (string) $company->name),
+                        ['organization_id' => $user->organization_id] + $place, $user->email,
+                        trim($company->name.' '.($franchise?->name ?? ''))),
                 ]);
-                $this->audit->log('payment_account.created', $account, metadata: ['company_id' => $company->id], actor: $user);
+                $this->audit->log('payment_account.created', $account, metadata: $place, actor: $user);
             }
             $url = $this->stripe->accountLink($account->stripe_account_id, $base.'onboarding-refresh', $base.'onboarding-return');
         } catch (RuntimeException $e) {
@@ -104,7 +145,7 @@ final class InvoicePaymentsController extends Controller
         $organization = $this->tenant->runWithoutTenant(fn () => Organization::query()->find($found->organization_id));
 
         return $this->tenant->run($organization, function () use ($found) {
-            $account = PaymentAccount::query()->where('company_id', $found->company_id)->first();
+            $account = PaymentAccount::payeeFor($found->company_id, $found->franchise_id);
             $due = $found->dueCents();
             if (! in_array($found->status, ['approved', 'sent'], true) || $due <= 0 || ! $account?->charges_enabled) {
                 return $this->page('nothing-due');
@@ -237,7 +278,9 @@ final class InvoicePaymentsController extends Controller
      */
     public function refundOnline(Invoice $invoice, InvoicePayment $paid, int $cents, User $user): void
     {
-        $account = PaymentAccount::query()->where('company_id', $invoice->company_id)->first();
+        // ponytail: the payee today; a charge taken before its branch connected
+        // its own account is refunded from the Stripe Dashboard instead.
+        $account = PaymentAccount::payeeFor($invoice->company_id, $invoice->franchise_id);
         if ($paid->provider !== 'stripe' || $paid->kind !== 'charge' || $account === null) {
             throw ValidationException::withMessages(['payment' => 'Only a payment taken online is refunded through Stripe. Record any other refund with Record payment › Refund.']);
         }
@@ -279,7 +322,11 @@ final class InvoicePaymentsController extends Controller
         }
     }
 
-    /** The invoice named by Stripe, if it belongs to the company whose account sent the event. */
+    /**
+     * The invoice named by Stripe, if the account that sent the event is its
+     * company's or one of that company's branches': a payee that changed
+     * after the charge still matches, another tenant's account never does.
+     */
     private function invoiceOn(string $accountId, string $invoiceId): ?Invoice
     {
         return $this->tenant->runWithoutTenant(function () use ($accountId, $invoiceId) {
@@ -323,6 +370,20 @@ final class InvoicePaymentsController extends Controller
         abort_unless(ViewScope::forUser($user)->coversCompany($id), Response::HTTP_NOT_FOUND);
 
         return Company::query()->findOrFail($id);
+    }
+
+    /** @return array{0: Company, 1: ?Franchise} the company, and the branch when one is named */
+    private function place(Request $request, string $action): array
+    {
+        $company = $this->company($request, $action);
+        $franchiseId = $request->validate(['franchise_id' => ['nullable', 'uuid']])['franchise_id'] ?? null;
+        if ($franchiseId === null) {
+            return [$company, null];
+        }
+        $franchise = Franchise::query()->where('company_id', $company->id)->find($franchiseId);
+        abort_unless($franchise !== null && ViewScope::forUser($request->user())->coversFranchise($franchise->id), Response::HTTP_NOT_FOUND);
+
+        return [$company, $franchise];
     }
 
     private function inTenantOf(?string $organizationId, callable $fn): void

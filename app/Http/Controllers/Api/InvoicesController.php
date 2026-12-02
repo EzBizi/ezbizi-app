@@ -378,7 +378,7 @@ class InvoicesController extends Controller
             // Card and bank payments: a company's own Stripe account (InvoicePaymentsController).
             'payments' => $issuer instanceof Company ? ['configured' => (string) config('services.stripe.secret') !== '',
                 'may_connect' => $user->hasPermission('invoices.approve')]
-                + (PaymentAccount::query()->where('company_id', $issuer->id)->first()?->present() ?? ['stripe_account_id' => null]) : null,
+                + (PaymentAccount::ownedBy($issuer->id, null)?->present() ?? ['stripe_account_id' => null]) : null,
         ]]);
     }
 
