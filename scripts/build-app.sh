@@ -555,6 +555,11 @@ fi
           # entitlement; the App ID com.ezbizi.${COMP} carries the capability.
           sed -i '' 's/PRODUCT_BUNDLE_IDENTIFIER = com.ezbizi.app;/PRODUCT_BUNDLE_IDENTIFIER = com.ezbizi.${COMP};/; s/"EzBizi App Store"/"${COMP_NAME} App Store"/' ios/Runner.xcodeproj/project.pbxproj
           /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName ${COMP_NAME}' ios/Runner/Info.plist
+          # EzTech has no calls or Chat: its microphone line names only the
+          # safety recording (desk 12-02, agreed text).
+          if [ '${COMP}' = eztech ]; then
+            /usr/libexec/PlistBuddy -c 'Set :NSMicrophoneUsageDescription EzTech uses the microphone to record a job visit for your safety when you choose to start a recording. It is used only during a recording you started.' ios/Runner/Info.plist
+          fi
           sed -i '' 's/com.ezbizi.app</com.ezbizi.${COMP}</; s/EzBizi App Store/${COMP_NAME} App Store/' ios/ExportOptions.plist
           rm -rf ios/Runner/Assets.xcassets/AppIcon.appiconset
           cp -R ~/${COMP}-AppIcon.appiconset ios/Runner/Assets.xcassets/AppIcon.appiconset
