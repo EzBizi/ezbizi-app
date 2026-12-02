@@ -326,7 +326,10 @@ class _ChatTabState extends State<ChatTab> {
                 color: theme.colorScheme.primary,
               ),
               const SizedBox(height: 16),
-              Text('EzBizi Chat', style: theme.textTheme.headlineSmall),
+              Text(
+                EzBiziTheme.isEzChat ? 'EzChat' : 'EzBizi Chat',
+                style: theme.textTheme.headlineSmall,
+              ),
               const SizedBox(height: 8),
               Text(
                 'Message and call your colleagues. Photos, documents and '

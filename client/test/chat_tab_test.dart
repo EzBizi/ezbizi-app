@@ -186,6 +186,15 @@ void main() {
     expect(fake.sent.single['reply_to_id'], 'm-1');
   });
 
+  // UI-UX 12-02: inside EzChat the empty conversation pane says EzChat.
+  testWidgets('the empty pane is named for the app it is in', (tester) async {
+    EzBiziTheme.isEzChat = true;
+    addTearDown(() => EzBiziTheme.isEzChat = false);
+    await _pump(tester, _Fake());
+    expect(find.text('EzChat'), findsOneWidget);
+    expect(find.text('EzBizi Chat'), findsNothing);
+  });
+
   // Bar 01a238ee: copy a message. On a phone, long-press then Copy; the sheet
   // scrolls, so its last action stays reachable on a small screen.
   testWidgets('phone: long-press, Copy puts the message on the clipboard', (
