@@ -2362,8 +2362,6 @@ Route::prefix('v1')
             Route::get('{thread}', [AskEzBiziController::class, 'show']);
             Route::delete('{thread}', [AskEzBiziController::class, 'destroy']);
             Route::post('{thread}/messages', [AskEzBiziController::class, 'message']);
-            Route::post('{thread}/suggestion', [AskEzBiziController::class, 'draft']);
-            Route::post('{thread}/suggestion/file', [AskEzBiziController::class, 'file']);
             Route::get('{thread}/files/{message}/{index}', [AskEzBiziController::class, 'attachment'])->whereNumber('index');
         });
         // Guidelines (2026-10-14): read on the Guidelines tab, written under

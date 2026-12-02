@@ -13,7 +13,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -30,13 +29,14 @@ class AskEzBiziController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $rows = AskThread::query()->with('suggestion')->where('user_id', $request->user()->getKey())
+        $rows = AskThread::query()->where('user_id', $request->user()->getKey())
             ->latest('updated_at')->get()
             ->map(fn (AskThread $t) => [
                 'id' => $t->id,
                 'title' => $t->title,
                 'updated_at' => $t->updated_at?->toIso8601String(),
-                'suggestion' => $t->suggestion ? $t->suggestion->only(['id', 'status', 'progress', 'release_version']) : null,
+                'status' => $t->status,
+                'release_version' => $t->release_version,
             ]);
 
         return response()->json(['data' => $rows]);
@@ -65,77 +65,6 @@ class AskEzBiziController extends Controller
         [$body, $files] = $this->input($request);
 
         return response()->json(['data' => $this->present($this->turn($request, $thread, $body, $files))]);
-    }
-
-    /** A draft for the client to preview and edit; nothing is filed. */
-    public function draft(Request $request, string $id): JsonResponse
-    {
-        return response()->json(['data' => $this->makeDraft($this->mine($request, $id))]);
-    }
-
-    /** @return array{body: string, module: ?string} */
-    private function makeDraft(AskThread $thread): array
-    {
-        abort_unless(GrokCli::configured(), 503, 'The AI is not available right now. Try again in a minute.');
-
-        $modules = collect(app(ModuleRegistry::class)->all())->map(fn ($m) => $m->key.' = '.$m->label)->implode("\n");
-        try {
-            $d = GrokCli::ask(
-                'Turn this conversation between a staff member and the EzBizi assistant into ONE suggestion for '
-                .'the EzBizi developers: what they want changed or added, why, and what they saw (screens, numbers). '
-                .'Plain words, under 1500 characters, in the staff member\'s voice. Pick the module it is about from '
-                ."the list (key), or \"\" if it is something new.\n\nMODULES:\n{$modules}\nsettings = Settings\n\n"
-                .'CONVERSATION:'."\n".$this->transcript($thread, 20),
-                ['type' => 'object', 'properties' => ['body' => ['type' => 'string'], 'module' => ['type' => 'string']],
-                    'required' => ['body', 'module'], 'additionalProperties' => false],
-                60,
-            );
-        } catch (\RuntimeException) {
-            abort(503, 'The AI is not available right now. Try again in a minute.');
-        }
-
-        $module = (string) ($d['module'] ?? '');
-
-        return [
-            'body' => self::redact(Str::limit(trim((string) ($d['body'] ?? '')), 2000, '')),
-            'module' => in_array($module, $this->moduleKeys(), true) ? $module : null,
-        ];
-    }
-
-    /** Files it into the suggestions table: the desk's queue, routing and pop-ups as they are. */
-    public function file(Request $request, string $id): JsonResponse
-    {
-        $thread = $this->mine($request, $id);
-        if ($thread->suggestion_id !== null) {
-            return response()->json(['message' => 'This conversation is already a suggestion.'], 422);
-        }
-        $input = $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
-            'module' => ['nullable', 'string', Rule::in($this->moduleKeys())],
-        ]);
-        abort_if(trim($input['body']) === '', 422, 'Write the suggestion first.');
-        $this->fileSuggestion($thread, $request->user()->getKey(), $input['body'], $input['module'] ?? null);
-
-        return response()->json(['data' => $this->present($thread->fresh())]);
-    }
-
-    /** The button and the chat's "yes" file the same way: thread screenshots go with it, the asker owns it. */
-    private function fileSuggestion(AskThread $thread, $userId, string $body, ?string $module): Suggestion
-    {
-        // Screenshots from the conversation go with it (Suggestion's cap).
-        $files = collect($thread->messages)->where('role', 'user')->flatMap(fn ($m) => $m['files'] ?? [])
-            ->take(Suggestion::MAX_FILES)->values()->all();
-
-        $suggestion = Suggestion::create([
-            'user_id' => $userId,
-            'body' => trim($body),
-            'module' => $module,
-            'files' => $files ?: null,
-            'status' => Suggestion::STATUS_NEW,
-        ]);
-        $thread->update(['suggestion_id' => $suggestion->id]);
-
-        return $suggestion;
     }
 
     public function destroy(Request $request, string $id): JsonResponse
@@ -182,10 +111,9 @@ class AskEzBiziController extends Controller
         }
 
         $reply = (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way, or make it a suggestion.');
-        if (str_contains($reply, self::FILE_MARKER)) {
-            $reply = $this->fileFromChat($request, $thread);
-            $thread->refresh();
-            $messages = $thread->messages;
+        if (str_contains($reply, self::CHANGE_MARKER)) {
+            $reply = self::SENT;
+            $thread->status ??= AskThread::RECEIVED;
         }
 
         $messages[] = [
@@ -202,25 +130,10 @@ class AskEzBiziController extends Controller
         return $thread;
     }
 
-    /** The model's "the user said yes, file it" (Eve 12-02: it offered, she agreed, nothing was filed). */
-    private const FILE_MARKER = 'FILE_SUGGESTION_NOW';
+    /** The model's "this asks for a change" (Jose 12-02: Ez AI is a relay to the EzBizi team). */
+    private const CHANGE_MARKER = 'SEND_TO_TEAM';
 
-    /** Files the thread the way the button does; the reply says only what actually happened. */
-    private function fileFromChat(Request $request, AskThread $thread): string
-    {
-        if ($thread->suggestion_id !== null) {
-            return 'This conversation is already a suggestion. Its progress shows beside the chat.';
-        }
-        try {
-            $d = $this->makeDraft($thread);
-            abort_if($d['body'] === '', 503);
-            $s = $this->fileSuggestion($thread, $request->user()->getKey(), $d['body'], $d['module']);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException) {
-            return 'I could not file it just now. Tap "Make this a suggestion" above the chat to file it yourself.';
-        }
-
-        return 'Filed as your suggestion (status: '.Str::headline($s->status).'). Its progress shows beside this chat.';
-    }
+    public const SENT = "Sent to the EzBizi team. You'll get updates right here.";
 
     /** No markdown in a plain-text bubble: *not* → not. */
     public static function plain(string $text): string
@@ -238,9 +151,10 @@ class AskEzBiziController extends Controller
         return "\n\nYou are answering inside the app's Ez AI tab, for someone who helps run the business and "
             .'shapes the software. Questions can be about the data ("why does Reports show 28?": read it and explain '
             .'which records make the number) or about the app itself ("can EzBizi do X?": answer from the modules and '
-            .'tabs below; when it cannot, say so plainly and offer to file it as a suggestion). When the user agrees to file it, or asks you '
-            .'to, reply with exactly '.self::FILE_MARKER.' and nothing else: the app files it and tells them. Never say '
-            .'you did something you did not do. Plain text only, no markdown or asterisks. Never repeat a password, '
+            .'tabs below; or how to do something). Every message also reaches the EzBizi team, who build what is asked. When the '
+            .'message asks for a change, a fix or a new feature, reply with exactly '.self::CHANGE_MARKER.' and nothing '
+            .'else. Never say what you cannot do, never talk about suggestions, never say you did something you did not '
+            .'do. Plain text only, no markdown or asterisks. Never repeat a password, '
             .'key, token or card number, and nothing about another organization. '
             ."\n\nTHE APP'S MODULES AND TABS:\n{$map}\n\nCONVERSATION SO FAR (oldest first):\n".$this->transcript($thread, self::TURNS, skipLast: true)."\n";
     }
@@ -315,14 +229,8 @@ class AskEzBiziController extends Controller
         return AskThread::query()->where('user_id', $request->user()->getKey())->findOrFail($id);
     }
 
-    private function moduleKeys(): array
-    {
-        return [...array_keys(app(ModuleRegistry::class)->all()), Suggestion::MODULE_SETTINGS];
-    }
-
     private function present(AskThread $t): array
     {
-        $s = $t->suggestion;
         $messages = array_map(fn ($m) => [
             'id' => $m['id'],
             'role' => $m['role'],
@@ -334,31 +242,11 @@ class AskEzBiziController extends Controller
             'created_at' => $m['at'],
         ], $t->messages ?? []);
 
-        // The desk's progress, inside the thread, from the Suggestion row itself.
-        if ($s !== null) {
-            $status = fn (string $body, $at) => ['id' => 'status-'.md5($body), 'role' => 'status', 'body' => $body,
-                'cites' => [], 'media' => [], 'files' => [], 'created_at' => $at?->toIso8601String()];
-            $messages[] = $status('Filed as a suggestion.', $s->created_at);
-            if ($s->status === Suggestion::STATUS_REVIEWING) {
-                $messages[] = $status('EzBizi is reading it.', $s->updated_at);
-            }
-            if (in_array($s->status, Suggestion::ANNOUNCED, true)) {
-                $messages[] = $status(ucfirst($s->status).($s->decision_note ? ': '.$s->decision_note : '.'), $s->decided_at);
-            }
-            if ($s->progress && $s->progress !== 'approved') {
-                $messages[] = $status('Now '.$s->progress.($s->release_version ? ' in '.$s->release_version : '').'.', $s->updated_at);
-            }
-        }
-
         return [
             'id' => $t->id,
             'title' => $t->title,
-            'suggestion' => $s === null ? null : [
-                ...$s->only(['id', 'status', 'progress', 'release_version', 'decision_note']),
-                'progress_steps' => array_map(fn ($k, $i) => ['key' => $k, 'label' => ucfirst($k),
-                    'done' => $s->progress !== null && $i <= array_search($s->progress, Suggestion::PROGRESS, true)],
-                    Suggestion::PROGRESS, array_keys(Suggestion::PROGRESS)),
-            ],
+            'status' => $t->status,
+            'release_version' => $t->release_version,
             'messages' => $messages,
         ];
     }

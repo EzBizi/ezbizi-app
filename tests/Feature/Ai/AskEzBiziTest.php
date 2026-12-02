@@ -86,56 +86,43 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($b)->getJson('/api/v1/ask/threads')->assertJsonCount(0, 'data');
     }
 
-    public function test_filing_makes_a_suggestion_and_its_progress_shows_in_the_thread(): void
-    {
-        $t = $this->provisionTenant('Alpha');
-        $user = $this->userWithRole($t, 'Lead Accounting', ['ask_ezbizi.view']);
-        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => [
-            ['id' => 'm1', 'role' => 'user', 'body' => 'Reports should split by branch', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
-        ]]));
-        $this->grok([['body' => 'Split the calls report by branch.', 'module' => 'nonsense']]);
-
-        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/suggestion")
-            ->assertOk()->assertJsonPath('data.body', 'Split the calls report by branch.')->assertJsonPath('data.module', null);
-
-        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/suggestion/file", ['body' => 'Split the calls report by branch.'])
-            ->assertOk()->assertJsonPath('data.suggestion.status', 'new');
-
-        $s = Suggestion::query()->withoutGlobalScopes()->sole();
-        $this->assertSame($user->id, $s->user_id);
-        $this->inTenant($t['org'], fn () => $s->update(['status' => 'approved', 'decided_at' => now(), 'progress' => 'releasing', 'release_version' => '0.0.0700']));
-
-        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$thread->id}")
-            ->assertJsonPath('data.suggestion.progress', 'releasing')
-            ->assertJsonFragment(['role' => 'status', 'body' => 'Now releasing in 0.0.0700.']);
-
-        // Filed twice is refused; a filed thread is not deleted.
-        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/suggestion/file", ['body' => 'again'])->assertStatus(422);
-        $this->signedInAs($user)->deleteJson("/api/v1/ask/threads/{$thread->id}")->assertStatus(422);
-    }
-
-    /** Eve 12-02: the bot offered to file it, she said "Yes", and nothing was filed. */
-    public function test_saying_yes_in_the_chat_files_it_with_the_screenshot(): void
+    /** Jose 12-02: Ez AI relays change requests to the team; the team answers in the thread with a status. */
+    public function test_a_change_request_goes_to_the_team_and_the_team_replies_in_the_thread(): void
     {
         $t = $this->provisionTenant('Alpha');
         $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
         $shot = ['name' => 'pasted-1.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/pasted-1.png'];
-        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => [
-            ['id' => 'm1', 'role' => 'user', 'body' => 'Make Booking look like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
-            ['id' => 'm2', 'role' => 'assistant', 'body' => 'Want me to file it?', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'Booking like Workiz', 'messages' => [
+            ['id' => 'm1', 'role' => 'user', 'body' => 'Hello', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
+            ['id' => 'm2', 'role' => 'assistant', 'body' => 'Hi.', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
+            ['id' => 'm3', 'role' => 'user', 'body' => 'Make Booking look like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
         ]]));
-        $this->grok([
-            ['calls' => [], 'reply' => 'FILE_SUGGESTION_NOW'],
-            ['body' => 'Make the Jobs Booking tab look like Workiz.', 'module' => 'jobs'],
-        ]);
+        $this->grok([['calls' => [], 'reply' => 'SEND_TO_TEAM']]);
 
-        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Yes'])
-            ->assertOk()->assertJsonPath('data.suggestion.status', 'new')
-            ->assertJsonPath('data.messages.3.body', 'Filed as your suggestion (status: New). Its progress shows beside this chat.');
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Please, exactly like it'])
+            ->assertOk()->assertJsonPath('data.status', 'received')
+            ->assertJsonPath('data.messages.4.body', "Sent to the EzBizi team. You'll get updates right here.");
+        $this->assertStringContainsString('never talk about suggestions', end($this->prompts));
+        $this->assertSame(0, Suggestion::query()->withoutGlobalScopes()->count());
 
-        $s = Suggestion::query()->withoutGlobalScopes()->sole();
-        $this->assertSame($user->id, $s->user_id);
-        $this->assertSame('pasted-1.png', $s->files[0]['name']);
+        // The desk sees both unanswered user messages, with the screenshot's id.
+        \Illuminate\Support\Facades\Artisan::call('ask:pending', ['--json' => true]);
+        $pending = json_decode(\Illuminate\Support\Facades\Artisan::output(), true);
+        $this->assertSame($thread->id, $pending[0]['thread']);
+        $this->assertSame(['Hello', 'Make Booking look like Workiz', 'Please, exactly like it'], array_column($pending[0]['messages'], 'text'));
+        $this->assertSame("{$thread->id}:m3:0", $pending[0]['messages'][1]['attachments'][0]['id']);
+
+        $this->artisan('ask:reply', ['thread' => $thread->id, 'status' => 'merged', 'message' => 'Done, ships next.', '--release' => '0.0.0693'])->assertSuccessful();
+        $this->artisan('ask:reply', ['thread' => $thread->id, 'status' => 'nope', 'message' => 'x'])->assertFailed();
+
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$thread->id}")
+            ->assertJsonPath('data.status', 'merged')->assertJsonPath('data.release_version', '0.0.0693')
+            ->assertJsonPath('data.messages.5.role', 'team')->assertJsonPath('data.messages.5.body', 'Done, ships next.');
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.status', 'merged');
+        $this->assertSame(1, \App\Models\Notification::query()->withoutGlobalScopes()->where('user_id', $user->id)->count());
+
+        // Answered: nothing pending.
+        $this->artisan('ask:pending', ['--json' => true])->doesntExpectOutputToContain($thread->id)->assertSuccessful();
         $this->assertSame('It is not on Jobs.', \App\Http\Controllers\Api\AskEzBiziController::plain('It is *not* on **Jobs**.'));
     }
 }
