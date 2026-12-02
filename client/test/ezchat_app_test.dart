@@ -67,10 +67,15 @@ void main() {
     expect(app.theme!.colorScheme.primary, const Color(0xFF15803D));
   });
 
-  testWidgets('a wordmark that says EzChat', (tester) async {
+  // Jose 12-02: the approved EzChat lockup (U1), not the old text mark.
+  testWidgets('the EzChat lockup, light on a light theme', (tester) async {
     await pump(tester);
-    final mark = tester.widget<RichText>(find.byKey(EzBiziTheme.wordmarkKey));
-    expect(mark.text.toPlainText(), 'EzChat');
+    final mark = tester.widget<Image>(find.byKey(EzBiziTheme.wordmarkKey));
+    expect(mark.semanticLabel, 'EzChat');
+    expect(
+      (mark.image as AssetImage).assetName,
+      'assets/logo/ezchat-wordmark-light.png',
+    );
   });
 
   // Design 213 B1: Chats · You along the bottom, out of the way in a chat.

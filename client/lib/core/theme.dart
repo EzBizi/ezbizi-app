@@ -595,8 +595,18 @@ class EzBiziTheme {
   /// surface that is navy in both themes (the sign-in panel). [size] is the
   /// old text size; the drawing is 1.5x as tall because its arrow sits above
   /// the letters. EzChat and EzTech keep the text until their letters are
-  /// approved.
+  /// approved. EzChat's is approved (Jose 12-02): its lockup (bubble, name,
+  /// By EzBizi) is drawn twice the text's height so "By EzBizi" stays legible.
   static Widget wordmark(BuildContext context, {double size = 28, bool onDark = false}) {
+    if (isEzChat) {
+      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+      return Image.asset(
+        dark ? 'assets/logo/ezchat-wordmark-dark.png' : 'assets/logo/ezchat-wordmark-light.png',
+        key: wordmarkKey,
+        height: size * 3,
+        semanticLabel: 'EzChat',
+      );
+    }
     if (!isEzChat && !isEzCall) {
       final dark = onDark || Theme.of(context).brightness == Brightness.dark;
       // EzTech has its own approved mark (Jose 12-02, A-U1).
