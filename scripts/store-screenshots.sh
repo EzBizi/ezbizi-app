@@ -43,7 +43,7 @@ if [ "${1:-}" = "--remote" ]; then
   # first, or the run dies at dependency resolution with an SDK-version
   # message nowhere near the real cause.
   export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
-  cd ~/ezbizi-build
+  cd ~/ezbizi-shots
 
   # integration_test is deliberately absent from pubspec.yaml — declared, it
   # breaks EVERY Android release build on Flutter 3.41.6, and the whole reason
@@ -85,7 +85,7 @@ if [ "${1:-}" = "--remote" ]; then
   if [ -n "${DEVICE:-}" ]; then
     # A simulator frame goes through binding.takeScreenshot to the driver on
     # this side, which writes store-screenshots/$SHOT_DIR/ under the project.
-    OUT="$HOME/ezbizi-build/store-screenshots/$SET"
+    OUT="$HOME/ezbizi-shots/store-screenshots/$SET"
     xcrun simctl boot "$DEVICE" 2>/dev/null || true   # already booted is fine
     # Signed out every run: "Keep me signed in" puts the token in the
     # keychain, and the next run opened signed in with no form to fill.
@@ -131,7 +131,10 @@ fi
 # ── local half ──────────────────────────────────────────────────────
 cd "$(dirname "$0")/.."
 MAC=mac
-MAC_PROJECT='~/ezbizi-build'
+# Its own folder, never the release's ~/ezbizi-build: the sync below wipes it,
+# and on 2026-12-02 a run that slipped between two release steps wiped the
+# release's tree and cost 0.0.0691 its iOS build.
+MAC_PROJECT='~/ezbizi-shots'
 PROBE=0; [ "${1:-}" = "--probe" ] && PROBE=1
 DEVICE=""; SET=macos; SHOT_TARGET=""; SHOT_EXTRA=""
 if [ "${1:-}" = "--eztech" ]; then
@@ -191,7 +194,7 @@ echo "→ $SET — capturing on the Mac relay as v${APP_VERSION} · ${BUILD_ID}$
 ssh "$MAC" "PROBE=$PROBE DEVICE=$DEVICE SET=$SET SHOT_TARGET=$SHOT_TARGET SHOT_EXTRA=$SHOT_EXTRA APP_VERSION=$APP_VERSION BUILD_ID=$BUILD_ID bash -s -- --remote" < "$0"
 
 if [ -n "$DEVICE" ]; then
-  scp -q "$MAC:ezbizi-build/store-screenshots/$SET/*.png" "$DIST/"
+  scp -q "$MAC:ezbizi-shots/store-screenshots/$SET/*.png" "$DIST/"
 else
   scp -q "$MAC:Library/Containers/com.ezbizi.app/Data/store-screenshots/macos/*.png" "$DIST/"
 fi
