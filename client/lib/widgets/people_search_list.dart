@@ -94,12 +94,12 @@ class _PeopleSearchListState extends State<PeopleSearchList> {
                           value: widget.picked.contains(p.key),
                           closeOnActivate: false,
                           onChanged: (_) => widget.onPick(p.key),
-                          child: Text(p.value),
+                          child: Text(_label(p, q)),
                         )
                       : MenuItemButton(
                           key: ValueKey('${widget.keyPrefix}-${p.key}'),
                           onPressed: () => widget.onPick(p.key),
-                          child: Text(p.value),
+                          child: Text(_label(p, q)),
                         ),
                 if (shown.isEmpty)
                   const Padding(
@@ -112,5 +112,14 @@ class _PeopleSearchListState extends State<PeopleSearchList> {
         ),
       ],
     );
+  }
+
+  // Jennine 12-02: a person found by another name ("Eddie" for Adnan Alvi)
+  // shows it, or nobody knows the row is them.
+  static String _label(MapEntry<String, String> p, String q) {
+    final also = PeopleSearchList.aliases[p.key];
+    return q.isEmpty || also == null || p.value.toLowerCase().contains(q)
+        ? p.value
+        : '${p.value} · $also';
   }
 }

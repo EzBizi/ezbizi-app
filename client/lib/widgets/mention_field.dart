@@ -150,6 +150,12 @@ class _MentionFieldState extends State<MentionField> {
                     dense: true,
                     leading: const Icon(Icons.alternate_email, size: 18),
                     title: Text(p.name),
+                    // Jennine 12-02: "Eddie" found Adnan Alvi but the row only said
+                    // Adnan, so she never knew it was him; say what matched.
+                    subtitle:
+                        p.name.toLowerCase().contains(q!) || _also[p.id] == null
+                        ? null
+                        : Text(_also[p.id]!),
                     onTap: () => _pick(p),
                   ),
               ],

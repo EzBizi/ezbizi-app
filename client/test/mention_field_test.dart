@@ -19,7 +19,7 @@ void main() {
           jsonEncode({
             'data': [
               {'id': 'u-1', 'name': 'Ana Ruiz'},
-              {'id': 'u-2', 'name': 'Bo Lee'},
+              {'id': 'u-2', 'name': 'Bo Lee', 'also': 'eddie Eddie Lee'},
             ],
           }),
           200,
@@ -58,6 +58,14 @@ void main() {
     expect(text.text, 'Hi @Ana Ruiz ');
     expect(mentions.ids(text.text), ['u-1']);
     expect(find.byKey(const Key('mention-list')), findsNothing);
+
+    // Jennine 12-02: found by another name, the row says which.
+    await tester.enterText(find.byKey(const Key('box')), 'Hi @eddie');
+    await tester.pumpAndSettle();
+    expect(find.text('eddie Eddie Lee'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('box')), 'Hi @bo');
+    await tester.pumpAndSettle();
+    expect(find.text('eddie Eddie Lee'), findsNothing);
 
     // Deleting the name un-mentions them.
     expect(mentions.ids('Hi'), isEmpty);

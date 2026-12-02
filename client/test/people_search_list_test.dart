@@ -41,8 +41,12 @@ void main() {
     addTearDown(PeopleSearchList.aliases.clear);
     await tester.enterText(box, 'chris');
     await tester.pump();
-    expect(find.text('Lena Okafor'), findsOneWidget);
+    // Jennine 12-02: the row says the name that matched, or nobody knows it is them.
+    expect(find.text('Lena Okafor · chris Chris Restivo'), findsOneWidget);
     expect(find.text('Omar Feld'), findsNothing);
+    await tester.enterText(box, 'lena');
+    await tester.pump();
+    expect(find.text('Lena Okafor'), findsOneWidget);
 
     await tester.enterText(box, 'zz');
     await tester.pump();
