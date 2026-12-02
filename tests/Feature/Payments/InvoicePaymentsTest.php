@@ -220,6 +220,32 @@ class InvoicePaymentsTest extends TestCase
         $this->assertSame([], $this->stripe->refunded);
     }
 
+    public function test_v2_thin_events_on_the_platform_destination_verify_and_refresh_the_account(): void
+    {
+        config(['services.stripe.webhook_secret' => 'whsec_platform_test_only']);
+        $t = $this->provisionTenant('Alpha');
+        $this->sentInvoice($t, enabled: false);
+        $this->stripe->flags = ['charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true];
+        $thin = fn (string $type, string $account, string $secret = 'whsec_platform_test_only') => (function () use ($type, $account, $secret) {
+            // The shape Stripe sends a v2 destination: no data, only the related object.
+            $payload = json_encode(['id' => 'evt_v2', 'object' => 'v2.core.event', 'type' => $type, 'created' => '2026-12-02T13:35:34.000Z',
+                'related_object' => ['id' => $account, 'type' => 'v2.core.account', 'url' => "/v2/core/accounts/{$account}"]]);
+            $time = time();
+
+            return $this->call('POST', '/api/v1/payments/stripe/webhook', [], [], [], [
+                'HTTP_STRIPE_SIGNATURE' => 't='.$time.',v1='.hash_hmac('sha256', $time.'.'.$payload, $secret), 'CONTENT_TYPE' => 'application/json',
+            ], $payload);
+        })();
+
+        $thin('v2.core.event_destination.ping', 'ed_x')->assertOk();
+        $thin('v2.core.account[requirements].updated', 'acct_alpha', 'whsec_someone_else')->assertStatus(400);
+        $this->assertFalse($this->inTenant($t['org'], fn () => PaymentAccount::query()->sole()->charges_enabled));
+
+        $thin('v2.core.account[requirements].updated', 'acct_alpha')->assertOk();
+        $this->assertTrue($this->inTenant($t['org'], fn () => PaymentAccount::query()->sole()->charges_enabled));
+        $thin('v2.core.account[configuration.merchant].capability_status_updated', 'acct_unknown')->assertOk();
+    }
+
     public function test_connecting_creates_one_standard_account_per_company_and_needs_the_approve_tick(): void
     {
         $t = $this->provisionTenant('Alpha');

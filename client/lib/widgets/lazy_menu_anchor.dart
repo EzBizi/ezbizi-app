@@ -83,7 +83,8 @@ class _LazyMenuAnchorState extends State<LazyMenuAnchor> {
   }
 
   void _wake(Offset? at) {
-    if (_live) return _real.open(position: at);
+    // Always open a frame later: the real MenuAnchor may not be attached to
+    // _real yet (client error acd6e74b, Reviews toolbar, 12-01).
     setState(() => _live = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _real.open(position: at);
