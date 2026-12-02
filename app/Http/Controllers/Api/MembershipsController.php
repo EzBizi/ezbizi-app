@@ -41,6 +41,8 @@ class MembershipsController extends Controller
         $this->need($request->user(), 'memberships.members.view', 'see members');
 
         $rows = Membership::query()
+            // ?state=offered: the follow-up list (Eve 12-02), offers only.
+            ->when($request->query('state') === 'offered', fn ($q) => $q->withoutGlobalScope('members')->whereNotNull('offered_at'))
             ->with(['plan', 'customer', 'visitJob'])
             ->whereIn('franchise_id', ViewScope::forUser($request->user())->franchiseIds())
             // One customer's every year (the member page's "Every year"),

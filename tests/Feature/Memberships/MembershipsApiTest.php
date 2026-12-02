@@ -175,6 +175,19 @@ class MembershipsApiTest extends TestCase
         $this->assertSame(5000, $plan['collected_minor']);
     }
 
+    public function test_an_offer_is_on_the_follow_up_list_not_the_members(): void
+    {
+        $plan = $this->plan();
+        $id = $this->join($plan)['id'];
+        $this->inTenant($this->alpha['org'], fn () => Membership::query()->whereKey($id)->update(['offered_at' => now()]));
+
+        $api = $this->signedInAs($this->alpha['admin']);
+        $this->assertSame([], $api->getJson('/api/v1/memberships')->json('data'));
+        $this->assertSame(0, collect($api->getJson('/api/v1/memberships/plans')->json('data'))->firstWhere('id', $plan)['subscribers']);
+        $offers = $api->getJson('/api/v1/memberships?state=offered')->assertOk()->json('data');
+        $this->assertSame([[$id, 'offered']], array_map(fn ($r) => [$r['id'], $r['status']], $offers));
+    }
+
     private function aCustomer(string $franchiseId): string
     {
         return $this->inTenant($this->alpha['org'], fn () => Customer::create([

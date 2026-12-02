@@ -48,13 +48,16 @@ class MembershipsImportWorkizTest extends TestCase
 
         foreach ([1, 2] as $_) {
             $this->artisan('memberships:import-workiz-plans', ['organization' => $t['org']->id])
-                ->expectsOutputToContain('"plans":1,"members":1,"skipped_pending":2,"skipped_no_customer":1')->assertSuccessful();
+                ->expectsOutputToContain('"plans":1,"members":1,"offered":1,"skipped_draft":1,"skipped_no_customer":1')->assertSuccessful();
         }
 
         $this->inTenant($t['org'], function () use ($customerId) {
             $plan = MembershipPlan::where('external_ref', 'workiz:SP-1')->sole();
             $this->assertSame(['Gold', 31990, 'monthly', 24, 2, 'Annual Maintenance', true],
                 [$plan->name, $plan->price_minor, $plan->billing, $plan->duration_months, $plan->visits_per_plan, $plan->job_type, $plan->is_active]);
+            // The pending one is an offer: not a member, on the follow-up list.
+            $offer = Membership::withoutGlobalScope('members')->where('external_ref', 'workiz:CP-2')->sole();
+            $this->assertSame('offered', $offer->state());
             $m = Membership::whereNotNull('external_ref')->sole();
             $this->assertSame([$customerId, $plan->id, '2026-03-01', '2028-02-29', 1333, null],
                 [$m->customer_id, $m->membership_plan_id, $m->starts_on->toDateString(), $m->ends_on->toDateString(), $m->paid_minor, $m->cancelled_at]);
