@@ -103,7 +103,7 @@ DIST_APPLE="$DIST/Apple"
 # exit. One asleep machine or one broken toolchain should cost that platform,
 # not the other three.
 FAILED=()
-TARGETS="web,windows,android,ios,macos"
+TARGETS="web,windows,android,ios,macos,eztech"
 DRY_RUN=0
 SKIP_GATES=--skip-gates   # gates are OFF by default; --gates turns them on
 BUMP=1
@@ -130,7 +130,7 @@ while [ $# -gt 0 ]; do
     --no-bump) BUMP=0; shift ;;
     -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2
-       echo "usage: $0 [--only web,windows,android,ios,macos] [--dry-run] [--gates] [--no-bump]" >&2
+       echo "usage: $0 [--only web,windows,android,ios,macos,eztech] [--dry-run] [--gates] [--no-bump]" >&2
        exit 2 ;;
   esac
 done
@@ -139,7 +139,7 @@ wants() { printf '%s' ",$TARGETS," | grep -q ",$1,"; }
 
 for t in $(printf '%s' "$TARGETS" | tr ',' ' '); do
   case "$t" in
-    web|windows|android|ios|macos) ;;
+    web|windows|android|ios|macos|eztech) ;;
     *) echo "✗ unknown target '$t'. Pick from: web windows android ios" >&2; exit 2 ;;
   esac
 done
@@ -724,6 +724,42 @@ else
   echo "   ✗ macos failed — skipped its packaging, continuing"
   release_status apple 0 "✗ macos failed"
 fi
+fi
+
+# ── 6. eztech ────────────────────────────────────────────────────
+#
+# EzTech, the technicians' companion app (Jose 2026-12-02): the same commit
+# built as com.ezbizi.eztech for Android and iOS, after every EzBizi target.
+# It never fails the release: EzBizi's targets are the release, and a broken
+# companion says so in its own lines and leaves FAILED alone.
+if wants eztech; then
+  echo
+  echo "→ eztech — Android bundle and iOS archive (companion; never fails the release)"
+  EZTECH_NOTES=()
+  if [ "$DRY_RUN" -eq 1 ]; then
+    EZTECH_NOTES+=("dry run")
+  else
+    # set -e: every step that can fail sits in a condition, so a broken
+    # companion never stops the script.
+    if run ./scripts/build-app.sh android --eztech --skip-gates        && cp client/build/app/outputs/bundle/release/app-release.aab "$DIST_ANDROID/EzTech-${VERSION}-${COMMIT}.aab"; then
+      # Play takes the very first bundle of a new app only by hand; until then
+      # this warns and the AAB waits in dist/.
+      if PLAY_PACKAGE=com.ezbizi.eztech ./scripts/play-upload.sh "$DIST_ANDROID/EzTech-${VERSION}-${COMMIT}.aab" internal "$VERSION"; then
+        EZTECH_NOTES+=("android ✓ uploaded to Play (internal)")
+      else
+        EZTECH_NOTES+=("android ✓ built — ⚠ Play upload failed, AAB in ${DIST_ANDROID}")
+      fi
+    else
+      EZTECH_NOTES+=("android ✗ failed")
+    fi
+    if run ./scripts/build-app.sh ios --eztech --skip-gates --upload \
+       && ls "$DIST_APPLE"/EzTech-"${VERSION}"-*.ipa >/dev/null 2>&1; then
+      EZTECH_NOTES+=("ios ✓ uploaded to TestFlight")
+    else
+      EZTECH_NOTES+=("ios ✗ failed")
+    fi
+  fi
+  printf '   eztech: %s\n' "${EZTECH_NOTES[@]}"
 fi
 
 echo
