@@ -442,13 +442,14 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
       // "desktop" is not one width here. 400 is where the name, its
       // tags and the switch stop competing for the same line.
       builder: (context, constraints) {
-        const target = 400.0;
-        const gap = 12.0;
+        // Bar, 2026-12-02: smaller cards, more on the screen.
+        const target = 320.0;
+        const gap = 8.0;
         const sides = 48.0;
 
         final columns = ((constraints.maxWidth - sides) / target).floor().clamp(
           1,
-          4,
+          5,
         );
 
         final width =
@@ -501,6 +502,19 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
                   chip('on', 'On', count(_runs)),
                   chip('off', 'Off', count((a) => !_runs(a))),
                   chip('attention', 'Needs attention', count(_needsAttention)),
+                  TextButton(
+                    key: const ValueKey('automations-expand-all'),
+                    onPressed: _collapsed.isEmpty
+                        ? null
+                        : () => _saveCollapsed(<String>{}),
+                    child: const Text('Expand all'),
+                  ),
+                  TextButton(
+                    key: const ValueKey('automations-collapse-all'),
+                    onPressed: () =>
+                        _saveCollapsed(groups.keys.map(_slug).toSet()),
+                    child: const Text('Collapse all'),
+                  ),
                 ],
               ),
               if (groups.isEmpty)
@@ -512,24 +526,69 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
                   ),
                 ),
               for (final group in groups.entries) ...[
+                // Bar, 2026-12-02: a group folds, with its count; remembered per person.
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 20, 0, 8),
-                  child: Text(
-                    group.key.toUpperCase(),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.6,
-                      color: theme.colorScheme.onSurfaceVariant,
+                  padding: const EdgeInsets.only(top: 12, bottom: 4),
+                  child: InkWell(
+                    key: ValueKey('automations-group-${_slug(group.key)}'),
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => _saveCollapsed(
+                      _collapsed.contains(_slug(group.key))
+                          ? (_collapsed.toSet()..remove(_slug(group.key)))
+                          : (_collapsed.toSet()..add(_slug(group.key))),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _collapsed.contains(_slug(group.key))
+                                ? Icons.chevron_right
+                                : Icons.expand_more,
+                            size: 20,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${group.key.toUpperCase()} · ${group.value.length}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                grid(group.value),
+                if (!_collapsed.contains(_slug(group.key))) grid(group.value),
               ],
             ],
           ),
         );
       },
     );
+  }
+
+  /// Folded groups, this person's own (`automations.collapsed_groups`).
+  Set<String>? _folded;
+  Set<String> get _collapsed => _folded ??= {
+    for (final k
+        in widget.session.me?.preferences['automations.collapsed_groups']
+                as List? ??
+            const [])
+      '$k',
+  };
+
+  static String _slug(String group) => group
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+
+  void _saveCollapsed(Set<String> keys) {
+    setState(() => _folded = keys);
+    widget.session.setPreference('automations.collapsed_groups', keys.toList());
   }
 
   /// On the Task Board tint the muted grey is 4.15:1 in light (Mobile UI-UX
@@ -582,7 +641,7 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
         key: ValueKey('automation-${automation['id']}'),
         onTap: () => _open(automation),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -608,7 +667,7 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
                           // does.
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
                         // The switch is the status (UI queue 73): a red "Off"
                         // beside an off switch read as an error. Only a rule
@@ -710,7 +769,9 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
                   final does? => ' → $does',
                   null => '',
                 }}',
-                style: theme.textTheme.bodyMedium?.copyWith(
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
                   // Primary on the Task Board tint is 3.69:1 in dark (UI/UX 11-25).
                   color: board == null
                       ? theme.colorScheme.primary
@@ -721,8 +782,17 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
               const SizedBox(height: 4),
               _lastRun(context, automation, runs, scope),
               if (description != null && description.trim().isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(description, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 2),
+                // One line; the whole note on hover or long-press (Bar, 2026-12-02).
+                Tooltip(
+                  message: description,
+                  child: Text(
+                    description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               ],
               /*
              * A rule that can never run, said loudly, on the screen where

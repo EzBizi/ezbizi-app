@@ -59,6 +59,21 @@ void main() {
     expect(find.text('Off'), findsNothing);
   });
 
+  testWidgets('a group folds with its count, and Expand all opens it', (
+    tester,
+  ) async {
+    await _pump(tester, _handler());
+    final name = _list.first['name'] as String;
+    expect(find.text(name), findsOneWidget);
+    expect(find.textContaining(' · ${_list.length}'), findsWidgets);
+
+    await _tap(tester, find.byKey(const ValueKey('automations-collapse-all')));
+    expect(find.text(name), findsNothing);
+
+    await _tap(tester, find.byKey(const ValueKey('automations-expand-all')));
+    expect(find.text(name), findsOneWidget);
+  });
+
   testWidgets('Off and the search narrow the list', (tester) async {
     await _pump(
       tester,

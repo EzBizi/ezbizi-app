@@ -500,6 +500,14 @@ class PreferenceRegistry
                 'help' => 'Pick a tab at the top of Project Management settings.',
             ],
 
+            // Automations › Your automations: module groups this person folded (Bar, 2026-12-02). Slugs.
+            'automations.collapsed_groups' => [
+                'label' => 'Folded automation groups',
+                'type' => 'keys',
+                'default' => [],
+                'help' => 'Groups you collapsed on Automations stay collapsed.',
+            ],
+
             // One-time "New: …" tips this person dismissed with "Got it"
             // (monday port, desk 2026-11-09). Slugs, e.g. list_toolbar.
             'callouts.seen' => [
