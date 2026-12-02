@@ -120,7 +120,7 @@ class ComposePanelState extends State<ComposePanel> {
   Future<void> _attach() async {
     if (_files.length >= _maxFiles) return;
 
-    final picked = await Files.pickBytes();
+    final picked = await Files.pickFrom(context);
 
     if (picked == null || !mounted) return;
 

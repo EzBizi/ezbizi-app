@@ -30,7 +30,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ai_assistance/Parts': Tour(
+  'ask_ezbizi/Knowledge/Parts': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -47,7 +47,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ai_assistance/Manuals': Tour(
+  'ask_ezbizi/Knowledge/Manuals': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -64,7 +64,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ai_assistance/Answers': Tour(
+  'ask_ezbizi/Knowledge/Answers': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -81,7 +81,19 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ai_assistance/Library': Tour(
+  'ask_ezbizi/Chat': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'ask-new',
+        title: 'Chat',
+        body:
+            'Ask a question, have something opened or done for you, or ask '
+            'for a change to EzBizi. Nothing is changed until you confirm.',
+      ),
+    ],
+  ),
+  'ask_ezbizi/Knowledge/Library': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -102,26 +114,25 @@ const Map<String, Tour> assistTours = {
     ],
   ),
   'ask_ezbizi': Tour(
-    version: 1,
+    version: 2,
     steps: [
       TourStep(
         anchor: 'ask-new',
-        title: 'Ask EzBizi',
+        title: 'Ez AI',
         body:
-            'Ask how something works, why a number looks wrong, or whether '
-            'EzBizi can do something. Answers point to the screen they are '
-            'about.',
+            'Ask how something works or why a number looks wrong, or ask for '
+            'a change. Changes go straight to the EzBizi team.',
       ),
       TourStep(
         anchor: 'ask-threads',
         title: 'Your conversations',
         body:
-            'Only you see them. Each says where it stands: answered, or the '
-            'stage of the suggestion it became.',
+            'Only you see them. The EzBizi team replies inside each one, and '
+            'it shows where it stands: received, building, merged or live.',
       ),
     ],
   ),
-  'ai_assistance/Settings': Tour(
+  'ask_ezbizi/Knowledge/Settings': Tour(
     version: 1,
     steps: [
       TourStep(

@@ -42,7 +42,8 @@ final class AttachmentUploader
         // photo, Merav 2026-11-09), so they are encrypted at rest.
         // A sensitive task's files likewise, and their names are sealed (SensitiveTasks).
         $sealed = $subject instanceof \App\Models\TaskUpdate && (bool) $subject->task?->sensitive;
-        $encrypted = $subject instanceof \App\Models\Onboarding || $sealed;
+        // Chat files too, as their messages are (Jose 12-02).
+        $encrypted = $subject instanceof \App\Models\Onboarding || $subject instanceof \App\Models\ChatMessage || $sealed;
         $directory = $this->files->directoryFor('attachments', $actor->organization_id);
         $path = $encrypted
             ? $this->files->putContents(\Illuminate\Support\Facades\Crypt::encryptString((string) file_get_contents($file->getRealPath())),

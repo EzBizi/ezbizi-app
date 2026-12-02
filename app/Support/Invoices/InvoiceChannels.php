@@ -147,7 +147,7 @@ final class InvoiceChannels
     public static function payLink(Invoice $invoice): ?string
     {
         $payable = (string) config('services.stripe.secret') !== '' && $invoice->company_id !== null
-            && PaymentAccount::query()->where('company_id', $invoice->company_id)->where('charges_enabled', true)->exists();
+            && PaymentAccount::payeeFor($invoice->company_id, $invoice->franchise_id)?->charges_enabled === true;
 
         return $payable ? URL::temporarySignedRoute('invoice.pay', now()->addDays(60), ['invoice' => $invoice->id]) : null;
     }

@@ -838,10 +838,18 @@ class ChatController extends Controller
     /** GET chat/search?q= — messages across every chat I am in. */
     public function search(Request $request): JsonResponse
     {
-        $q = trim((string) $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']])['q']);
-        $like = '%'.addcslashes($q, '%_\\').'%';
+        $q = mb_strtolower(trim((string) $request->validate(['q' => ['required', 'string', 'min:2', 'max:100']])['q']));
+        // Bodies are encrypted at rest, so SQL cannot LIKE them: read my chats'
+        // newest texts back and match here.
+        // ponytail: the newest 5000 messages with text; an index of hashed words if that falls short.
+        $ids = ChatMessage::query()
+            ->whereIn('chat_id', ChatMember::query()->where('user_id', $request->user()->id)->whereNull('left_at')->select('chat_id'))
+            ->whereNull('deleted_at')->whereNotNull('body')
+            ->latest('created_at')->limit(5000)->get(['id', 'body'])
+            ->filter(fn (ChatMessage $m) => str_contains(mb_strtolower((string) $m->body), $q))
+            ->take(100)->pluck('id');
 
-        return $this->across($request, fn ($query) => $query->where('chat_messages.body', 'like', $like));
+        return $this->across($request, fn ($query) => $query->whereIn('chat_messages.id', $ids));
     }
 
     /** GET chat/chats/{chat}/media?kind=media|docs — the chat's photos, videos and documents. */
@@ -1334,10 +1342,29 @@ class ChatController extends Controller
      */
     private function later(\Closure $work): void
     {
-        $job = dispatch($work);
+        $job = dispatch(self::tenanted($work));
         if (! app()->runningInConsole() || app()->runningUnitTests()) {
             $job->afterResponse();
         }
+    }
+
+    /**
+     * $work bound to the tenant it was made in. A queued closure runs in the
+     * worker, which has no tenant: ChatBot's posts from jobs and tinker failed
+     * there reading Settings ("No tenant in context", desk 12-02).
+     */
+    public static function tenanted(\Closure $work): \Closure
+    {
+        $organization = app(TenantContext::class)->id();
+
+        return static function () use ($work, $organization) {
+            $tenant = app(TenantContext::class);
+            if ($organization === null || $tenant->id() === $organization) {
+                return $work();
+            }
+
+            return $tenant->run(Organization::query()->findOrFail($organization), $work);
+        };
     }
 
     /** @param string[] $userIds push to these people's devices, after the response is sent */

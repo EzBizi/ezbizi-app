@@ -327,6 +327,9 @@ class AuthApiTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/me')->assertOk();
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->getJson('/api/v1/chat/chats')->assertOk();
+        // EzChat's You tab edits the EzBizi profile (Jose 12-02).
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/me/profile')->assertOk();
         foreach (['/api/v1/customers', '/api/v1/jobs', '/api/v1/me/sessions', '/api/v1/settings'] as $crm) {
             $this->app['auth']->forgetGuards();
             $this->withToken($token)->getJson($crm)->assertForbidden()->assertJsonPath('code', 'chat_only_token');

@@ -13,22 +13,37 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * An Ask EzBizi conversation (Jose, 2026-12-01): a staff member asks the AI
+ * An Ez AI conversation (Jose, 2026-12-01): a staff member asks the AI
  * about the app, then files it as a Suggestion. Private to its author, like
  * the Suggestion it becomes; no audit rows for the same reason.
  *
- * messages: [{id, role: user|assistant, body, cites: [{label, path}], files: [{name, mime, size, disk, path}], at}]
+ * messages: [{id, role: user|assistant|team, body, cites: [{label, path}], files: [{name, mime, size, disk, path}], at}]
  */
 class AskThread extends Model implements HoldsPersonalData
 {
     use BelongsToTenant;
     use HasUuids;
 
-    protected $fillable = ['organization_id', 'user_id', 'title', 'messages', 'suggestion_id'];
+    protected $fillable = ['organization_id', 'user_id', 'title', 'messages', 'suggestion_id', 'status', 'release_version', 'mode'];
+
+    /** Assistant = Grok, instant; Build = the EzBizi team, relayed (Jose 12-02: "you for building and grok for the rest"). */
+    public const ASSISTANT = 'assistant';
+
+    public const BUILD = 'build';
+
+    /** The EzBizi team's status on the thread (Jose 12-02), set by ask:reply. */
+    public const RECEIVED = 'received';
+
+    public const STATUSES = ['received', 'building', 'merged', 'live', 'needs_jose'];
 
     protected function casts(): array
     {
         return ['messages' => 'array'];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function suggestion(): BelongsTo
@@ -38,7 +53,7 @@ class AskThread extends Model implements HoldsPersonalData
 
     public static function personalDataPurpose(): string
     {
-        return 'Your Ask EzBizi conversations: what you asked about the app and what it answered. Only you can read them.';
+        return 'Your Ez AI conversations: what you asked about the app and what it answered. Only you can read them.';
     }
 
     public static function retention(): RetentionPolicy

@@ -62,6 +62,12 @@ val hasUploadKey = keyProperties.getProperty("storeFile") != null
 /** EZBIZI_APP=ezchat builds EzChat, the chat companion (see defaultConfig). */
 val ezChat = System.getenv("EZBIZI_APP") == "ezchat"
 
+/** EZBIZI_APP=eztech builds EzTech, the technician companion (Jose 2026-12-02). */
+val ezTech = System.getenv("EZBIZI_APP") == "eztech"
+
+/** EZBIZI_APP=ezcall builds EzCall, the calls-and-texts companion (Jose 2026-12-02). */
+val ezCall = System.getenv("EZBIZI_APP") == "ezcall"
+
 android {
     namespace = "com.ezbizi.ezbizi_client"
     compileSdk = flutter.compileSdkVersion
@@ -88,19 +94,30 @@ android {
         // Locked by Google Play at first publish and unchangeable afterwards —
         // a rename means a new listing and no install base. It must also match
         // the package name on the Play Console exactly.
-        applicationId = if (ezChat) "com.ezbizi.ezchat" else "com.ezbizi.app"
+        applicationId = when {
+            ezChat -> "com.ezbizi.ezchat"
+            ezTech -> "com.ezbizi.eztech"
+            ezCall -> "com.ezbizi.ezcall"
+            else -> "com.ezbizi.app"
+        }
 
         // EzChat, the chat companion app (Jose 2026-11-25), is this same
         // project built with EZBIZI_APP=ezchat and -t lib/main_ezchat.dart.
         // An environment switch rather than product flavors: flavors would
         // rename every artefact path the release scripts read and make
         // --flavor mandatory on every Android build anybody runs.
-        manifestPlaceholders["appLabel"] = if (ezChat) "EzChat" else "EzBizi"
-        manifestPlaceholders["appIcon"] =
-            if (ezChat && file("src/main/res/mipmap-hdpi/ic_launcher_ezchat.png").exists())
-                "@mipmap/ic_launcher_ezchat"
-            else
-                "@mipmap/ic_launcher"
+        manifestPlaceholders["appLabel"] = when {
+            ezChat -> "EzChat"
+            ezTech -> "EzTech"
+            ezCall -> "EzCall"
+            else -> "EzBizi"
+        }
+        manifestPlaceholders["appIcon"] = when {
+            ezChat && file("src/main/res/mipmap-hdpi/ic_launcher_ezchat.png").exists() -> "@mipmap/ic_launcher_ezchat"
+            ezTech && file("src/main/res/mipmap-hdpi/ic_launcher_eztech.png").exists() -> "@mipmap/ic_launcher_eztech"
+            ezCall && file("src/main/res/mipmap-hdpi/ic_launcher_ezcall.png").exists() -> "@mipmap/ic_launcher_ezcall"
+            else -> "@mipmap/ic_launcher"
+        }
 
         // 26 (Android 8.0), not flutter.minSdkVersion, which is 24.
         //

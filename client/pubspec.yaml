@@ -179,6 +179,27 @@ flutter:
     # See ClientPlatform.installedAssetPath.
     - assets/logo/app-icon-120.png
 
+    # The wordmark (Jose 12-02 rebrand, assets/brand/wordmark): black "Bizi" on
+    # light, white on dark. EzBiziTheme.wordmark picks one by brightness.
+    - assets/logo/ezbizi-wordmark-light.svg
+    - assets/logo/ezbizi-wordmark-dark.svg
+    # The monogram ("Ez" + arrow) for marks 64 px and under.
+    - assets/logo/ezbizi-monogram-light.svg
+    - assets/logo/ezbizi-monogram-dark.svg
+    # EzChat's approved lockup (Jose 12-02, U1: bubble, "Ez" green, By EzBizi).
+    # PNG, not SVG: its drop shadows are SVG filters flutter_svg drops.
+    - assets/logo/ezchat-wordmark-light.png
+    - assets/logo/ezchat-wordmark-dark.png
+    # EzTech's (Jose 12-02, A-U1: red "Ez", upright gear).
+    - assets/logo/eztech-wordmark-light.svg
+    - assets/logo/eztech-wordmark-dark.svg
+    - assets/logo/eztech-monogram-light.svg
+    - assets/logo/eztech-monogram-dark.svg
+    - assets/logo/ezcall-wordmark-light.svg
+    - assets/logo/ezcall-wordmark-dark.svg
+    - assets/logo/ezcall-monogram-light.svg
+    - assets/logo/ezcall-monogram-dark.svg
+
     # The Twilio Voice JS SDK and the page that hosts it, for Windows. Vendored
     # rather than fetched: WebView2 serves this folder from a virtual host so
     # the page is a secure context, which getUserMedia requires, and a CDN

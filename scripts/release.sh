@@ -103,7 +103,7 @@ DIST_APPLE="$DIST/Apple"
 # exit. One asleep machine or one broken toolchain should cost that platform,
 # not the other three.
 FAILED=()
-TARGETS="web,windows,android,ios,macos"
+TARGETS="web,windows,android,ios,macos,eztech,ezchat"
 DRY_RUN=0
 SKIP_GATES=--skip-gates   # gates are OFF by default; --gates turns them on
 BUMP=1
@@ -130,7 +130,7 @@ while [ $# -gt 0 ]; do
     --no-bump) BUMP=0; shift ;;
     -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2
-       echo "usage: $0 [--only web,windows,android,ios,macos] [--dry-run] [--gates] [--no-bump]" >&2
+       echo "usage: $0 [--only web,windows,android,ios,macos,eztech,ezchat,ezcall] [--dry-run] [--gates] [--no-bump]" >&2
        exit 2 ;;
   esac
 done
@@ -139,7 +139,9 @@ wants() { printf '%s' ",$TARGETS," | grep -q ",$1,"; }
 
 for t in $(printf '%s' "$TARGETS" | tr ',' ' '); do
   case "$t" in
-    web|windows|android|ios|macos) ;;
+    # ezcall: not in the default TARGETS until its Firebase app, App ID,
+    # profile and icons exist (Phone, 12-02); --only ...,ezcall builds it.
+    web|windows|android|ios|macos|eztech|ezchat|ezcall) ;;
     *) echo "✗ unknown target '$t'. Pick from: web windows android ios" >&2; exit 2 ;;
   esac
 done
@@ -725,6 +727,47 @@ else
   release_status apple 0 "✗ macos failed"
 fi
 fi
+
+# ── 6. companions: eztech, ezchat ────────────────────────────────
+#
+# The companion apps built from this same commit for Android and iOS, after
+# every EzBizi target: EzTech, the technicians' app (Jose 2026-12-02), as
+# com.ezbizi.eztech; EzChat, the staff chat app (Jose 2026-11-25), as
+# com.ezbizi.ezchat. EzChat was built by hand until 0692 and fell behind the
+# web (desk 12-02). A companion never fails the release: EzBizi's targets are
+# the release, and a broken companion says so in its own lines and leaves
+# FAILED alone.
+for COMP in eztech ezchat ezcall; do
+  wants "$COMP" || continue
+  case "$COMP" in eztech) COMP_NAME=EzTech ;; ezchat) COMP_NAME=EzChat ;; ezcall) COMP_NAME=EzCall ;; esac
+  echo
+  echo "→ ${COMP} — Android bundle and iOS archive (companion; never fails the release)"
+  COMP_NOTES=()
+  if [ "$DRY_RUN" -eq 1 ]; then
+    COMP_NOTES+=("dry run")
+  else
+    # set -e: every step that can fail sits in a condition, so a broken
+    # companion never stops the script.
+    if run ./scripts/build-app.sh android --"$COMP" --skip-gates        && cp client/build/app/outputs/bundle/release/app-release.aab "$DIST_ANDROID/${COMP_NAME}-${VERSION}-${COMMIT}.aab"; then
+      # Play takes the very first bundle of a new app only by hand; until then
+      # this warns and the AAB waits in dist/.
+      if PLAY_PACKAGE=com.ezbizi.$COMP ./scripts/play-upload.sh "$DIST_ANDROID/${COMP_NAME}-${VERSION}-${COMMIT}.aab" internal "$VERSION"; then
+        COMP_NOTES+=("android ✓ uploaded to Play (internal)")
+      else
+        COMP_NOTES+=("android ✓ built — ⚠ Play upload failed, AAB in ${DIST_ANDROID}")
+      fi
+    else
+      COMP_NOTES+=("android ✗ failed")
+    fi
+    if run ./scripts/build-app.sh ios --"$COMP" --skip-gates --upload        && ls "$DIST_APPLE"/"${COMP_NAME}"-"${VERSION}"-*.ipa >/dev/null 2>&1; then
+      COMP_NOTES+=("ios ✓ uploaded to TestFlight")
+    else
+      COMP_NOTES+=("ios ✗ failed")
+    fi
+  fi
+  printf '   %s: %s
+' "$COMP" "${COMP_NOTES[@]}"
+done
 
 echo
 if [ "$DRY_RUN" -eq 1 ]; then

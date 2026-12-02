@@ -25,4 +25,27 @@ void main() {
     final link = DeepLinks.fromUri(Uri.parse('https://app.test/tasks/t1'))!;
     expect((link.module, link.type, link.id), ('tasks', 'task', 't1'));
   });
+
+  test('Ez AI: a module path with values is a filter, a tab link keeps its '
+      'values', () {
+    final filter = DeepLinks.fromUri(
+      Uri.parse('https://app.test/jobs?search=Smith&status=Submitted'),
+    )!;
+    expect((filter.module, filter.type), ('jobs', 'filter'));
+    expect(filter.params, {'search': 'Smith', 'status': 'Submitted'});
+
+    final tab = DeepLinks.fromUri(
+      Uri.parse(
+        'https://app.test/reports?tab=jobs&label=Overview&from=2026-11-23&to=2026-11-29',
+      ),
+    )!;
+    expect((tab.module, tab.type, tab.id), ('reports', 'tab', 'jobs'));
+    expect(tab.params, {'from': '2026-11-23', 'to': '2026-11-29'});
+
+    // A Leads source tab is not a lead id.
+    final leads = DeepLinks.fromUri(
+      Uri.parse('https://app.test/leads?tab=local_services'),
+    )!;
+    expect((leads.type, leads.id), ('tab', 'local_services'));
+  });
 }

@@ -579,6 +579,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (!mounted || DeepLinks.pending.value?.module != 'tasks') return;
     if (_boards.isEmpty) return; // _load takes it once the boards are here.
     final link = DeepLinks.take('tasks')!;
+    // Ez AI's "open the task board, search invoices": the open board, narrowed.
+    if (link.type == 'filter') {
+      setState(() => _query = link.params['search'] ?? '');
+      return;
+    }
     final res = await widget.api.get('/tasks/${link.id}');
     if (!mounted || !res.ok) return;
     final boardId = (res.body['data'] as Map?)?['board_id'];
@@ -809,6 +814,17 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
 
   /// A group's tasks, worked out once per board, filter and Group by: the
   /// table asks on every build (freeze 11-16). Callers copy before editing.
+  /// Ranya 12-02 (01a23859): while a search or filter is on, a group with
+  /// nothing matching is hidden; with neither, every group shows.
+  List<_Json> _visibleGroups() {
+    final groups = _shownGroups();
+    if (_filter.isEmpty && _query.trim().isEmpty) return groups;
+    return [
+      for (final g in groups)
+        if (_tasksIn(g['id']).any(_matches)) g,
+    ];
+  }
+
   List<_Json> _tasksIn(Object? groupId) {
     if (!identical(_inFor.$1, _board) ||
         !identical(_inFor.$2, _filter) ||
@@ -4752,7 +4768,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           ),
           sliver: SliverMainAxisGroup(
             slivers: [
-              for (final (i, g) in _shownGroups().indexed)
+              for (final (i, g) in _visibleGroups().indexed)
                 // The walkthrough's last step points at the first group.
                 i == 0
                     ? KeyedSubtree(
@@ -4760,6 +4776,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                         child: _group(context, g, cards: cards),
                       )
                     : _group(context, g, cards: cards),
+              if (_visibleGroups().isEmpty)
+                box(
+                  const Padding(
+                    key: Key('tasks-no-match'),
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: Text('No tasks match')),
+                  ),
+                ),
               if (_canEdit)
                 box(
                   Align(
@@ -6815,12 +6839,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (madeBy is! Map || madeBy['type'] != 'automation') {
       return const SizedBox.shrink();
     }
-    final logo = Image.asset(
-      'assets/logo/app-icon-120.png',
-      width: 18,
-      height: 18,
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-    );
+    final logo = EzBiziTheme.monogram(context, size: 18);
     return Tooltip(
       key: ValueKey('task-owner-ezbizi-${t['id']}'),
       message: mark
@@ -7421,8 +7440,12 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         .whereType<Map>()
         .where((c) => c['type'] == 'timeline')
         .firstOrNull;
+    final searching = !_filter.isEmpty || _query.trim().isNotEmpty;
     return TaskBoardTimeline(
-      groups: _groups(_board!),
+      groups: [
+        for (final g in _groups(_board!))
+          if (!searching || _tasksIn(g['id']).any(_matches)) g,
+      ],
       tasksIn: (id) => _tasksIn(id).where(_matches).toList(),
       columnId: column?['id'] as String?,
       canEdit: _canEdit,
@@ -7628,6 +7651,12 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
 
 /// One task, in the side panel: everything about it, editable where the
 /// board allows, with its updates under it.
+class _UpdateDraft {
+  String? markup;
+  final mentions = MentionController();
+  final files = <({String name, List<int> bytes})>[];
+}
+
 class _TaskPanel extends StatefulWidget {
   const _TaskPanel({
     super.key,
@@ -7712,7 +7741,7 @@ class _TaskPanelState extends State<_TaskPanel> {
   String? _postError;
 
   /// Files chosen for the next update, not sent yet.
-  final _files = <({String name, List<int> bytes})>[];
+  late final List<({String name, List<int> bytes})> _files = _draft.files;
 
   final _title = TextEditingController();
   final _titleFocus = FocusNode();
@@ -7740,8 +7769,20 @@ class _TaskPanelState extends State<_TaskPanel> {
   /// Set while the panel is torn down: no setState from a flush.
   bool _disposing = false;
   // Bold, italic, underline as on Monday's updates (Jose 11-25), saved as <b>/<i>/<u>.
-  final _update = FormattedNotesController();
-  final _mentions = MentionController();
+  late final FormattedNotesController _update = FormattedNotesController(
+    markup: _draft.markup,
+  )..addListener(() => _draft.markup = _update.markup);
+  late final MentionController _mentions = _draft.mentions;
+
+  /// Briana 12-02 (01a2385b): a half-written update, its mentions and files
+  /// outlive the panel (minimising rebuilds it as a dialog or side panel);
+  /// posting clears it. Kept in memory for the session only.
+  static final _drafts =
+      Expando<Map<String, _UpdateDraft>>(); // per sign-in (ApiClient)
+  late final _draft = (_drafts[widget.api] ??= {}).putIfAbsent(
+    widget.taskId,
+    _UpdateDraft.new,
+  );
 
   /// Locks an unlocked sensitive task again when its 5 minutes are up.
   Timer? _relock;

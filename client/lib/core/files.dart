@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
 import 'files_io.dart' if (dart.library.js_interop) 'files_web.dart' as impl;
 
 /// Getting a file out of the browser and back into it.
@@ -75,6 +78,59 @@ class Files {
 
   /// A photo straight from the phone's camera, or null if they cancelled.
   static Future<PickedBytes?> takePhoto() => impl.takePhoto();
+
+  /// Attach, the way a phone asks (Bar 12-02, Suggestions on an iPhone): in
+  /// the Android and iOS apps, when [accept] allows pictures, a sheet offers
+  /// Photo Library, Take Photo and Files; everywhere else (desktop, web, a
+  /// non-picture accept) the file dialog, as before. The one attach helper.
+  static Future<PickedBytes?> pickFrom(
+    BuildContext context, {
+    String accept = '',
+  }) async {
+    final a = accept.toLowerCase();
+    final pictures =
+        a.isEmpty ||
+        a.contains('image') ||
+        RegExp(r'\.(png|jpe?g|gif|webp|heic|heif)\b').hasMatch(a);
+    if (kIsWeb || !canTakePhoto || !pictures || debugPickBytes != null) {
+      return pickBytes(accept: accept);
+    }
+    final from = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              key: const ValueKey('attach-library'),
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Photo Library'),
+              onTap: () => Navigator.pop(context, 'library'),
+            ),
+            ListTile(
+              key: const ValueKey('attach-camera'),
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take Photo'),
+              onTap: () => Navigator.pop(context, 'camera'),
+            ),
+            ListTile(
+              key: const ValueKey('attach-files'),
+              leading: const Icon(Icons.folder_outlined),
+              title: const Text('Files'),
+              onTap: () => Navigator.pop(context, 'files'),
+            ),
+          ],
+        ),
+      ),
+    );
+    return switch (from) {
+      'library' => impl.pickFromLibrary(),
+      'camera' => impl.takePhoto(),
+      'files' => pickBytes(accept: accept),
+      _ => null,
+    };
+  }
 
   /// Ask for any file the OS picker will give us, as bytes.
   ///

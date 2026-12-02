@@ -41,10 +41,10 @@ final class AppAsk
      *
      * @return array{reply: string, media: list<string>}|null
      */
-    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75, string $context = ''): ?array
+    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75, string $context = '', ?string $view = null): ?array
     {
         // Traced as the asker's (GrokCli::about): their question and the data read as them.
-        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout, $context));
+        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout, $context, $view));
     }
 
     /**
@@ -61,15 +61,15 @@ final class AppAsk
     }
 
     /** @return array{reply: string, media: list<string>, read: list<string>}|null */
-    private static function answerAs(User $viewer, string $question, int $timeout, string $context = ''): ?array
+    private static function answerAs(User $viewer, string $question, int $timeout, string $context = '', ?string $view = null): ?array
     {
         $started = microtime(true);
         $left = fn () => $timeout - (int) ceil(microtime(true) - $started);
         $today = now(\App\Support\Settings\OrgTimezone::of());
         $call = [
             'type' => 'object',
-            'properties' => ['path' => ['type' => 'string'], 'query' => ['type' => 'string']],
-            'required' => ['path', 'query'],
+            'properties' => ['path' => ['type' => 'string'], 'query' => ['type' => 'string'], 'view' => ['type' => 'string']],
+            'required' => ['path', 'query', 'view'],
             'additionalProperties' => false,
         ];
         // An assistant, not a menu (Jose, 2026-11-05: "allow it free reign to look at
@@ -82,8 +82,13 @@ final class AppAsk
             ."Today is {$today->toDateString()} ({$today->format('l')}), {$today->getTimezone()->getName()}. "
             .'A path is relative to api/v1 with {placeholders} filled in; query parameters use only the '
             .'names in brackets after each path, as a query string such as when=upcoming&today=2026-10-15. '
-            .'Search broadly: a phone number or name can be a customer, a lead, a call or a job; a company '
-            .'or branch means its id; "all companies" means each of them. '
+            .'Search broadly: a phone number or name can be a customer, a lead, a call or a job; a branch '
+            .'means its id; "all companies" means each of them. '
+            // Bar 12-02: "Everdoors jobs last week" was a name search (98) while the company view held 170.
+            .'A question about a company reads through that company\'s view: set view to company:ID (it '
+            .'includes its sub-companies and all their branches); for one branch, view franchise:ID; '
+            .'otherwise leave view empty. Never total a company by searching its name. Say which companies '
+            .'the numbers cover. '
             // A technician's field questions (Jose, 2026-11-09), answered from what exists, never invented.
             .'For a technician: before/after photos of previous jobs come from jobs/photos (put up to 4 of '
             .'its photo links in media, say job type and city, never a customer); "how to sell this" is a '
@@ -140,7 +145,8 @@ final class AppAsk
             // Keyed with the query: the same path read per company is several answers.
             foreach ($calls as $c) {
                 $q = ltrim((string) ($c['query'] ?? ''), '?');
-                $data[trim((string) ($c['path'] ?? ''), '/').($q === '' ? '' : '?'.$q)] = current(self::fetch($viewer, [$c]));
+                $v = trim((string) ($c['view'] ?? ''));
+                $data[trim((string) ($c['path'] ?? ''), '/').($q === '' ? '' : '?'.$q).($v === '' ? '' : " @{$v}")] = current(self::fetch($viewer, [$c], trim((string) ($c['view'] ?? '')) ?: $view));
             }
             if ($left() < 15) {
                 break;
@@ -182,7 +188,7 @@ final class AppAsk
      * by their own names (prod, 2026-10-26: Grok found no branch called
      * "A-1 Chimney" and refused, though every A-1 branch was in the data).
      */
-    private static function business(User $viewer, bool $ids): string
+    public static function business(User $viewer, bool $ids): string
     {
         $lines = $viewer->reachableCompanies()->sortBy('name')
             ->map(function ($company) use ($viewer, $ids) {
@@ -192,7 +198,10 @@ final class AppAsk
 
                 // The planner needs the company's id for company_id (prod 2026-11-04: "jobs created
                 // yesterday in ace fireplace" was planned without it and answered from A-1's jobs).
-                return '- '.$company->name.($ids ? " [{$company->id}]" : '').($branches->isEmpty() ? '' : ': '.$branches->implode(', '));
+                $parent = $company->parent_company_id ? $viewer->reachableCompanies()->firstWhere('id', $company->parent_company_id)?->name : null;
+
+                return '- '.$company->name.($ids ? " [{$company->id}]" : '').($parent ? " (sub-company of {$parent})" : '')
+                    .($branches->isEmpty() ? '' : ': '.$branches->implode(', '));
             })->take(60)->implode("\n");
 
         return $lines === '' ? '' : 'Their companies and the branches (franchises) of each - a question naming a '
@@ -210,6 +219,23 @@ final class AppAsk
                 && self::allowed(substr($r->uri(), 7)))
             ->map(fn (RouteObject $r) => substr($r->uri(), 7).self::params($r))
             ->unique()->implode("\n");
+    }
+
+    /**
+     * Every tenant write endpoint, "METHOD path [fields]" per line: Ez AI's
+     * actions (Jose 12-02 "MCP powers"), each confirmed by the asker first.
+     * The staff Q&A (answer()) never sees this list; it stays GET-only.
+     */
+    public static function writeCatalogue(): string
+    {
+        return collect(Route::getRoutes()->getRoutes())
+            ->filter(fn (RouteObject $r) => str_starts_with($r->uri(), 'api/v1/')
+                && in_array('tenant', $r->gatherMiddleware(), true)
+                && self::allowed(substr($r->uri(), 7)) && ! str_starts_with($r->uri(), 'api/v1/ask/'))
+            ->flatMap(fn (RouteObject $r) => collect(array_diff($r->methods(), ['GET', 'HEAD', 'OPTIONS']))
+                ->map(fn ($m) => $m.' '.substr($r->uri(), 7).self::params($r)))
+            ->unique()->implode("
+");
     }
 
     /**
@@ -261,7 +287,7 @@ final class AppAsk
      * @param  list<array{path: string, query: string}>  $calls
      * @return array<string, mixed> path => response (or the refusal)
      */
-    public static function fetch(User $viewer, array $calls): array
+    public static function fetch(User $viewer, array $calls, ?string $view = null): array
     {
         // Marked as the AI's: a sensitive task is never shown to it (SensitiveTasks).
         $token = $viewer->createToken('WhatsApp AI (read only)', ['*', \App\Support\Tasks\SensitiveTasks::AI_READER], now()->addMinutes(2));
@@ -272,7 +298,8 @@ final class AppAsk
         // chat has no current view, and Jose's stored view (one company) read
         // tomorrow's board as empty (prod, 2026-10-26). ViewScope resolves
         // "organization" to the highest view they reach, never above it.
-        $as->headers->set('X-EzBizi-View', ViewScope::ORGANIZATION);
+        // Ez AI passes the screen's own view (Jose 12-02: answers follow the company switch); ViewScope still clamps it to reach.
+        $as->headers->set('X-EzBizi-View', $view ?? ViewScope::ORGANIZATION);
 
         try {
             $out = [];
@@ -387,7 +414,7 @@ final class AppAsk
         return in_array('tenant', $route->gatherMiddleware(), true);
     }
 
-    private static function allowed(string $path): bool
+    public static function allowed(string $path): bool
     {
         foreach (self::BLOCKED as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix.'/')) {

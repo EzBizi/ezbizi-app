@@ -1,7 +1,7 @@
 """Upload EzChat screenshots, attach the newest VALID build, submit for review.
 
 Runs on the relay (the ASC key lives there):
-    python3 asc-ezchat-submit.py <cred dir> <shots root> [--submit]
+    python3 asc-ezchat-submit.py <cred dir> <shots root> [--submit] [--eztech]
 <shots root> holds ezchat-iphone69/ and ezchat-ipad13/ (*.png, name order).
 Without --submit it stops after uploads + build attach.
 """
@@ -13,8 +13,11 @@ spec = importlib.util.spec_from_file_location('abs', HERE / 'asc-build-states.py
 abs_ = importlib.util.module_from_spec(spec); spec.loader.exec_module(abs_)
 
 API = 'https://api.appstoreconnect.apple.com/v1'
-APP = '6839349951'  # EzChat by EzBizi
-SETS = {'ezchat-iphone69': 'APP_IPHONE_67', 'ezchat-ipad13': 'APP_IPAD_PRO_3GEN_129'}
+# --eztech: the same steps for EzTech (App Store Connect 6842023894, eztech-* sets).
+EZTECH = '--eztech' in sys.argv
+APP = '6842023894' if EZTECH else '6839349951'  # EzTech / EzChat by EzBizi
+PREFIX = 'eztech' if EZTECH else 'ezchat'
+SETS = {PREFIX + '-iphone69': 'APP_IPHONE_67', PREFIX + '-ipad13': 'APP_IPAD_PRO_3GEN_129'}
 cred, root, submit = Path(sys.argv[1]), Path(sys.argv[2]), '--submit' in sys.argv
 JWT = abs_.token(cred)
 

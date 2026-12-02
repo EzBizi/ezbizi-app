@@ -1018,6 +1018,26 @@ class ModuleServiceProvider extends ServiceProvider
             ),
 
             /*
+             * Ez AI (Jose 2026-12-01: "Can we move it to it's own tab?"):
+             * Assistant and Build, with AI Assistance drawn inside it as Knowledge (12-02).
+             * Registered before AI Assistance: a child's parent must come first. Its own sidebar
+             * entry under Work (design, UI/UX 12-01). Read-only to the business.
+             */
+            new ModuleDefinition(
+                key: 'ask_ezbizi',
+                label: 'Ez AI',
+                // view = Assistant (Grok); build = Build mode, change requests relayed to the EzBizi team (Jose 12-02).
+                actions: ['view', 'build'],
+                actionDescriptions: ['build' => 'Build mode: send change requests for EzBizi itself to the EzBizi team.'],
+                // Every Ez AI action on the asker's data is written as ask_ezbizi.action (Jose 12-02).
+                auditActionPrefixes: ['ask_ezbizi'],
+                // Chat beside the Knowledge chip (AI Assistance, a child); its grant is the module's own view.
+                tabs: [new TabDefinition('chat', 'Chat', action: 'view')],
+                automationExemptBecause: 'A private conversation with the AI about the software; '
+                    .'nothing in it happens to the business, and its record is the Suggestion it becomes.',
+            ),
+
+            /*
              * The staff assistant - Jose, 2026-09-24: "a screen in the app
              * where im able to change the replies from the menu myself ... a
              * new tab called AI Assistance ... 3 tabs AI - Library - Settings".
@@ -1027,7 +1047,11 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'ai_assistance',
-                label: 'AI Assistance',
+                // Ez AI › Knowledge (Jose 12-02): the name the roles editor and the chip show.
+                label: 'Knowledge',
+                // Drawn inside Ez AI as Knowledge (Jose 12-02: "get rid of the old AI Assistance tab");
+                // its grants, routes and the techs' bot are unchanged.
+                parent: 'ask_ezbizi',
                 // `command`: run app actions from the staff WhatsApp line
                 // (AppAct). Each action still needs its own screen's tick.
                 actions: ['view', 'manage', 'command'],
@@ -4393,19 +4417,6 @@ class ModuleServiceProvider extends ServiceProvider
                         executionType: 'training.assign',
                     ),
                 ],
-            ),
-
-            /*
-             * Ask EzBizi (Jose 2026-12-01: "Can we move it to it's own tab?"):
-             * chat about the app as you, filed as a Suggestion. Its own sidebar
-             * entry under Work (design, UI/UX 12-01). Read-only to the business.
-             */
-            new ModuleDefinition(
-                key: 'ask_ezbizi',
-                label: 'Ask EzBizi',
-                actions: ['view'],
-                automationExemptBecause: 'A private conversation with the AI about the software; '
-                    .'nothing in it happens to the business, and its record is the Suggestion it becomes.',
             ),
 
             /*

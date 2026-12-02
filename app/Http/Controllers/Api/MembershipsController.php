@@ -41,6 +41,8 @@ class MembershipsController extends Controller
         $this->need($request->user(), 'memberships.members.view', 'see members');
 
         $rows = Membership::query()
+            // ?state=offered: the follow-up list (Eve 12-02), offers only.
+            ->when($request->query('state') === 'offered', fn ($q) => $q->withoutGlobalScope('members')->whereNotNull('offered_at'))
             ->with(['plan', 'customer', 'visitJob'])
             ->whereIn('franchise_id', ViewScope::forUser($request->user())->franchiseIds())
             // One customer's every year (the member page's "Every year"),
@@ -93,7 +95,8 @@ class MembershipsController extends Controller
             'enrollment'         => $previous ? 'renewal' : 'new',
             'starts_on'          => $starts,
             // Jose: "it sets a timer for 1 year".
-            'ends_on'            => $starts->addYear()->subDay(),
+            // The plan's own length (a year unless the plan says otherwise).
+            'ends_on'            => $starts->addMonths(MembershipPlan::query()->whereKey($input['membership_plan_id'])->value('duration_months') ?: 12)->subDay(),
             'paid_minor'         => $input['paid_minor'] ?? 0,
         ]);
 
@@ -152,7 +155,19 @@ class MembershipsController extends Controller
     {
         $this->need($request->user(), 'memberships.view', 'see membership plans');
 
-        return response()->json(['data' => MembershipPlan::query()->orderBy('name')->get()]);
+        // Workiz's plan card: clients subscribed (a live membership) and the
+        // revenue collected so far (what members have paid), per plan.
+        $today = CarbonImmutable::today()->toDateString();
+        $subscribers = Membership::query()->whereNull('cancelled_at')->where('ends_on', '>=', $today)
+            ->groupBy('membership_plan_id')->selectRaw('membership_plan_id, count(*) as n')->pluck('n', 'membership_plan_id');
+        $money = $request->user()->hasPermission('jobs.financials');
+        $collected = $money ? Membership::query()->groupBy('membership_plan_id')
+            ->selectRaw('membership_plan_id, sum(paid_minor) as s')->pluck('s', 'membership_plan_id') : collect();
+
+        return response()->json(['data' => MembershipPlan::query()->orderBy('name')->get()->map(fn (MembershipPlan $p) => $p->toArray() + [
+            'subscribers'     => (int) ($subscribers[$p->getKey()] ?? 0),
+            'collected_minor' => $money ? (int) ($collected[$p->getKey()] ?? 0) : null,
+        ])]);
     }
 
     public function storePlan(Request $request): JsonResponse
@@ -184,6 +199,8 @@ class MembershipsController extends Controller
             // What a visit includes, one line, shown on the join page.
             'description' => ['sometimes', 'nullable', 'string', 'max:255'],
             'price_minor' => [$required, 'integer', 'min:0'],
+            'duration_months' => ['sometimes', 'integer', 'min:1', 'max:120'],
+            'visits_per_plan' => ['sometimes', 'integer', 'min:1', 'max:52'],
             'billing'     => [$required, Rule::in(MembershipPlan::BILLINGS)],
             // The job type a confirmed visit's EzBizi job gets (Jose: per plan;
             // 2026-10-27: native, Workiz mirrors it). workiz_job_type is the

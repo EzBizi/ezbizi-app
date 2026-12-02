@@ -59,7 +59,7 @@ class SuggestionsScreen extends StatefulWidget {
     required this.api,
     required this.formats,
     this.tabs = const [],
-    this.pickFile = Files.pickBytes,
+    this.pickFile,
     this.clipboardImage = _clipboardImage,
   });
 
@@ -73,7 +73,9 @@ class SuggestionsScreen extends StatefulWidget {
   final List<({String key, String label})> tabs;
 
   /// The file dialog. A parameter so a test can hand back a file.
-  final Future<PickedBytes?> Function({String accept}) pickFile;
+  /// A test's file; null is Files.pickFrom (Photo Library / Take Photo /
+  /// Files on a phone, Bar 12-02).
+  final Future<PickedBytes?> Function({String accept})? pickFile;
 
   /// The picture on the clipboard as PNG bytes, or null (Jose, 2026-11-02:
   /// "paste images that may be in their clipboard for suggestions").
@@ -322,7 +324,11 @@ class _SuggestionsScreenState extends State<SuggestionsScreen> {
   }
 
   Future<void> _attach() async {
-    final picked = await widget.pickFile(accept: _accept);
+    final pick = widget.pickFile;
+    final Future<PickedBytes?> picking = pick != null
+        ? pick(accept: _accept)
+        : Files.pickFrom(context, accept: _accept);
+    final picked = await picking;
     if (picked == null || !mounted) return;
     setState(() => _composeFiles.add(picked));
   }

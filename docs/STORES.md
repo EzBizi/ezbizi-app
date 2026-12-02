@@ -45,3 +45,39 @@ The previous document was an early enrollment plan. Its claims that identifiers/
 The client sends platform/version information and the server supports a minimum version per platform through the control plane. **Do not set or raise that minimum as part of these steps.** Follow [active constraints](ACTIVE-CONSTRAINTS.md): a database floor can lock out installed clients and reviewers without any code deployment.
 
 The middleware's current compatibility behavior is defined in [EnforceMinimumClientVersion](../app/Http/Middleware/EnforceMinimumClientVersion.php). A build upload or review delay must not be worked around by forcing installed users onto an unavailable version. API deployment precedes new client publication; release gates, SHA checks and partial-failure handling are documented in [DEPLOY](DEPLOY.md).
+
+## EzTech (com.ezbizi.eztech), the technicians' companion
+
+Jose 2026-12-02. Same repo and backend as EzBizi: `-t lib/main_eztech.dart`, `EZBIZI_APP=eztech`, built by `release.sh` as its own last target (`eztech`), which never fails the release.
+
+Records: Apple App ID `6AQ32Z974R` (Push), profile "EzTech App Store", App Store Connect app `6842023894` (SKU EZTECH), Play app `4975145765576086874` (EzBizi developer account), Firebase Android app `1:247590132639:android:3d64c9dbe7f6d69ae37baa`.
+
+Play takes a new app's first bundle by hand: upload `dist/android/EzTech-<version>-<commit>.aab` to the internal track once; `play-upload.sh` works after that. The foreground-location declaration is filled after that upload, because Play lists the permissions from the bundle.
+
+### Listing text
+
+- Name: EzTech
+- Subtitle (Apple, 30): Field tools for technicians
+- Short description (Play, 80): Inspections, reports, review QR and the clock for EzBizi technicians.
+- Description:
+
+  EzTech is the field app for technicians of companies that run on EzBizi. Sign in with your EzBizi account.
+
+  - Start an inspection at the door and send the report from your phone.
+  - See every inspection report you sent.
+  - Show the customer a review QR code for their branch.
+  - Clock in and out, with your shift time on the home screen.
+  - Your profile and documents.
+
+  Location is shared with your managers only during the working hours your company sets, for your safety and to see when you arrive at a job. A safety recording runs only when you start it; the audio is turned into text and deleted.
+
+  EzTech needs an EzBizi account from your company. It has no sign-up.
+
+- Keywords (Apple): field service,technician,inspection,time clock,review,EzBizi
+- Category: Business. Privacy policy: https://ezbizi.com/privacy
+
+### Declarations (agreed with the desk 2026-12-02)
+
+- iOS location (both keys), as EzBizi: "Your organization uses your location while you are working, for your safety, to see when you arrive at a job, and to suggest the fastest route between your jobs. It is also sent when you press SOS."
+- iOS microphone (set by `build-app.sh --eztech`): "EzTech uses the microphone to record a job visit for your safety when you choose to start a recording. It is used only during a recording you started."
+- Play FOREGROUND_SERVICE_LOCATION: the iOS location text, plus "Location is shared only during the working hours the organization sets (clocked in or scheduled hours), shown by a persistent notification; the server discards any point outside them." True for the scheduled and clocked-in modes (FieldEvaluator::ingest keeps only points FieldTracking::covers() allows); not for an org on the 'always' mode, which none uses (12-02).

@@ -162,3 +162,31 @@ Name: "{userstartup}\EzBizi"; Filename: "{app}\ezbizi.exe"; Tasks: startupicon
 ; installer by hand; without skipifsilent it also runs on a silent install,
 ; which is the only way the app comes back on its own.
 Filename: "{app}\ezbizi.exe"; Description: "Start EzBizi"; Flags: nowait postinstall
+
+[Code]
+// The app's own helper processes under {app}\engine (OpenRGB for lighting,
+// go2rtc for cameras) are not EzBizi.exe, so CloseApplications never closes
+// them, and a running one holds its DLLs: the update stopped on "DeleteFile
+// failed; code 5" for hidapi-hotplug.dll (Lenin, 12-02). Stop them first.
+//
+// By PATH, never by image name: a person's own OpenRGB elsewhere on the PC
+// is left alone. The app starts them again when it comes back ([Run]).
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+  Engine: String;
+begin
+  Engine := ExpandConstant('{app}\engine\');
+  if DirExists(Engine) then
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' +
+      '$e = ''' + Engine + '''; ' +
+      'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ' +
+      '$_.ExecutablePath.StartsWith($e, [StringComparison]::OrdinalIgnoreCase) } | ' +
+      'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; ' +
+      'Start-Sleep -Milliseconds 500"',
+      '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // Never blocks the install: anything still holding a file falls back to
+  // Inno's own retry prompt, exactly as before.
+  Result := '';
+end;

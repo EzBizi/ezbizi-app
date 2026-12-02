@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 /// The EzBizi look — cyan on white, from the brand mark (ezbizi.com).
 ///
@@ -76,6 +77,49 @@ class EzBiziTheme {
   /// #4ADE80 is 12:1. [ezChatGreen] is the brand green of the icon and large
   /// fills (UI-UX design 213), as the bright cyan is EzBizi's; never text.
   static const ezChatGreen = Color(0xFF00C875);
+
+  /// EzTech's brand red, the red EzBizi icon (assets/logo/app-icon-512-reports-red.png).
+  /// Icon and large fills only; text uses the darker primary below.
+  static const ezTechRed = Color(0xFFED1123);
+
+  static ThemeData ezTech(Brightness brightness) {
+    final base = _build(brightness);
+    final dark = brightness == Brightness.dark;
+    final seeded = ColorScheme.fromSeed(seedColor: ezTechRed, brightness: brightness);
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        primary: dark ? const Color(0xFFF87171) : const Color(0xFFC8102E),
+        onPrimary: dark ? _ink : Colors.white,
+        primaryContainer: seeded.primaryContainer,
+        onPrimaryContainer: seeded.onPrimaryContainer,
+        secondary: dark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
+        secondaryContainer: seeded.secondaryContainer,
+        onSecondaryContainer: seeded.onSecondaryContainer,
+      ),
+    );
+  }
+
+  /// EzCall's brand purple (Jose 12-02: "App icon should be purple"). Icon and
+  /// large fills only; text uses the darker primary below (#6D28D9 on white
+  /// is 7.1:1).
+  static const ezCallPurple = Color(0xFF7C3AED);
+
+  static ThemeData ezCall(Brightness brightness) {
+    final base = _build(brightness);
+    final dark = brightness == Brightness.dark;
+    final seeded = ColorScheme.fromSeed(seedColor: ezCallPurple, brightness: brightness);
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        primary: dark ? const Color(0xFFC4B5FD) : const Color(0xFF6D28D9),
+        onPrimary: dark ? _ink : Colors.white,
+        primaryContainer: seeded.primaryContainer,
+        onPrimaryContainer: seeded.onPrimaryContainer,
+        secondary: dark ? const Color(0xFFA78BFA) : const Color(0xFF5B21B6),
+        secondaryContainer: seeded.secondaryContainer,
+        onSecondaryContainer: seeded.onSecondaryContainer,
+      ),
+    );
+  }
 
   static ThemeData ezChat(Brightness brightness) {
     final base = _build(brightness);
@@ -533,11 +577,48 @@ class EzBiziTheme {
   /// split across two spans, so `find.text('EzBizi')` finds nothing and reads
   /// as absence rather than as the wrong finder.
   static const wordmarkKey = Key('ezbizi-wordmark');
+  static const wordmarkLightAsset = 'assets/logo/ezbizi-wordmark-light.svg';
+  static const wordmarkDarkAsset = 'assets/logo/ezbizi-wordmark-dark.svg';
 
   /// The app the wordmark names: EzBizi, or EzChat (main_ezchat.dart).
   static bool isEzChat = false;
 
-  static Widget wordmark(BuildContext context, {double size = 28}) {
+  /// The app the wordmark names when it is EzTech (main_eztech.dart).
+  static bool isEzTech = false;
+
+  /// The app the wordmark names when it is EzCall (main_ezcall.dart).
+  static bool isEzCall = false;
+
+  /// EzBizi draws Jose's vector wordmark (12-02 rebrand, assets/brand): the
+  /// light file has a black "Bizi" and arrow, the dark file white ones, so it
+  /// follows the theme like the text did. [onDark] forces the white one on a
+  /// surface that is navy in both themes (the sign-in panel). [size] is the
+  /// old text size; the drawing is 1.5x as tall because its arrow sits above
+  /// the letters. EzChat and EzTech keep the text until their letters are
+  /// approved. EzChat's is approved (Jose 12-02): its lockup (bubble, name,
+  /// By EzBizi) is drawn twice the text's height so "By EzBizi" stays legible.
+  static Widget wordmark(BuildContext context, {double size = 28, bool onDark = false}) {
+    if (isEzChat) {
+      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+      return Image.asset(
+        dark ? 'assets/logo/ezchat-wordmark-dark.png' : 'assets/logo/ezchat-wordmark-light.png',
+        key: wordmarkKey,
+        height: size * 3,
+        semanticLabel: 'EzChat',
+      );
+    }
+    if (!isEzChat) {
+      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+      // EzTech and EzCall have their own approved marks (Jose 12-02).
+      final mark = isEzCall ? 'ezcall' : isEzTech ? 'eztech' : 'ezbizi';
+      return SvgPicture.asset(
+        'assets/logo/$mark-wordmark-${dark ? 'dark' : 'light'}.svg',
+        key: wordmarkKey,
+        height: size * 1.5,
+        alignment: Alignment.centerLeft,
+        semanticsLabel: isEzCall ? 'EzCall' : isEzTech ? 'EzTech' : 'EzBizi',
+      );
+    }
     final onSurface = Theme.of(context).brightness == Brightness.dark
         ? Colors.white
         : _ink;
@@ -552,11 +633,11 @@ class EzBiziTheme {
               fontSize: size,
               fontWeight: FontWeight.w800,
               letterSpacing: -1,
-              color: isEzChat ? ezChatGreen : _cyan,
+              color: isEzCall ? ezCallPurple : isEzTech ? ezTechRed : isEzChat ? ezChatGreen : _cyan,
             ),
           ),
           TextSpan(
-            text: isEzChat ? 'Chat' : 'Bizi',
+            text: isEzCall ? 'Call' : isEzTech ? 'Tech' : isEzChat ? 'Chat' : 'Bizi',
             style: TextStyle(
               fontSize: size,
               fontWeight: FontWeight.w800,
@@ -568,6 +649,16 @@ class EzBiziTheme {
       ),
     );
   }
+
+  /// The monogram ("Ez" + the arrow) for a mark 64 px and under, where the
+  /// whole wordmark cannot be read (12-02 rebrand).
+  static Widget monogram(BuildContext context, {double size = 18}) => SvgPicture.asset(
+        'assets/logo/${isEzCall ? 'ezcall' : isEzTech ? 'eztech' : 'ezbizi'}-monogram-'
+        '${Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light'}.svg',
+        width: size,
+        height: size,
+        semanticsLabel: isEzCall ? 'EzCall' : isEzTech ? 'EzTech' : 'EzBizi',
+      );
 
   static const Color accent = _cyan;
 

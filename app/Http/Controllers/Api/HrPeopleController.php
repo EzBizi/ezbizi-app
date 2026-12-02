@@ -1277,6 +1277,8 @@ class HrPeopleController extends Controller
                     'used' => $answer['used'],
                     'left' => $answer['left'],
                     'carried' => $answer['carried'],
+                    'earned_all' => $answer['earned_all'] ?? null,
+                    'used_all' => $answer['used_all'] ?? null,
                     'expired' => $answer['expired'],
                     'would_expire' => $answer['would_expire'],
                     'resets' => $answer['resets'],
@@ -1284,9 +1286,9 @@ class HrPeopleController extends Controller
                     'upcoming_earned' => $answer['upcoming_earned'],
                     'period_start' => $answer['window_from'],
                     'role' => $person->role === null ? null : ['id' => $person->role->getKey(), 'name' => $person->role->name],
-                    // The dated days off in this period (Jose, 2026-10-22).
+                    // Every dated day off, whatever window it counted in: one before the last
+                    // reset still shows on the timeline (Eve 2026-12-02, 01a23762).
                     'days_off' => $days->get($person->getKey(), collect())
-                        ->filter(fn ($d) => $answer['window_from'] === null || $d->used_on->toDateString() >= $answer['window_from'])
                         ->map(fn ($d) => ['id' => $d->id, 'date' => $d->used_on->toDateString(), 'portion' => (float) $d->days,
                             'reason' => $d->note, 'by_name' => $d->createdBy?->name, 'at' => $d->created_at?->toIso8601String()])
                         ->values(),

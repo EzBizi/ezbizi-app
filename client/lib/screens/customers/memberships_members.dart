@@ -45,6 +45,10 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
   bool _loading = true;
   String? _error;
   List<Membership> _rows = const [];
+
+  /// Plans offered and not yet answered (Workiz's "Pending approval"; Eve
+  /// 12-02): not members, not billed, people to follow up on.
+  List<Membership> _offered = const [];
   List<MembershipPlan> _plans = const [];
 
   /// The tile picked: `active`, `soon`, `lapsed` or `due`. Null is everybody.
@@ -93,6 +97,7 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
     final results = await Future.wait([
       widget.api.get('/memberships'),
       widget.api.get('/memberships/plans'),
+      widget.api.get('/memberships', {'state': 'offered'}),
     ]);
     if (!mounted || (quiet && !results[0].ok)) return;
 
@@ -106,6 +111,7 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
       _plans = results[1].ok
           ? MembershipPlan.listFrom(results[1].body)
           : const [];
+      _offered = results[2].ok ? Membership.listFrom(results[2].body) : const [];
     });
   }
 
@@ -115,7 +121,7 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
     final digits = term.replaceAll(RegExp(r'\D'), '');
 
     return [
-      for (final row in _rows)
+      for (final row in _tile == 'offered' ? _offered : _rows)
         if (_inTile(row) &&
             (term.isEmpty ||
                 row.customerName.toLowerCase().contains(term) ||
@@ -136,6 +142,7 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
     'soon' => row.renewsSoon,
     'lapsed' => row.status == 'expired',
     'due' => (row.dueMinor ?? 0) > 0,
+    'offered' => row.status == 'offered',
     _ => true,
   };
 
@@ -197,6 +204,13 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
               note: 'year ended, not renewed',
               tone: Tone.bad,
             ),
+            FilterTile(
+              key: 'offered',
+              label: 'Offered',
+              count: _offered.length,
+              note: 'to follow up on',
+              tone: Tone.info,
+            ),
             if (_money)
               FilterTile(
                 key: 'due',
@@ -236,7 +250,14 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
           ),
         ],
         const SizedBox(height: 12),
-        if (_rows.isEmpty)
+        if (_tile == 'offered') ...[
+          _offeredNote(theme),
+          const SizedBox(height: 12),
+          if (rows.isEmpty)
+            Text('Nobody is waiting on an offer.', style: theme.textTheme.bodyMedium)
+          else
+            _offeredList(theme, rows, narrow),
+        ] else if (_rows.isEmpty)
           Text(
             'No members yet. Add one here, and the people who join from the '
             'offer after a good review will be listed too.',
@@ -365,6 +386,62 @@ class _MembershipsMembersState extends State<MembershipsMembers> {
             if (_money) Text(memberMoney(row.grossMinor, row.currency)),
             if (_money) Text(memberMoney(row.paidMinor, row.currency)),
             _Renews(row: row, formats: _formats),
+          ],
+      ],
+    );
+  }
+
+  Widget _offeredNote(ThemeData theme) {
+    final tone = ToneColours.of(context, Tone.info);
+    return Container(
+      key: const ValueKey('members-offered-note'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: tone.fill, borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius)),
+      child: Text(
+        'Offered a plan and not answered yet. They are not members and are not '
+        'billed. Call or text them; when one says yes, add them as a member.',
+        style: theme.textTheme.bodySmall?.copyWith(color: tone.ink),
+      ),
+    );
+  }
+
+  /// The people offered a plan: who, how to reach them, which plan, since when.
+  Widget _offeredList(ThemeData theme, List<Membership> rows, bool narrow) {
+    String since(Membership r) => r.startsOn == null ? '-' : _formats.formatDate(r.startsOn!);
+    if (narrow) {
+      return Card(
+        key: const ValueKey('members-offered-list'),
+        margin: EdgeInsets.zero,
+        child: Column(children: [
+          for (final r in rows)
+            ListTile(
+              key: ValueKey('offered:${r.id}'),
+              minVerticalPadding: 12,
+              title: Text(r.customerName, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+              subtitle: Text([...r.contacts, '${r.planName} · offered ${since(r)}'].join('\n')),
+              trailing: const _Status.offered(),
+            ),
+        ]),
+      );
+    }
+    return ListTable(
+      key: const ValueKey('members-offered-list'),
+      rowKey: (i) => ValueKey('offered:${rows[i].id}'),
+      columns: const [
+        ListColumn('Customer', flex: 4),
+        ListColumn('Phone and email', flex: 4),
+        ListColumn('Plan offered', flex: 4),
+        ListColumn('Offered', flex: 2),
+        ListColumn('Status', flex: 2),
+      ],
+      rows: [
+        for (final r in rows)
+          [
+            Text(r.customerName, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(r.contacts.join('\n'), style: theme.textTheme.bodySmall),
+            Text(r.planLabel, style: theme.textTheme.bodySmall),
+            Text(since(r), style: theme.textTheme.bodySmall),
+            const _Status.offered(),
           ],
       ],
     );
@@ -1059,18 +1136,21 @@ class _Renews extends StatelessWidget {
 }
 
 class _Status extends StatelessWidget {
-  const _Status({required this.row});
+  const _Status({required this.row}) : _offered = false;
+  const _Status.offered() : row = null, _offered = true;
 
-  final Membership row;
+  final Membership? row;
+  final bool _offered;
 
   @override
   Widget build(BuildContext context) {
-    final (label, tone) = switch (row.status) {
+    final (label, tone) = switch (_offered ? 'offered' : row!.status) {
+      'offered' => ('Offered', Tone.info),
       'active' => ('Active', Tone.ok),
       'upcoming' => ('Starts later', Tone.info),
       'expired' => ('Lapsed', Tone.bad),
       'cancelled' => ('Cancelled', Tone.neutral),
-      _ => (row.status, Tone.neutral),
+      final other => (other, Tone.neutral),
     };
 
     return Text(
@@ -1240,7 +1320,25 @@ class MembershipPlan {
     required this.active,
     this.description,
     this.workizJobType,
+    this.durationMonths = 12,
+    this.visitsPerPlan = 1,
+    this.subscribers,
+    this.collectedMinor,
+    this.createdAt,
   });
+
+  /// Service plans (Eve 12-02): how long a membership on the plan lasts, how
+  /// many visits it includes, live members and money collected (null without
+  /// jobs.financials), and when the plan was made.
+  final int durationMonths;
+  final int visitsPerPlan;
+  final int? subscribers;
+  final int? collectedMinor;
+  final DateTime? createdAt;
+
+  String get duration => durationMonths % 12 == 0
+      ? (durationMonths == 12 ? '1 year' : '${durationMonths ~/ 12} years')
+      : (durationMonths == 1 ? '1 month' : '$durationMonths months');
 
   final String id;
   final String name;
@@ -1286,6 +1384,11 @@ class MembershipPlan {
           workizJobType: row['workiz_job_type'] is String
               ? row['workiz_job_type'] as String
               : null,
+          durationMonths: row['duration_months'] is int ? row['duration_months'] as int : 12,
+          visitsPerPlan: row['visits_per_plan'] is int ? row['visits_per_plan'] as int : 1,
+          subscribers: row['subscribers'] is int ? row['subscribers'] as int : null,
+          collectedMinor: row['collected_minor'] is int ? row['collected_minor'] as int : null,
+          createdAt: DateTime.tryParse('${row['created_at'] ?? ''}'),
         ),
     ];
   }

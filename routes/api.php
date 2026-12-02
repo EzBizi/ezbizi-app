@@ -1435,6 +1435,7 @@ Route::prefix('v1')
             Route::post('send-preview', 'preview');
             Route::get('settings', 'settings');
             Route::get('payments-account', [InvoicePaymentsController::class, 'account']);
+            Route::get('payments-accounts', [InvoicePaymentsController::class, 'accounts']);
             Route::post('payments-account/onboarding', [InvoicePaymentsController::class, 'onboarding']);
             Route::get('/', 'index');
             Route::get('{invoice}', 'show');
@@ -2359,11 +2360,13 @@ Route::prefix('v1')
         Route::middleware('permission:ask_ezbizi.view')->prefix('ask/threads')->group(function () {
             Route::get('', [AskEzBiziController::class, 'index']);
             Route::post('', [AskEzBiziController::class, 'store']);
+            Route::post('dictate', [AskEzBiziController::class, 'dictate']);
             Route::get('{thread}', [AskEzBiziController::class, 'show']);
             Route::delete('{thread}', [AskEzBiziController::class, 'destroy']);
+            Route::patch('{thread}', [AskEzBiziController::class, 'rename']);
             Route::post('{thread}/messages', [AskEzBiziController::class, 'message']);
-            Route::post('{thread}/suggestion', [AskEzBiziController::class, 'draft']);
-            Route::post('{thread}/suggestion/file', [AskEzBiziController::class, 'file']);
+            Route::post('{thread}/actions/{message}', [AskEzBiziController::class, 'act']);
+            Route::post('{thread}/to-build/{message}', [AskEzBiziController::class, 'toBuild']);
             Route::get('{thread}/files/{message}/{index}', [AskEzBiziController::class, 'attachment'])->whereNumber('index');
         });
         // Guidelines (2026-10-14): read on the Guidelines tab, written under

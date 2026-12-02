@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,27 +9,30 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/deep_links.dart';
 import '../../core/files.dart';
+import '../../core/mic_dictation.dart';
 import '../../core/pasted_image.dart';
+import '../../core/session.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/list_search.dart';
 
-/// AI Assistance › Ask EzBizi (design 220, layout A, Jose 2026-12-01).
+/// AI Assistance › Ez AI (design 220, layout A, Jose 2026-12-01).
 ///
-/// A conversation with EzBizi about EzBizi: conversations on the left, the
-/// chat in the middle, the suggestion it became on the right. An answer
-/// carries "About: (screen)" chips; "Make this a suggestion" drafts one from
-/// the thread, and its progress (Approved → Building → Releasing → Live)
-/// stays beside the chat. On a phone: the list, then one conversation full
-/// screen with its progress under the title. Grok owns the endpoints
+/// A conversation with EzBizi about EzBizi, and a line to the EzBizi team
+/// (Jose 2026-12-02: "a sort of relay to you directly"). How-to questions are
+/// answered at once; a change, fix or feature goes to the team, who reply in
+/// the same thread ("EzBizi team") with a status the list shows: Received,
+/// Building, Merged in 0.0.NNNN, Live, Needs Jose. Grok owns the endpoints
 /// (`/ask/threads`); every thread is private to the person asking.
 class AskTab extends StatefulWidget {
   const AskTab({
     super.key,
     required this.api,
     required this.formats,
-    this.pickFile = Files.pickBytes,
+    this.pickFile,
     this.clipboardImage = _clipboardImage,
+    this.mic,
+    this.session,
   });
 
   static Future<List<int>?> _clipboardImage() => Pasteboard.image;
@@ -36,10 +41,18 @@ class AskTab extends StatefulWidget {
   final DisplayFormats formats;
 
   /// The file dialog. A parameter so a test can hand back a file.
-  final Future<PickedBytes?> Function({String accept}) pickFile;
+  /// A test's file; null is Files.pickFrom (Photo Library / Take Photo / Files on a phone).
+  final Future<PickedBytes?> Function({String accept})? pickFile;
 
   /// The clipboard's picture, or null.
   final Future<List<int>?> Function() clipboardImage;
+
+  /// The microphone for dictation; null is the real one.
+  final MicDictation? mic;
+
+  /// The signed-in session: its Company · Branch rides with each message, and
+  /// Ez AI switches it when asked (Jose 12-02). Null in tests that need neither.
+  final Session? session;
 
   @override
   State<AskTab> createState() => _AskTabState();
@@ -48,15 +61,6 @@ class AskTab extends StatefulWidget {
 /// Same list and limit as Suggestions (Suggestion::FILE_EXTENSIONS).
 const _accept = '.png,.jpg,.jpeg,.gif,.webp,.heic,.heif,.pdf,.md,.txt';
 const _maxFiles = 5;
-
-/// The stages a suggestion walks through (Suggestion::PROGRESS), as the progress bar draws them.
-const _stages = [
-  ('approved', 'Approved', Icons.verified_outlined),
-  ('building', 'Building', Icons.construction),
-  ('testing', 'Testing', Icons.fact_check_outlined),
-  ('releasing', 'Releasing', Icons.rocket_launch_outlined),
-  ('live', 'Live', Icons.check_circle_outline),
-];
 
 class _AskTabState extends State<AskTab> {
   List<Map<String, dynamic>>? _threads;
@@ -77,11 +81,36 @@ class _AskTabState extends State<AskTab> {
   String? _error;
   bool _busy = false;
 
-  /// "Make this a suggestion": the drafted text, editable before filing.
-  TextEditingController? _draft;
-  String? _draftModule;
-
   bool _confirmDelete = false;
+
+  /// The thread being renamed in place (Jose 12-02), and its box.
+  String? _renaming;
+  final _rename = TextEditingController();
+
+  /// Attached pictures, fetched once with the session's own token.
+  final Map<String, Future<List<int>?>> _pictures = {};
+
+  /// Dictation (Jose 12-02): listening since, and the wait for the words.
+  late final MicDictation _mic = widget.mic ?? MicDictation();
+  DateTime? _listeningSince;
+  Timer? _listenTicker;
+  bool _transcribing = false;
+
+  /// The mode a new conversation starts in (Jose 12-02): Assistant is Grok,
+  /// Build goes to the EzBizi team. Only Build holders see the toggle.
+  String _mode = 'assistant';
+  bool get _canBuild => widget.session?.me?.can('ask_ezbizi.build') ?? false;
+
+  String? get _view {
+    final scope = widget.session?.me?.scope;
+    if (scope == null) return null;
+    return scope.type == 'organization'
+        ? 'organization'
+        : '${scope.type}:${scope.id}';
+  }
+
+  /// The action whose first Confirm asked for a second one.
+  String? _confirmAgain;
 
   @override
   void initState() {
@@ -92,8 +121,10 @@ class _AskTabState extends State<AskTab> {
   @override
   void dispose() {
     _composer.dispose();
-    _draft?.dispose();
+    _rename.dispose();
     _scroll.dispose();
+    _listenTicker?.cancel();
+    if (_listeningSince != null) unawaited(_mic.cancel());
     super.dispose();
   }
 
@@ -139,8 +170,6 @@ class _AskTabState extends State<AskTab> {
   }
 
   void _resetThreadState() {
-    _draft?.dispose();
-    _draft = null;
     _error = null;
     _confirmDelete = false;
     _files.clear();
@@ -156,7 +185,11 @@ class _AskTabState extends State<AskTab> {
 
   Future<void> _attach() async {
     if (_files.length >= _maxFiles) return;
-    final picked = await widget.pickFile(accept: _accept);
+    final pick = widget.pickFile;
+    final Future<PickedBytes?> picking = pick != null
+        ? pick(accept: _accept)
+        : Files.pickFrom(context, accept: _accept);
+    final picked = await picking;
     if (picked == null || !mounted) return;
     setState(() => _files.add(picked));
   }
@@ -188,7 +221,7 @@ class _AskTabState extends State<AskTab> {
       path,
       'files',
       files,
-      fields: {'body': body},
+      fields: {'body': body, if (id == null) 'mode': _mode, 'view': ?_view},
     );
     if (!mounted) return;
     if (!r.ok || r.data is! Map) {
@@ -203,6 +236,11 @@ class _AskTabState extends State<AskTab> {
       return;
     }
     final thread = Map<String, dynamic>.from(r.data as Map);
+    final newest = _list(thread['messages']).lastOrNull;
+    if (newest?['open'] case final Map open) {
+      await _go(open);
+      if (!mounted) return;
+    }
     _composer.clear();
     setState(() {
       _busy = false;
@@ -215,39 +253,80 @@ class _AskTabState extends State<AskTab> {
     await _loadList();
   }
 
-  Future<void> _makeSuggestion() async {
-    final id = _selected;
-    if (id == null || _busy) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final r = await widget.api.post('/ask/threads/$id/suggestion', const {});
-    if (!mounted) return;
-    final data = r.data is Map ? r.data as Map : const {};
-    setState(() {
-      _busy = false;
-      if (!r.ok) {
-        _error = r.statusCode == 503
-            ? 'EzBizi could not draft it just now. Try again in a minute.'
-            : r.message;
-        return;
+  Future<void> _listen() async {
+    if (_busy || _transcribing || _listeningSince != null) return;
+    if (!await _mic.start()) {
+      if (mounted) {
+        setState(() => _error = 'EzBizi needs the microphone for dictation.');
       }
-      _draft?.dispose();
-      _draft = TextEditingController(text: '${data['body'] ?? ''}');
-      _draftModule = data['module'] as String?;
+      return;
+    }
+    if (!mounted) return unawaited(_mic.cancel());
+    setState(() {
+      _error = null;
+      _listeningSince = DateTime.now();
+    });
+    _listenTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
     });
   }
 
-  Future<void> _fileSuggestion() async {
-    final id = _selected;
-    final body = _draft?.text.trim() ?? '';
-    if (id == null || body.isEmpty || _busy) return;
-    setState(() => _busy = true);
-    final r = await widget.api.post('/ask/threads/$id/suggestion/file', {
-      'body': body,
-      'module': ?_draftModule,
+  /// Stop listening; [keep] sends the clip for its words, else it is dropped.
+  Future<void> _stopListening({required bool keep}) async {
+    _listenTicker?.cancel();
+    setState(() {
+      _listeningSince = null;
+      _transcribing = keep;
     });
+    if (!keep) return _mic.cancel();
+    final clip = await _mic.stop();
+    if (clip == null || clip.$2.isEmpty) {
+      if (mounted) setState(() => _transcribing = false);
+      return;
+    }
+    final r = await widget.api.postFile(
+      '/ask/threads/dictate',
+      'audio',
+      clip.$1,
+      clip.$2,
+    );
+    if (!mounted) return;
+    final text = r.ok && r.data is Map
+        ? '${(r.data as Map)['text'] ?? ''}'
+        : '';
+    setState(() {
+      _transcribing = false;
+      if (!r.ok) {
+        _error = r.message;
+      } else if (text.isNotEmpty) {
+        // Into the box to read and edit; never sent by itself.
+        final before = _composer.text.trimRight();
+        _composer.text = before.isEmpty ? text : '$before $text';
+        _composer.selection = TextSelection.collapsed(
+          offset: _composer.text.length,
+        );
+      }
+    });
+  }
+
+  /// To a screen it opened, switching Company · Branch first when it named one.
+  Future<void> _go(Map open) async {
+    final scope = open['scope'];
+    if (scope is String && scope.isNotEmpty && scope != _view) {
+      await widget.session?.setScope(scope);
+    }
+    DeepLinks.openPath('${open['path']}');
+  }
+
+  /// "Send to Build": the request and its attachments go to the EzBizi team.
+  Future<void> _toBuild(Map m) async {
+    final id = _selected;
+    if (id == null || _busy) return;
+    setState(() => _busy = true);
+    final r = await widget.api.post(
+      '/ask/threads/$id/to-build/${m['id']}',
+      const {},
+    );
     if (!mounted) return;
     if (!r.ok || r.data is! Map) {
       setState(() {
@@ -256,14 +335,64 @@ class _AskTabState extends State<AskTab> {
       });
       return;
     }
-    _draft?.dispose();
+    final build = Map<String, dynamic>.from(r.data as Map);
     setState(() {
       _busy = false;
-      _draft = null;
-      _thread = Map<String, dynamic>.from(r.data as Map);
+      _thread = build;
+      _selected = '${build['id']}';
     });
     await _loadList();
   }
+
+  void _startRename(Map t) => setState(() {
+    _renaming = '${t['id']}';
+    _rename.text = '${t['title'] ?? ''}';
+    _rename.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _rename.text.length,
+    );
+  });
+
+  /// Enter saves; empty gives back the automatic title; Esc cancels.
+  Future<void> _saveRename() async {
+    final id = _renaming;
+    if (id == null) return;
+    setState(() => _renaming = null);
+    final r = await widget.api.patch('/ask/threads/$id', {
+      'title': _rename.text.trim(),
+    });
+    if (!mounted) return;
+    if (!r.ok || r.data is! Map) {
+      setState(() => _error = r.message);
+      return;
+    }
+    if (_selected == id) {
+      setState(() => _thread = Map<String, dynamic>.from(r.data as Map));
+    }
+    await _loadList();
+  }
+
+  Widget _renameBox() => Focus(
+    onKeyEvent: (_, e) {
+      if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+        setState(() => _renaming = null);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+    child: TextField(
+      key: const ValueKey('ask-rename'),
+      controller: _rename,
+      autofocus: true,
+      maxLength: 80,
+      decoration: const InputDecoration(
+        isDense: true,
+        counterText: '',
+        hintText: 'Name this conversation',
+      ),
+      onSubmitted: (_) => _saveRename(),
+    ),
+  );
 
   Future<void> _delete() async {
     final id = _selected;
@@ -287,22 +416,21 @@ class _AskTabState extends State<AskTab> {
 
   // ── What the server says, in words ────────────────────────────────────
 
-  static int _stageIndex(Map? suggestion) {
-    if (suggestion == null) return -1;
-    final i = _stages.indexWhere((s) => s.$1 == suggestion['progress']);
-    // Filed and approved but not started: the first step is lit.
-    return i < 0 ? (suggestion['status'] == 'approved' ? 0 : -1) : i;
-  }
+  /// The EzBizi team's status on a thread, in words (AskThread::STATUSES).
+  static String _statusLabel(Map? t) => switch (t?['status']) {
+    'received' => 'Received',
+    'building' => 'Building',
+    'merged' =>
+      t?['release_version'] == null
+          ? 'Merged'
+          : 'Merged in ${t?['release_version']}',
+    'live' => 'Live',
+    'needs_jose' => 'Needs Jose',
+    _ => 'Answered',
+  };
 
-  static String _stageLabel(Map? suggestion) {
-    if (suggestion == null) return 'Answered';
-    final i = _stageIndex(suggestion);
-    if (i >= 0) return _stages[i].$2;
-    return switch (suggestion['status']) {
-      'declined' || 'rejected' => 'Not approved',
-      _ => 'Waiting for approval',
-    };
-  }
+  static String _clock(Duration d) =>
+      '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
   String _when(Object? iso) {
     final at = iso is String ? DateTime.tryParse(iso) : null;
@@ -324,11 +452,7 @@ class _AskTabState extends State<AskTab> {
           children: [
             SizedBox(width: 300, child: _threadList(context)),
             const VerticalDivider(width: 1),
-            Expanded(child: _chat(context, pinned: width < 1180)),
-            if (width >= 1180 && _thread?['suggestion'] is Map) ...[
-              const VerticalDivider(width: 1),
-              SizedBox(width: 320, child: _sidePanel(context)),
-            ],
+            Expanded(child: _chat(context)),
           ],
         );
       },
@@ -353,7 +477,7 @@ class _AskTabState extends State<AskTab> {
           style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
           onPressed: _busy ? null : _newQuestion,
           icon: const Icon(Icons.add_comment_outlined),
-          label: const Text('Ask a question'),
+          label: const Text('New conversation'),
         ),
         const SizedBox(height: 12),
         if ((threads?.length ?? 0) > 3) ...[
@@ -373,9 +497,9 @@ class _AskTabState extends State<AskTab> {
           Padding(
             padding: const EdgeInsets.all(8),
             child: Text(
-              'Ask how something works, why a number looks wrong, or whether '
-              'EzBizi can do something. A good idea becomes a suggestion '
-              'with one button.',
+              'Ask how something works or why a number looks wrong, or ask '
+              'for a change. Changes go straight to the EzBizi team, who '
+              'reply right here.',
               style: theme.textTheme.bodyMedium,
             ),
           ),
@@ -388,15 +512,23 @@ class _AskTabState extends State<AskTab> {
                 : null,
             child: ListTile(
               onTap: () => _openThread('${t['id']}'),
-              title: Text(
-                '${t['title'] ?? 'Question'}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              onLongPress: () => _startRename(t),
+              // The open thread renames in its header; one box at a time.
+              title: _renaming == '${t['id']}' && _selected != '${t['id']}'
+                  ? _renameBox()
+                  : GestureDetector(
+                      onDoubleTap: () => _startRename(t),
+                      child: Text(
+                        '${t['title'] ?? 'Question'}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
               subtitle: Text(
                 [
-                  _stageLabel(t['suggestion'] as Map?),
+                  if (t['mode'] == 'build') 'Build',
+                  _statusLabel(t),
                   _when(t['updated_at']),
                 ].where((s) => s.isNotEmpty).join(' · '),
               ),
@@ -405,83 +537,6 @@ class _AskTabState extends State<AskTab> {
           ),
       ],
     );
-  }
-
-  Widget _progress(
-    BuildContext context,
-    Map suggestion, {
-    bool compact = false,
-  }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final at = _stageIndex(suggestion);
-    Widget line(bool show, bool lit) => Expanded(
-      child: Container(
-        height: 3,
-        color: !show
-            ? null
-            : lit
-            ? scheme.primary
-            : scheme.outlineVariant,
-      ),
-    );
-    // Four equal cells, each its circle between two half-lines and its
-    // label under it, so the labels share the width rather than overflow.
-    return Row(
-      key: const ValueKey('ask-progress'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, (_, label, icon)) in _stages.indexed)
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    line(i > 0, i <= at),
-                    CircleAvatar(
-                      radius: compact ? 11 : 15,
-                      backgroundColor: i <= at
-                          ? scheme.primary
-                          : scheme.surfaceContainerHighest,
-                      foregroundColor: i <= at
-                          ? scheme.onPrimary
-                          : scheme.onSurfaceVariant,
-                      child: Icon(
-                        i < at ? Icons.check : icon,
-                        size: compact ? 13 : 17,
-                      ),
-                    ),
-                    line(i < _stages.length - 1, i < at),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                // Five labels share a 320px panel: shrink, never cut.
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontWeight: i == at ? FontWeight.w800 : null,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
-  /// Every screen the answers were about, once.
-  List<Map> _cites() {
-    final seen = <String>{};
-    return [
-      for (final m in _list(_thread?['messages']))
-        for (final c in (m['cites'] as List?) ?? const [])
-          if (c is Map && seen.add('${c['label']}')) c,
-    ];
   }
 
   Widget _citeChip(Map c) => ActionChip(
@@ -500,84 +555,75 @@ class _AskTabState extends State<AskTab> {
     },
   );
 
-  Widget _sidePanel(BuildContext context) {
-    final theme = Theme.of(context);
-    final s = _thread!['suggestion'] as Map;
-    final files = [
-      for (final m in _list(_thread?['messages']))
-        for (final f in (m['files'] as List?) ?? const [])
-          if (f is Map) (m, f),
-    ];
-    Widget heading(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: theme.textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w800,
-        ),
+  String _fileUrl(Map message, Map f) =>
+      '/ask/threads/$_selected/files/${message['id']}/${f['index']}';
+
+  /// An attached picture in the bubble (Jose 12-02 "make it so images show
+  /// there"): up to 320 px wide, tap for full size with zoom and a download.
+  /// Read with the session's token; never a public link.
+  Widget _picture(Map message, Map f) {
+    final url = _fileUrl(message, f);
+    final bytes = _pictures[url] ??= widget.api.getBytes(url);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: FutureBuilder<List<int>?>(
+        future: bytes,
+        builder: (context, snap) {
+          final data = snap.data;
+          if (data == null) {
+            return snap.connectionState == ConnectionState.done
+                ? _fileChip(message, f)
+                : const SizedBox(
+                    width: 120,
+                    height: 80,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+          }
+          final image = Uint8List.fromList(data);
+          return InkWell(
+            key: ValueKey('ask-picture-${message['id']}-${f['index']}'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(
+                    title: Text('${f['name']}'),
+                    actions: [
+                      IconButton(
+                        tooltip: 'Download',
+                        icon: const Icon(Icons.download),
+                        onPressed: () => Files.download('${f['name']}', data),
+                      ),
+                    ],
+                  ),
+                  body: InteractiveViewer(
+                    maxScale: 6,
+                    child: Center(child: Image.memory(image)),
+                  ),
+                ),
+              ),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: 80,
+                minHeight: 60,
+                maxWidth: 320,
+                maxHeight: 320,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.memory(
+                  image,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => _fileChip(message, f),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
-    return ListView(
-      key: const ValueKey('ask-side'),
-      padding: const EdgeInsets.all(18),
-      children: [
-        Text(
-          'The suggestion',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 16),
-        _progress(context, s),
-        const SizedBox(height: 16),
-        _fact(context, Icons.flag_outlined, 'Stage', _stageLabel(s)),
-        if (s['release_version'] != null)
-          _fact(
-            context,
-            Icons.rocket_launch_outlined,
-            'Ships in',
-            'Release ${s['release_version']}',
-          ),
-        if ((s['decision_note'] as String?)?.isNotEmpty ?? false) ...[
-          const SizedBox(height: 8),
-          Text('${s['decision_note']}', style: theme.textTheme.bodySmall),
-        ],
-        if (_cites().isNotEmpty) ...[
-          const Divider(height: 28),
-          heading('Screens it is about'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final c in _cites()) _citeChip(c)],
-          ),
-        ],
-        if (files.isNotEmpty) ...[
-          const Divider(height: 28),
-          heading('Attachments'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final (m, f) in files) _fileChip(m, f)],
-          ),
-        ],
-      ],
-    );
   }
-
-  Widget _fact(BuildContext context, IconData icon, String k, String v) =>
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(k, style: Theme.of(context).textTheme.bodySmall),
-            ),
-            Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
-          ],
-        ),
-      );
 
   Widget _fileChip(Map message, Map f) => ActionChip(
     avatar: Icon(
@@ -588,22 +634,15 @@ class _AskTabState extends State<AskTab> {
     ),
     label: Text('${f['name']}', overflow: TextOverflow.ellipsis),
     onPressed: () async {
-      final bytes = await widget.api.getBytes(
-        '/ask/threads/$_selected/files/${message['id']}/${f['index']}',
-      );
+      final bytes = await widget.api.getBytes(_fileUrl(message, f));
       if (bytes != null) Files.download('${f['name']}', bytes);
     },
   );
 
-  Widget _chat(
-    BuildContext context, {
-    bool phone = false,
-    bool pinned = false,
-  }) {
+  Widget _chat(BuildContext context, {bool phone = false}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final thread = _thread;
-    final suggestion = thread?['suggestion'] as Map?;
     final messages = _list(thread?['messages']);
     final loading = _selected != null && thread == null && _error == null;
 
@@ -617,7 +656,7 @@ class _AskTabState extends State<AskTab> {
               Icon(Icons.forum_outlined, size: 48, color: scheme.primary),
               const SizedBox(height: 12),
               Text(
-                'Pick a conversation, or ask a new question.',
+                'Pick a conversation, or start a new one.',
                 style: theme.textTheme.titleMedium,
               ),
             ],
@@ -644,39 +683,51 @@ class _AskTabState extends State<AskTab> {
                 const SizedBox(width: 4),
               ],
               Expanded(
-                child: Text(
-                  '${thread?['title'] ?? 'New question'}',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: thread != null && _renaming == '${thread['id']}'
+                    ? _renameBox()
+                    : Text(
+                        '${thread?['title'] ?? 'New question'}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
               ),
-              if (suggestion != null)
+              if (thread != null)
+                PopupMenuButton<String>(
+                  key: const ValueKey('ask-more'),
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (v) {
+                    if (v == 'rename') _startRename(thread);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  ],
+                ),
+              // A phone's header fits one chip: the status; the list says Build.
+              if (thread != null && !phone) ...[
+                Chip(
+                  key: const ValueKey('ask-mode'),
+                  avatar: Icon(
+                    thread['mode'] == 'build'
+                        ? Icons.construction
+                        : Icons.auto_awesome,
+                    size: 16,
+                  ),
+                  label: Text(
+                    thread['mode'] == 'build' ? 'Build' : 'Assistant',
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              if (thread?['status'] != null)
                 Chip(
                   key: const ValueKey('ask-stage'),
-                  avatar: const Icon(Icons.lightbulb_outline, size: 16),
-                  label: Text(_stageLabel(suggestion)),
-                )
-              else if (thread != null && _draft == null) ...[
-                if (phone)
-                  IconButton.filledTonal(
-                    key: const ValueKey('ask-make-suggestion'),
-                    tooltip: 'Make this a suggestion',
-                    onPressed: _busy ? null : _makeSuggestion,
-                    icon: const Icon(Icons.lightbulb_outline),
-                  )
-                else
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('ask-make-suggestion'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 44),
-                    ),
-                    onPressed: _busy ? null : _makeSuggestion,
-                    icon: const Icon(Icons.lightbulb_outline),
-                    label: const Text('Make this a suggestion'),
-                  ),
-                const SizedBox(width: 4),
+                  avatar: const Icon(Icons.groups_outlined, size: 16),
+                  label: Text(_statusLabel(thread)),
+                ),
+              if (thread != null && thread['status'] == null)
                 IconButton(
                   key: const ValueKey('ask-delete'),
                   tooltip: 'Delete this conversation',
@@ -685,7 +736,6 @@ class _AskTabState extends State<AskTab> {
                       : () => setState(() => _confirmDelete = !_confirmDelete),
                   icon: const Icon(Icons.delete_outline),
                 ),
-              ],
             ],
           ),
         ),
@@ -709,14 +759,6 @@ class _AskTabState extends State<AskTab> {
                   child: const Text('Delete'),
                 ),
               ],
-            ),
-          ),
-        if (suggestion != null && (phone || pinned))
-          Card(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-              child: _progress(context, suggestion, compact: phone),
             ),
           ),
         const Divider(height: 1),
@@ -745,7 +787,6 @@ class _AskTabState extends State<AskTab> {
                   ],
                 ),
         ),
-        if (_draft != null) _draftCard(context),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -773,6 +814,8 @@ class _AskTabState extends State<AskTab> {
       );
     }
     final mine = role == 'user';
+    // The EzBizi team's own replies, apart from the AI's (Jose 12-02).
+    final team = role == 'team';
     final cites = [
       for (final c in (m['cites'] as List?) ?? const [])
         if (c is Map) c,
@@ -789,7 +832,11 @@ class _AskTabState extends State<AskTab> {
           margin: const EdgeInsets.symmetric(vertical: 6),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: mine ? scheme.primaryContainer : scheme.surfaceContainerHigh,
+            color: mine
+                ? scheme.primaryContainer
+                : team
+                ? scheme.tertiaryContainer
+                : scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
@@ -801,10 +848,14 @@ class _AskTabState extends State<AskTab> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.auto_awesome, size: 16, color: scheme.primary),
+                      Icon(
+                        team ? Icons.groups : Icons.auto_awesome,
+                        size: 16,
+                        color: team ? scheme.tertiary : scheme.primary,
+                      ),
                       const SizedBox(width: 6),
                       Text(
-                        'EzBizi',
+                        team ? 'EzBizi team' : 'Ez AI',
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
@@ -812,7 +863,7 @@ class _AskTabState extends State<AskTab> {
                     ],
                   ),
                 ),
-              SelectableText('${m['body'] ?? ''}'),
+              SelectableText.rich(emphasis('${m['body'] ?? ''}')),
               for (final url in [
                 for (final u in (m['media'] as List?) ?? const [])
                   if (u is String && !u.toLowerCase().endsWith('.mp4')) u,
@@ -829,16 +880,36 @@ class _AskTabState extends State<AskTab> {
                     ),
                   ),
                 ),
+              for (final f in files)
+                if ('${f['mime']}'.startsWith('image/')) _picture(m, f),
+              if (m['action'] is Map) _actionCard(context, m),
               if (files.isNotEmpty ||
                   cites.isNotEmpty ||
+                  m['open'] is Map ||
+                  (m['offer_build'] == true && _canBuild) ||
                   ((m['media'] as List?)?.isNotEmpty ?? false)) ...[
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    for (final f in files) _fileChip(m, f),
+                    for (final f in files)
+                      if (!'${f['mime']}'.startsWith('image/')) _fileChip(m, f),
                     for (final c in cites) _citeChip(c),
+                    if (m['offer_build'] == true && _canBuild)
+                      ActionChip(
+                        key: ValueKey('ask-to-build-${m['id']}'),
+                        avatar: const Icon(Icons.construction, size: 16),
+                        label: const Text('Send to Build'),
+                        onPressed: _busy ? null : () => _toBuild(m),
+                      ),
+                    if (m['open'] case final Map open)
+                      ActionChip(
+                        key: ValueKey('ask-open-${m['id']}'),
+                        avatar: const Icon(Icons.open_in_new, size: 16),
+                        label: Text('Open ${open['label']}'),
+                        onPressed: () => _go(open),
+                      ),
                     for (final u in (m['media'] as List?) ?? const [])
                       if (u is String && u.toLowerCase().endsWith('.mp4'))
                         ActionChip(
@@ -857,6 +928,101 @@ class _AskTabState extends State<AskTab> {
         ),
       ),
     );
+  }
+
+  /// "Do this?" (Jose 12-02 "MCP powers"): nothing runs until Confirm.
+  /// A delete or more than 10 records asks a second time.
+  Widget _actionCard(BuildContext context, Map m) {
+    final a = m['action'] as Map;
+    final scheme = Theme.of(context).colorScheme;
+    final state = '${a['state']}';
+    final again = _confirmAgain == m['id'];
+    return Container(
+      key: ValueKey('ask-action-${m['id']}'),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: a['twice'] == true ? scheme.error : scheme.outline,
+        ),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${a['method']} ${a['path']}'
+            '${(a['rows'] ?? 1) is int && (a['rows'] as int) > 1 ? ' · ${a['rows']} records' : ''}',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          const SizedBox(height: 8),
+          if (state == 'pending')
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (again)
+                  Text(
+                    'Sure? This deletes or changes many records.',
+                    style: TextStyle(color: scheme.error),
+                  ),
+                FilledButton(
+                  key: ValueKey('ask-confirm-${m['id']}'),
+                  style: again || a['twice'] == true
+                      ? FilledButton.styleFrom(
+                          backgroundColor: scheme.error,
+                          foregroundColor: scheme.onError,
+                        )
+                      : null,
+                  onPressed: _busy ? null : () => _decide(m, 'confirm'),
+                  child: Text(again ? 'Yes, do it' : 'Confirm'),
+                ),
+                TextButton(
+                  key: ValueKey('ask-cancel-${m['id']}'),
+                  onPressed: _busy ? null : () => _decide(m, 'cancel'),
+                  child: const Text('Cancel'),
+                ),
+              ],
+            )
+          else
+            Text(switch (state) {
+              'done' => 'Done',
+              'cancelled' => 'Cancelled',
+              _ => 'Not done',
+            }, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _decide(Map m, String decision) async {
+    final id = _selected;
+    if (id == null || _busy) return;
+    final again = _confirmAgain == m['id'];
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final r = await widget.api.post('/ask/threads/$id/actions/${m['id']}', {
+      'decision': decision,
+      if (again) 'again': true,
+    });
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (r.statusCode == 409) {
+        _confirmAgain = '${m['id']}';
+        return;
+      }
+      _confirmAgain = null;
+      if (!r.ok || r.data is! Map) {
+        _error = r.message;
+        return;
+      }
+      _thread = Map<String, dynamic>.from(r.data as Map);
+    });
+    _toBottom();
   }
 
   Widget _typing(BuildContext context) => Align(
@@ -884,66 +1050,37 @@ class _AskTabState extends State<AskTab> {
     ),
   );
 
-  Widget _draftCard(BuildContext context) => Card(
-    key: const ValueKey('ask-draft'),
-    margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Your suggestion',
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'EzBizi wrote it from this conversation. Change anything, then '
-            'send it. The whole conversation goes with it.',
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('ask-draft-body'),
-            controller: _draft,
-            minLines: 3,
-            maxLines: 8,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                        _draft?.dispose();
-                        _draft = null;
-                      }),
-                child: const Text('Cancel'),
-              ),
-              FilledButton.icon(
-                key: const ValueKey('ask-file-suggestion'),
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: _busy ? null : _fileSuggestion,
-                icon: const Icon(Icons.send_outlined),
-                label: const Text('Send the suggestion'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
-
   Widget _composerRow(BuildContext context) => Padding(
     padding: const EdgeInsets.all(12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_canBuild && _selected == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SegmentedButton<String>(
+                key: const ValueKey('ask-mode-toggle'),
+                segments: const [
+                  ButtonSegment(
+                    value: 'assistant',
+                    icon: Icon(Icons.auto_awesome),
+                    label: Text('Assistant'),
+                  ),
+                  ButtonSegment(
+                    value: 'build',
+                    icon: Icon(Icons.construction),
+                    label: Text('Build'),
+                  ),
+                ],
+                selected: {_mode},
+                onSelectionChanged: _busy
+                    ? null
+                    : (v) => setState(() => _mode = v.first),
+              ),
+            ),
+          ),
         if (_files.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -960,6 +1097,42 @@ class _AskTabState extends State<AskTab> {
                         ? null
                         : () => setState(() => _files.removeAt(i)),
                   ),
+              ],
+            ),
+          ),
+        if (_listeningSince != null || _transcribing)
+          Padding(
+            key: const ValueKey('ask-listening'),
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                if (_transcribing) ...[
+                  const SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('Writing down what you said…')),
+                ] else ...[
+                  Icon(
+                    Icons.fiber_manual_record,
+                    size: 14,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Listening '
+                      '${_clock(DateTime.now().difference(_listeningSince!))}'
+                      ' · tap the mic to stop',
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('ask-mic-cancel'),
+                    onPressed: () => _stopListening(keep: false),
+                    child: const Text('Cancel'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1010,6 +1183,24 @@ class _AskTabState extends State<AskTab> {
               ),
             ),
             const SizedBox(width: 8),
+            _listeningSince != null
+                ? IconButton.filled(
+                    key: const ValueKey('ask-mic'),
+                    tooltip: 'Stop and write it down',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                      foregroundColor: Theme.of(context).colorScheme.onError,
+                    ),
+                    onPressed: () => _stopListening(keep: true),
+                    icon: const Icon(Icons.stop),
+                  )
+                : IconButton.outlined(
+                    key: const ValueKey('ask-mic'),
+                    tooltip: 'Dictate',
+                    onPressed: _busy || _transcribing ? null : _listen,
+                    icon: const Icon(Icons.mic_none),
+                  ),
+            const SizedBox(width: 8),
             IconButton.filled(
               key: const ValueKey('ask-send'),
               tooltip: 'Send',
@@ -1021,4 +1212,26 @@ class _AskTabState extends State<AskTab> {
       ],
     ),
   );
+}
+
+/// *x* and **x** as bold, the way the AI writes emphasis (Bar 12-02: the
+/// asterisks showed). A bare asterisk (2*3) and _x_ stay as written.
+TextSpan emphasis(String text) {
+  final bold = RegExp(
+    r'\*\*(\S(?:[^*\n]*\S)?)\*\*|(?<![*\w])\*(\S(?:[^*\n]*\S)?)\*(?![*\w])',
+  );
+  final spans = <InlineSpan>[];
+  var at = 0;
+  for (final m in bold.allMatches(text)) {
+    if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
+    spans.add(
+      TextSpan(
+        text: m.group(1) ?? m.group(2),
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+    );
+    at = m.end;
+  }
+  if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+  return TextSpan(children: spans);
 }

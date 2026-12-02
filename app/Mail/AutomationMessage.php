@@ -147,7 +147,10 @@ class AutomationMessage extends Mailable
             'business' => $this->businessName,
             'kind' => $this->kind,
             'automation' => $this->automationName,
-            'icon' => rtrim((string) config('ezbizi.hosts.customer'), '/').'/icons/Icon-192.png',
+            // The monogram (12-02 rebrand): white arrow for the navy header,
+            // black arrow for the white "via EzBizi" band.
+            'icon' => rtrim((string) config('ezbizi.hosts.customer'), '/').'/icons/ezbizi-monogram-dark-128.png',
+            'iconLight' => rtrim((string) config('ezbizi.hosts.customer'), '/').'/icons/ezbizi-monogram-light-128.png',
             'open' => (string) config('ezbizi.hosts.customer'),
         ])->render();
 

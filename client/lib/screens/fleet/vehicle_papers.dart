@@ -88,7 +88,7 @@ class _VehiclePapersState extends State<VehiclePapers> {
   }
 
   Future<void> _add() async {
-    final picked = await Files.pickBytes(accept: _accept ?? '');
+    final picked = await Files.pickFrom(context, accept: _accept ?? '');
     if (picked == null || !mounted) return;
 
     setState(() {

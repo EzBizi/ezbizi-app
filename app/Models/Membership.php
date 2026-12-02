@@ -44,6 +44,7 @@ class Membership extends Model implements StatesRetention
             'starts_on'    => 'immutable_date',
             'ends_on'      => 'immutable_date',
             'cancelled_at' => 'datetime',
+            'offered_at' => 'datetime',
             'reminded_at'  => 'datetime',
             'followed_up_at' => 'datetime',
             'paid_minor'   => 'integer',
@@ -65,11 +66,22 @@ class Membership extends Model implements StatesRetention
         return $this->belongsTo(MembershipPlan::class, 'membership_plan_id');
     }
 
+    /**
+     * An offered plan (Eve 12-02: Workiz's "Pending approval") is not a
+     * member: every members query, count and reminder skips it unless it
+     * asks for the 'offers' scope off.
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('members', fn ($q) => $q->whereNull('offered_at'));
+    }
+
     public function state(?CarbonImmutable $today = null): string
     {
         $today ??= CarbonImmutable::today();
 
         return match (true) {
+            $this->offered_at !== null => 'offered',
             $this->cancelled_at !== null => 'cancelled',
             $today->gt($this->ends_on) => 'expired',
             $today->lt($this->starts_on) => 'upcoming',

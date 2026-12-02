@@ -10,9 +10,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:ezbizi_client/core/mic_dictation.dart';
+import 'package:ezbizi_client/core/session.dart';
 
-/// AI Assistance › Ask EzBizi (design 220 A): ask, get an answer that points
-/// at a screen, turn it into a suggestion, watch its progress.
+/// AI Assistance › Ez AI (design 220 A): ask, get an answer that points
+/// at a screen; a change goes to the EzBizi team, who reply in the thread.
 void main() {
   const answer = {
     'id': 'm-2',
@@ -25,10 +27,11 @@ void main() {
     'files': <Object>[],
     'created_at': '2026-12-01T15:00:00Z',
   };
-  Map<String, Object?> thread({Map<String, Object?>? suggestion}) => {
+  Map<String, Object?> thread({String? status}) => {
     'id': 't-1',
     'title': 'Tip field on invoices',
-    'suggestion': suggestion,
+    'status': status,
+    'release_version': status == 'merged' ? '0.0.0693' : null,
     'messages': [
       {
         'id': 'm-1',
@@ -41,24 +44,16 @@ void main() {
         'created_at': '2026-12-01T15:00:00Z',
       },
       answer,
-      if (suggestion != null)
+      if (status != null)
         {
           'id': 'm-3',
-          'role': 'status',
-          'body': 'Approved by Jose · building in Money',
+          'role': 'team',
+          'body': 'Added a tip line; it ships next.',
           'cites': <Object>[],
           'files': <Object>[],
           'created_at': '2026-12-01T16:00:00Z',
         },
     ],
-  };
-  const building = {
-    'id': 's-1',
-    'status': 'approved',
-    'progress': 'building',
-    'release_version': '0688',
-    'decision_note': null,
-    'progress_steps': <Object>[],
   };
 
   late List<http.BaseRequest> sent;
@@ -69,6 +64,7 @@ void main() {
     Future<http.Response> Function(http.Request r) handler, {
     Size size = const Size(1400, 900),
     Future<PickedBytes?> Function({String accept})? pick,
+    MicDictation? mic,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -90,6 +86,7 @@ void main() {
             formats: DisplayFormats.fallback,
             pickFile: pick ?? ({String accept = ''}) async => null,
             clipboardImage: () async => null,
+            mic: mic,
           ),
         ),
       ),
@@ -165,22 +162,11 @@ void main() {
     expect(find.text('Hi?'), findsOneWidget);
   });
 
-  testWidgets('Make this a suggestion drafts it, the draft is edited and '
-      'filed, and progress shows beside the chat', (tester) async {
-    var filed = false;
+  testWidgets('the EzBizi team replies in the thread with its status; '
+      'there is no suggestion button', (tester) async {
     await pump(tester, (r) async {
-      final p = r.url.path;
-      if (p.endsWith('/suggestion')) {
-        return json({
-          'data': {'body': 'Add a tip choice to the pay page.', 'module': null},
-        });
-      }
-      if (p.endsWith('/suggestion/file')) {
-        filed = true;
-        return json({'data': thread(suggestion: building)});
-      }
-      if (p.endsWith('/ask/threads/t-1')) {
-        return json({'data': thread()});
+      if (r.url.path.endsWith('/ask/threads/t-1')) {
+        return json({'data': thread(status: 'merged')});
       }
       return json({
         'data': [
@@ -188,43 +174,28 @@ void main() {
             'id': 't-1',
             'title': 'Tip field on invoices',
             'updated_at': '2026-12-01T15:00:00Z',
-            'suggestion': filed ? building : null,
+            'status': 'merged',
+            'release_version': '0.0.0693',
           },
         ],
       });
     });
+    expect(find.textContaining('Merged in 0.0.0693'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('ask-side')), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('ask-make-suggestion')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('ask-draft-body')),
-      'Add a tip choice (15/18/20%) to the pay page.',
-    );
-    await tester.tap(find.byKey(const ValueKey('ask-file-suggestion')));
-    await tester.pumpAndSettle();
-
-    expect(jsonDecode(bodies.lastWhere((b) => b.contains('tip choice'))), {
-      'body': 'Add a tip choice (15/18/20%) to the pay page.',
-    });
-    expect(find.byKey(const ValueKey('ask-draft')), findsNothing);
-    expect(find.byKey(const ValueKey('ask-side')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ask-progress')), findsOneWidget);
-    expect(find.text('Release 0688'), findsOneWidget);
-    expect(find.text('Approved by Jose · building in Money'), findsOneWidget);
-    // Filed: it can no longer be deleted or suggested twice.
+    expect(find.text('EzBizi team'), findsOneWidget);
+    expect(find.text('Added a tip line; it ships next.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-stage')), findsOneWidget);
+    expect(find.text('Make this a suggestion'), findsNothing);
     expect(find.byKey(const ValueKey('ask-delete')), findsNothing);
-    expect(find.byKey(const ValueKey('ask-make-suggestion')), findsNothing);
   });
 
-  testWidgets('a phone shows the list, then one conversation with its stage '
-      'and progress, and back', (tester) async {
+  testWidgets('a phone shows the list, then one conversation with its '
+      'status, and back', (tester) async {
     await pump(tester, (r) async {
       if (r.url.path.endsWith('/ask/threads/t-1')) {
-        return json({'data': thread(suggestion: building)});
+        return json({'data': thread(status: 'building')});
       }
       return json({
         'data': [
@@ -232,7 +203,7 @@ void main() {
             'id': 't-1',
             'title': 'Tip field on invoices',
             'updated_at': '2026-12-01T15:00:00Z',
-            'suggestion': building,
+            'status': 'building',
           },
         ],
       });
@@ -243,7 +214,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ask-threads')), findsNothing);
     expect(find.byKey(const ValueKey('ask-stage')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ask-progress')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('ask-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ask-threads')), findsOneWidget);
@@ -257,7 +227,7 @@ void main() {
       }
       return json({
         'data': [
-          {'id': 't-1', 'title': 'Tip field on invoices', 'suggestion': null},
+          {'id': 't-1', 'title': 'Tip field on invoices', 'status': null},
         ],
       });
     });
@@ -274,4 +244,286 @@ void main() {
       endsWith('/ask/threads/t-1'),
     );
   });
+
+  testWidgets('the mic dictates into the box to edit, shows it is '
+      'listening, and cancel sends nothing', (tester) async {
+    final mic = _FakeMic();
+    await pump(tester, (r) async {
+      if (r.url.path.endsWith('/ask/threads/dictate')) {
+        return json({
+          'data': {'text': 'Make Booking look like Workiz.'},
+        });
+      }
+      return json({'data': const []});
+    }, mic: mic);
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('ask-composer')), 'Hi.');
+
+    await tester.tap(find.byKey(const ValueKey('ask-mic')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('ask-listening')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ask-mic-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-listening')), findsNothing);
+    expect(sent.where((r) => r.url.path.endsWith('/dictate')), isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('ask-mic')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('ask-mic')));
+    await tester.pumpAndSettle();
+    expect(sent.last.url.path, endsWith('/ask/threads/dictate'));
+    expect(bodies.last, contains('filename="dictation.m4a"'));
+    // In the box, not sent: the person reads it first.
+    expect(find.text('Hi. Make Booking look like Workiz.'), findsOneWidget);
+    expect(
+      sent.where(
+        (r) => r.method == 'POST' && r.url.path.endsWith('/ask/threads'),
+      ),
+      isEmpty,
+    );
+  });
+
+  testWidgets('an action waits for Confirm, a delete asks twice, and a '
+      'screen it opened can be opened again', (tester) async {
+    Map<String, Object?> withAction(String state) => {
+      'id': 't-1',
+      'title': 'Delete Ann',
+      'status': null,
+      'messages': [
+        {
+          'id': 'a-1',
+          'role': 'assistant',
+          'body':
+              'Delete the customer Ann Lee. Tap Confirm to do it, or Cancel.',
+          'cites': <Object>[],
+          'files': <Object>[],
+          'action': {
+            'method': 'DELETE',
+            'path': 'customers/c-1',
+            'summary': 'Delete the customer Ann Lee.',
+            'rows': 1,
+            'twice': true,
+            'state': state,
+          },
+          'open': {'path': '/reports?tab=jobs', 'label': 'Reports › Jobs'},
+          'created_at': '2026-12-02T15:00:00Z',
+        },
+      ],
+    };
+    var asked = 0;
+    await pump(tester, (r) async {
+      final p = r.url.path;
+      if (p.endsWith('/actions/a-1')) {
+        asked++;
+        final body = jsonDecode(r.body) as Map;
+        if (body['again'] != true) {
+          return json({'message': 'Confirm once more.', 'again': true}, 409);
+        }
+        return json({'data': withAction('done')});
+      }
+      if (p.endsWith('/ask/threads/t-1')) {
+        return json({'data': withAction('pending')});
+      }
+      return json({
+        'data': [
+          {'id': 't-1', 'title': 'Delete Ann', 'status': null},
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Open Reports › Jobs'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('ask-confirm-a-1')));
+    await tester.pumpAndSettle();
+    expect(asked, 1);
+    expect(find.text('Yes, do it'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ask-confirm-a-1')));
+    await tester.pumpAndSettle();
+    expect(asked, 2);
+    expect(jsonDecode(bodies.last), {'decision': 'confirm', 'again': true});
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-confirm-a-1')), findsNothing);
+  });
+
+  testWidgets('Build holders pick the mode; a change request offers Send '
+      'to Build; the screen\'s company rides with the message', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final posts = <String, String>{};
+    final api = ApiClient(
+      client: MockClient((r) async {
+        final p = r.url.path;
+        if (p.endsWith('/me')) {
+          return json({
+            'data': {
+              'id': 'u-1',
+              'name': 'Eve',
+              'email': 'eve@example.com',
+              'has_avatar': false,
+              'role': {'id': 'r', 'name': 'Lead Manager'},
+              'permissions': ['ask_ezbizi.view', 'ask_ezbizi.build'],
+              'modules': <Object>[],
+              'preferences': <String, dynamic>{},
+              'organization': {
+                'id': 'org-1',
+                'name': 'A1-Group',
+                'franchise_label': 'Franchise',
+                'is_read_only': false,
+              },
+              'scope': {
+                'type': 'company',
+                'id': 'co-9',
+                'label': 'Everdoors',
+                'path': ['A1-Group', 'Everdoors'],
+              },
+              'companies': <Object>[],
+              'franchises': <Object>[],
+            },
+          });
+        }
+        if (r.method == 'POST') posts[p] = latin1.decode(r.bodyBytes);
+        if (p.endsWith('/to-build/a-1')) {
+          return json({
+            'data': {
+              'id': 't-2',
+              'title': 'Purple button',
+              'mode': 'build',
+              'status': 'received',
+              'messages': <Object>[],
+            },
+          }, 201);
+        }
+        if (p.endsWith('/ask/threads') && r.method == 'POST') {
+          return json({
+            'data': {
+              'id': 't-1',
+              'title': 'Purple button',
+              'mode': 'assistant',
+              'status': null,
+              'messages': [
+                {
+                  'id': 'a-1',
+                  'role': 'assistant',
+                  'body': 'That is a change to EzBizi itself.',
+                  'cites': <Object>[],
+                  'files': <Object>[],
+                  'offer_build': true,
+                  'created_at': '2026-12-02T15:00:00Z',
+                },
+              ],
+            },
+          }, 201);
+        }
+        return json({'data': const []});
+      }),
+    );
+    final session = Session(api);
+    await tester.runAsync(() => session.adopt('tok'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: EzBiziTheme.light(),
+        home: Scaffold(
+          body: AskTab(
+            api: api,
+            formats: DisplayFormats.fallback,
+            session: session,
+            pickFile: ({String accept = ''}) async => null,
+            clipboardImage: () async => null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-mode-toggle')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('ask-composer')),
+      'Add a purple button',
+    );
+    await tester.tap(find.byKey(const ValueKey('ask-send')));
+    await tester.pumpAndSettle();
+    final sentNew = posts.entries
+        .firstWhere((e) => e.key.endsWith('/ask/threads'))
+        .value;
+    expect(sentNew, contains('name="mode"\r\n\r\nassistant'));
+    expect(sentNew, contains('name="view"\r\n\r\ncompany:co-9'));
+    expect(find.text('Assistant'), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('ask-to-build-a-1')));
+    await tester.pumpAndSettle();
+    expect(posts.keys.any((k) => k.endsWith('/to-build/a-1')), isTrue);
+    expect(find.byKey(const ValueKey('ask-mode')), findsOneWidget);
+    expect(find.text('Received'), findsWidgets);
+  });
+
+  testWidgets('a picture shows in the bubble and opens full size; a '
+      'conversation is renamed in place', (tester) async {
+    // A 1x1 PNG.
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    );
+    var title = 'Tip field on invoices';
+    await pump(tester, (r) async {
+      final p = r.url.path;
+      if (p.contains('/files/m-1/0')) {
+        return http.Response.bytes(
+          png,
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+      }
+      if (r.method == 'PATCH') {
+        title = (jsonDecode(r.body) as Map)['title'] as String;
+        return json({
+          'data': {...thread(), 'title': title},
+        });
+      }
+      if (p.endsWith('/ask/threads/t-1')) return json({'data': thread()});
+      return json({
+        'data': [
+          {'id': 't-1', 'title': title, 'status': null},
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-picture-m-1-0')), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'invoice.png'), findsNothing);
+    await tester.ensureVisible(find.byKey(const ValueKey('ask-picture-m-1-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-picture-m-1-0')));
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.byTooltip('Download'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('ask-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('ask-rename')), 'Tips');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(jsonDecode(bodies.lastWhere((b) => b.contains('title'))), {
+      'title': 'Tips',
+    });
+    expect(find.text('Tips'), findsWidgets);
+  });
+}
+
+class _FakeMic extends MicDictation {
+  @override
+  Future<bool> start() async => true;
+
+  @override
+  Future<(String, List<int>)?> stop() async => ('dictation.m4a', [1, 2, 3]);
+
+  @override
+  Future<void> cancel() async {}
 }

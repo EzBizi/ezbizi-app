@@ -108,7 +108,7 @@ class _FilesTabState extends State<FilesTab> {
   /// or on the Desktop from This PC (Jose, 2026-12-01). The result, or the
   /// reason it was refused, lands in the same tray as downloads.
   Future<void> _send(Map<String, dynamic> device) async {
-    final picked = await Files.pickBytes();
+    final picked = await Files.pickFrom(context);
     if (picked == null || !mounted) return;
     final folder = _trail.length <= 1 ? '' : _trail.last.path;
     final item = _Download(picked.name, sent: true);

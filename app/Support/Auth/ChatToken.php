@@ -22,6 +22,8 @@ final class ChatToken
         'api/*/chat', 'api/*/chat/*',
         // me/deletion + DELETE me: EzChat's "Delete my account" (App Review 5.1.1(v)).
         'api/*/me', 'api/*/me/preferences', 'api/*/me/deletion',
+        // EzChat's You tab edits the EzBizi profile (Jose 12-02): IdentityCard.
+        'api/*/me/profile', 'api/*/me/avatar', 'api/*/address-lookup',
         'api/*/auth/*',
         'api/*/notifications/devices',
         'api/*/users/*/avatar',

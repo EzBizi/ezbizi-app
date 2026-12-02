@@ -343,10 +343,13 @@ void main() {
       final before = s.reads[path] ?? 0;
       expect(before, greaterThan(0));
       await _tick(tester, s, type, 'x-1');
-      expect(s.reads[path], before + 1);
+      // One re-read: a screen that loads its path N times re-reads it N times
+      // (Members reads /memberships twice: members and the offered list).
+      final after = s.reads[path]!;
+      expect(after, before * 2);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       await _tick(tester, s, 'leads', 'l-1');
-      expect(s.reads[path], before + 1, reason: 'another type reads nothing');
+      expect(s.reads[path], after, reason: 'another type reads nothing');
     });
   }
 

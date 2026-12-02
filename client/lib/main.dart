@@ -23,14 +23,20 @@ import 'core/monitoring_heartbeat.dart';
 import 'core/permissions.dart';
 import 'core/remote_control_service.dart';
 import 'core/punch_position.dart';
+import 'core/app_mode.dart';
 import 'core/session.dart';
 import 'core/sidebar_order.dart';
 import 'core/staff_session.dart';
 import 'core/theme.dart';
+import 'main_ezcall.dart' show EzCallHome;
+import 'main_ezchat.dart' show EzChatHome;
+import 'main_eztech.dart' show EzTechHome;
+import 'widgets/app_switcher.dart';
 import 'core/ui_strings.dart';
 import 'core/clock_window.dart';
 import 'core/version_gate.dart';
 import 'screens/lock_screen.dart';
+import 'widgets/ez_ai_dock.dart';
 import 'widgets/app_zoom.dart';
 import 'widgets/phone_bottom_bar.dart';
 import 'widgets/in_page_back.dart';
@@ -76,6 +82,8 @@ import 'screens/phone/voice_view.dart';
 
 Future<void> main() async {
   IssueReporter.markLaunch();
+  // This is the app that holds the others (Jose 12-02): its logo switches.
+  AppModes.hosted = true;
   // Bindings first: TokenStore.init reaches a platform channel (the keychain),
   // and a channel used before this call throws.
   WidgetsFlutterBinding.ensureInitialized();
@@ -432,7 +440,7 @@ class _EzBiziAppState extends State<EzBiziApp> {
       return MachineScope(
         api: _api,
         session: _session,
-        child: HomeShell(api: _api, session: _session, address: _address),
+        child: AppModeHost(api: _api, session: _session, address: _address),
       );
     }
 
@@ -709,7 +717,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // other module takes the link from [DeepLinks].
     if (DeepLinks.fromUri(AppWindow.start ?? Uri.base) case final link?) {
       if (link.module == 'leads') {
-        _leadsOpen = link.id;
+        if (link.type != 'tab' && link.type != 'filter') _leadsOpen = link.id;
+        if (link.type == 'tab') _leadsSource = link.id;
       } else {
         DeepLinks.open(link);
       }
@@ -816,7 +825,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     // stop(), not dispose(): the service is a singleton that outlives this
     // widget, and the next person to sign in is not this person.
-    if (!AppWindow.secondary) PhoneCallService.current.stop();
+    // Kept on a switch to EzCall, which rings on the same desk (app_mode.dart).
+    if (!AppWindow.secondary && !AppModes.keepDesk(widget.session)) {
+      PhoneCallService.current.stop();
+    }
 
     _clockPoll?.cancel();
     _accessPoll?.cancel();
@@ -939,6 +951,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// any other way.
   String? _leadsOpen;
 
+  /// The source strip entry Leads opens on, from a tab link.
+  String? _leadsSource;
+
   /// One module screen, with the one destination that accepts a filter.
   ///
   /// A special case at a single site rather than a third argument on every
@@ -955,6 +970,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// notification and then from a form one would leave the first filter in
   /// place. Changing the key rebuilds the screen, which re-runs initState.
   Widget _screenFor(String key, ModuleScreen screen) {
+    if (key == 'leads' && _leadsSource != null && _leadsOpen == null) {
+      return LeadsScreen(
+        key: ValueKey('source|$_leadsSource'),
+        api: widget.api,
+        session: widget.session,
+        initialSource: _leadsSource,
+      );
+    }
     if (key == 'leads' && _leadsOpen != null) {
       return LeadsScreen(
         key: ValueKey('open|$_leadsOpen'),
@@ -967,14 +990,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     return screen.build(widget.api, widget.session);
   }
 
-  void _show(_Rail rail, String id, {String? openLead}) => setState(() {
-    _leadsOpen = openLead;
-    _rail = rail;
-    _selected = id;
-    widget.address?.push(_pathFor(rail, id));
-    unawaited(_heartbeat?.enter(id) ?? Future.value());
-    _titleWindow(id);
-  });
+  void _show(_Rail rail, String id, {String? openLead, String? source}) =>
+      setState(() {
+        _leadsOpen = openLead;
+        _leadsSource = source;
+        _rail = rail;
+        _selected = id;
+        widget.address?.push(_pathFor(rail, id));
+        unawaited(_heartbeat?.enter(id) ?? Future.value());
+        _titleWindow(id);
+      });
 
   /// Another screen sending someone here ([OpenDestination]): read the id the
   /// way a typed URL is read, so a child module opens inside its parent.
@@ -984,8 +1009,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     DeepLinks.module.value = null;
     // Leads opens one lead through its constructor, not DeepLinks.
     if (key == 'leads') {
-      if (DeepLinks.take('leads') case final lead?) {
-        _show(_Rail.modules, 'leads', openLead: lead.id);
+      // A source tab (/leads?tab=local_services) is not a lead (Ez AI, 12-02).
+      if (DeepLinks.take('leads') case final link?) {
+        if (link.type == 'tab') {
+          _show(_Rail.modules, 'leads', source: link.id);
+        } else if (link.type != 'filter') {
+          _show(_Rail.modules, 'leads', openLead: link.id);
+        } else {
+          _show(_Rail.modules, 'leads');
+        }
         return;
       }
     }
@@ -1453,7 +1485,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             title: LayoutBuilder(
               builder: (context, constraints) {
                 final brand = <Widget>[
-                  EzBiziTheme.wordmark(context, size: 20),
+                  AppSwitcherMark(session: widget.session, size: 20),
                   const SizedBox(width: 14),
                   Container(
                     width: 1,
@@ -1824,12 +1856,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
        * inset; taking it twice would leave a band of empty chrome. The sides
        * matter in landscape, where a display cutout eats into the row.
        */
-      body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            if (!wide) _phoneBack(),
-            /*
+      // Ez AI follows you (Jose 12-02): a bubble on every screen but its own.
+      body: EzAiDock(
+        api: widget.api,
+        session: widget.session,
+        show:
+            _selected != 'ask_ezbizi' &&
+            (widget.session.me?.reachableModules.any(
+                  (m) => m.key == 'ask_ezbizi',
+                ) ??
+                false),
+        phone: !wide,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              if (!wide) _phoneBack(),
+              /*
              * The call, above whatever you were doing.
              *
              * A strip rather than a modal, in the same Column as the update
@@ -1839,9 +1882,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
              * It draws nothing when nobody is calling and no call is up, so
              * this costs an empty box the rest of the time.
              */
-            IncomingCallBar(onOpenDial: () => _show(_Rail.modules, 'phone')),
+              IncomingCallBar(onOpenDial: () => _show(_Rail.modules, 'phone')),
 
-            /*
+              /*
              * "Somebody is driving this machine", said by the app itself.
              *
              * The native tray notice is a tooltip plus a one-off balloon, and
@@ -1858,15 +1901,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
              * being controlled", so an organization that wants a silent agent
              * still has one.
              */
-            if (_remoteControl != null)
-              ValueListenableBuilder<bool>(
-                valueListenable: _remoteControl!.controlled,
-                builder: (context, controlled, _) => controlled
-                    ? const ControlledBanner()
-                    : const SizedBox.shrink(),
-              ),
+              if (_remoteControl != null)
+                ValueListenableBuilder<bool>(
+                  valueListenable: _remoteControl!.controlled,
+                  builder: (context, controlled, _) => controlled
+                      ? const ControlledBanner()
+                      : const SizedBox.shrink(),
+                ),
 
-            /*
+              /*
              * Zero-sized, and load-bearing — the same widget CallTab used to
              * mount, moved up with the device that needs it.
              *
@@ -1875,20 +1918,20 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
              * then cannot hear anybody: a phone that looks perfect and is deaf.
              * Empty on every platform but Windows.
              */
-            AnimatedBuilder(
-              animation: PhoneCallService.current,
-              builder: (context, _) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  voiceDeviceView(PhoneCallService.current.platformView),
-                  // One per other phone account (EverDoors, 2026-11-11).
-                  for (final view in PhoneCallService.current.extraViews)
-                    voiceDeviceView(view),
-                ],
+              AnimatedBuilder(
+                animation: PhoneCallService.current,
+                builder: (context, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    voiceDeviceView(PhoneCallService.current.platformView),
+                    // One per other phone account (EverDoors, 2026-11-11).
+                    for (final view in PhoneCallService.current.extraViews)
+                      voiceDeviceView(view),
+                  ],
+                ),
               ),
-            ),
 
-            /*
+              /*
              * A newer build, offered rather than imposed.
              *
              * A strip above the work, dismissed by acting on it, and never a
@@ -1897,7 +1940,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
              * version gate's job, and only once the server actually refuses
              * this build — see core/desktop_update.dart for why both exist.
              */
-            /*
+              /*
              * A newer build, announced rather than sprung.
              *
              * The updater installs this by itself after a minute — see
@@ -1911,255 +1954,256 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
              * gate's job, and only once the server actually refuses this
              * build — see core/desktop_update.dart for why both exist.
              */
-            AnimatedBuilder(
-              animation: DesktopUpdater.instance,
-              builder: (context, _) {
-                final u = DesktopUpdater.instance;
-                final left = u.secondsLeft;
+              AnimatedBuilder(
+                animation: DesktopUpdater.instance,
+                builder: (context, _) {
+                  final u = DesktopUpdater.instance;
+                  final left = u.secondsLeft;
 
-                if (u.available == null && u.error == null) {
-                  return const SizedBox.shrink();
-                }
+                  if (u.available == null && u.error == null) {
+                    return const SizedBox.shrink();
+                  }
 
-                return Material(
-                  color: u.error != null
-                      ? Theme.of(context).colorScheme.errorContainer
-                      : Theme.of(context).colorScheme.primaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          u.error != null
-                              ? Icons.error_outline
-                              : Icons.system_update_alt,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            u.error ??
-                                (u.waitingForCall
-                                    ? 'EzBizi ${u.available!.version} will install '
-                                          'when your call ends.'
-                                    : u.waitingForDnd
-                                    ? 'EzBizi ${u.available!.version} is ready. It '
-                                          'installs when you set Do Not Disturb, '
-                                          'or install it now.'
-                                    : left != null
-                                    ? 'EzBizi ${u.available!.version} installs in '
-                                          '$left seconds. The app closes and reopens.'
-                                    : 'EzBizi ${u.available!.version} is ready to '
-                                          'install. The app closes and reopens.'),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                  return Material(
+                    color: u.error != null
+                        ? Theme.of(context).colorScheme.errorContainer
+                        : Theme.of(context).colorScheme.primaryContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                      child: Row(
+                        children: [
+                          Icon(
+                            u.error != null
+                                ? Icons.error_outline
+                                : Icons.system_update_alt,
+                            size: 18,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (u.busy)
-                          const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        else ...[
-                          if (left != null && !u.waitingForCall)
-                            TextButton(
-                              onPressed: u.postpone,
-                              child: const Text('Not now'),
-                            ),
-                          FilledButton(
-                            onPressed: () => u.install(),
+                          const SizedBox(width: 10),
+                          Expanded(
                             child: Text(
-                              u.error == null ? 'Update now' : 'Try again',
+                              u.error ??
+                                  (u.waitingForCall
+                                      ? 'EzBizi ${u.available!.version} will install '
+                                            'when your call ends.'
+                                      : u.waitingForDnd
+                                      ? 'EzBizi ${u.available!.version} is ready. It '
+                                            'installs when you set Do Not Disturb, '
+                                            'or install it now.'
+                                      : left != null
+                                      ? 'EzBizi ${u.available!.version} installs in '
+                                            '$left seconds. The app closes and reopens.'
+                                      : 'EzBizi ${u.available!.version} is ready to '
+                                            'install. The app closes and reopens.'),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          if (u.busy)
+                            const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          else ...[
+                            if (left != null && !u.waitingForCall)
+                              TextButton(
+                                onPressed: u.postpone,
+                                child: const Text('Not now'),
+                              ),
+                            FilledButton(
+                              onPressed: () => u.install(),
+                              child: Text(
+                                u.error == null ? 'Update now' : 'Try again',
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-            if (_confirmationNotice != null)
-              Material(
-                color: Theme.of(
-                  context,
-                ).colorScheme.secondaryContainer.withValues(alpha: 0.5),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Text(
-                      _confirmationNotice!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  );
+                },
+              ),
+              if (_confirmationNotice != null)
+                Material(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.secondaryContainer.withValues(alpha: 0.5),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        _confirmationNotice!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            if (_timeClockNotice != null)
-              Material(
-                color: Theme.of(
-                  context,
-                ).colorScheme.errorContainer.withValues(alpha: 0.4),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Text(
-                      _timeClockNotice!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              if (_timeClockNotice != null)
+                Material(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.errorContainer.withValues(alpha: 0.4),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        _timeClockNotice!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            Expanded(
-              child: Row(
-                children: [
-                  if (wide)
-                    // Two shapes, and the default is the list.
-                    //
-                    // A list reads faster: the eye scans labels down a column, and the
-                    // icons are a secondary cue rather than the thing being read.
-                    // Blocks fit more in less width and some people prefer them, so
-                    // they stay available — as the user's own preference, not an
-                    // opinion imposed by whoever wrote this.
-                    // TAB STAYS IN THE SECTION IT STARTED IN.
-                    //
-                    // Jose, 2026-09-17, typing in a form: *"i press tab it
-                    // should go to the field below, but instead it's going to
-                    // the sidebar, then the item below on the sidebar, then
-                    // the left bar where the websites are, then back to the
-                    // fields"*.
-                    //
-                    // Nothing broke and nothing changed. With no groups,
-                    // Flutter's reading-order policy sorts every focusable in
-                    // the tree by GEOMETRY, and a sidebar row sits BESIDE a
-                    // form field rather than before or after it -- so the two
-                    // columns interleave, exactly as he describes. Grouping
-                    // the regions is what makes "the fields, then the
-                    // sidebar" something the policy can express at all.
-                    //
-                    // Here rather than in the two panes he happened to be in:
-                    // there was exactly ONE FocusTraversalGroup in the whole
-                    // client before this (structure_canvas.dart), so every
-                    // screen has the same gap and a per-pane fix mends the two
-                    // he named while leaving the next one he opens broken.
-                    //
-                    // It orders, it does not trap: Tab still reaches the
-                    // sidebar, after the page rather than through it.
-                    FocusTraversalGroup(
-                      // Keyed so a test can say which region a stop is IN,
-                      // rather than which one it is not. A type finder does
-                      // not fail when its subject is replaced -- it silently
-                      // re-aims at whatever now answers to that type -- and
-                      // "not the sidebar" quietly counts a top-bar stop as a
-                      // page stop, which is the measurement changing shape
-                      // under an assertion that still reads as true.
-                      key: shellSidebarGroup,
-                      child: _maybeThemed(
-                        // In a mixed mode the sidebar runs on the opposite theme to the
-                        // page. Wrapping only the sidebar — rather than building two
-                        // MaterialApps or threading colours by hand — means every widget
-                        // inside it, including NavigationRail's own indicator and hover
-                        // colours, resolves against the right scheme without knowing that
-                        // anything unusual is happening.
-                        //
-                        // The top bar takes this same override, so the chrome is one
-                        // theme and the page is the other.
-                        EzBiziTheme.navigationOverride(me.theme),
-                        builder: (context) => NavigationSidebar(
-                          api: widget.api,
-                          expanded: expanded,
-                          width: me.navigationWidth,
-                          destinations: destinations,
-                          divideAfter: divideAfter,
-                          headingAt: headingAt,
-                          pinned: pinned,
-                          staffOnly: staffOnly,
-                          selectedIndex: railIndex,
-                          pinnedIndex: pinnedIndex,
-                          staffIndex: staffIndex,
-                          onSelected: (i) =>
-                              _show(_Rail.modules, destinations[i].id),
-                          onPinnedSelected: (i) =>
-                              _show(_Rail.pinned, pinned[i].id),
-                          onStaffSelected: (i) =>
-                              _show(_Rail.staff, staffOnly[i].id),
-                          // Written through the same path as every other preference, once
-                          // the drag settles.
-                          onResized: (w) => widget.session.setPreference(
-                            'navigation.width',
-                            w.round(),
-                          ),
-                          onArranged: (order) => widget.session.setPreference(
-                            'navigation.order',
-                            order,
+              Expanded(
+                child: Row(
+                  children: [
+                    if (wide)
+                      // Two shapes, and the default is the list.
+                      //
+                      // A list reads faster: the eye scans labels down a column, and the
+                      // icons are a secondary cue rather than the thing being read.
+                      // Blocks fit more in less width and some people prefer them, so
+                      // they stay available — as the user's own preference, not an
+                      // opinion imposed by whoever wrote this.
+                      // TAB STAYS IN THE SECTION IT STARTED IN.
+                      //
+                      // Jose, 2026-09-17, typing in a form: *"i press tab it
+                      // should go to the field below, but instead it's going to
+                      // the sidebar, then the item below on the sidebar, then
+                      // the left bar where the websites are, then back to the
+                      // fields"*.
+                      //
+                      // Nothing broke and nothing changed. With no groups,
+                      // Flutter's reading-order policy sorts every focusable in
+                      // the tree by GEOMETRY, and a sidebar row sits BESIDE a
+                      // form field rather than before or after it -- so the two
+                      // columns interleave, exactly as he describes. Grouping
+                      // the regions is what makes "the fields, then the
+                      // sidebar" something the policy can express at all.
+                      //
+                      // Here rather than in the two panes he happened to be in:
+                      // there was exactly ONE FocusTraversalGroup in the whole
+                      // client before this (structure_canvas.dart), so every
+                      // screen has the same gap and a per-pane fix mends the two
+                      // he named while leaving the next one he opens broken.
+                      //
+                      // It orders, it does not trap: Tab still reaches the
+                      // sidebar, after the page rather than through it.
+                      FocusTraversalGroup(
+                        // Keyed so a test can say which region a stop is IN,
+                        // rather than which one it is not. A type finder does
+                        // not fail when its subject is replaced -- it silently
+                        // re-aims at whatever now answers to that type -- and
+                        // "not the sidebar" quietly counts a top-bar stop as a
+                        // page stop, which is the measurement changing shape
+                        // under an assertion that still reads as true.
+                        key: shellSidebarGroup,
+                        child: _maybeThemed(
+                          // In a mixed mode the sidebar runs on the opposite theme to the
+                          // page. Wrapping only the sidebar — rather than building two
+                          // MaterialApps or threading colours by hand — means every widget
+                          // inside it, including NavigationRail's own indicator and hover
+                          // colours, resolves against the right scheme without knowing that
+                          // anything unusual is happening.
+                          //
+                          // The top bar takes this same override, so the chrome is one
+                          // theme and the page is the other.
+                          EzBiziTheme.navigationOverride(me.theme),
+                          builder: (context) => NavigationSidebar(
+                            api: widget.api,
+                            expanded: expanded,
+                            width: me.navigationWidth,
+                            destinations: destinations,
+                            divideAfter: divideAfter,
+                            headingAt: headingAt,
+                            pinned: pinned,
+                            staffOnly: staffOnly,
+                            selectedIndex: railIndex,
+                            pinnedIndex: pinnedIndex,
+                            staffIndex: staffIndex,
+                            onSelected: (i) =>
+                                _show(_Rail.modules, destinations[i].id),
+                            onPinnedSelected: (i) =>
+                                _show(_Rail.pinned, pinned[i].id),
+                            onStaffSelected: (i) =>
+                                _show(_Rail.staff, staffOnly[i].id),
+                            // Written through the same path as every other preference, once
+                            // the drag settles.
+                            onResized: (w) => widget.session.setPreference(
+                              'navigation.width',
+                              w.round(),
+                            ),
+                            onArranged: (order) => widget.session.setPreference(
+                              'navigation.order',
+                              order,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  Expanded(
-                    // Keyed by the current view, so changing it REMOUNTS the screen and
-                    // its initState fetches again.
-                    //
-                    // Every screen loads once in initState — the ordinary Flutter
-                    // shape — so without this the switcher changed the label and left
-                    // Connecticut's jobs on the page while claiming to be in Texas.
-                    // Making the scope part of the screen's identity is the fix that
-                    // needs no screen to know the switcher exists.
-                    // The page is the other group. Everything a screen
-                    // puts up -- its fields, its list, its side panel --
-                    // is traversed together before Tab leaves for the
-                    // chrome around it.
-                    child: FocusTraversalGroup(
-                      key: shellPageGroup,
-                      child: KeyedSubtree(
-                        // And by what they may reach, so a grant made
-                        // elsewhere remounts the page and its lists reload.
-                        key: ValueKey(
-                          '${me.scope.type}:${me.scope.id}:${me.accessVersion}'
-                          ':${me.viewingAs?.label}',
-                        ),
-                        // Their own account is the last fallback, and the only honest
-                        // one: it is the single screen that is theirs by definition and
-                        // cannot answer 403. It is what somebody whose role reaches no
-                        // module at all lands on, rather than an empty frame.
-                        // UI queue 99: Settings, Suggestions, Development and
-                        // Your account get the header every module has, with
-                        // its walkthrough and how-to video.
-                        child: pinnedIndex != null
-                            ? _titled(pinned[pinnedIndex])
-                            : staffIndex != null
-                            ? _titled(staffOnly[staffIndex])
-                            : (showingProfile || railIndex == null)
-                            ? _titled(
-                                Destination(
-                                  'Your account',
-                                  Icons.person_outline,
-                                  ProfileScreen(
-                                    api: widget.api,
-                                    session: widget.session,
+                    Expanded(
+                      // Keyed by the current view, so changing it REMOUNTS the screen and
+                      // its initState fetches again.
+                      //
+                      // Every screen loads once in initState — the ordinary Flutter
+                      // shape — so without this the switcher changed the label and left
+                      // Connecticut's jobs on the page while claiming to be in Texas.
+                      // Making the scope part of the screen's identity is the fix that
+                      // needs no screen to know the switcher exists.
+                      // The page is the other group. Everything a screen
+                      // puts up -- its fields, its list, its side panel --
+                      // is traversed together before Tab leaves for the
+                      // chrome around it.
+                      child: FocusTraversalGroup(
+                        key: shellPageGroup,
+                        child: KeyedSubtree(
+                          // And by what they may reach, so a grant made
+                          // elsewhere remounts the page and its lists reload.
+                          key: ValueKey(
+                            '${me.scope.type}:${me.scope.id}:${me.accessVersion}'
+                            ':${me.viewingAs?.label}',
+                          ),
+                          // Their own account is the last fallback, and the only honest
+                          // one: it is the single screen that is theirs by definition and
+                          // cannot answer 403. It is what somebody whose role reaches no
+                          // module at all lands on, rather than an empty frame.
+                          // UI queue 99: Settings, Suggestions, Development and
+                          // Your account get the header every module has, with
+                          // its walkthrough and how-to video.
+                          child: pinnedIndex != null
+                              ? _titled(pinned[pinnedIndex])
+                              : staffIndex != null
+                              ? _titled(staffOnly[staffIndex])
+                              : (showingProfile || railIndex == null)
+                              ? _titled(
+                                  Destination(
+                                    'Your account',
+                                    Icons.person_outline,
+                                    ProfileScreen(
+                                      api: widget.api,
+                                      session: widget.session,
+                                    ),
+                                    id: 'account',
                                   ),
-                                  id: 'account',
-                                ),
-                              )
-                            : _titled(destinations[railIndex]),
+                                )
+                              : _titled(destinations[railIndex]),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       /*
@@ -2479,7 +2523,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
             final header = Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
-              child: EzBiziTheme.wordmark(context, size: 20),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppSwitcherMark(session: widget.session, size: 20),
+              ),
             );
 
             // The phone has the easy half of this problem: its sidebar is
@@ -4172,4 +4219,82 @@ class _HiddenWhileTypingState extends State<_HiddenWhileTyping> {
       ),
     ),
   );
+}
+
+
+/// The signed-in app: EzBizi's shell, or the companion app picked from the
+/// logo (Jose 12-02), on this device's last choice. A companion keeps its own
+/// home, tabs and colours; EzChat and EzCall get a slim bar whose logo
+/// switches back, EzTech's home already carries its logo.
+class AppModeHost extends StatefulWidget {
+  const AppModeHost({super.key, required this.api, required this.session, required this.address});
+
+  final ApiClient api;
+  final Session session;
+  final Address address;
+
+  @override
+  State<AppModeHost> createState() => _AppModeHostState();
+}
+
+class _AppModeHostState extends State<AppModeHost> {
+  @override
+  void initState() {
+    super.initState();
+    AppModes.load(widget.session);
+  }
+
+  @override
+  void dispose() {
+    if (!widget.session.signedIn) AppModes.signedOut();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<AppMode>(
+      valueListenable: AppModes.mode,
+      builder: (context, mode, _) {
+        // A role that lost the app since it was picked falls back to EzBizi.
+        if (mode == AppMode.ezbizi || !AppModes.allowed(widget.session).contains(mode)) {
+          return HomeShell(api: widget.api, session: widget.session, address: widget.address);
+        }
+        final b = Theme.of(context).brightness;
+        final theme = switch (mode) {
+          AppMode.ezchat => EzBiziTheme.ezChat(b),
+          AppMode.eztech => EzBiziTheme.ezTech(b),
+          _ => EzBiziTheme.ezCall(b),
+        };
+        final home = switch (mode) {
+          AppMode.ezchat => EzChatHome(api: widget.api, session: widget.session),
+          AppMode.eztech => EzTechHome(api: widget.api, session: widget.session),
+          _ => EzCallHome(api: widget.api, session: widget.session),
+        };
+        return Theme(
+          key: ValueKey('app-mode:${mode.name}'),
+          data: theme,
+          child: Builder(
+            builder: (context) => mode == AppMode.eztech
+                ? home
+                : Material(
+                    color: theme.colorScheme.surface,
+                    child: Column(children: [
+                      SafeArea(
+                        bottom: false,
+                        child: SizedBox(
+                          height: 56,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Row(children: [AppSwitcherMark(session: widget.session, size: 22)]),
+                          ),
+                        ),
+                      ),
+                      Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: home)),
+                    ]),
+                  ),
+          ),
+        );
+      },
+    );
+  }
 }
