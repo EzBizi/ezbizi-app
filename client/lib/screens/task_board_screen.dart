@@ -579,7 +579,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (!mounted || DeepLinks.pending.value?.module != 'tasks') return;
     if (_boards.isEmpty) return; // _load takes it once the boards are here.
     final link = DeepLinks.take('tasks')!;
-    // Ez AI's "open the task board, search invoices": the open board, narrowed.
+    // EzAI's "open the task board, search invoices": the open board, narrowed.
     if (link.type == 'filter') {
       setState(() => _query = link.params['search'] ?? '');
       return;

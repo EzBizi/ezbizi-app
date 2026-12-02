@@ -9,12 +9,12 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
-/** The EzBizi team answers inside an Ez AI thread (Jose 12-02): a "team" message, a status, a notification. */
+/** The EzBizi team answers inside an EzAI thread (Jose 12-02): a "team" message, a status, a notification. */
 class AskReply extends Command
 {
-    protected $signature = 'ask:reply {thread} {status : received|building|merged|live|needs_jose} {message} {--release= : 0.0.NNNN, for merged/live}';
+    protected $signature = 'ask:reply {thread} {status : received|building|merged|live|needs_jose} {message} {--release= : 0.0.NNNN, for merged/live} {--file=* : html, png, jpg, gif or webp: a preview shown in the thread}';
 
-    protected $description = 'Post the EzBizi team\'s reply and status to an Ez AI thread and notify the asker';
+    protected $description = 'Post the EzBizi team\'s reply and status to an EzAI thread and notify the asker';
 
     public function handle(): int
     {
@@ -30,6 +30,17 @@ class AskReply extends Command
 
             return self::INVALID;
         }
+        // A preview for the asker (Jose 12-02: "html previews in the chat for how stuff will look").
+        $kinds = ['html' => 'text/html', 'htm' => 'text/html', 'png' => 'image/png', 'jpg' => 'image/jpeg',
+            'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'];
+        foreach ((array) $this->option('file') as $f) {
+            $ext = strtolower(pathinfo((string) $f, PATHINFO_EXTENSION));
+            if (! is_file((string) $f) || ! isset($kinds[$ext]) || filesize((string) $f) > 10 * 1024 * 1024) {
+                $this->error("{$f}: an existing html, png, jpg, gif or webp file of at most 10 MB.");
+
+                return self::INVALID;
+            }
+        }
         $t = AskThread::query()->withoutGlobalScopes()->find($this->argument('thread'));
         if ($t === null) {
             $this->error('No such thread.');
@@ -37,9 +48,17 @@ class AskReply extends Command
             return self::FAILURE;
         }
 
-        app(TenantContext::class)->run(Organization::findOrFail($t->organization_id), function () use ($t, $status, $text) {
+        app(TenantContext::class)->run(Organization::findOrFail($t->organization_id), function () use ($t, $status, $text, $kinds) {
+            $store = app(\App\Support\Files\FileStore::class);
+            $disk = $store->defaultDisk();
+            $files = array_map(function ($f) use ($store, $disk, $kinds, $t) {
+                $ext = strtolower(pathinfo((string) $f, PATHINFO_EXTENSION));
+
+                return ['name' => mb_substr(basename((string) $f), 0, 255), 'mime' => $kinds[$ext], 'size' => (int) filesize((string) $f), 'disk' => $disk,
+                    'path' => $store->putContents((string) file_get_contents((string) $f), $store->directoryFor('suggestions', $t->organization_id), $ext, $disk)];
+            }, (array) $this->option('file'));
             $messages = $t->messages;
-            $messages[] = ['id' => (string) Str::uuid(), 'role' => 'team', 'body' => $text, 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()];
+            $messages[] = ['id' => (string) Str::uuid(), 'role' => 'team', 'body' => $text, 'cites' => [], 'files' => $files, 'at' => now()->toIso8601String()];
             $t->update(['messages' => $messages, 'status' => $status,
                 'release_version' => $this->option('release') ?: ($status === 'received' ? null : $t->release_version)]);
 

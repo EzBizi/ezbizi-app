@@ -1018,18 +1018,18 @@ class ModuleServiceProvider extends ServiceProvider
             ),
 
             /*
-             * Ez AI (Jose 2026-12-01: "Can we move it to it's own tab?"):
+             * EzAI (Jose 2026-12-01: "Can we move it to it's own tab?"):
              * Assistant and Build, with AI Assistance drawn inside it as Knowledge (12-02).
              * Registered before AI Assistance: a child's parent must come first. Its own sidebar
              * entry under Work (design, UI/UX 12-01). Read-only to the business.
              */
             new ModuleDefinition(
                 key: 'ask_ezbizi',
-                label: 'Ez AI',
+                label: 'EzAI',
                 // view = Assistant (Grok); build = Build mode, change requests relayed to the EzBizi team (Jose 12-02).
                 actions: ['view', 'build'],
                 actionDescriptions: ['build' => 'Build mode: send change requests for EzBizi itself to the EzBizi team.'],
-                // Every Ez AI action on the asker's data is written as ask_ezbizi.action (Jose 12-02).
+                // Every EzAI action on the asker's data is written as ask_ezbizi.action (Jose 12-02).
                 auditActionPrefixes: ['ask_ezbizi'],
                 // Chat beside the Knowledge chip (AI Assistance, a child); its grant is the module's own view.
                 tabs: [new TabDefinition('chat', 'Chat', action: 'view')],
@@ -1047,9 +1047,9 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'ai_assistance',
-                // Ez AI › Knowledge (Jose 12-02): the name the roles editor and the chip show.
+                // EzAI › Knowledge (Jose 12-02): the name the roles editor and the chip show.
                 label: 'Knowledge',
-                // Drawn inside Ez AI as Knowledge (Jose 12-02: "get rid of the old AI Assistance tab");
+                // Drawn inside EzAI as Knowledge (Jose 12-02: "get rid of the old AI Assistance tab");
                 // its grants, routes and the techs' bot are unchanged.
                 parent: 'ask_ezbizi',
                 // `command`: run app actions from the staff WhatsApp line

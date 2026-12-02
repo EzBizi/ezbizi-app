@@ -2361,6 +2361,7 @@ Route::prefix('v1')
             Route::get('', [AskEzBiziController::class, 'index']);
             Route::post('', [AskEzBiziController::class, 'store']);
             Route::post('dictate', [AskEzBiziController::class, 'dictate']);
+            Route::get('turns/{turn}', [AskEzBiziController::class, 'turnSteps']);
             Route::get('{thread}', [AskEzBiziController::class, 'show']);
             Route::delete('{thread}', [AskEzBiziController::class, 'destroy']);
             Route::patch('{thread}', [AskEzBiziController::class, 'rename']);

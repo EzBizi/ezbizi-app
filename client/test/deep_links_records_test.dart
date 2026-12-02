@@ -26,7 +26,7 @@ void main() {
     expect((link.module, link.type, link.id), ('tasks', 'task', 't1'));
   });
 
-  test('Ez AI: a module path with values is a filter, a tab link keeps its '
+  test('EzAI: a module path with values is a filter, a tab link keeps its '
       'values', () {
     final filter = DeepLinks.fromUri(
       Uri.parse('https://app.test/jobs?search=Smith&status=Submitted'),

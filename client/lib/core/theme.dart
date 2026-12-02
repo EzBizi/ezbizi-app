@@ -28,6 +28,12 @@ class EzBiziTheme {
   /// on white, yellow is 1.5:1, green 2.3:1, blue and red under 4:1. The
   /// fifth, white/dark, is `colorScheme.onSurface`, which already flips with
   /// the mode.
+  /// EzAI's mark (Jose 12-02, sparkle-bot): brand cyan into deep cyan. The
+  /// render's violet is out under EzBizi's no-purple rule (EzCall's purple is
+  /// that app's own, by Jose's choice).
+  static const ezAiLight = _cyan;
+  static const ezAiDeep = _cyanDeep;
+
   static const fieldGreen = Color(0xFF22C55E);
   static const fieldRed = Color(0xFFEF4444);
   static const fieldYellow = Color(0xFFFACC15);

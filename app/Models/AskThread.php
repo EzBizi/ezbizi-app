@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * An Ez AI conversation (Jose, 2026-12-01): a staff member asks the AI
+ * An EzAI conversation (Jose, 2026-12-01): a staff member asks the AI
  * about the app, then files it as a Suggestion. Private to its author, like
  * the Suggestion it becomes; no audit rows for the same reason.
  *
@@ -53,7 +53,7 @@ class AskThread extends Model implements HoldsPersonalData
 
     public static function personalDataPurpose(): string
     {
-        return 'Your Ez AI conversations: what you asked about the app and what it answered. Only you can read them.';
+        return 'Your EzAI conversations: what you asked about the app and what it answered. Only you can read them.';
     }
 
     public static function retention(): RetentionPolicy

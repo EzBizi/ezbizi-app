@@ -21,7 +21,7 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Ez AI (Jose, 2026-12-01, design 220 A): chat with an AI that reads the
+ * EzAI (Jose, 2026-12-01, design 220 A): chat with an AI that reads the
  * app as you (AppAsk: GET-only, your permissions), then file the conversation
  * as a Suggestion and watch it move. Private to the asker, like Suggestions:
  * every query filters user_id, a colleague's thread is a 404, no audit rows.
@@ -29,6 +29,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AskEzBiziController extends Controller
 {
     private const TURNS = 8;
+
+    /** The turn's real steps so far, and where the app reads them while it waits. */
+    private array $steps = [];
+
+    private ?string $stepsKey = null;
+
+    private float $stepAt = 0.0;
 
     public function __construct(private readonly FileStore $store, private readonly UploadLimits $limits) {}
 
@@ -77,7 +84,7 @@ class AskEzBiziController extends Controller
     }
 
     /**
-     * Ez AI dictation (Jose 12-02 "add mic support"): speech in, text out for
+     * EzAI dictation (Jose 12-02 "add mic support"): speech in, text out for
      * the composer. The server's own Whisper (field recordings, lead calls);
      * the audio lives in a temp file for the run and is never stored.
      */
@@ -169,10 +176,23 @@ class AskEzBiziController extends Controller
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
         }
 
+        $turn = (string) $request->input('turn', '');
+        $this->stepsKey = Str::isUuid($turn) ? 'ask-turn:'.$request->user()->getKey().':'.$turn : null;
+        $started = microtime(true);
+        $this->step('Understanding your message');
+        AppAsk::$onRead = fn (string $path, ?int $n) => $this->step(
+            'Reading '.((self::cites([$path])[0]['label'] ?? null) ?: $path).($n === null ? '' : ' · '.$n.' found'), done: true);
+
         // ponytail: attachments are stored and shown, the model gets their names only; pass the images when a screenshot question needs them.
         $named = $files === [] ? '' : ' [attached: '.implode(', ', array_column($files, 'name')).']';
         try {
             $route = $this->route($request, $thread, $body.$named);
+            $this->step(match ($route['kind'] ?? 'answer') {
+                'change' => 'A change to EzBizi itself',
+                'open' => 'Finding the screen',
+                'act' => 'Preparing it for your Confirm',
+                default => 'Looking it up in EzBizi',
+            });
             [$reply, $extra, $a] = match ($route['kind'] ?? 'answer') {
                 'change' => $request->user()->hasPermission('ask_ezbizi.build')
                     ? ['That is a change to EzBizi itself. Tap Send to Build and the EzBizi team takes it from here.', ['offer_build' => true], []]
@@ -183,7 +203,10 @@ class AskEzBiziController extends Controller
             };
         } catch (\RuntimeException) {
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
+        } finally {
+            AppAsk::$onRead = null;
         }
+        $this->step(null);
 
         $reply ??= (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way.');
         if (str_contains($reply, self::CHANGE_MARKER)) {
@@ -199,11 +222,42 @@ class AskEzBiziController extends Controller
             'files' => [],
             'media' => $a['media'] ?? [],
             ...$extra,
+            'steps' => $this->steps,
+            'thought_ms' => (int) round((microtime(true) - $started) * 1000),
             'at' => now()->toIso8601String(),
         ];
         $thread->update(['messages' => $messages]);
 
         return $thread;
+    }
+
+    /**
+     * One real step: the one before it is done (with its time), this one runs.
+     * Null closes the last. Kept 5 minutes for the app's poll (turnSteps).
+     */
+    private function step(?string $label, bool $done = false): void
+    {
+        $now = microtime(true);
+        $last = array_key_last($this->steps);
+        if ($last !== null && ! $this->steps[$last]['done']) {
+            $this->steps[$last]['done'] = true;
+            $this->steps[$last]['ms'] = (int) round(($now - $this->stepAt) * 1000);
+        }
+        if ($label !== null) {
+            $this->steps[] = ['label' => $label, 'done' => $done, 'ms' => $done ? 0 : null];
+        }
+        $this->stepAt = $now;
+        if ($this->stepsKey !== null) {
+            \Illuminate\Support\Facades\Cache::put($this->stepsKey, $this->steps, 300);
+        }
+    }
+
+    /** The steps of a turn still running, for the app's live trace (only the asker's own). */
+    public function turnSteps(Request $request, string $turn): JsonResponse
+    {
+        abort_unless(Str::isUuid($turn), 404);
+
+        return response()->json(['data' => \Illuminate\Support\Facades\Cache::get('ask-turn:'.$request->user()->getKey().':'.$turn, [])]);
     }
 
     /**
@@ -394,7 +448,7 @@ READS (GET path [query]):
             $messages[$i]['action']['state'] = 'failed';
             $result = 'That can no longer be done here. Nothing was changed.';
         } else {
-            $token = $user->createToken('Ez AI action', ['*'], now()->addMinutes(2));
+            $token = $user->createToken('EzAI action', ['*'], now()->addMinutes(2));
             try {
                 $as = Request::create('/');
                 $as->headers->set('Authorization', 'Bearer '.$token->plainTextToken);
@@ -426,7 +480,7 @@ READS (GET path [query]):
         return response()->json(['data' => $this->present($thread->fresh())]);
     }
 
-    /** The model's "this asks for a change" (Jose 12-02: Ez AI is a relay to the EzBizi team). */
+    /** The model's "this asks for a change" (Jose 12-02: EzAI is a relay to the EzBizi team). */
     private const CHANGE_MARKER = 'SEND_TO_TEAM';
 
     /** What each screen applies from a link (DeepLink.params, Jose 12-02); anything else the reply asks them to set. */
@@ -445,14 +499,14 @@ READS (GET path [query]):
         return preg_replace('/^#{1,6}\s+/m', '', $text) ?? $text;
     }
 
-    /** What Ez AI adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
+    /** What EzAI adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
     private function context(AskThread $thread): string
     {
         $map = collect(app(ModuleRegistry::class)->all())
             ->map(fn ($m) => '- '.$m->label.(empty($m->tabs) ? '' : ': '.collect($m->tabs)->pluck('label')->implode(', ')))
             ->implode("\n");
 
-        return "\n\nYou are answering inside the app's Ez AI tab, for someone who helps run the business and "
+        return "\n\nYou are answering inside the app's EzAI tab, for someone who helps run the business and "
             .'shapes the software. Questions can be about the data ("why does Reports show 28?": read it and explain '
             .'which records make the number) or about the app itself ("can EzBizi do X?": answer from the modules and '
             .'tabs below; or how to do something). Every message also reaches the EzBizi team, who build what is asked. When the '
@@ -620,6 +674,8 @@ READS (GET path [query]):
             'media' => $m['media'] ?? [],
             'open' => $m['open'] ?? null,
             'offer_build' => (bool) ($m['offer_build'] ?? false),
+            'steps' => $m['steps'] ?? [],
+            'thought_ms' => $m['thought_ms'] ?? null,
             'moved_to' => $m['moved_to'] ?? null,
             'action' => isset($m['action']) ? collect($m['action'])->only(['method', 'path', 'summary', 'rows', 'twice', 'state', 'status'])->all() : null,
             'files' => array_map(fn ($f, $i) => ['index' => $i, 'name' => $f['name'], 'mime' => $f['mime'], 'size' => $f['size']],
