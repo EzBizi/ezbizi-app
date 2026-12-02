@@ -130,7 +130,7 @@ while [ $# -gt 0 ]; do
     --no-bump) BUMP=0; shift ;;
     -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2
-       echo "usage: $0 [--only web,windows,android,ios,macos,eztech,ezchat] [--dry-run] [--gates] [--no-bump]" >&2
+       echo "usage: $0 [--only web,windows,android,ios,macos,eztech,ezchat,ezcall] [--dry-run] [--gates] [--no-bump]" >&2
        exit 2 ;;
   esac
 done
@@ -139,7 +139,9 @@ wants() { printf '%s' ",$TARGETS," | grep -q ",$1,"; }
 
 for t in $(printf '%s' "$TARGETS" | tr ',' ' '); do
   case "$t" in
-    web|windows|android|ios|macos|eztech|ezchat) ;;
+    # ezcall: not in the default TARGETS until its Firebase app, App ID,
+    # profile and icons exist (Phone, 12-02); --only ...,ezcall builds it.
+    web|windows|android|ios|macos|eztech|ezchat|ezcall) ;;
     *) echo "✗ unknown target '$t'. Pick from: web windows android ios" >&2; exit 2 ;;
   esac
 done
@@ -735,9 +737,9 @@ fi
 # web (desk 12-02). A companion never fails the release: EzBizi's targets are
 # the release, and a broken companion says so in its own lines and leaves
 # FAILED alone.
-for COMP in eztech ezchat; do
+for COMP in eztech ezchat ezcall; do
   wants "$COMP" || continue
-  case "$COMP" in eztech) COMP_NAME=EzTech ;; ezchat) COMP_NAME=EzChat ;; esac
+  case "$COMP" in eztech) COMP_NAME=EzTech ;; ezchat) COMP_NAME=EzChat ;; ezcall) COMP_NAME=EzCall ;; esac
   echo
   echo "→ ${COMP} — Android bundle and iOS archive (companion; never fails the release)"
   COMP_NOTES=()
