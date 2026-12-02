@@ -41,10 +41,10 @@ final class AppAsk
      *
      * @return array{reply: string, media: list<string>}|null
      */
-    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75, string $context = ''): ?array
+    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75, string $context = '', ?string $view = null): ?array
     {
         // Traced as the asker's (GrokCli::about): their question and the data read as them.
-        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout, $context));
+        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout, $context, $view));
     }
 
     /**
@@ -61,7 +61,7 @@ final class AppAsk
     }
 
     /** @return array{reply: string, media: list<string>, read: list<string>}|null */
-    private static function answerAs(User $viewer, string $question, int $timeout, string $context = ''): ?array
+    private static function answerAs(User $viewer, string $question, int $timeout, string $context = '', ?string $view = null): ?array
     {
         $started = microtime(true);
         $left = fn () => $timeout - (int) ceil(microtime(true) - $started);
@@ -140,7 +140,7 @@ final class AppAsk
             // Keyed with the query: the same path read per company is several answers.
             foreach ($calls as $c) {
                 $q = ltrim((string) ($c['query'] ?? ''), '?');
-                $data[trim((string) ($c['path'] ?? ''), '/').($q === '' ? '' : '?'.$q)] = current(self::fetch($viewer, [$c]));
+                $data[trim((string) ($c['path'] ?? ''), '/').($q === '' ? '' : '?'.$q)] = current(self::fetch($viewer, [$c], $view));
             }
             if ($left() < 15) {
                 break;
@@ -278,7 +278,7 @@ final class AppAsk
      * @param  list<array{path: string, query: string}>  $calls
      * @return array<string, mixed> path => response (or the refusal)
      */
-    public static function fetch(User $viewer, array $calls): array
+    public static function fetch(User $viewer, array $calls, ?string $view = null): array
     {
         // Marked as the AI's: a sensitive task is never shown to it (SensitiveTasks).
         $token = $viewer->createToken('WhatsApp AI (read only)', ['*', \App\Support\Tasks\SensitiveTasks::AI_READER], now()->addMinutes(2));
@@ -289,7 +289,8 @@ final class AppAsk
         // chat has no current view, and Jose's stored view (one company) read
         // tomorrow's board as empty (prod, 2026-10-26). ViewScope resolves
         // "organization" to the highest view they reach, never above it.
-        $as->headers->set('X-EzBizi-View', ViewScope::ORGANIZATION);
+        // Ez AI passes the screen's own view (Jose 12-02: answers follow the company switch); ViewScope still clamps it to reach.
+        $as->headers->set('X-EzBizi-View', $view ?? ViewScope::ORGANIZATION);
 
         try {
             $out = [];

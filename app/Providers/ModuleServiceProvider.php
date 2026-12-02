@@ -4403,7 +4403,11 @@ class ModuleServiceProvider extends ServiceProvider
             new ModuleDefinition(
                 key: 'ask_ezbizi',
                 label: 'Ez AI',
-                actions: ['view'],
+                // view = Assistant (Grok); build = Build mode, change requests relayed to the EzBizi team (Jose 12-02).
+                actions: ['view', 'build'],
+                actionDescriptions: ['build' => 'Build mode: send change requests for EzBizi itself to the EzBizi team.'],
+                // Every Ez AI action on the asker's data is written as ask_ezbizi.action (Jose 12-02).
+                auditActionPrefixes: ['ask_ezbizi'],
                 automationExemptBecause: 'A private conversation with the AI about the software; '
                     .'nothing in it happens to the business, and its record is the Suggestion it becomes.',
             ),

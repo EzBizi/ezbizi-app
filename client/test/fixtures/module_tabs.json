@@ -1177,6 +1177,7 @@
         "api_keys.delete",
         "api_keys.edit",
         "api_keys.view",
+        "ask_ezbizi.build",
         "ask_ezbizi.view",
         "audit.view",
         "automations.build.view",

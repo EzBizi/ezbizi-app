@@ -120,6 +120,7 @@ final Map<String, ModuleScreen> moduleScreens = {
     (api, session) => AskTab(
       api: api,
       formats: session.me?.display ?? DisplayFormats.fallback,
+      session: session,
     ),
   ),
   'guidelines': ModuleScreen(

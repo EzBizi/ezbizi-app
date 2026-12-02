@@ -449,6 +449,37 @@ void main() {
   });
 
   // Review item 14: one bar for every tab, Last 7 days first, carried along.
+  testWidgets('an Ez AI link opens its report with the range it asked for', (
+    tester,
+  ) async {
+    final asked = <Map<String, String>>[];
+    addTearDown(() => DeepLinks.pending.value = null);
+    DeepLinks.open(
+      const DeepLink(
+        module: 'reports',
+        type: 'tab',
+        id: 'experimental',
+        params: {'from': '2026-11-23', 'to': '2026-11-29'},
+      ),
+    );
+    await _pumpReports(
+      tester,
+      reports: [_report],
+      onRequest: (request) {
+        if (request.url.path.contains('experimental/calls')) {
+          asked.add(request.url.queryParameters);
+          return _json(_callDay());
+        }
+        return null;
+      },
+    );
+    await tester.pumpAndSettle();
+
+    expect(asked, isNotEmpty, reason: 'Performance opened from the link');
+    expect(asked.last['from'], startsWith('2026-11-23'));
+    expect(asked.last['to'], startsWith('2026-11-29'));
+  });
+
   testWidgets('the date range is one bar, kept between tabs', (tester) async {
     final asked = <Map<String, String>>[];
     await _pumpReports(

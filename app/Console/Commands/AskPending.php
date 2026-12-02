@@ -5,7 +5,7 @@ namespace App\Console\Commands;
 use App\Models\AskThread;
 use Illuminate\Console\Command;
 
-/** Ez AI threads waiting on the EzBizi team (Jose 12-02): a user message newer than the last team reply. */
+/** Ez AI Build threads waiting on the EzBizi team (Jose 12-02): a user message newer than the last team reply. */
 class AskPending extends Command
 {
     protected $signature = 'ask:pending {--json}';
@@ -14,7 +14,7 @@ class AskPending extends Command
 
     public function handle(): int
     {
-        $rows = AskThread::query()->withoutGlobalScopes()->with(['user' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name')])->oldest('updated_at')->get()
+        $rows = AskThread::query()->withoutGlobalScopes()->where('mode', AskThread::BUILD)->with(['user' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name')])->oldest('updated_at')->get()
             ->map(function (AskThread $t) {
                 $msgs = collect($t->messages);
                 $lastTeam = $msgs->keys()->filter(fn ($i) => $msgs[$i]['role'] === 'team')->last() ?? -1;

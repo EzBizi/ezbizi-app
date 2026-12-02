@@ -89,43 +89,78 @@ class AskEzBiziTest extends TestCase
     }
 
     /** Jose 12-02: Ez AI relays change requests to the team; the team answers in the thread with a status. */
-    public function test_a_change_request_goes_to_the_team_and_the_team_replies_in_the_thread(): void
+    public function test_a_change_request_moves_to_build_and_the_team_replies_there(): void
     {
         $t = $this->provisionTenant('Alpha');
-        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'ask_ezbizi.build']);
         $shot = ['name' => 'pasted-1.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/pasted-1.png'];
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'Booking like Workiz', 'messages' => [
-            ['id' => 'm1', 'role' => 'user', 'body' => 'Hello', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
-            ['id' => 'm2', 'role' => 'assistant', 'body' => 'Hi.', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
-            ['id' => 'm3', 'role' => 'user', 'body' => 'Make Booking look like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
+            ['id' => 'm1', 'role' => 'user', 'body' => 'Make Booking look like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
         ]]));
         $this->grok([['kind' => 'change']]);
 
-        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Please, exactly like it'])
-            ->assertOk()->assertJsonPath('data.status', 'received')
-            ->assertJsonPath('data.messages.4.body', "Sent to the EzBizi team. You'll get updates right here.");
+        // Assistant never refuses: it offers Build.
+        $offer = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Exactly like it, please'])
+            ->assertOk()->assertJsonPath('data.mode', 'assistant')->assertJsonPath('data.status', null)
+            ->assertJsonPath('data.messages.2.offer_build', true)->json('data.messages.2.id');
         $this->assertStringContainsString('"change"', end($this->prompts));
         $this->assertSame(0, Suggestion::query()->withoutGlobalScopes()->count());
 
-        // The desk sees both unanswered user messages, with the screenshot's id.
+        $build = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/to-build/{$offer}")
+            ->assertCreated()->assertJsonPath('data.mode', 'build')->assertJsonPath('data.status', 'received')
+            ->assertJsonPath('data.messages.0.body', 'Exactly like it, please')
+            ->assertJsonPath('data.messages.1.body', "Sent to the EzBizi team. You'll get updates right here.")->json('data.id');
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$thread->id}")
+            ->assertJsonPath('data.messages.2.offer_build', false)->assertJsonPath('data.messages.2.moved_to', $build);
+
+        // A follow-up in Build goes to the team with no AI and no second receipt.
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$build}/messages", ['body' => 'Also the colours'])
+            ->assertOk()->assertJsonCount(3, 'data.messages');
+
+        // The desk sees Build threads only.
         \Illuminate\Support\Facades\Artisan::call('ask:pending', ['--json' => true]);
         $pending = json_decode(\Illuminate\Support\Facades\Artisan::output(), true);
-        $this->assertSame($thread->id, $pending[0]['thread']);
-        $this->assertSame(['Hello', 'Make Booking look like Workiz', 'Please, exactly like it'], array_column($pending[0]['messages'], 'text'));
-        $this->assertSame("{$thread->id}:m3:0", $pending[0]['messages'][1]['attachments'][0]['id']);
+        $this->assertSame([$build], array_column($pending, 'thread'));
+        $this->assertSame(['Exactly like it, please', 'Also the colours'], array_column($pending[0]['messages'], 'text'));
 
-        $this->artisan('ask:reply', ['thread' => $thread->id, 'status' => 'merged', 'message' => 'Done, ships next.', '--release' => '0.0.0693'])->assertSuccessful();
-        $this->artisan('ask:reply', ['thread' => $thread->id, 'status' => 'nope', 'message' => 'x'])->assertFailed();
-
-        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$thread->id}")
+        $this->artisan('ask:reply', ['thread' => $build, 'status' => 'merged', 'message' => 'Done, ships next.', '--release' => '0.0.0693'])->assertSuccessful();
+        $this->artisan('ask:reply', ['thread' => $build, 'status' => 'nope', 'message' => 'x'])->assertFailed();
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$build}")
             ->assertJsonPath('data.status', 'merged')->assertJsonPath('data.release_version', '0.0.0693')
-            ->assertJsonPath('data.messages.5.role', 'team')->assertJsonPath('data.messages.5.body', 'Done, ships next.');
-        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.status', 'merged');
+            ->assertJsonPath('data.messages.3.role', 'team')->assertJsonPath('data.messages.3.body', 'Done, ships next.');
         $this->assertSame(1, \App\Models\Notification::query()->withoutGlobalScopes()->where('user_id', $user->id)->count());
-
-        // Answered: nothing pending.
-        $this->artisan('ask:pending', ['--json' => true])->doesntExpectOutputToContain($thread->id)->assertSuccessful();
+        $this->artisan('ask:pending', ['--json' => true])->doesntExpectOutputToContain($build)->assertSuccessful();
         $this->assertSame('It is *not* on **Jobs**.', \App\Http\Controllers\Api\AskEzBiziController::plain('## It is *not* on **Jobs**.'));
+
+        // Assistant only: no Build offer, no Build thread.
+        $plain = $this->userWithRole($t, 'Dispatcher', ['ask_ezbizi.view']);
+        $this->signedInAs($plain)->postJson('/api/v1/ask/threads', ['body' => 'x', 'mode' => 'build'])->assertForbidden();
+        $this->grok([['kind' => 'change']]);
+        $this->signedInAs($plain)->postJson('/api/v1/ask/threads', ['body' => 'Add a purple button'])
+            ->assertCreated()->assertJsonPath('data.messages.1.offer_build', false);
+    }
+
+    /** Jose 12-02: "it must also recognize switching companies": reads follow the screen; a switch is checked against reach. */
+    public function test_the_screens_company_is_followed_and_a_switch_is_checked(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'leads.view', 'leads.local_services.view']);
+        $company = $t['franchise']->company_id;
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => []]));
+        $this->grok([
+            ['kind' => 'answer'], ['calls' => [], 'reply' => 'Hi.'],
+            ['kind' => 'open', 'open' => ['module' => 'leads', 'tab' => 'local_services', 'scope' => "company:{$company}"]],
+            ['kind' => 'open', 'open' => ['module' => 'leads', 'tab' => 'local_services', 'scope' => 'company:not-mine']],
+        ]);
+
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'How many?', 'view' => "franchise:{$t['franchise']->id}"])->assertOk();
+        $this->assertStringContainsString("THEIR SCREEN IS SET TO: {$t['franchise']->name}", end($this->prompts));
+
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Open LSA for the company'])
+            ->assertOk()->assertJsonPath('data.messages.3.open.scope', "company:{$company}");
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'Open LSA for someone else'])
+            ->assertOk()->assertJsonPath('data.messages.5.open', null)
+            ->assertJsonPath('data.messages.5.body', "You don't have access to that company or branch.");
     }
 
     /** Jose 12-02: mic in Ez AI. Speech to text by the server's Whisper; the audio is not kept. */

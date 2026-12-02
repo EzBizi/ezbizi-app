@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:ezbizi_client/core/mic_dictation.dart';
+import 'package:ezbizi_client/core/session.dart';
 
 /// AI Assistance › Ez AI (design 220 A): ask, get an answer that points
 /// at a screen; a change goes to the EzBizi team, who reply in the thread.
@@ -344,6 +345,120 @@ void main() {
     expect(jsonDecode(bodies.last), {'decision': 'confirm', 'again': true});
     expect(find.text('Done'), findsOneWidget);
     expect(find.byKey(const ValueKey('ask-confirm-a-1')), findsNothing);
+  });
+
+  testWidgets('Build holders pick the mode; a change request offers Send '
+      'to Build; the screen\'s company rides with the message', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final posts = <String, String>{};
+    final api = ApiClient(
+      client: MockClient((r) async {
+        final p = r.url.path;
+        if (p.endsWith('/me')) {
+          return json({
+            'data': {
+              'id': 'u-1',
+              'name': 'Eve',
+              'email': 'eve@example.com',
+              'has_avatar': false,
+              'role': {'id': 'r', 'name': 'Lead Manager'},
+              'permissions': ['ask_ezbizi.view', 'ask_ezbizi.build'],
+              'modules': <Object>[],
+              'preferences': <String, dynamic>{},
+              'organization': {
+                'id': 'org-1',
+                'name': 'A1-Group',
+                'franchise_label': 'Franchise',
+                'is_read_only': false,
+              },
+              'scope': {
+                'type': 'company',
+                'id': 'co-9',
+                'label': 'Everdoors',
+                'path': ['A1-Group', 'Everdoors'],
+              },
+              'companies': <Object>[],
+              'franchises': <Object>[],
+            },
+          });
+        }
+        if (r.method == 'POST') posts[p] = latin1.decode(r.bodyBytes);
+        if (p.endsWith('/to-build/a-1')) {
+          return json({
+            'data': {
+              'id': 't-2',
+              'title': 'Purple button',
+              'mode': 'build',
+              'status': 'received',
+              'messages': <Object>[],
+            },
+          }, 201);
+        }
+        if (p.endsWith('/ask/threads') && r.method == 'POST') {
+          return json({
+            'data': {
+              'id': 't-1',
+              'title': 'Purple button',
+              'mode': 'assistant',
+              'status': null,
+              'messages': [
+                {
+                  'id': 'a-1',
+                  'role': 'assistant',
+                  'body': 'That is a change to EzBizi itself.',
+                  'cites': <Object>[],
+                  'files': <Object>[],
+                  'offer_build': true,
+                  'created_at': '2026-12-02T15:00:00Z',
+                },
+              ],
+            },
+          }, 201);
+        }
+        return json({'data': const []});
+      }),
+    );
+    final session = Session(api);
+    await tester.runAsync(() => session.adopt('tok'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: EzBiziTheme.light(),
+        home: Scaffold(
+          body: AskTab(
+            api: api,
+            formats: DisplayFormats.fallback,
+            session: session,
+            pickFile: ({String accept = ''}) async => null,
+            clipboardImage: () async => null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-mode-toggle')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('ask-composer')),
+      'Add a purple button',
+    );
+    await tester.tap(find.byKey(const ValueKey('ask-send')));
+    await tester.pumpAndSettle();
+    final sentNew = posts.entries
+        .firstWhere((e) => e.key.endsWith('/ask/threads'))
+        .value;
+    expect(sentNew, contains('name="mode"\r\n\r\nassistant'));
+    expect(sentNew, contains('name="view"\r\n\r\ncompany:co-9'));
+    expect(find.text('Assistant'), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('ask-to-build-a-1')));
+    await tester.pumpAndSettle();
+    expect(posts.keys.any((k) => k.endsWith('/to-build/a-1')), isTrue);
+    expect(find.byKey(const ValueKey('ask-mode')), findsOneWidget);
+    expect(find.text('Received'), findsWidgets);
   });
 }
 
