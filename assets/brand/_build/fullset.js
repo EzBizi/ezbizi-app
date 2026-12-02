@@ -68,7 +68,7 @@ async function build(app,key){const N=A.PAL[app].NAME;const D=`apps/${app}`;
   for(const [n,S] of [['LaunchImage',120],['LaunchImage@2x',240],['LaunchImage@3x',360]])await png(`${D}/ios/LaunchImage.imageset/${n}.png`,tile(app,key,S,false),S,S,`${N} iOS launch image`);
   write(`${D}/ios/LaunchImage.imageset/Contents.json`,LAUNCH_CONTENTS,'Xcode image set manifest');
   // client drop-ins (flavoured launcher names)
-  for(const [dpi,leg] of DPI)await png(`client-dropin/android/mipmap-${dpi}/ic_launcher_${app}.png`,A.icon(app,key,leg),leg,leg,`${N} drop-in for client/android/app/src/main/res/mipmap-${dpi}/ic_launcher_${app}.png`,{opaque:true});
+  if(!process.env.NODROPIN)for(const [dpi,leg] of DPI)await png(`client-dropin/android/mipmap-${dpi}/ic_launcher_${app}.png`,A.icon(app,key,leg),leg,leg,`${N} drop-in for client/android/app/src/main/res/mipmap-${dpi}/ic_launcher_${app}.png`,{opaque:true});
   // logo lockups (wordmark/): tight crop measured from a render
   const uses={light:'for light backgrounds',dark:'for dark backgrounds',black:'one colour black',white:'one colour white'};
   for(const [sc,scheme] of [['light','paper'],['dark','colour'],['black','black'],['white','white']]){const body=A.u1Body(app,key,1000,1000,scheme,false);
