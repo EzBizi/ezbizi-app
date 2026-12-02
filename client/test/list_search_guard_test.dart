@@ -364,11 +364,6 @@ const Map<String, _Exemption> _exempt = {
     host: null,
   ),
   // Seeded 2026-10-27 when ListTable joined the scan.
-  'lib/screens/customers/memberships_settings.dart': (
-    why: "the organization's membership plans, a handful of settings rows",
-    owner: 'Customers',
-    host: null,
-  ),
   'lib/screens/phone/reports_tab.dart': (
     why: 'call totals per period and the saved report names',
     owner: 'Phone',
