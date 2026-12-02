@@ -77,6 +77,27 @@ class EzBiziTheme {
   /// fills (UI-UX design 213), as the bright cyan is EzBizi's; never text.
   static const ezChatGreen = Color(0xFF00C875);
 
+  /// EzTech's brand red, the red EzBizi icon (assets/logo/app-icon-512-reports-red.png).
+  /// Icon and large fills only; text uses the darker primary below.
+  static const ezTechRed = Color(0xFFED1123);
+
+  static ThemeData ezTech(Brightness brightness) {
+    final base = _build(brightness);
+    final dark = brightness == Brightness.dark;
+    final seeded = ColorScheme.fromSeed(seedColor: ezTechRed, brightness: brightness);
+    return base.copyWith(
+      colorScheme: base.colorScheme.copyWith(
+        primary: dark ? const Color(0xFFF87171) : const Color(0xFFC8102E),
+        onPrimary: dark ? _ink : Colors.white,
+        primaryContainer: seeded.primaryContainer,
+        onPrimaryContainer: seeded.onPrimaryContainer,
+        secondary: dark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
+        secondaryContainer: seeded.secondaryContainer,
+        onSecondaryContainer: seeded.onSecondaryContainer,
+      ),
+    );
+  }
+
   static ThemeData ezChat(Brightness brightness) {
     final base = _build(brightness);
     final dark = brightness == Brightness.dark;
@@ -537,6 +558,9 @@ class EzBiziTheme {
   /// The app the wordmark names: EzBizi, or EzChat (main_ezchat.dart).
   static bool isEzChat = false;
 
+  /// The app the wordmark names when it is EzTech (main_eztech.dart).
+  static bool isEzTech = false;
+
   static Widget wordmark(BuildContext context, {double size = 28}) {
     final onSurface = Theme.of(context).brightness == Brightness.dark
         ? Colors.white
@@ -552,11 +576,11 @@ class EzBiziTheme {
               fontSize: size,
               fontWeight: FontWeight.w800,
               letterSpacing: -1,
-              color: isEzChat ? ezChatGreen : _cyan,
+              color: isEzTech ? ezTechRed : isEzChat ? ezChatGreen : _cyan,
             ),
           ),
           TextSpan(
-            text: isEzChat ? 'Chat' : 'Bizi',
+            text: isEzTech ? 'Tech' : isEzChat ? 'Chat' : 'Bizi',
             style: TextStyle(
               fontSize: size,
               fontWeight: FontWeight.w800,

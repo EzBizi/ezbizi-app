@@ -20,11 +20,16 @@ class CentredPage extends StatelessWidget {
   final double maxWidth;
   final double? anchor;
 
+  /// EzTech centres these pages on a phone too (Jose 12-02: "center the
+  /// review qr code screen same with new inspection"); EzBizi keeps them at
+  /// the top there. main_eztech.dart sets it.
+  static bool centreOnPhone = false;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final phone = constraints.maxWidth < 600;
+        final phone = constraints.maxWidth < 600 && !centreOnPhone;
         final body = Center(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
@@ -32,7 +37,7 @@ class CentredPage extends StatelessWidget {
           ),
         );
 
-        if (phone || anchor != null) {
+        if (phone || (anchor != null && !centreOnPhone)) {
           final top = phone
               ? 16.0
               : (constraints.maxHeight / 2 - anchor!).clamp(
