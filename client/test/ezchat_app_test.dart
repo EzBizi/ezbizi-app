@@ -74,9 +74,10 @@ void main() {
   });
 
   // Design 213 B1: Chats · You along the bottom, out of the way in a chat.
-  // Jose 12-02: Chats · Groups · You (no Calls tab); the list runs under a
+  // Jose 12-02: Chats · Groups · Calls · You, Calls being history only (no
+  // Call or Video buttons); the list runs under a
   // low floating bar; You edits the EzBizi profile.
-  testWidgets('signed in: Chats, Groups and You along the bottom', (
+  testWidgets('signed in: Chats, Groups, Calls and You along the bottom', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -128,6 +129,20 @@ void main() {
             ],
           });
         }
+        if (p.endsWith('/chat/calls')) {
+          return _json({
+            'data': [
+              {
+                'id': 'k1',
+                'kind': 'call',
+                'mine': false,
+                'sent_at': '2026-11-25T14:02:00Z',
+                'meta': {'status': 'missed', 'video': false},
+                'chat': {'id': 'c-1', 'type': 'direct', 'name': 'Dispatch'},
+              },
+            ],
+          });
+        }
         if (p.endsWith('/me/deletion')) {
           return _json({
             'data': {'may_delete': true},
@@ -150,7 +165,6 @@ void main() {
     await tester.pump();
     final bar = find.byKey(const ValueKey('ezchat-bar'));
     expect(bar, findsOneWidget);
-    expect(find.text('Calls'), findsNothing, reason: 'no Calls tab');
     // Low, in the home indicator's band (34 - 14), as WhatsApp's.
     final pill = find.descendant(of: bar, matching: find.byType(Material));
     expect(tester.getBottomLeft(pill.first).dy, 844 - 20);
@@ -165,6 +179,24 @@ void main() {
     expect(find.text('Ana Ruiz'), findsNothing, reason: 'groups only');
     expect(find.byKey(const ValueKey('chat-filter-groups')), findsNothing);
     expect(find.byTooltip('New group'), findsWidgets);
+
+    await tester.tap(find.descendant(of: bar, matching: find.text('Calls')));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('ezchat-calls')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ezchat-call-k1')),
+      findsOneWidget,
+      reason: 'the call from GET chat/calls',
+    );
+    expect(find.textContaining('Missed'), findsOneWidget);
+    // History only: no Call or Video buttons (calls start in a chat).
+    expect(find.byKey(const ValueKey('ezchat-calls-Call')), findsNothing);
+    expect(find.byKey(const ValueKey('ezchat-calls-Video')), findsNothing);
+    expect(find.byTooltip('Video'), findsNothing);
 
     await tester.tap(find.descendant(of: bar, matching: find.text('Chats')));
     await tester.pump();

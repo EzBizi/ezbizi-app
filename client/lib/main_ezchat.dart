@@ -22,6 +22,7 @@ import 'core/token_store.dart';
 import 'core/version_gate.dart';
 import 'screens/login_screen.dart';
 import 'screens/phone/chat/chat_calls.dart';
+import 'screens/phone/chat/chat_calls_list.dart';
 import 'screens/phone/chat/chat_tab.dart';
 import 'screens/phone/chat/chat_thread.dart';
 import 'screens/update_required_screen.dart';
@@ -155,7 +156,8 @@ class _EzChatHomeState extends State<EzChatHome> {
     final theme = Theme.of(context);
     final me = widget.session.me!;
     final mayChat = me.permissions.contains('phone.chat.view');
-    // Chats · Groups · You (Jose 12-02: no Calls tab; call from the chat).
+    // Chats · Groups · Calls · You (Jose 12-02: Calls is the history; a call
+    // starts in a chat's header).
     // The bar steps aside inside a chat, as WhatsApp's does, and floats over
     // the list, which runs to the screen's edge under it.
     final bar = mayChat && !_inChat;
@@ -172,7 +174,7 @@ class _EzChatHomeState extends State<EzChatHome> {
         bottom: !bar,
         child: mayChat
             ? IndexedStack(
-                index: _tab == 2 ? 1 : 0,
+                index: _tab < 2 ? 0 : _tab - 1,
                 children: [
                   // One list for Chats and Groups: one store, one poll.
                   ChatTab(
@@ -181,6 +183,18 @@ class _EzChatHomeState extends State<EzChatHome> {
                     groupsOnly: _tab == 1,
                     onOpenChanged: (open) => setState(() => _inChat = open),
                   ),
+                  // Built when opened, so it reads fresh calls then.
+                  if (_tab == 2)
+                    ChatCallsList(
+                      api: widget.api,
+                      // The (i) on a call opens its chat, on the Chats tab.
+                      onOpenChat: (id) {
+                        setState(() => _tab = 0);
+                        ChatTab.openFromNotification('chat:$id');
+                      },
+                    )
+                  else
+                    const SizedBox(),
                   _You(session: widget.session),
                 ],
               )
@@ -218,7 +232,7 @@ class _EzChatHomeState extends State<EzChatHome> {
   }
 }
 
-/// Chats · Groups · You as a floating pill, as WhatsApp's bar on iOS: low,
+/// Chats · Groups · Calls · You as a floating pill, as WhatsApp's bar on iOS: low,
 /// just above the home indicator.
 class _PillBar extends StatelessWidget {
   const _PillBar({super.key, required this.index, required this.onTap});
@@ -229,6 +243,7 @@ class _PillBar extends StatelessWidget {
   static const _items = [
     (Icons.chat_bubble_outline, Icons.chat_bubble, 'Chats'),
     (Icons.groups_outlined, Icons.groups, 'Groups'),
+    (Icons.call_outlined, Icons.call, 'Calls'),
     (Icons.person_outline, Icons.person, 'You'),
   ];
 
