@@ -2363,6 +2363,7 @@ Route::prefix('v1')
             Route::post('dictate', [AskEzBiziController::class, 'dictate']);
             Route::get('{thread}', [AskEzBiziController::class, 'show']);
             Route::delete('{thread}', [AskEzBiziController::class, 'destroy']);
+            Route::patch('{thread}', [AskEzBiziController::class, 'rename']);
             Route::post('{thread}/messages', [AskEzBiziController::class, 'message']);
             Route::post('{thread}/actions/{message}', [AskEzBiziController::class, 'act']);
             Route::post('{thread}/to-build/{message}', [AskEzBiziController::class, 'toBuild']);
