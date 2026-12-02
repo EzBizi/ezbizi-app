@@ -190,6 +190,11 @@ flutter:
     # PNG, not SVG: its drop shadows are SVG filters flutter_svg drops.
     - assets/logo/ezchat-wordmark-light.png
     - assets/logo/ezchat-wordmark-dark.png
+    # EzTech's (Jose 12-02, A-U1: red "Ez", upright gear).
+    - assets/logo/eztech-wordmark-light.svg
+    - assets/logo/eztech-wordmark-dark.svg
+    - assets/logo/eztech-monogram-light.svg
+    - assets/logo/eztech-monogram-dark.svg
 
     # The Twilio Voice JS SDK and the page that hosts it, for Windows. Vendored
     # rather than fetched: WebView2 serves this folder from a virtual host so

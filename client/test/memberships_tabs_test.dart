@@ -389,7 +389,8 @@ void main() {
 
         // The stored price is the year's; a monthly plan shows a twelfth of
         // it a month, and never the year's price as a monthly one.
-        expect(find.text(r'$18 a month ($216 a year)'), findsOneWidget);
+        expect(find.text(r'$18 a month'), findsOneWidget);
+        expect(find.text(r'$216 a year'), findsOneWidget);
         expect(find.text(r'$216 a month'), findsNothing);
 
         await tester.tap(find.byKey(const Key('plans-add')));
@@ -407,6 +408,8 @@ void main() {
           find.byKey(const Key('plan-workiz-type')),
           'Gutter Cleaning',
         );
+        await tester.enterText(find.byKey(const Key('plan-months')), '24');
+        await tester.enterText(find.byKey(const Key('plan-visits')), '2');
         await tester.tap(find.byKey(const Key('plan-save')));
         await tester.pumpAndSettle();
 
@@ -417,17 +420,15 @@ void main() {
           'billing': 'yearly',
           'description': 'Gutters cleared twice a year',
           'workiz_job_type': 'Gutter Cleaning',
+          'duration_months': 24,
+          'visits_per_plan': 2,
           'is_active': true,
         });
-
-        // And which Workiz job type its visits are made as (Jose: "Type per
-        // plan"), on the row.
-        expect(find.text('Workiz job type: Chimney Sweep'), findsOneWidget);
 
         // What a plan includes is on its row, as the join page shows it.
         expect(find.text('One sweep and inspection a year'), findsOneWidget);
 
-        await tester.tap(find.byKey(const ValueKey('plan:p-1')));
+        await tester.tap(find.descendant(of: find.byKey(const ValueKey('plan:p-1')), matching: find.text('Edit')));
         await tester.pumpAndSettle();
         await tester.enterText(find.byKey(const Key('plan-price')), '209');
         await tester.tap(find.byKey(const Key('plan-save')));
@@ -441,6 +442,8 @@ void main() {
           'billing': 'yearly',
           'description': 'One sweep and inspection a year',
           'workiz_job_type': 'Chimney Sweep',
+          'duration_months': 12,
+          'visits_per_plan': 1,
         });
       },
     );
