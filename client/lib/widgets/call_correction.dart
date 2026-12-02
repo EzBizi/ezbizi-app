@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
+import '../core/soft_keyboard.dart';
 
 /// One field of a call set by hand (design 179, Jose 2026-11-03, for Trey):
 /// a segment per value, and "Set by X · Automatic ↺" to undo. Saves itself,
@@ -135,7 +136,17 @@ class RatingExclusion extends StatefulWidget {
 class _RatingExclusionState extends State<RatingExclusion> {
   bool _busy = false;
 
+  /// Asking why, in place: no dialog (theme_conventions_test).
+  bool _asking = false;
+  final _reason = TextEditingController();
+
   String get _path => '/reports/experimental/calls/${widget.callId}/override';
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
 
   Future<void> _send(Future<ApiResponse> Function() call) async {
     if (_busy) return;
@@ -147,22 +158,9 @@ class _RatingExclusionState extends State<RatingExclusion> {
       widget.onError?.call(response.message);
       return;
     }
+    setState(() => _asking = false);
+    _reason.clear();
     widget.onSaved();
-  }
-
-  Future<void> _exclude() async {
-    final reason = await showDialog<String>(
-      context: context,
-      builder: (_) => const _ExcludeReason(),
-    );
-    if (reason == null || !mounted) return;
-    await _send(
-      () => widget.api.put(_path, {
-        'field': 'rating',
-        'value': 'excluded',
-        'reason': reason,
-      }),
-    );
   }
 
   @override
@@ -170,15 +168,65 @@ class _RatingExclusionState extends State<RatingExclusion> {
     final theme = Theme.of(context);
     final id = widget.callId;
     final excluded = widget.excluded;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    if (excluded == null && !widget.editable) return const SizedBox.shrink();
+    if (excluded == null && !_asking) {
+      return TextButton.icon(
+        key: ValueKey('exclude-rating-$id'),
+        onPressed: () => setState(() => _asking = true),
+        icon: const Icon(Icons.block, size: 16),
+        label: const Text('Exclude from rating'),
+      );
+    }
     if (excluded == null) {
-      return widget.editable
-          ? TextButton.icon(
-              key: ValueKey('exclude-rating-$id'),
-              onPressed: _busy ? null : _exclude,
-              icon: const Icon(Icons.block, size: 16),
-              label: const Text('Exclude from rating'),
-            )
-          : const SizedBox.shrink();
+      final reason = _reason.text.trim();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: ValueKey('exclude-reason-$id'),
+            controller: _reason,
+            autofocus: autofocusOnOpen,
+            maxLength: 255,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Why should it not count?',
+              hintText: 'Technical problem: headset broke',
+              helperText: 'Shown on the call. Its score stops counting.',
+            ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(() {
+                        _asking = false;
+                        _reason.clear();
+                      }),
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: ValueKey('exclude-confirm-$id'),
+                onPressed: _busy || reason.isEmpty
+                    ? null
+                    : () => _send(
+                        () => widget.api.put(_path, {
+                          'field': 'rating',
+                          'value': 'excluded',
+                          'reason': reason,
+                        }),
+                      ),
+                child: const Text('Exclude'),
+              ),
+            ],
+          ),
+        ],
+      );
     }
     final by = excluded['by'];
     return Wrap(
@@ -188,16 +236,12 @@ class _RatingExclusionState extends State<RatingExclusion> {
         Text(
           'Excluded from rating: ${excluded['reason'] ?? 'no reason given'}',
           key: ValueKey('rating-excluded-$id'),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+          style: muted,
         ),
         if (by != null)
           Text(
             'by ${'$by'.split(' ').first}${widget.editable ? ' ·' : ''}',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            style: muted,
           ),
         if (widget.editable)
           TextButton(
@@ -209,57 +253,6 @@ class _RatingExclusionState extends State<RatingExclusion> {
                   ),
             child: const Text('Count it again ↺'),
           ),
-      ],
-    );
-  }
-}
-
-/// Asks why; Exclude stays off until there is a reason.
-class _ExcludeReason extends StatefulWidget {
-  const _ExcludeReason();
-
-  @override
-  State<_ExcludeReason> createState() => _ExcludeReasonState();
-}
-
-class _ExcludeReasonState extends State<_ExcludeReason> {
-  final _reason = TextEditingController();
-
-  @override
-  void dispose() {
-    _reason.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reason = _reason.text.trim();
-    return AlertDialog(
-      title: const Text('Exclude from rating'),
-      content: TextField(
-        key: const ValueKey('exclude-reason'),
-        controller: _reason,
-        autofocus: true,
-        maxLength: 255,
-        onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(
-          labelText: 'Reason',
-          hintText: 'Technical problem: headset broke',
-          helperText: 'Shown on the call. Its score stops counting.',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const ValueKey('exclude-confirm'),
-          onPressed: reason.isEmpty
-              ? null
-              : () => Navigator.of(context).pop(reason),
-          child: const Text('Exclude'),
-        ),
       ],
     );
   }

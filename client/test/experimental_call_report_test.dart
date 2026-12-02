@@ -1203,10 +1203,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('exclude-rating-c1')));
     await tester.pumpAndSettle();
-    final exclude = find.byKey(const ValueKey('exclude-confirm'));
+    final exclude = find.byKey(const ValueKey('exclude-confirm-c1'));
     expect(tester.widget<FilledButton>(exclude).onPressed, isNull);
     await tester.enterText(
-      find.byKey(const ValueKey('exclude-reason')),
+      find.byKey(const ValueKey('exclude-reason-c1')),
       ' Headset broke ',
     );
     await tester.pump();
