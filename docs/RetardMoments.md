@@ -135,3 +135,5 @@ Newest first. Each entry: what happened, what it cost, the rule that stops it.
 - 2026-12-01 (Reports): I told the Desk "EverDoors November goes from 499 to 722" before measuring either number. Measured afterwards, it was right (722 jobs, 223 copy-like, 0 with an original), but I sent it as a figure when it was a guess. Rule: a number in a hand-over comes from a query run in the same turn; until then, say "not measured yet".
 
 - 2026-12-02: a peer ran store-screenshots.sh on the Mac relay while 0691 was cutting; it wiped ~/ezbizi-build mid-iOS step ("Application not configured for iOS"), so 0691 shipped no EzBizi iOS. Rule: the Mac relay belongs to the release while a cut runs; peers ask the desk for a window before any relay job.
+
+- 2026-12-02: told Jose "The website check finished with no listing anywhere" for (561) 576-7239 while the 141-site DB scan was still running (621 tables in, 0 hits so far). Rule: say a check finished only after reading its final line.
