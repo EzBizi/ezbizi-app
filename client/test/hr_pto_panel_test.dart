@@ -844,7 +844,11 @@ void main() {
     expect(at('left').dy, at('expired').dy);
     expect(tester.getSize(find.byKey(const Key('pto-ring'))).width, 60);
 
-    await tester.scrollUntilVisible(find.text('Dana Reyes'), 200);
+    await tester.scrollUntilVisible(
+      find.text('Dana Reyes'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Dana Reyes'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pto-phone-person')), findsOneWidget);
