@@ -64,9 +64,9 @@ class MembershipsImportWorkizPlans extends Command
                     $made['skipped_deleted']++;
                     continue;
                 }
-                // ponytail: "Pending approval" is not a member yet (Workiz counts
+                // ponytail: "Pending approval" and "Draft" are not members yet (Workiz counts
                 // 17 active of 34 in NJ); import it when it turns active.
-                if (str_starts_with(strtolower((string) ($p['status'] ?? '')), 'pending')) {
+                if (in_array(strtok(strtolower((string) ($p['status'] ?? '')), ' '), ['pending', 'draft'], true)) {
                     $made['skipped_pending']++;
                     continue;
                 }
