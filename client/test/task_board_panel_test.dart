@@ -1079,8 +1079,10 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('a group header counts the tasks it shows: a search that hides '
-      'them all reads 0 (Jose 11-20, CT › Company Info)', (tester) async {
+  testWidgets('Ranya 12-02: a search hides a group with nothing matching, '
+      'says No tasks match, and clearing it brings the group back', (
+    tester,
+  ) async {
     await pump(tester);
     await tester.tap(find.byTooltip('Close Lakeview'));
     await settle(tester);
@@ -1095,7 +1097,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('1 task'), findsNothing);
-    expect(find.text('0 tasks'), findsOneWidget);
+    expect(find.text('0 tasks'), findsNothing);
+    expect(find.byKey(const Key('tasks-no-match')), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('tasks-search')),
+        matching: find.byType(TextField),
+      ),
+      '',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 task'), findsOneWidget);
+    expect(find.byKey(const Key('tasks-no-match')), findsNothing);
   });
 
   testWidgets('Remind me: the pending reminder is listed, a new one posts '
@@ -1131,6 +1145,32 @@ void main() {
     expect(
       log.any((e) => e.$1 == 'DELETE' && e.$2 == '/tasks/t1/reminders/r1'),
       isTrue,
+    );
+  });
+
+  testWidgets('Briana 12-02: a half-written update is still there when the '
+      'panel is rebuilt (minimised, closed and reopened)', (tester) async {
+    await pump(tester);
+    await tester.enterText(
+      find.byKey(const Key('task-update-body')),
+      'Half a thought',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Close Lakeview'));
+    await settle(tester);
+    expect(find.byKey(const Key('task-update-body')), findsNothing);
+
+    final open = find.byKey(const ValueKey('task-open-t1'));
+    await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('task-update-body')))
+          .controller!
+          .text,
+      'Half a thought',
     );
   });
 }
