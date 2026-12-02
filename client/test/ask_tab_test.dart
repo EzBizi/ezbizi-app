@@ -12,7 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 /// AI Assistance › Ez AI (design 220 A): ask, get an answer that points
-/// at a screen, turn it into a suggestion, watch its progress.
+/// at a screen; a change goes to the EzBizi team, who reply in the thread.
 void main() {
   const answer = {
     'id': 'm-2',
@@ -25,10 +25,11 @@ void main() {
     'files': <Object>[],
     'created_at': '2026-12-01T15:00:00Z',
   };
-  Map<String, Object?> thread({Map<String, Object?>? suggestion}) => {
+  Map<String, Object?> thread({String? status}) => {
     'id': 't-1',
     'title': 'Tip field on invoices',
-    'suggestion': suggestion,
+    'status': status,
+    'release_version': status == 'merged' ? '0.0.0693' : null,
     'messages': [
       {
         'id': 'm-1',
@@ -41,24 +42,16 @@ void main() {
         'created_at': '2026-12-01T15:00:00Z',
       },
       answer,
-      if (suggestion != null)
+      if (status != null)
         {
           'id': 'm-3',
-          'role': 'status',
-          'body': 'Approved by Jose · building in Money',
+          'role': 'team',
+          'body': 'Added a tip line; it ships next.',
           'cites': <Object>[],
           'files': <Object>[],
           'created_at': '2026-12-01T16:00:00Z',
         },
     ],
-  };
-  const building = {
-    'id': 's-1',
-    'status': 'approved',
-    'progress': 'building',
-    'release_version': '0688',
-    'decision_note': null,
-    'progress_steps': <Object>[],
   };
 
   late List<http.BaseRequest> sent;
@@ -165,22 +158,11 @@ void main() {
     expect(find.text('Hi?'), findsOneWidget);
   });
 
-  testWidgets('Make this a suggestion drafts it, the draft is edited and '
-      'filed, and progress shows beside the chat', (tester) async {
-    var filed = false;
+  testWidgets('the EzBizi team replies in the thread with its status; '
+      'there is no suggestion button', (tester) async {
     await pump(tester, (r) async {
-      final p = r.url.path;
-      if (p.endsWith('/suggestion')) {
-        return json({
-          'data': {'body': 'Add a tip choice to the pay page.', 'module': null},
-        });
-      }
-      if (p.endsWith('/suggestion/file')) {
-        filed = true;
-        return json({'data': thread(suggestion: building)});
-      }
-      if (p.endsWith('/ask/threads/t-1')) {
-        return json({'data': thread()});
+      if (r.url.path.endsWith('/ask/threads/t-1')) {
+        return json({'data': thread(status: 'merged')});
       }
       return json({
         'data': [
@@ -188,43 +170,28 @@ void main() {
             'id': 't-1',
             'title': 'Tip field on invoices',
             'updated_at': '2026-12-01T15:00:00Z',
-            'suggestion': filed ? building : null,
+            'status': 'merged',
+            'release_version': '0.0.0693',
           },
         ],
       });
     });
+    expect(find.textContaining('Merged in 0.0.0693'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('ask-side')), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('ask-make-suggestion')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('ask-draft-body')),
-      'Add a tip choice (15/18/20%) to the pay page.',
-    );
-    await tester.tap(find.byKey(const ValueKey('ask-file-suggestion')));
-    await tester.pumpAndSettle();
-
-    expect(jsonDecode(bodies.lastWhere((b) => b.contains('tip choice'))), {
-      'body': 'Add a tip choice (15/18/20%) to the pay page.',
-    });
-    expect(find.byKey(const ValueKey('ask-draft')), findsNothing);
-    expect(find.byKey(const ValueKey('ask-side')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ask-progress')), findsOneWidget);
-    expect(find.text('Release 0688'), findsOneWidget);
-    expect(find.text('Approved by Jose · building in Money'), findsOneWidget);
-    // Filed: it can no longer be deleted or suggested twice.
+    expect(find.text('EzBizi team'), findsOneWidget);
+    expect(find.text('Added a tip line; it ships next.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-stage')), findsOneWidget);
+    expect(find.text('Make this a suggestion'), findsNothing);
     expect(find.byKey(const ValueKey('ask-delete')), findsNothing);
-    expect(find.byKey(const ValueKey('ask-make-suggestion')), findsNothing);
   });
 
-  testWidgets('a phone shows the list, then one conversation with its stage '
-      'and progress, and back', (tester) async {
+  testWidgets('a phone shows the list, then one conversation with its '
+      'status, and back', (tester) async {
     await pump(tester, (r) async {
       if (r.url.path.endsWith('/ask/threads/t-1')) {
-        return json({'data': thread(suggestion: building)});
+        return json({'data': thread(status: 'building')});
       }
       return json({
         'data': [
@@ -232,7 +199,7 @@ void main() {
             'id': 't-1',
             'title': 'Tip field on invoices',
             'updated_at': '2026-12-01T15:00:00Z',
-            'suggestion': building,
+            'status': 'building',
           },
         ],
       });
@@ -243,7 +210,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ask-threads')), findsNothing);
     expect(find.byKey(const ValueKey('ask-stage')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ask-progress')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('ask-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ask-threads')), findsOneWidget);
@@ -257,7 +223,7 @@ void main() {
       }
       return json({
         'data': [
-          {'id': 't-1', 'title': 'Tip field on invoices', 'suggestion': null},
+          {'id': 't-1', 'title': 'Tip field on invoices', 'status': null},
         ],
       });
     });

@@ -102,22 +102,21 @@ const Map<String, Tour> assistTours = {
     ],
   ),
   'ask_ezbizi': Tour(
-    version: 1,
+    version: 2,
     steps: [
       TourStep(
         anchor: 'ask-new',
         title: 'Ez AI',
         body:
-            'Ask how something works, why a number looks wrong, or whether '
-            'EzBizi can do something. Answers point to the screen they are '
-            'about.',
+            'Ask how something works or why a number looks wrong, or ask for '
+            'a change. Changes go straight to the EzBizi team.',
       ),
       TourStep(
         anchor: 'ask-threads',
         title: 'Your conversations',
         body:
-            'Only you see them. Each says where it stands: answered, or the '
-            'stage of the suggestion it became.',
+            'Only you see them. The EzBizi team replies inside each one, and '
+            'it shows where it stands: received, building, merged or live.',
       ),
     ],
   ),
