@@ -780,6 +780,11 @@ Route::get('v1/project/{job}', [\App\Http\Controllers\Api\ProjectTimelineControl
     ->middleware(['signed', 'throttle:60,1'])
     ->name('project.timeline');
 
+// EzClient (Jose, 2026-12-02): a customer's job by the signed token in their text; no login.
+Route::get('v1/client/job/{token}', [\App\Http\Controllers\Api\Client\ClientJobController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('client.job');
+
 Route::post('v1/web/form', [WebEnquiriesController::class, 'submitForm'])
     ->middleware('throttle:web-enquiry')
     ->name('web.form.submit');
