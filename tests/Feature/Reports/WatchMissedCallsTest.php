@@ -69,6 +69,34 @@ class WatchMissedCallsTest extends TestCase
         ], $events);
     }
 
+    /** Health sweep 12-02: a cooling account is left for the next run, which still raises its call; no exit 1, no request. */
+    public function test_a_cooling_account_is_read_on_the_next_run(): void
+    {
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-07 15:00', 'America/New_York'));
+        config(['app.timezone' => 'America/New_York']);
+        $tenant = $this->asRingCentralEnvOwner($this->provisionTenant('Alpha'));
+        config([
+            'experimental_reports.ringcentral.server' => 'https://platform.ringcentral.test',
+            'experimental_reports.ringcentral.client_id' => 'id',
+            'experimental_reports.ringcentral.client_secret' => 'secret',
+            'experimental_reports.ringcentral.jwt' => 'jwt',
+        ]);
+        Http::fake([
+            '*/oauth/token' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+            '*/phone-number*' => Http::response(['records' => []]),
+            '*/call-log*' => Http::response(['records' => [$this->rc('late', 'Missed', 'A1 - New Client', '18:55')], 'paging' => ['page' => 1]]),
+        ]);
+        \Illuminate\Support\Facades\Cache::put('ringcentral-cooling:env', '19:01:00', 60);
+
+        $this->artisan('ezbizi:watch-missed-calls', ['--organization' => $tenant['org']->id])->assertSuccessful();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/call-log'));
+        $this->assertSame(0, AutomationEvent::withoutGlobalScopes()->where('event_key', 'reports.call.missed')->count());
+
+        \Illuminate\Support\Facades\Cache::forget('ringcentral-cooling:env');
+        $this->artisan('ezbizi:watch-missed-calls', ['--organization' => $tenant['org']->id])->assertSuccessful();
+        $this->assertSame(['late'], AutomationEvent::withoutGlobalScopes()->where('event_key', 'reports.call.missed')->pluck('payload')->pluck('call_id')->all());
+    }
+
     /** Audit 2026-11-27: read outside the tenant, another organization raised A-1's (the env account's) missed calls. */
     public function test_an_organization_without_an_account_raises_nothing(): void
     {
