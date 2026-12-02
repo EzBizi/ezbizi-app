@@ -444,6 +444,29 @@ class WhatsAppWebhookTest extends TestCase
         );
     }
 
+    // 12-02: open_jobs_update's "Send list" tap must read as its words, or nobody can answer it.
+    public function test_a_template_quick_reply_tap_is_recorded_as_its_words(): void
+    {
+        $t = $this->provisionTenant('A1-Group');
+        $this->configured();
+        $this->numberBelongsTo($t);
+        Http::fake();
+
+        $this->deliverSigned(json_encode(['entry' => [['changes' => [['value' => [
+            'metadata' => ['phone_number_id' => self::PHONE_ID],
+            'messages' => [[
+                'id' => 'wamid.TAP1',
+                'from' => '13055550107',
+                'type' => 'button',
+                'button' => ['text' => 'Send list', 'payload' => 'open_jobs'],
+            ]],
+        ]]]]]]))->assertOk();
+
+        $row = WhatsAppMessage::query()->withoutGlobalScopes()->firstOrFail();
+        $this->assertSame('button', $row->kind);
+        $this->assertSame('Send list', $row->body);
+    }
+
     public function test_an_image_keeps_its_media_id_so_it_can_be_fetched(): void
     {
         $t = $this->provisionTenant('A1-Group');
