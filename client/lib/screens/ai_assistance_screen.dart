@@ -20,11 +20,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api_client.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
-import '../core/timestamps.dart';
 import '../widgets/ai_mark.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/tab_bar_like.dart';
-import 'ai_assistance/ask_tab.dart';
 import 'ai_assistance/tech_tabs.dart';
 import 'settings_screen.dart';
 
@@ -97,18 +95,6 @@ class _AiAssistanceScreenState extends State<AiAssistanceScreen> {
             AnswersTab(api: widget.api, canEdit: _may('ai_assistance.manage')),
       ),
     // WhatsApp groups and Staff bot retired (Jose 12-01: EzChat replaces WhatsApp for staff).
-    // Ask EzBizi (design 220 A, Jose 2026-12-01): questions about EzBizi
-    // that can become a suggestion. Its own grant (Grok's backend).
-    if (_may('ai_assistance.ask.view'))
-      (
-        'ask',
-        'Ask EzBizi',
-        Icons.question_answer_outlined,
-        () => AskTab(
-          api: widget.api,
-          formats: widget.session.me?.display ?? DisplayFormats.fallback,
-        ),
-      ),
     if (_may('ai_assistance.settings.view'))
       (
         'settings',

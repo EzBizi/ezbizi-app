@@ -53,6 +53,11 @@
             "parent": null,
             "tabs": []
         },
+        "ask_ezbizi": {
+            "label": "Ask EzBizi",
+            "parent": null,
+            "tabs": []
+        },
         "audit": {
             "label": "Audit log",
             "parent": null,
@@ -1172,6 +1177,7 @@
         "api_keys.delete",
         "api_keys.edit",
         "api_keys.view",
+        "ask_ezbizi.view",
         "audit.view",
         "automations.build.view",
         "automations.create",

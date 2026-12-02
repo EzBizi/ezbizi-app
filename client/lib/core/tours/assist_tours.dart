@@ -101,7 +101,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ai_assistance/Ask EzBizi': Tour(
+  'ask_ezbizi': Tour(
     version: 1,
     steps: [
       TourStep(

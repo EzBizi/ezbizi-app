@@ -4396,6 +4396,19 @@ class ModuleServiceProvider extends ServiceProvider
             ),
 
             /*
+             * Ask EzBizi (Jose 2026-12-01: "Can we move it to it's own tab?"):
+             * chat about the app as you, filed as a Suggestion. Its own sidebar
+             * entry under Work (design, UI/UX 12-01). Read-only to the business.
+             */
+            new ModuleDefinition(
+                key: 'ask_ezbizi',
+                label: 'Ask EzBizi',
+                actions: ['view'],
+                automationExemptBecause: 'A private conversation with the AI about the software; '
+                    .'nothing in it happens to the business, and its record is the Suggestion it becomes.',
+            ),
+
+            /*
              * Guidelines - Jose, 2026-10-14: "a company can create cards, or
              * situations, then users can click on those cards and get step by
              * step guides ... with a search bar ... and the settings tab to
