@@ -784,6 +784,9 @@ Route::get('v1/project/{job}', [\App\Http\Controllers\Api\ProjectTimelineControl
 Route::get('v1/client/job/{token}', [\App\Http\Controllers\Api\Client\ClientJobController::class, 'show'])
     ->middleware('throttle:60,1')
     ->name('client.job');
+Route::post('v1/client/code', [\App\Http\Controllers\Api\Client\ClientSignInController::class, 'code'])->middleware('throttle:5,10')->name('client.code');
+Route::post('v1/client/verify', [\App\Http\Controllers\Api\Client\ClientSignInController::class, 'verify'])->middleware('throttle:10,1')->name('client.verify');
+Route::get('v1/client/me', [\App\Http\Controllers\Api\Client\ClientSignInController::class, 'me'])->middleware('throttle:60,1')->name('client.me');
 
 Route::post('v1/web/form', [WebEnquiriesController::class, 'submitForm'])
     ->middleware('throttle:web-enquiry')
