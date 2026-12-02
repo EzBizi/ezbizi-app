@@ -145,8 +145,8 @@ Functionality**. Decided against Apple's definitions
 | Type | EzBizi | EzChat | EzTech | Why |
 |---|---|---|---|---|
 | Contact Info: Name, Email Address | yes | yes | yes | the account |
-| Contact Info: Phone Number | yes | - | yes | profile, staff records |
-| Contact Info: Physical Address | yes | - | - | customers, staff addresses |
+| Contact Info: Phone Number | yes | yes (12-02) | yes | profile (EzChat's You tab edits it since 0692), staff records |
+| Contact Info: Physical Address | yes | yes (12-02) | yes (12-02) | profile address, customers |
 | Location: Precise Location | **missing** | - | yes | Field tracking while on the clock |
 | User Content: Photos or Videos | yes | yes | yes | job photos, inspections, Chat, attachments |
 | User Content: Audio Data | yes | yes | yes | voice notes, calls, safety recordings (transcribed, audio deleted) |
@@ -155,7 +155,7 @@ Functionality**. Decided against Apple's definitions
 | User Content: Other User Content | yes | yes | yes | notes, messages, inspection reports |
 | Identifiers: User ID | yes | yes | yes | account id |
 | Diagnostics: Crash Data, Other Diagnostic Data | **missing** | yes (added 12-02) | yes | IssueReporter sends app errors with the signed-in user |
-| Other Data Types | yes | - | yes | battery, model, OS and app version while sharing location (see below) |
+| Other Data Types | yes | yes (12-02) | yes | birth date and gender on the profile; battery, model, OS and app version while sharing location (see below) |
 
 **EzBizi is locked**: App Store Connect refuses label edits while a version is
 in review ("remove macOS 0.0.0690 from review"). Add Precise Location, Customer

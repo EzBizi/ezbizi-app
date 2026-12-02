@@ -3,6 +3,8 @@
 > **2026-11-02: www.ezbizi.com is WordPress now** (Jose: "remake it on wordpress then, the entire site"). `www/` edits NO LONGER GO LIVE. Pages live on the websites box, /var/www/vhosts/ezbizi.com/httpdocs (theme ezbizi-site). Body = one HTML block in post_content; <head> = post meta `_ezb_head`. Edit with wp-cli as ezbizi_ftp, `--user=ezbizi_admin` (else kses strips scripts). Imported from main f4cb9327e. The claims register below still holds; the daily check must diff the live page against WordPress, not `www/`. Owner of the WP plumbing: Web Module (local_89561020).
 
 
+> **2026-12-02: the site was redesigned (Jose: "go ahead with the redesign for ezbizi.com as well").** Shared sheet `/assets/site.css`, images in `/assets/` (webroot files, not WordPress media). Every sentence moved verbatim; the legal pages' visible text was compared to the pre-redesign text and is identical. Two NEW pages carry claims: **/platform/** (post 68) is the 21 module cards from the home page, verbatim; **/apps/** (post 69) lists EzBizi as Available with the store badges, and **EzChat, EzTech, EzCall and EzClient as "Coming soon"** with one-line purposes. Do not mark a companion Available until it is public in its store (EzChat was TestFlight / Play internal only on 2026-12-02). Backups: /var/backups/ezbizi-site-redesign-20261202/ on the websites box.
+
 The public site says what EzBizi does. This page records **why each claim is
 allowed to be there**, and — more importantly — what must *not* go back on.
 
