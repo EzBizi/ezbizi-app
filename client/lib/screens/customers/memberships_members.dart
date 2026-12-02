@@ -1240,7 +1240,25 @@ class MembershipPlan {
     required this.active,
     this.description,
     this.workizJobType,
+    this.durationMonths = 12,
+    this.visitsPerPlan = 1,
+    this.subscribers,
+    this.collectedMinor,
+    this.createdAt,
   });
+
+  /// Service plans (Eve 12-02): how long a membership on the plan lasts, how
+  /// many visits it includes, live members and money collected (null without
+  /// jobs.financials), and when the plan was made.
+  final int durationMonths;
+  final int visitsPerPlan;
+  final int? subscribers;
+  final int? collectedMinor;
+  final DateTime? createdAt;
+
+  String get duration => durationMonths % 12 == 0
+      ? (durationMonths == 12 ? '1 year' : '${durationMonths ~/ 12} years')
+      : (durationMonths == 1 ? '1 month' : '$durationMonths months');
 
   final String id;
   final String name;
@@ -1286,6 +1304,11 @@ class MembershipPlan {
           workizJobType: row['workiz_job_type'] is String
               ? row['workiz_job_type'] as String
               : null,
+          durationMonths: row['duration_months'] is int ? row['duration_months'] as int : 12,
+          visitsPerPlan: row['visits_per_plan'] is int ? row['visits_per_plan'] as int : 1,
+          subscribers: row['subscribers'] is int ? row['subscribers'] as int : null,
+          collectedMinor: row['collected_minor'] is int ? row['collected_minor'] as int : null,
+          createdAt: DateTime.tryParse('${row['created_at'] ?? ''}'),
         ),
     ];
   }

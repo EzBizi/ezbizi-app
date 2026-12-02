@@ -6,7 +6,6 @@ import '../../core/money.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/error_note.dart';
-import '../../widgets/list_table.dart';
 import '../../widgets/search_picker.dart';
 import 'memberships_members.dart';
 
@@ -212,7 +211,7 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Plans', style: theme.textTheme.titleMedium),
+                  Text('Service plans', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
                   Text(
                     'What a member joins, what it costs, and how often it is '
                     'billed.',
@@ -225,8 +224,9 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
               FilledButton.icon(
                 key: const Key('plans-add'),
                 onPressed: () => _edit(null),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 icon: const Icon(Icons.add),
-                label: const Text('Add a plan'),
+                label: const Text('New plan'),
               ),
           ],
         ),
@@ -239,51 +239,22 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
             style: theme.textTheme.bodyMedium,
           )
         else
-          ListTable(
+          Column(
             key: const ValueKey('tour-memberships-plans'),
-            rowKey: (i) => ValueKey('plan:${_plans[i].id}'),
-            onTap: _canEdit ? (i) => _edit(_plans[i]) : null,
-            columns: [
-              const ListColumn('Plan', flex: 4),
-              const ListColumn('Price', flex: 3),
-              const ListColumn('Billed', flex: 2),
-              if (members != null)
-                const ListColumn('Members', flex: 2, end: true),
-              const ListColumn('Open to join', flex: 2, end: true),
-            ],
-            rows: [
-              for (final plan in _plans)
-                [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        plan.name,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if ((plan.description ?? '').isNotEmpty)
-                        Text(
-                          plan.description!,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      if ((plan.workizJobType ?? '').isNotEmpty)
-                        Text(
-                          'Workiz job type: ${plan.workizJobType}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                    ],
+            children: [
+              for (var i = 0; i < _plans.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: _PlanCard(
+                    plan: _plans[i],
+                    index: i,
+                    members: _plans[i].subscribers ?? members?[_plans[i].id],
+                    narrow: narrow,
+                    canEdit: _canEdit,
+                    onEdit: () => _edit(_plans[i]),
+                    onActive: (v) => _setActive(_plans[i], v),
                   ),
-                  Text(plan.price),
-                  Text(plan.billing == 'monthly' ? 'Monthly' : 'Yearly'),
-                  if (members != null) Text('${members[plan.id] ?? 0}'),
-                  Switch(
-                    key: ValueKey('plan-active:${plan.id}'),
-                    value: plan.active,
-                    onChanged: _canEdit ? (v) => _setActive(plan, v) : null,
-                  ),
-                ],
+                ),
             ],
           ),
         const SizedBox(height: 16),
@@ -428,6 +399,145 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+/// One service plan as a card (Eve 12-02, Workiz's Service Plans): the name,
+/// price and age on the left; duration, visits and billing; then who is on it,
+/// what it has collected, whether new members can join, and Edit.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.plan,
+    required this.index,
+    required this.members,
+    required this.narrow,
+    required this.canEdit,
+    required this.onEdit,
+    required this.onActive,
+  });
+
+  final MembershipPlan plan;
+  final int index;
+  final int? members;
+  final bool narrow, canEdit;
+  final VoidCallback onEdit;
+  final ValueChanged<bool> onActive;
+
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final s = theme.colorScheme;
+    final t = theme.textTheme;
+    final strip = [s.primary, s.tertiary, s.secondary, s.error, s.inversePrimary][index % 5];
+    final created = plan.createdAt == null
+        ? null
+        : 'Created ${_months[plan.createdAt!.month - 1]} ${plan.createdAt!.day}, ${plan.createdAt!.year}';
+    final perMonth = memberMoney((plan.priceMinor / 12).round(), plan.currency);
+    final year = memberMoney(plan.priceMinor, plan.currency);
+
+    Widget stat(String label, String value) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: t.labelMedium?.copyWith(color: s.onSurfaceVariant)),
+            const SizedBox(height: 4),
+            Text(value, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+          ],
+        );
+
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(plan.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text(plan.billing == 'monthly' ? '$perMonth a month' : '$year a year',
+            style: t.titleMedium?.copyWith(color: s.primary, fontWeight: FontWeight.w700)),
+        if (plan.billing == 'monthly')
+          Text('$year a year', style: t.bodySmall?.copyWith(color: s.onSurfaceVariant)),
+        if ((plan.description ?? '').isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(plan.description!, style: t.bodySmall),
+        ],
+        const SizedBox(height: 12),
+        Container(width: 44, height: 4, decoration: BoxDecoration(color: strip, borderRadius: BorderRadius.circular(2))),
+        if (created != null) ...[
+          const SizedBox(height: 8),
+          Text(created, style: t.bodySmall?.copyWith(color: s.onSurfaceVariant)),
+        ],
+      ],
+    );
+
+    final stats = Row(children: [
+      Expanded(child: stat('Plan duration', plan.duration)),
+      Expanded(child: stat('Visits', '${plan.visitsPerPlan} per plan')),
+      Expanded(child: stat('Billing', plan.billing == 'monthly' ? 'Monthly' : 'Yearly')),
+    ]);
+
+    final footer = Wrap(
+      spacing: 18,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text.rich(TextSpan(children: [
+          TextSpan(text: 'Members ', style: t.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
+          TextSpan(text: '${members ?? '—'}', style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+        ])),
+        if (plan.collectedMinor != null)
+          Text.rich(TextSpan(children: [
+            TextSpan(text: 'Collected ', style: t.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
+            TextSpan(text: memberMoney(plan.collectedMinor, plan.currency), style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+          ])),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('Open to join', style: t.bodyMedium?.copyWith(color: s.onSurfaceVariant)),
+          const SizedBox(width: 6),
+          Switch(key: ValueKey('plan-active:${plan.id}'), value: plan.active, onChanged: canEdit ? onActive : null),
+        ]),
+        if (canEdit)
+          OutlinedButton.icon(
+            onPressed: onEdit,
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit'),
+          ),
+      ],
+    );
+
+    return Card(
+      key: ValueKey('plan:${plan.id}'),
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: narrow
+          ? Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                head,
+                const Divider(height: 28),
+                stats,
+                const Divider(height: 24),
+                footer,
+              ]),
+            )
+          : IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SizedBox(width: 320, child: Padding(padding: const EdgeInsets.all(20), child: head)),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 20, 20, 12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      stats,
+                      const Spacer(),
+                      const Divider(height: 24),
+                      footer,
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
     );
   }
 }
