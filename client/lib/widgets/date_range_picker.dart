@@ -71,9 +71,14 @@ class RangePreset {
   final String label;
   final DateSpan Function(DateTime today) span;
 
-  /// Weeks run Monday to Sunday, the way the server counts them.
+  /// The organization's first day of the week (Settings › Week starts on,
+  /// default Sunday; suggestion 01a23790). Set from the [DisplayFormats] in
+  /// force by the bar and the panel before they draw.
+  /// ponytail: one value per app; fine while one organization is shown at a time.
+  static int firstWeekday = DateTime.sunday;
+
   static DateTime _monday(DateTime d) =>
-      DateTime(d.year, d.month, d.day - (d.weekday - 1));
+      DateTime(d.year, d.month, d.day - (d.weekday - firstWeekday + 7) % 7);
 
   static final List<RangePreset> standard = [
     RangePreset('today', 'Today', (t) => DateSpan.single(t)),
@@ -199,6 +204,7 @@ class DateRangeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    RangePreset.firstWeekday = formats.firstWeekday;
     final theme = Theme.of(context);
     final title = spanTitle(span, today);
     final unit = span.days == 1 ? 'day' : '${span.days} days';
@@ -417,12 +423,15 @@ class _DateRangePanelState extends State<DateRangePanel> {
 
   /// Escape closes the picker on every report tab (review 2026-10-30, 14).
   @override
-  Widget build(BuildContext context) => CallbackShortcuts(
-    bindings: {
-      const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
-    },
-    child: Focus(autofocus: true, child: _panel(context)),
-  );
+  Widget build(BuildContext context) {
+    RangePreset.firstWeekday = widget.formats.firstWeekday;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+      },
+      child: Focus(autofocus: true, child: _panel(context)),
+    );
+  }
 
   Widget _panel(BuildContext context) {
     final theme = Theme.of(context);
@@ -762,7 +771,7 @@ class _MonthGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final first = DateTime(month.year, month.month, 1);
-    final lead = first.weekday - 1;
+    final lead = (first.weekday - RangePreset.firstWeekday + 7) % 7;
     final count = DateTime(month.year, month.month + 1, 0).day;
     final primary = theme.colorScheme.primary;
     final tint = theme.colorScheme.primaryContainer;
@@ -857,7 +866,10 @@ class _MonthGrid extends StatelessWidget {
         const SizedBox(height: 4),
         Row(
           children: [
-            for (final w in ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'])
+            for (final w
+                in RangePreset.firstWeekday == DateTime.sunday
+                    ? const ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+                    : const ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'])
               Expanded(
                 child: Text(
                   w,

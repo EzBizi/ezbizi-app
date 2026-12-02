@@ -25,7 +25,7 @@ library;
 /// in this client, and it keeps [formatStamp] a pure function that a test can
 /// call without a widget tree.
 class DisplayFormats {
-  const DisplayFormats({required this.dateFormat, required this.timeFormat});
+  const DisplayFormats({required this.dateFormat, required this.timeFormat, this.weekStartsOn = 'sunday'});
 
   /// The raw strings the server sent, unrecognised values included.
   ///
@@ -34,6 +34,14 @@ class DisplayFormats {
   /// that something unspecified went wrong.
   final String dateFormat;
   final String timeFormat;
+
+  /// 'sunday' or 'monday': the organization's "Week starts on" setting
+  /// (Settings, default Sunday), for calendars and "This week" (suggestion
+  /// 01a23790, Bar 12-02).
+  final String weekStartsOn;
+
+  /// The first day of a week as a [DateTime] weekday (7 = Sunday, 1 = Monday).
+  int get firstWeekday => weekStartsOn == 'monday' ? DateTime.monday : DateTime.sunday;
 
   /// What THIS BUILD can draw, per registry key.
   ///
@@ -79,6 +87,7 @@ class DisplayFormats {
     return DisplayFormats(
       dateFormat: json['date_format'] as String? ?? fallback.dateFormat,
       timeFormat: json['time_format'] as String? ?? fallback.timeFormat,
+      weekStartsOn: json['week_starts_on'] == 'monday' ? 'monday' : 'sunday',
     );
   }
 
