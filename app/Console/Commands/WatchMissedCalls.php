@@ -57,6 +57,14 @@ class WatchMissedCalls extends Command
                 if (! $log->configured()) {
                     continue;
                 }
+                // Cooling after a 429 (someone else's read, 12-02 01:27Z: the Leaderboard): left for
+                // the next run, which still reads from phone.missed_call_fresh_minutes ago. It used to
+                // throw, exit 1 and stop the other accounts' calls too (health sweep 12-02).
+                if (($until = $log->coolingUntil()) !== null) {
+                    $this->line("RingCentral is limiting account {$account} until {$until} UTC; its calls are read on the next run.");
+
+                    continue;
+                }
                 // Every call on this account is its company's.
                 $companyId = $log->companyId();
                 $companyName = $companyId === null ? null : Company::query()->withoutGlobalScopes()->whereKey($companyId)->value('name');

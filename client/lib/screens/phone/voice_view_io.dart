@@ -41,10 +41,21 @@ import 'package:webview_windows/webview_windows.dart' as wvw;
 /// because a page running somebody else's JavaScript should be given exactly
 /// what it needs to do its job and nothing more.
 Widget buildVoiceDeviceView(Object? platformView) {
-  if (platformView is! wvw.WebviewController || !platformView.value.isInitialized) {
-    return const SizedBox.shrink();
-  }
+  if (platformView is! wvw.WebviewController) return const SizedBox.shrink();
 
+  // Rebuilt when the controller finishes initialising (12-02 health sweep: a
+  // controller that initialised after the shell's last rebuild — an extra
+  // account's device — was never mounted, so its surface stayed visible at
+  // WebView2's default rect and the window guard parked it every launch).
+  return ValueListenableBuilder<wvw.WebviewValue>(
+    valueListenable: platformView,
+    builder: (context, value, _) => value.isInitialized
+        ? _mounted(platformView)
+        : const SizedBox.shrink(),
+  );
+}
+
+Widget _mounted(wvw.WebviewController platformView) {
   return SizedBox(
     width: 1,
     height: 1,

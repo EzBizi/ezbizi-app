@@ -18,8 +18,9 @@ class VersionHistory {
       'AI Assistance: the WhatsApp groups and Staff bot tabs are gone; staff reports now also arrive in EzChat from the EzBizi bot, and WhatsApp stops for each person once they open a report there',
       'EzChat: ask the EzBizi bot a question in its chat and it answers',
       'Phone: recent calls show which of your numbers the customer called, as the number with the line name after it, such as (555) 010-0123 Main line',
+      'Fixed a crash when opening the Reviews toolbar menu on Windows',
     ]),
-    VersionRelease(version: '0.0.0690', date: '1 Dec 2026', items: [
+    VersionRelease(version: '0.0.0690', date: '1 Dec 2026', deployed: '2026-12-02 00:06', items: [
       'Desktop: the computer stays online in Monitoring after the 5 pm clock-out; screenshots, live view, remote control and files pause while the clock lock is up and start again on unlock',
       'A request the server never answers now fails after a little over two minutes with Could not reach the server, instead of waiting for ever',
     ]),
