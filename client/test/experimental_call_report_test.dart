@@ -1185,6 +1185,74 @@ void main() {
     expect(find.textContaining('Kitchen tap'), findsNothing);
   });
 
+  // Jose, 2026-12-02: Rayna's headset broke mid-call; the call "should be
+  // erased so it doesnt count towards her rating". A reason is required, it
+  // shows on the call, its score leaves the average, and it can count again.
+  testWidgets('a call excluded from rating needs a reason and leaves the '
+      'average', (tester) async {
+    final set = jsonDecode(jsonEncode(_report)) as Map<String, dynamic>;
+    final calls = (set['calls'] as List).cast<Map<String, dynamic>>();
+    final c1 = calls.firstWhere((c) => c['id'] == 'c1');
+    c1['score'] = {'score': 1, 'checks': {}};
+    final posted = <String>[];
+    await _pump(tester, width: 1400, posted: posted, report: () => set);
+
+    await tester.tap(find.textContaining('Calls').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('call-details-c1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('exclude-rating-c1')));
+    await tester.pumpAndSettle();
+    final exclude = find.byKey(const ValueKey('exclude-confirm'));
+    expect(tester.widget<FilledButton>(exclude).onPressed, isNull);
+    await tester.enterText(
+      find.byKey(const ValueKey('exclude-reason')),
+      ' Headset broke ',
+    );
+    await tester.pump();
+    // As the server answers once it is saved.
+    c1['rating_excluded'] = {'reason': 'Headset broke', 'by': 'Jose Demasi'};
+    await tester.tap(exclude);
+    await tester.pumpAndSettle();
+
+    expect(posted, [
+      'PUT /api/v1/reports/experimental/calls/c1/override '
+          '{"field":"rating","value":"excluded","reason":"Headset broke"}',
+    ]);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('score-cell-c1'))).data,
+      'Excluded',
+    );
+    // The details stay open, now saying why and by whom.
+    expect(find.text('Excluded from rating: Headset broke'), findsOneWidget);
+    expect(find.text('by Jose ·'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('include-rating-c1')));
+    await tester.pumpAndSettle();
+    expect(
+      posted.last,
+      'DELETE /api/v1/reports/experimental/calls/c1/override field=rating',
+    );
+  });
+
+  testWidgets("an excluded call is out of its person's average score", (
+    tester,
+  ) async {
+    final set = jsonDecode(jsonEncode(_report)) as Map<String, dynamic>;
+    final calls = (set['calls'] as List).cast<Map<String, dynamic>>();
+    final c1 = calls.firstWhere((c) => c['id'] == 'c1');
+    c1['score'] = {'score': 1, 'checks': {}};
+    c1['rating_excluded'] = {'reason': 'Headset broke', 'by': 'Jose Demasi'};
+    // Ada's only scored call is excluded; Bo's counts.
+    calls.firstWhere((c) => c['id'] == 'c2')['score'] = {
+      'score': 9,
+      'checks': {},
+    };
+    await _pump(tester, width: 1400, view: 'People', report: () => set);
+
+    expect(find.text('9.0 / 10'), findsOneWidget);
+    expect(find.text('1.0 / 10'), findsNothing);
+  });
+
   testWidgets('a marked call is still in Calls, saying who marked it', (
     tester,
   ) async {

@@ -105,3 +105,162 @@ class _CallCorrectionState extends State<CallCorrection> {
     );
   }
 }
+
+/// Leaves a call out of its person's rating, with a reason (Jose, 2026-12-02:
+/// Rayna's headset broke mid-call). The call, its transcript and its AI score
+/// stay; Scoring, the Leaderboard and every average skip it until "Count it
+/// again ↺". [excluded] is the server's {reason, by}, null while it counts.
+class RatingExclusion extends StatefulWidget {
+  const RatingExclusion({
+    super.key,
+    required this.api,
+    required this.callId,
+    required this.excluded,
+    required this.editable,
+    required this.onSaved,
+    this.onError,
+  });
+
+  final ApiClient api;
+  final String callId;
+  final Map? excluded;
+  final bool editable;
+  final VoidCallback onSaved;
+  final void Function(String? message)? onError;
+
+  @override
+  State<RatingExclusion> createState() => _RatingExclusionState();
+}
+
+class _RatingExclusionState extends State<RatingExclusion> {
+  bool _busy = false;
+
+  String get _path => '/reports/experimental/calls/${widget.callId}/override';
+
+  Future<void> _send(Future<ApiResponse> Function() call) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final response = await call();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!response.ok) {
+      widget.onError?.call(response.message);
+      return;
+    }
+    widget.onSaved();
+  }
+
+  Future<void> _exclude() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _ExcludeReason(),
+    );
+    if (reason == null || !mounted) return;
+    await _send(
+      () => widget.api.put(_path, {
+        'field': 'rating',
+        'value': 'excluded',
+        'reason': reason,
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final id = widget.callId;
+    final excluded = widget.excluded;
+    if (excluded == null) {
+      return widget.editable
+          ? TextButton.icon(
+              key: ValueKey('exclude-rating-$id'),
+              onPressed: _busy ? null : _exclude,
+              icon: const Icon(Icons.block, size: 16),
+              label: const Text('Exclude from rating'),
+            )
+          : const SizedBox.shrink();
+    }
+    final by = excluded['by'];
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'Excluded from rating: ${excluded['reason'] ?? 'no reason given'}',
+          key: ValueKey('rating-excluded-$id'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        if (by != null)
+          Text(
+            'by ${'$by'.split(' ').first}${widget.editable ? ' ·' : ''}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        if (widget.editable)
+          TextButton(
+            key: ValueKey('include-rating-$id'),
+            onPressed: _busy
+                ? null
+                : () => _send(
+                    () => widget.api.delete(_path, {'field': 'rating'}),
+                  ),
+            child: const Text('Count it again ↺'),
+          ),
+      ],
+    );
+  }
+}
+
+/// Asks why; Exclude stays off until there is a reason.
+class _ExcludeReason extends StatefulWidget {
+  const _ExcludeReason();
+
+  @override
+  State<_ExcludeReason> createState() => _ExcludeReasonState();
+}
+
+class _ExcludeReasonState extends State<_ExcludeReason> {
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = _reason.text.trim();
+    return AlertDialog(
+      title: const Text('Exclude from rating'),
+      content: TextField(
+        key: const ValueKey('exclude-reason'),
+        controller: _reason,
+        autofocus: true,
+        maxLength: 255,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(
+          labelText: 'Reason',
+          hintText: 'Technical problem: headset broke',
+          helperText: 'Shown on the call. Its score stops counting.',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('exclude-confirm'),
+          onPressed: reason.isEmpty
+              ? null
+              : () => Navigator.of(context).pop(reason),
+          child: const Text('Exclude'),
+        ),
+      ],
+    );
+  }
+}

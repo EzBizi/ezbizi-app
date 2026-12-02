@@ -269,6 +269,10 @@ class ExperimentalCallReportController extends Controller
         $scores = CallReportScore::query()->whereIn('call_id', $ids)->whereNotNull('score')
             ->get(['call_id', 'score', 'checks', 'strength', 'improve'])
             ->keyBy('call_id');
+        // Left out of its person's rating by hand, and why (Jose, 2026-12-02).
+        $excluded = CallReportOverride::query()->with('setter:id,name')->whereIn('call_id', $ids)
+            ->where('field', 'rating')->where('value', 'excluded')->get()
+            ->mapWithKeys(fn ($o) => [$o->call_id => ['reason' => $o->reason, 'by' => $o->setter?->name]]);
 
         // Our number the call was on, by RingCentral's own label for it
         // ("DFW - LS Ads"): Bar, via Jose, 2026-10-12, wants a missed call's
@@ -283,6 +287,7 @@ class ExperimentalCallReportController extends Controller
                 'score' => isset($scores[$call['id']])
                     ? $scores[$call['id']]->only(['score', 'checks', 'strength', 'improve'])
                     : null,
+                'rating_excluded' => $excluded[$call['id']] ?? null,
             ],
             $day['calls'] ?? [],
         );
@@ -371,25 +376,27 @@ class ExperimentalCallReportController extends Controller
      * PUT /api/v1/reports/experimental/calls/{call}/override {field, value}:
      * sets a call's client (new | existing) or booking (booked | not_booked)
      * by hand (Jose, 2026-11-03, for Trey), or marks it (spam | not_a_customer:
-     * Trey, 2026-11-04). reports.handles, on the route.
+     * Trey, 2026-11-04), or leaves it out of its person's rating with a reason
+     * (rating = excluded: Jose, 2026-12-02). reports.handles, on the route.
      */
     public function override(Request $request, string $call): JsonResponse
     {
         $data = $request->validate([
             'field' => ['required', 'in:'.implode(',', array_keys(CallReportOverride::VALUES))],
             'value' => ['required', 'string'],
-        ]);
+            'reason' => ['required_if:field,rating', 'nullable', 'string', 'max:255'],
+        ], ['reason.required_if' => 'Say why the call should not count towards the rating.']);
         if (! in_array($data['value'], CallReportOverride::VALUES[$data['field']], true)) {
             abort(Status::HTTP_UNPROCESSABLE_ENTITY, 'Choose '.implode(' or ', CallReportOverride::VALUES[$data['field']]).'.');
         }
 
         $row = CallReportOverride::query()->updateOrCreate(
             ['organization_id' => $request->user()->organization_id, 'call_id' => $call, 'field' => $data['field']],
-            ['value' => $data['value'], 'set_by' => $request->user()->getKey()],
+            ['value' => $data['value'], 'reason' => $data['field'] === 'rating' ? trim($data['reason']) : null, 'set_by' => $request->user()->getKey()],
         );
-        $this->audit->log('call_report.overridden', $row, metadata: ['call_id' => $call, 'field' => $data['field'], 'value' => $data['value']]);
+        $this->audit->log('call_report.overridden', $row, metadata: ['call_id' => $call, 'field' => $data['field'], 'value' => $data['value'], 'reason' => $row->reason]);
 
-        return response()->json(['data' => ['call_id' => $call, 'field' => $row->field, 'value' => $row->value, 'set_by' => $request->user()->name]]);
+        return response()->json(['data' => ['call_id' => $call, 'field' => $row->field, 'value' => $row->value, 'reason' => $row->reason, 'set_by' => $request->user()->name]]);
     }
 
     /** DELETE .../calls/{call}/override?field=: back to what the phones and Workiz say. */

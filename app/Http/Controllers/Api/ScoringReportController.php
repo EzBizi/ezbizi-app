@@ -71,6 +71,7 @@ class ScoringReportController extends Controller
             ->where('s.organization_id', app(TenantContext::class)->idOrFail())
             ->whereNotNull('s.score')
             ->whereNotIn('t.call_id', $training)
+            ->where(fn ($w) => CallReportOverride::rated($w, 's.organization_id', 's.call_id'))
             ->whereIn('t.answered_by', $spellings)
             ->whereBetween('t.call_started_at', [$from->utc(), $to->utc()])
             ->select(['t.call_id', 't.call_started_at', 't.caller_number', 't.recording_id', 's.score', 's.strength', 's.improve', 't.transcript_labelled', 't.transcript']);
@@ -169,6 +170,8 @@ class ScoringReportController extends Controller
             ->where('s.organization_id', app(TenantContext::class)->idOrFail())
             ->whereNotNull('s.score')
             ->whereNotNull('t.answered_by')
+            // Excluded from rating by hand (Jose, 2026-12-02): out of the score, the checks and the count.
+            ->where(fn ($w) => CallReportOverride::rated($w, 's.organization_id', 's.call_id'))
             ->whereBetween('t.call_started_at', [$from->utc(), $to->utc()])
             ->orderByDesc('t.call_started_at')
             ->get(['t.answered_by', 't.call_id', 't.call_started_at', 's.score', 's.checks', 's.strength', 's.improve']);
