@@ -51,7 +51,7 @@ class OpenJobsTextTest extends TestCase
             $web->forceFill(['organization_id' => $this->t['org']->id, 'scope_type' => SocialConnection::SCOPE_COMPANY, 'scope_id' => $this->t['company']->id,
                 'provider' => SocialProvider::WorkizWeb->value, 'remote_id' => $this->t['company']->id, 'display_name' => 'Workiz web login']);
             $web->connect(['cookies' => ['sendajob_sessid' => 's'], 'user_id' => '1', 'account_id' => '2',
-                'accounts' => ['701' => $f->id, '702' => $this->sister->id]]);
+                'accounts' => ['main' => $f->id, '701' => $f->id, '702' => $this->sister->id]]);
             $web->forceFill(['status' => 'connected'])->save();
             // EzBizi's copy names each job's crew (Workiz's view sends ids).
             foreach ([['500001', $f->id, [['id' => 1, 'Name' => 'Ada Tech']]], ['500002', $f->id, [['id' => 1, 'Name' => 'Ada Tech']]],
@@ -76,10 +76,26 @@ class OpenJobsTextTest extends TestCase
                     return Http::response('', $status);
                 }
                 parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $q);
+                // Merav's second list asks by status: Submitted (dated), then Pending (tagged or not).
+                $asked = $request['query']['status']['is any of'][0] ?? null;
+                $dated = fn (string $serial, ?string $date, string $tags = '[]') => ['jobDate' => $date, 'tags' => $tags, 'status' => $asked] + $row($serial, '701', 'A1 Chimney - NJ', '[1]', 'Fay');
+                if ($asked !== null) {
+                    return Http::response(['total' => $asked === 'Submitted' ? 4 : 2, 'data' => $asked === 'Submitted'
+                        ? [$dated('500103', '2026-12-03T14:00:00.000Z'), $dated('500102', '2026-12-02T23:00:00.000Z'), $dated('500101', '2026-12-01T15:00:00.000Z'), $dated('500104', null)]
+                        : [$dated('500201', '2026-11-20T15:00:00.000Z'), $dated('500202', '2026-11-20T15:00:00.000Z', '["ON MONDAY"]')]]);
+                }
 
                 return Http::response(['total' => 5, 'data' => (int) $q['page'] === 0
                     ? [$row('500002', '701', 'A1 Chimney - NJ', '[1]', 'Cy'), $row('500001', '701', 'A1 Chimney - NJ', '[1]', 'Ann'), $row('500003', '701', 'A1 Chimney - NJ', '[1,2]', 'Bea')]
                     : [$row('500009', '701', 'A1 Chimney - NJ', '[9]', 'Dan'), $row('600001', '702', 'A1 Chimney - OH', '[3]', 'Eve')]]);
+            }
+            // Workiz › Messages: one client waiting, one answered, a team chat, a STOP.
+            if (str_contains($request->url(), '/ajaxc/messaging/headers/')) {
+                $talk = fn (string $name, string $text, string $way, string $menu = 'Client') => ['name' => $name, 'phone' => '2015550100', 'message_plain' => $text,
+                    'last_message_direction' => $way, 'menu_type' => $menu, 'is_archived' => 0, 'timestamp' => '2026-12-02 09:15:00'];
+
+                return Http::response(['flag' => true, 'has_more' => false, 'data' => [$talk('Gil Ray', 'Can you call me about Job #500101?', 'incoming'),
+                    $talk('Ted Ash', 'Thanks!', 'outgoing'), $talk('Crew', 'On my way', 'incoming', 'Tech'), $talk('Sam Oak', 'STOP', 'incoming')]]);
             }
             if (str_contains($request->url(), 'app.workiz.com')) {
                 return Http::response(['flag' => true]);
@@ -195,5 +211,29 @@ class OpenJobsTextTest extends TestCase
         $this->assertStringStartsWith('As of 1:00 PM: Ada Tech: #500001 - Ann Lee, #500002 - Ann Lee', $line);
         $this->assertMatchesRegularExpression('/, #500008 - Ann Lee … \+32 more$/u', $line);
         $this->assertStringNotContainsString("\n", DailyTexts::oneLine($rows));
+    }
+
+    /**
+     * Merav, 2026-12-02, for each branch's area managers: "the jobs in submitted with the dates - all time
+     * by today include" to move to In Progress, and "all of the pending jobs need to be with tags".
+     */
+    public function test_jobs_to_update_lists_submitted_up_to_today_and_untagged_pending(): void
+    {
+        $this->fakeWorkiz();
+        $this->inTenant($this->t['org'], function () {
+            $messages = app(DailyTexts::class)->messages('jobs_to_update', 'A1-Group', $this->t['org'], CarbonImmutable::parse('2026-12-02 13:00:00', 'America/New_York'));
+            // Submitted asked up to today in Workiz too, so the list is today's, not 1,142 jobs.
+            Http::assertSent(fn (Request $r) => ($r['query']['jobDate'] ?? null) === ['before' => '2026-12-03']);
+
+            $this->assertSame(['A1 Chimney - NJ'], array_column($messages, 2));
+            $this->assertSame(['A1 Chimney - NJ', null], $messages[0][3], 'text, not the open-jobs template');
+            $this->assertSame(['A1 Chimney - NJ', 'As of 1:00 PM', '',
+                "\u{1F4AC} *Client messages with no reply (1)*: answer them now.",
+                'Gil Ray (#500101): "Can you call me about Job #500101?" · Dec 2 9:15 AM', '',
+                "\u{1F4CB} *Submitted jobs scheduled up to today (2)*: move them to In Progress and assign a tech ASAP.",
+                '#500101 - Fay Lee - Dec 1', '#500102 - Fay Lee - Dec 2', '',
+                "\u{1F3F7}\u{FE0F} *Pending jobs with no tag (1)*: add a tag immediately.",
+                '#500201 - Fay Lee'], explode("\n", $messages[0][1]));
+        });
     }
 }

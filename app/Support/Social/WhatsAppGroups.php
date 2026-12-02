@@ -193,7 +193,7 @@ final class WhatsAppGroups
      * text while the 24-hour window is open, else open_jobs_update ({{1}} the account, {{2}} the list
      * on one line, its "Send list" button answered with the full lists: WhatsAppPeriodReports::reply).
      */
-    public function deliverListToUser(WhatsAppNumber $number, User $user, string $title, string $body, string $account, string $line, ?string $key = null): bool
+    public function deliverListToUser(WhatsAppNumber $number, User $user, string $title, string $body, string $account, ?string $line, ?string $key = null): bool
     {
         $seen = self::seenOnEzChat($user);
         $posted = self::toEzChat($user, self::titled($title, $body), null, null);
@@ -207,10 +207,9 @@ final class WhatsAppGroups
         $org = Organization::findOrFail($number->organization_id);
         app(TenantContext::class)->run($org, function () use ($number, $e164, $title, $body, $account, $line, $key, $org) {
             $to = ltrim($e164, '+');
-            if ($this->windowOpen($number, $to)) {
-                foreach (self::pieces(self::titled($title, $body)) as $piece) {
-                    $this->cloud->replyFreeForm($number, $to, ['type' => 'text', 'text' => ['body' => $piece]], $piece);
-                }
+            // No one-line list: plain text inside the window, the org's text template outside it.
+            if ($line === null || $this->windowOpen($number, $to)) {
+                $this->textTo($number, $e164, $title, $body);
 
                 return;
             }

@@ -8,6 +8,7 @@ use App\Support\Social\SocialProvider;
 use App\Support\Tenancy\TenantContext;
 use App\Support\Workiz\WorkizWebSession;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,28 +42,130 @@ final class OpenJobs
      */
     public static function read(CarbonImmutable $at): array
     {
-        $connection = SocialConnection::query()->where('provider', SocialProvider::WorkizWeb->value)->where('status', 'connected')->first();
-        $live = $connection === null ? ['rows' => null, 'refused' => 'no Workiz web login is connected'] : self::live($connection);
+        $live = self::live(self::QUERY);
         if ($live['rows'] !== null) {
             return ['rows' => $live['rows'], 'note' => null, 'at' => $at];
         }
-        $copy = self::fromMirror();
+
+        return ['rows' => self::fromMirror(), 'at' => $at, 'note' => self::stale($at, $live['refused'])];
+    }
+
+    /**
+     * Merav's second list (2026-12-02), for each branch's area managers: clients waiting on a reply,
+     * Submitted jobs scheduled up to today ("all time by today include": move them to In Progress and
+     * assign a tech), and Pending jobs with no tag. Read live from Workiz once a run for every branch's
+     * rule; EzBizi's copy of the jobs when Workiz cannot be read, saying so.
+     *
+     * @return array{rows: list<array{section: string, account: string, franchise_id: ?string, serial: string, crew: string, client: string, date: ?string, text?: string}>, note: ?string, at: CarbonImmutable}
+     */
+    public static function followUps(CarbonImmutable $at): array
+    {
+        // ponytail: one read per run shared by the nine branch rules; a re-read within the hour reuses it.
+        return Cache::remember('workiz-followups:'.app(TenantContext::class)->idOrFail().':'.$at->format('Y-m-d\TH'), 1200, fn () => self::readFollowUps($at));
+    }
+
+    private static function readFollowUps(CarbonImmutable $at): array
+    {
+        $end = $at->endOfDay();
+        $submitted = self::live(['status' => ['is any of' => ['Submitted']], 'jobDate' => ['before' => $at->addDay()->toDateString()]]);
+        $pending = $submitted['rows'] === null ? $submitted : self::live(['status' => ['is any of' => ['Pending']]]);
+        if ($pending['rows'] === null) {
+            $copy = DB::table('workiz_jobs')->where('organization_id', app(TenantContext::class)->idOrFail())->whereIn(DB::raw('lower(status)'), ['submitted', 'pending'])
+                ->get(['serial_id', 'franchise_id', 'status', 'scheduled_for', DB::raw("json_unquote(json_extract(payload, '$.FirstName')) as first_name"),
+                    DB::raw("json_unquote(json_extract(payload, '$.LastName')) as last_name"), DB::raw("json_extract(payload, '$.Team') as team"), DB::raw("json_extract(payload, '$.Tags') as tags")]);
+            $branches = Franchise::query()->get()->keyBy('id');
+            $rows = $copy->map(fn ($j) => ['account' => isset($branches[$j->franchise_id]) ? BranchName::of($branches[$j->franchise_id]) : '', 'franchise_id' => $j->franchise_id,
+                'serial' => (string) $j->serial_id, 'crew' => self::crew($j->team), 'client' => trim($j->first_name.' '.$j->last_name), 'status' => (string) $j->status,
+                'date' => $j->scheduled_for === null ? null : CarbonImmutable::parse($j->scheduled_for, 'UTC')->toIso8601String(),
+                'tagged' => (array) (json_decode((string) $j->tags, true) ?: []) !== []])->all();
+            $note = self::stale($at, $pending['refused']);
+        } else {
+            [$rows, $note] = [[...$submitted['rows'], ...$pending['rows']], null];
+        }
+
+        $unanswered = $note === null ? self::unanswered() : ['rows' => [], 'refused' => null];
+        if ($unanswered['refused'] !== null) {
+            $note = "\u{26A0}\u{FE0F} Workiz's messages could not be read just now (".rtrim($unanswered['refused'], '.').').';
+        }
+
+        $out = $unanswered['rows'];
+        foreach ($rows as $row) {
+            $section = match (strtolower($row['status'])) {
+                // Scheduled, and not after today: a Submitted job with no date is not one of these.
+                'submitted' => $row['date'] !== null && CarbonImmutable::parse($row['date'])->lte($end) ? 'submitted' : null,
+                'pending' => $row['tagged'] ? null : 'untagged',
+                default => null,
+            };
+            if ($section !== null) {
+                $out[] = ['section' => $section] + $row;
+            }
+        }
+
+        return ['rows' => $out, 'note' => $note, 'at' => $at];
+    }
+
+    /**
+     * Client conversations whose last message is the client's, with no reply after it (Merav: "each
+     * message with no reply"): Workiz › Messages, each account's latest conversations. Workiz's own
+     * job texts go out as ours and so are never the last word here; team chats and STOP are left out.
+     *
+     * @return array{rows: list<array<string, mixed>>, refused: ?string}
+     */
+    private static function unanswered(): array
+    {
+        $connection = SocialConnection::query()->where('provider', SocialProvider::WorkizWeb->value)->where('status', 'connected')->first();
+        if ($connection === null) {
+            return ['rows' => [], 'refused' => 'no Workiz web login is connected'];
+        }
+        $rows = [];
+        foreach (WorkizWebSession::accounts($connection) as $acid => $name) {
+            // ponytail: the first page of each inbox (Workiz's newest); has_more's paging is not captured yet.
+            $got = WorkizWebSession::inAccount($connection, (string) $acid, fn () => WorkizWebSession::call($connection, '/ajaxc/messaging/headers/'));
+            if (($got['refused'] ?? null) !== null) {
+                return ['rows' => [], 'refused' => $got['refused']];
+            }
+            $branch = WorkizWebSession::franchiseFor($connection, (string) $acid, (string) $name)?->getKey();
+            foreach ((array) ($got['data']['data'] ?? []) as $h) {
+                $text = trim((string) preg_replace('/\s+/', ' ', (string) ($h['message_plain'] ?? '')));
+                if (! is_array($h) || ($h['last_message_direction'] ?? '') === 'outgoing' || ($h['menu_type'] ?? '') === 'Tech'
+                    || ! empty($h['is_archived']) || $text === '' || preg_match('/^(stop|stopall|unsubscribe|cancel|end|quit|opt[\s-]?out)\W*$/i', $text) === 1) {
+                    continue;
+                }
+                preg_match('/#\s?(\d{6,})/', $text, $job);
+                $rows[] = ['section' => 'unanswered', 'account' => (string) $name, 'franchise_id' => $branch, 'serial' => $job[1] ?? '', 'crew' => '',
+                    'client' => trim((string) ($h['name'] ?? '')) ?: (string) ($h['phone'] ?? ''), 'date' => (string) ($h['timestamp'] ?? ''),
+                    'text' => mb_strimwidth($text, 0, 160, '…')];
+            }
+        }
+
+        return ['rows' => $rows, 'refused' => null];
+    }
+
+    private static function stale(CarbonImmutable $at, ?string $refused): string
+    {
         $synced = DB::table('workiz_jobs')->where('organization_id', app(TenantContext::class)->idOrFail())->max('synced_at');
         $when = $synced === null ? 'never' : CarbonImmutable::parse($synced, 'UTC')->setTimezone($at->getTimezone())->format('g:i A');
 
-        return ['rows' => $copy, 'at' => $at,
-            'note' => "\u{26A0}\u{FE0F} Workiz could not be read just now (".rtrim((string) $live['refused'], '.')."). This list is EzBizi's copy of Workiz, last updated {$when}."];
+        return "\u{26A0}\u{FE0F} Workiz could not be read just now (".rtrim((string) $refused, '.')."). This list is EzBizi's copy of Workiz, last updated {$when}.";
     }
 
-    /** @return array{rows: ?list<array<string, ?string>>, refused: ?string} */
-    private static function live(SocialConnection $connection): array
+    /**
+     * A Workiz job view's rows now, read from the main account across every sub-account.
+     *
+     * @return array{rows: ?list<array{account: string, franchise_id: ?string, serial: string, crew: string, client: string, status: string, date: ?string, tagged: bool}>, refused: ?string}
+     */
+    private static function live(array $query): array
     {
-        $read = WorkizWebSession::inAccount($connection, 'main', function () use ($connection) {
+        $connection = SocialConnection::query()->where('provider', SocialProvider::WorkizWeb->value)->where('status', 'connected')->first();
+        if ($connection === null) {
+            return ['rows' => null, 'refused' => 'no Workiz web login is connected'];
+        }
+        $read = WorkizWebSession::inAccount($connection, 'main', function () use ($connection, $query) {
             // From the main account, whatever a cut-short read left it in: its view covers every sub-account.
             WorkizWebSession::call($connection, '/ajaxc/franchise/goToMaster/');
             $rows = [];
             for ($page = 0; $page < 20; $page++) {
-                $got = WorkizWebSession::call($connection, sprintf(self::VIEW, $page), ['query' => self::QUERY, 'crudLoads' => new \stdClass,
+                $got = WorkizWebSession::call($connection, sprintf(self::VIEW, $page), ['query' => $query, 'crudLoads' => new \stdClass,
                     'customFields' => [], 'settings' => ['jobByUUID' => false, 'showSubAccounts' => true]], headers: ['Cache' => 'no-cache', 'React' => 'true']);
                 if ($got['refused'] !== null || ! is_array($got['data']['data'] ?? null)) {
                     return ['data' => null, 'refused' => $got['refused'] ?? 'Workiz did not send the list'];
@@ -96,7 +199,9 @@ final class OpenJobs
                 $crew = collect((array) json_decode((string) ($r['techIds'] ?? '[]'), true))->map(fn ($id) => $names[(string) $id] ?? "Tech {$id}")->implode(', ') ?: 'Unassigned';
             }
             $rows[] = ['account' => $account, 'franchise_id' => $branch, 'serial' => $serial, 'crew' => $crew,
-                'client' => trim(($r['firstName'] ?? '').' '.($r['lastName'] ?? '')) ?: (string) ($r['clientCompanyName'] ?? '')];
+                'client' => trim(($r['firstName'] ?? '').' '.($r['lastName'] ?? '')) ?: (string) ($r['clientCompanyName'] ?? ''),
+                'status' => (string) ($r['status'] ?? ''), 'date' => ($r['jobDate'] ?? null) ?: null,
+                'tagged' => (array) (json_decode((string) ($r['tags'] ?? '[]'), true) ?: []) !== []];
         }
 
         return ['rows' => $rows, 'refused' => null];

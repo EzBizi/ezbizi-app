@@ -53,13 +53,14 @@ final class DailyTexts
         'weekly' => 'Weekly · revenue, jobs, dispatchers, ads, Local Services',
         'weekly_company' => 'Weekly company report · every branch in a PDF',
         'open_jobs' => 'Open jobs to close or update · a message per branch',
+        'jobs_to_update' => 'Jobs to update · Submitted up to today, Pending with no tag · a message per branch, for its area managers',
     ];
 
     /**
      * Kinds sent as a message per branch, at every run rather than once a day: what is open now
      * (Merav, 2026-12-02: the open jobs "every 3 hours between 7am to 8pm"). A branch with none is skipped.
      */
-    public const PER_BRANCH = ['open_jobs'];
+    public const PER_BRANCH = ['open_jobs', 'jobs_to_update'];
 
     /** kind => the report's name in its title; its first heading, when that says the same, is dropped under the title. */
     public const NAMES = [
@@ -75,6 +76,7 @@ final class DailyTexts
         'weekly' => 'Weekly report',
         'weekly_company' => 'Weekly company report',
         'open_jobs' => 'Open jobs',
+        'jobs_to_update' => 'Jobs to update',
     ];
 
     /** kind => the emoji its title starts with, its heading's where it has one (Jose, 2026-11-10). */
@@ -91,6 +93,7 @@ final class DailyTexts
         'weekly' => "\u{1F4C5}",
         'weekly_company' => "\u{1F4D1}",
         'open_jobs' => "\u{2757}",
+        'jobs_to_update' => "\u{1F6A8}",
     ];
 
     /** A text's own date: "Mon, Nov 9, 2026", "Nov 3 - Nov 9, 2026". */
@@ -118,7 +121,7 @@ final class DailyTexts
             'weekly_reviews' => $this->weeklyReviews($list, $day),
             'weekly_company' => $this->weeklyCompany($list, $day),
             'job_assignments' => $this->jobAssignments($list, $day, $day),
-            'open_jobs' => implode(self::RULE, array_column($this->messages('open_jobs', '', $organization, $day, $branches), 1)),
+            'open_jobs', 'jobs_to_update' => implode(self::RULE, array_column($this->messages($kind, '', $organization, $day, $branches), 1)),
             'revenue_collected' => $this->revenue($list, $day->subDay(), $day->subDay()),
             'evening' => implode(self::RULE, [$this->jobsCreated($list, $day, $day), $this->googleAds($list, $day, $day), $this->metaAds($list, $day, $day)]),
             'weekly' => implode(self::RULE, [
@@ -154,15 +157,20 @@ final class DailyTexts
             return trim($text) === '' ? [] : [[$title, $text, '', null]];
         }
         // Read live from Workiz at every run (Merav: "you need to update the list by yourself from workiz").
-        $read = OpenJobs::read($day);
+        $read = $kind === 'open_jobs' ? OpenJobs::read($day) : OpenJobs::followUps($day);
         $order = $this->branches($day, $branches)->pluck('id')->flip();
         $out = [];
         $accounts = collect($read['rows'])->filter(fn (array $r) => $branches === null || isset($order[$r['franchise_id']]))
-            ->groupBy('account')->sortBy(fn ($rows, $account) => [$order[$rows->first()['franchise_id']] ?? PHP_INT_MAX, $account]);
-        foreach ($accounts as $account => $rows) {
-            $out[] = [self::ICONS[$kind].' '.$account.' · '.self::NAMES[$kind].' · '.$day->format('D, M j, g:i A'),
-                $this->openJobs((string) $account, $rows, $read['at'], $read['note']), (string) $account,
-                [(string) $account, self::oneLine($rows, 'As of '.$read['at']->format('g:i A').($read['note'] === null ? '' : " (Workiz could not be read; EzBizi's copy)").': ')]];
+            ->groupBy(fn (array $r) => $r['franchise_id'] ?? $r['account'])->sortBy(fn ($rows) => [$order[$rows->first()['franchise_id']] ?? PHP_INT_MAX, $rows->first()['account']]);
+        foreach ($accounts as $rows) {
+            // The job view's name for the account ("A1 Chimney - NJ"), the inbox's when only it has one.
+            $account = (string) ($rows->firstWhere('section', '!=', 'unanswered')['account'] ?? $rows->first()['account']);
+            $title = self::ICONS[$kind].' '.$account.' · '.self::NAMES[$kind].' · '.$day->format('D, M j, g:i A');
+            $out[] = $kind === 'open_jobs'
+                ? [$title, $this->openJobs((string) $account, $rows, $read['at'], $read['note']), (string) $account,
+                    [(string) $account, self::oneLine($rows, 'As of '.$read['at']->format('g:i A').($read['note'] === null ? '' : " (Workiz could not be read; EzBizi's copy)").': ')]]
+                // Text, not a template: open_jobs_update's words are the open jobs'.
+                : [$title, $this->jobsToUpdate((string) $account, $rows, $read['at'], $read['note']), (string) $account, [(string) $account, null]];
         }
 
         return $out;
@@ -893,6 +901,37 @@ final class DailyTexts
     {
         return $rows->groupBy('crew')->sortBy(fn ($jobs, $who) => [-$jobs->count(), $who === 'Unassigned' ? 1 : 0, mb_strtolower((string) $who)])
             ->map(fn ($jobs) => $jobs->sortBy(fn ($j) => (int) $j['serial']));
+    }
+
+    /**
+     * One Workiz account's jobs to update, for its area managers (Merav, 2026-12-02): Submitted jobs
+     * scheduled up to today, then Pending jobs with no tag, each with what to do about them.
+     *
+     * @param  Collection<int, array{section: string, serial: string, client: string, date: ?string}>  $rows
+     */
+    private function jobsToUpdate(string $account, Collection $rows, CarbonImmutable $at, ?string $note): string
+    {
+        $lines = [$account, 'As of '.$at->format('g:i A'), ...($note === null ? [] : [$note])];
+        $waiting = $rows->where('section', 'unanswered')->sortBy('date');
+        $lines[] = '';
+        $lines[] = "\u{1F4AC} *Client messages with no reply ({$waiting->count()})*: answer them now.";
+        foreach ($waiting as $m) {
+            $lines[] = $m['client'].($m['serial'] === '' ? '' : ' (#'.$m['serial'].')').': "'.$m['text'].'"'.($m['date'] === '' ? '' : ' · '.CarbonImmutable::parse($m['date'])->format('M j g:i A'));
+        }
+        $submitted = $rows->where('section', 'submitted')->sortBy(fn ($j) => [$j['date'], (int) $j['serial']]);
+        $untagged = $rows->where('section', 'untagged')->sortBy(fn ($j) => (int) $j['serial']);
+        $lines[] = '';
+        $lines[] = "\u{1F4CB} *Submitted jobs scheduled up to today ({$submitted->count()})*: move them to In Progress and assign a tech ASAP.";
+        foreach ($submitted as $job) {
+            $lines[] = '#'.$job['serial'].' - '.$job['client'].' - '.CarbonImmutable::parse($job['date'])->setTimezone($at->getTimezone())->format('M j');
+        }
+        $lines[] = '';
+        $lines[] = "\u{1F3F7}\u{FE0F} *Pending jobs with no tag ({$untagged->count()})*: add a tag immediately.";
+        foreach ($untagged as $job) {
+            $lines[] = '#'.$job['serial'].' - '.$job['client'];
+        }
+
+        return implode("\n", $lines);
     }
 
     /**

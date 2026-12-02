@@ -4507,7 +4507,7 @@ class ActionRunner
      * $list: [account, the list on one line] sends it as a list to act on (text, the open-jobs template), not a report.
      *
      * @param  list<string>  $userIds
-     * @param  array{0: string, 1: string}|null  $list
+     * @param  array{0: string, 1: ?string}|null  $list
      * @return int|string how many it went to, or why nothing could go
      */
     public static function deliverReportText(string $from, array $userIds, ?string $scopeType, ?string $scopeId, string $title, string $text, ?string $once = null, ?string $pdf = null, ?array $list = null): int|string
