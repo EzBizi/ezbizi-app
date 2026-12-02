@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'lighting/lighting_boot.dart';
+
 /// Fetching and running an installer, off the web. See desktop_update.dart.
 ///
 /// Windows only for now, and it says so rather than half-working: a macOS build
@@ -84,6 +86,11 @@ Future<String?> download(String url, String version) async {
      * /NORESTART because nothing here justifies rebooting the machine, and an
      * installer that might is one nobody runs during a work day.
      */
+    // Our OpenRGB holds its DLLs and is not EzBizi.exe, so the installer's
+    // close of the app leaves it running (Lenin 12-02, code 5). The
+    // installer also stops anything under engine\ by path; this is the
+    // polite half for the one this app started.
+    stopLighting();
     await Process.start(target.path, [
       '/VERYSILENT',
       '/CLOSEAPPLICATIONS',
