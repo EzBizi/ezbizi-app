@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/soft_keyboard.dart';
 import '../core/theme.dart';
 import 'error_note.dart';
 import 'loading_skeleton.dart';
@@ -134,9 +135,17 @@ class HeaderAboveList extends StatelessWidget {
     // And short windows scroll too: a phone on its side is 923 wide but ~250
     // tall under the bars, and the fixed header overflowed by 136 px
     // (Android landscape, mobile review 11-24).
+    //
+    // A touch screen short of a desk's size scrolls its header too: on an
+    // iPhone Duo (669 or 951 wide) Voicemail's fixed filters took the screen
+    // and the list could not be reached (suggestion 01a2320e, 12-01). A desk
+    // and a large tablet keep the fixed header.
     final nested = context.getInheritedWidgetOfExactType<_ScrollingHeader>();
     final size = MediaQuery.sizeOf(context);
-    if ((size.width >= 600 && size.height >= 560) || nested != null) {
+    final touchSmall =
+        hasSoftKeyboard() && (size.width < 900 || size.height < 700);
+    if ((size.width >= 600 && size.height >= 560 && !touchSmall) ||
+        nested != null) {
       // The window keeps its size when the keyboard comes up: on the unfolded
       // Duo (951 wide, 405 left above the keyboard) Customers' header took it
       // all and the list got 0 (mobile review 11-25). So the header always

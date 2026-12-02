@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'core/address.dart';
 import 'core/app_window.dart';
@@ -518,6 +519,27 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// and the page title. Set only when it flips, not on every frame of the
   /// keyboard's slide.
   bool _typing = false;
+
+  /// The module whose title row is tucked away because its page was scrolled
+  /// down on a touch screen, or null. Suggestion 01a2320e (Bar, an iPhone Duo,
+  /// 12-01): the title, tabs and filters took the screen before any content.
+  /// Scrolling back up, or reaching the top, brings the title back.
+  String? _scrolledAwayFor;
+
+  bool _pageScrolled(String id, ScrollNotification n) {
+    if (!hasSoftKeyboard() || n.metrics.axis != Axis.vertical) return false;
+    bool? away;
+    if (n is UserScrollNotification) {
+      if (n.direction == ScrollDirection.reverse) away = true;
+      if (n.direction == ScrollDirection.forward) away = false;
+    } else if (n is ScrollUpdateNotification && n.metrics.extentBefore <= 0) {
+      away = false;
+    }
+    if (away != null && away != (_scrolledAwayFor == id) && mounted) {
+      setState(() => _scrolledAwayFor = away! ? id : null);
+    }
+    return false;
+  }
 
   @override
   void didChangeMetrics() {
@@ -2391,6 +2413,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             MediaQuery.sizeOf(context).width < ModulePageHeader.phoneBelow))
           _HiddenWhileTyping(
             typing: _typing && (!_wideShell(context) || typingShort(context)),
+            scrolledAway:
+                hasSoftKeyboard() && _scrolledAwayFor == destination.id,
             child: ListenableBuilder(
               listenable: Listenable.merge([toolbar, action]),
               builder: (context, _) => ModulePageHeader(
@@ -2418,10 +2442,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         if (destination.id == 'dashboard')
           PhoneAppCard(session: widget.session),
         Expanded(
-          child: ModuleToolbarScope(
-            slot: toolbar,
-            action: action,
-            child: destination.screen,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) => _pageScrolled(destination.id, n),
+            child: ModuleToolbarScope(
+              slot: toolbar,
+              action: action,
+              child: destination.screen,
+            ),
           ),
         ),
       ],
@@ -4163,9 +4190,17 @@ bool _wideShell(BuildContext context) {
 }
 
 class _HiddenWhileTyping extends StatefulWidget {
-  const _HiddenWhileTyping({required this.typing, required this.child});
+  const _HiddenWhileTyping({
+    required this.typing,
+    required this.child,
+    this.scrolledAway = false,
+  });
 
   final bool typing;
+
+  /// The page under it was scrolled down on a touch screen: it slides away,
+  /// keeping its state, and slides back on the way up.
+  final bool scrolledAway;
   final Widget child;
 
   @override
@@ -4196,10 +4231,19 @@ class _HiddenWhileTypingState extends State<_HiddenWhileTyping> {
   @override
   Widget build(BuildContext context) => Focus(
     focusNode: _focus,
-    child: Visibility(
-      visible: !widget.typing || _focus.hasFocus,
-      maintainState: true,
-      child: widget.child,
+    child: ClipRect(
+      child: AnimatedAlign(
+        key: const ValueKey('page-header-scroll-away'),
+        alignment: Alignment.bottomCenter,
+        heightFactor: widget.scrolledAway && !_focus.hasFocus ? 0 : 1,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        child: Visibility(
+          visible: !widget.typing || _focus.hasFocus,
+          maintainState: true,
+          child: widget.child,
+        ),
+      ),
     ),
   );
 }

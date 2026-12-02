@@ -1,3 +1,4 @@
+import 'package:ezbizi_client/core/soft_keyboard.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/widgets/empty_state.dart';
 import 'package:ezbizi_client/widgets/async_body.dart';
@@ -130,9 +131,14 @@ void main() {
   // keyboard. Customers' header took it all: the list got 0 and overflowed.
   // The header scrolls within what leaves the list two rows, and the box
   // being typed in keeps its focus (the tree is the same either way).
+  // A desk-sized window (no on-screen keyboard of its own) keeps the fixed
+  // header, capped so the list keeps two rows.
   testWidgets('typing on a wide window still leaves the list rows', (
     tester,
   ) async {
+    final was = hasSoftKeyboard;
+    hasSoftKeyboard = () => false;
+    addTearDown(() => hasSoftKeyboard = was);
     tester.view.physicalSize = const Size(951, 669);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -160,5 +166,41 @@ void main() {
     expect(find.text('row').hitTestable(), findsOneWidget);
     final field = tester.state<EditableTextState>(find.byType(EditableText));
     expect(field.widget.focusNode.hasFocus, isTrue);
+    expect(find.byType(NestedScrollView), findsNothing);
+  });
+
+  // Suggestion 01a2320e (Bar, an iPhone Duo, 12-01): at 951x669 on a touch
+  // screen the fixed filters took the screen. There the header scrolls with
+  // the list.
+  testWidgets('a small touch screen scrolls the header with the list', (
+    tester,
+  ) async {
+    final was = hasSoftKeyboard;
+    hasSoftKeyboard = () => true;
+    addTearDown(() => hasSoftKeyboard = was);
+    tester.view.physicalSize = const Size(951, 669);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HeaderAboveList(
+            header: const Column(
+              children: [
+                TextField(key: Key('search')),
+                SizedBox(key: Key('filters'), height: 700),
+              ],
+            ),
+            list: ListView(children: const [Text('row')]),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(NestedScrollView), findsOneWidget);
+    expect(find.text('row').hitTestable(), findsNothing);
+    await tester.drag(find.byKey(const Key('filters')), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    expect(find.text('row').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
