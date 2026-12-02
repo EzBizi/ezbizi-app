@@ -5,6 +5,7 @@ import 'package:ezbizi_client/core/app_mode.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/widgets/app_switcher.dart';
+import 'package:ezbizi_client/widgets/centred_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -71,6 +72,15 @@ void main() {
     expect(find.text('EzCall'), findsOneWidget);
     expect(find.text('EzChat'), findsOneWidget);
     expect(find.text('EzTech'), findsNothing);
+  });
+
+  testWidgets("EzTech's flags are set while it is shown and cleared after", (tester) async {
+    await AppModes.set(AppMode.eztech);
+    expect(EzBiziTheme.isEzTech, isTrue);
+    expect(CentredPage.centreOnPhone, isTrue);
+    await AppModes.set(AppMode.ezbizi);
+    expect(EzBiziTheme.isEzTech, isFalse);
+    expect(CentredPage.centreOnPhone, isFalse);
   });
 
   testWidgets('the phone desk survives only an EzBizi and EzCall switch', (tester) async {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../widgets/centred_page.dart';
 import 'session.dart';
 import 'theme.dart';
 
@@ -78,11 +79,15 @@ class AppModes {
   static bool keepDesk(Session session) =>
       hosted && session.signedIn && (mode.value == AppMode.ezbizi || mode.value == AppMode.ezcall);
 
-  /// The companion shells read these flags for their wordmark and colours.
+  /// The process-wide flags each companion's own main() sets, set and cleared
+  /// here instead. PushRegistration.app stays 'ezbizi': the installed app is
+  /// EzBizi's, so its push token is too.
   static void _apply(AppMode m) {
     EzBiziTheme.isEzChat = m == AppMode.ezchat;
     EzBiziTheme.isEzTech = m == AppMode.eztech;
     EzBiziTheme.isEzCall = m == AppMode.ezcall;
+    // EzTech centres Review QR and New inspection on a phone (Jose 12-02).
+    CentredPage.centreOnPhone = m == AppMode.eztech;
     mode.value = m;
   }
 }
