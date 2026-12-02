@@ -10,6 +10,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'widgets/app_switcher.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
@@ -407,7 +408,8 @@ class _Home extends StatelessWidget {
       children: [
         Row(
           children: [
-            EzBiziTheme.wordmark(context, size: 26),
+            // Inside EzBizi this logo switches back (Jose 12-02).
+            AppSwitcherMark(session: session, size: 26),
             const Spacer(),
             UserAvatar(
               api: session.api,
