@@ -5,6 +5,7 @@ namespace App\Support\Payments;
 use RuntimeException;
 use Stripe\StripeClient;
 use Stripe\Webhook;
+use Stripe\WebhookSignature;
 use Throwable;
 
 /**
@@ -149,8 +150,12 @@ class StripeGateway
     }
 
     /**
-     * Verify a webhook against every configured secret (platform and Connect
-     * endpoints are signed separately) and return the event as an array.
+     * Verify a webhook against every configured secret (the Connect endpoint
+     * and the platform's v2 event destination are signed separately) and
+     * return the event as an array: a v1 snapshot event, or a v2 thin event
+     * (`related_object`, no data). The signature is checked directly because
+     * Webhook::constructEvent refuses thin events (measured on the box
+     * 2026-12-02: Stripe's own ping answered 400).
      *
      * @throws RuntimeException when no secret signs it
      */
@@ -163,9 +168,13 @@ class StripeGateway
 
         foreach ($secrets as $secret) {
             try {
-                return Webhook::constructEvent($payload, $signature, $secret)->toArray();
+                WebhookSignature::verifyHeader($payload, $signature, $secret, Webhook::DEFAULT_TOLERANCE);
             } catch (Throwable) {
                 continue;
+            }
+            $event = json_decode($payload, true);
+            if (is_array($event)) {
+                return $event;
             }
         }
 
