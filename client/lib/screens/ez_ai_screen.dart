@@ -8,12 +8,12 @@ import '../widgets/tab_bar_like.dart';
 import 'ai_assistance/ask_tab.dart';
 import 'ai_assistance_screen.dart';
 
-/// Ez AI, the only AI module (Jose 2026-12-02: "we can get rid of the old AI
+/// EzAI, the only AI module (Jose 2026-12-02: "we can get rid of the old AI
 /// Assistance tab entirely"): Chat is the conversation; Knowledge is what
 /// feeds the AI and the techs' bot (Library, Parts, Manuals, Answers,
 /// Settings, and the old AI tab kept readable), drawn by the existing AI
 /// Assistance screen under its own `ai_assistance.*` grants. AI Assistance is
-/// a child module of Ez AI now, so its old links land on Knowledge.
+/// a child module of EzAI now, so its old links land on Knowledge.
 class EzAiScreen extends StatefulWidget {
   const EzAiScreen({super.key, required this.api, required this.session});
 

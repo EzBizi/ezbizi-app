@@ -222,7 +222,7 @@ final class AppAsk
     }
 
     /**
-     * Every tenant write endpoint, "METHOD path [fields]" per line: Ez AI's
+     * Every tenant write endpoint, "METHOD path [fields]" per line: EzAI's
      * actions (Jose 12-02 "MCP powers"), each confirmed by the asker first.
      * The staff Q&A (answer()) never sees this list; it stays GET-only.
      */
@@ -298,7 +298,7 @@ final class AppAsk
         // chat has no current view, and Jose's stored view (one company) read
         // tomorrow's board as empty (prod, 2026-10-26). ViewScope resolves
         // "organization" to the highest view they reach, never above it.
-        // Ez AI passes the screen's own view (Jose 12-02: answers follow the company switch); ViewScope still clamps it to reach.
+        // EzAI passes the screen's own view (Jose 12-02: answers follow the company switch); ViewScope still clamps it to reach.
         $as->headers->set('X-EzBizi-View', $view ?? ViewScope::ORGANIZATION);
 
         try {

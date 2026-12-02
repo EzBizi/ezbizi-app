@@ -999,7 +999,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     DeepLinks.module.value = null;
     // Leads opens one lead through its constructor, not DeepLinks.
     if (key == 'leads') {
-      // A source tab (/leads?tab=local_services) is not a lead (Ez AI, 12-02).
+      // A source tab (/leads?tab=local_services) is not a lead (EzAI, 12-02).
       if (DeepLinks.take('leads') case final link?) {
         if (link.type == 'tab') {
           _show(_Rail.modules, 'leads', source: link.id);
@@ -1846,7 +1846,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
        * inset; taking it twice would leave a band of empty chrome. The sides
        * matter in landscape, where a display cutout eats into the row.
        */
-      // Ez AI follows you (Jose 12-02): a bubble on every screen but its own.
+      // EzAI follows you (Jose 12-02): a bubble on every screen but its own.
       body: EzAiDock(
         api: widget.api,
         session: widget.session,

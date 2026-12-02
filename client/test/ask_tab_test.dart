@@ -13,7 +13,7 @@ import 'package:http/testing.dart';
 import 'package:ezbizi_client/core/mic_dictation.dart';
 import 'package:ezbizi_client/core/session.dart';
 
-/// AI Assistance › Ez AI (design 220 A): ask, get an answer that points
+/// AI Assistance › EzAI (design 220 A): ask, get an answer that points
 /// at a screen; a change goes to the EzBizi team, who reply in the thread.
 void main() {
   const answer = {

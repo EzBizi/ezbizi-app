@@ -16,7 +16,7 @@ import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/list_search.dart';
 
-/// AI Assistance › Ez AI (design 220, layout A, Jose 2026-12-01).
+/// AI Assistance › EzAI (design 220, layout A, Jose 2026-12-01).
 ///
 /// A conversation with EzBizi about EzBizi, and a line to the EzBizi team
 /// (Jose 2026-12-02: "a sort of relay to you directly"). How-to questions are
@@ -51,7 +51,7 @@ class AskTab extends StatefulWidget {
   final MicDictation? mic;
 
   /// The signed-in session: its Company · Branch rides with each message, and
-  /// Ez AI switches it when asked (Jose 12-02). Null in tests that need neither.
+  /// EzAI switches it when asked (Jose 12-02). Null in tests that need neither.
   final Session? session;
 
   @override
@@ -849,13 +849,13 @@ class _AskTabState extends State<AskTab> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        team ? Icons.groups : Icons.auto_awesome,
+                        team ? Icons.groups : Icons.smart_toy_outlined,
                         size: 16,
                         color: team ? scheme.tertiary : scheme.primary,
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        team ? 'EzBizi team' : 'Ez AI',
+                        team ? 'EzBizi team' : 'EzAI',
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),

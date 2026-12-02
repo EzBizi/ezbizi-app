@@ -21,7 +21,7 @@ use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Ez AI (Jose, 2026-12-01, design 220 A): chat with an AI that reads the
+ * EzAI (Jose, 2026-12-01, design 220 A): chat with an AI that reads the
  * app as you (AppAsk: GET-only, your permissions), then file the conversation
  * as a Suggestion and watch it move. Private to the asker, like Suggestions:
  * every query filters user_id, a colleague's thread is a 404, no audit rows.
@@ -77,7 +77,7 @@ class AskEzBiziController extends Controller
     }
 
     /**
-     * Ez AI dictation (Jose 12-02 "add mic support"): speech in, text out for
+     * EzAI dictation (Jose 12-02 "add mic support"): speech in, text out for
      * the composer. The server's own Whisper (field recordings, lead calls);
      * the audio lives in a temp file for the run and is never stored.
      */
@@ -394,7 +394,7 @@ READS (GET path [query]):
             $messages[$i]['action']['state'] = 'failed';
             $result = 'That can no longer be done here. Nothing was changed.';
         } else {
-            $token = $user->createToken('Ez AI action', ['*'], now()->addMinutes(2));
+            $token = $user->createToken('EzAI action', ['*'], now()->addMinutes(2));
             try {
                 $as = Request::create('/');
                 $as->headers->set('Authorization', 'Bearer '.$token->plainTextToken);
@@ -426,7 +426,7 @@ READS (GET path [query]):
         return response()->json(['data' => $this->present($thread->fresh())]);
     }
 
-    /** The model's "this asks for a change" (Jose 12-02: Ez AI is a relay to the EzBizi team). */
+    /** The model's "this asks for a change" (Jose 12-02: EzAI is a relay to the EzBizi team). */
     private const CHANGE_MARKER = 'SEND_TO_TEAM';
 
     /** What each screen applies from a link (DeepLink.params, Jose 12-02); anything else the reply asks them to set. */
@@ -445,14 +445,14 @@ READS (GET path [query]):
         return preg_replace('/^#{1,6}\s+/m', '', $text) ?? $text;
     }
 
-    /** What Ez AI adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
+    /** What EzAI adds to the staff Q&A prompt: where it runs, the app's map, and the thread so far. */
     private function context(AskThread $thread): string
     {
         $map = collect(app(ModuleRegistry::class)->all())
             ->map(fn ($m) => '- '.$m->label.(empty($m->tabs) ? '' : ': '.collect($m->tabs)->pluck('label')->implode(', ')))
             ->implode("\n");
 
-        return "\n\nYou are answering inside the app's Ez AI tab, for someone who helps run the business and "
+        return "\n\nYou are answering inside the app's EzAI tab, for someone who helps run the business and "
             .'shapes the software. Questions can be about the data ("why does Reports show 28?": read it and explain '
             .'which records make the number) or about the app itself ("can EzBizi do X?": answer from the modules and '
             .'tabs below; or how to do something). Every message also reaches the EzBizi team, who build what is asked. When the '

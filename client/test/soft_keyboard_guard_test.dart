@@ -146,7 +146,7 @@ void main() {
       'screens/marketing/comments_inbox_tab.dart': 1,
       'screens/marketing/instagram_comments_panel.dart': 1,
       'screens/suggestions_screen.dart': 2,
-      // Ez AI's rename box: opened only by asking to rename.
+      // EzAI's rename box: opened only by asking to rename.
       'screens/ai_assistance/ask_tab.dart': 1,
       'widgets/lead_thread.dart': 1,
       // Focus(autofocus: true) for keyboard shortcuts: no text box.

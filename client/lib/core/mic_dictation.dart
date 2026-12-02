@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
-/// Tap to talk, tap to stop: the microphone for dictation (Ez AI, Jose
+/// Tap to talk, tap to stop: the microphone for dictation (EzAI, Jose
 /// 2026-12-02). Records one short clip and hands back its bytes; the file is
 /// deleted at once, the server transcribes and keeps nothing. A class so a
 /// test can stand in for the microphone.

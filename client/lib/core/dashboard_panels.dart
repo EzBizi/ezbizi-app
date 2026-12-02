@@ -18,8 +18,8 @@ IconData dashboardPanelIcon(String key) {
   // the dashboard name Work Hours alike (2026-09-24).
   'work_hours': Icons.schedule_outlined,
   // Same mark as its sidebar entry (module_screens.dart).
-  'ai_assistance': Icons.smart_toy_outlined,
-  'ask_ezbizi': Icons.question_answer_outlined,
+  'ai_assistance': Icons.menu_book_outlined,
+  'ask_ezbizi': Icons.smart_toy_outlined,
   'guidelines': Icons.menu_book_outlined,
     'customers': Icons.people_outline,
     'jobs': Icons.construction_outlined,

@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// Ez AI follows you (Jose 12-02, option 1): a bubble; on a computer a 400 px
+/// EzAI follows you (Jose 12-02, option 1): a bubble; on a computer a 400 px
 /// column beside the app (the app itself is not rebuilt); on a phone a
 /// sheet; minimise keeps the conversation.
 void main() {

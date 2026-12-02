@@ -5,12 +5,12 @@ namespace App\Console\Commands;
 use App\Models\AskThread;
 use Illuminate\Console\Command;
 
-/** Ez AI Build threads waiting on the EzBizi team (Jose 12-02): a user message newer than the last team reply. */
+/** EzAI Build threads waiting on the EzBizi team (Jose 12-02): a user message newer than the last team reply. */
 class AskPending extends Command
 {
     protected $signature = 'ask:pending {--json}';
 
-    protected $description = 'Ez AI threads with user messages the EzBizi team has not answered';
+    protected $description = 'EzAI threads with user messages the EzBizi team has not answered';
 
     public function handle(): int
     {

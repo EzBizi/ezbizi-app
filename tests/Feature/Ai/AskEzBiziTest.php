@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
 
-/** Ez AI (Jose, 2026-12-01): the tab's tick, privacy, the AI turn, filing a Suggestion. */
+/** EzAI (Jose, 2026-12-01): the tab's tick, privacy, the AI turn, filing a Suggestion. */
 class AskEzBiziTest extends TestCase
 {
     use BuildsTenants;
@@ -66,7 +66,7 @@ class AskEzBiziTest extends TestCase
 
         // The second question went with the first turn.
         $this->assertStringContainsString('ASSISTANT: Hi! Ask me about any screen.', end($this->prompts));
-        $this->assertStringContainsString('Ez AI', end($this->prompts));
+        $this->assertStringContainsString('EzAI', end($this->prompts));
     }
 
     public function test_cites_name_the_screen(): void
@@ -88,7 +88,7 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($b)->getJson('/api/v1/ask/threads')->assertJsonCount(0, 'data');
     }
 
-    /** Jose 12-02: Ez AI relays change requests to the team; the team answers in the thread with a status. */
+    /** Jose 12-02: EzAI relays change requests to the team; the team answers in the thread with a status. */
     public function test_a_change_request_moves_to_build_and_the_team_replies_there(): void
     {
         $t = $this->provisionTenant('Alpha');
@@ -163,7 +163,7 @@ class AskEzBiziTest extends TestCase
             ->assertJsonPath('data.messages.5.body', "You don't have access to that company or branch.");
     }
 
-    /** Jose 12-02: mic in Ez AI. Speech to text by the server's Whisper; the audio is not kept. */
+    /** Jose 12-02: mic in EzAI. Speech to text by the server's Whisper; the audio is not kept. */
     public function test_dictation_turns_speech_into_text_and_keeps_no_audio(): void
     {
         $t = $this->provisionTenant('Alpha');

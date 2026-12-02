@@ -9,12 +9,12 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
-/** The EzBizi team answers inside an Ez AI thread (Jose 12-02): a "team" message, a status, a notification. */
+/** The EzBizi team answers inside an EzAI thread (Jose 12-02): a "team" message, a status, a notification. */
 class AskReply extends Command
 {
     protected $signature = 'ask:reply {thread} {status : received|building|merged|live|needs_jose} {message} {--release= : 0.0.NNNN, for merged/live}';
 
-    protected $description = 'Post the EzBizi team\'s reply and status to an Ez AI thread and notify the asker';
+    protected $description = 'Post the EzBizi team\'s reply and status to an EzAI thread and notify the asker';
 
     public function handle(): int
     {
