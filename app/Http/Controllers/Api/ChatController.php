@@ -14,6 +14,8 @@ use App\Models\Notification;
 use App\Models\Organization;
 use App\Models\PhoneConnection;
 use App\Models\User;
+use App\Support\Chat\ChatBot;
+use App\Support\Chat\ChatBotMessageReceived;
 use App\Support\Chat\ChatCalls;
 use App\Support\Chat\ChatPulse;
 use App\Support\Files\AttachmentUploader;
@@ -637,6 +639,14 @@ class ChatController extends Controller
         });
 
         $this->delivered($chat, $message);
+
+        // Written to the EzBizi bot: staff Q&A answers it (Grok listens).
+        if ($chat->type === 'direct') {
+            $other = $chat->activeMembers()->where('user_id', '!=', $me->id)->with('user')->first()?->user;
+            if ($other !== null && ChatBot::isBot($other)) {
+                event(new ChatBotMessageReceived($message, $me, $other));
+            }
+        }
 
         return response()->json(['data' => $this->row(
             $message->load(['sender:id,name', 'replyTo.sender:id,name', 'attachments']),
@@ -1267,8 +1277,12 @@ class ChatController extends Controller
         $chat->forceFill(['last_message_at' => now()])->save();
     }
 
-    /** After a new message: touch the chat, unarchive it for others, move everyone's pulse, push the absent. */
-    private function delivered(Chat $chat, ChatMessage $message): void
+    /**
+     * After a new message: touch the chat, unarchive it for others, move
+     * everyone's pulse, push the absent. Public for ChatBot, whose posts go out
+     * exactly as a person's do.
+     */
+    public function delivered(Chat $chat, ChatMessage $message): void
     {
         $chat->forceFill(['last_message_at' => $message->created_at])->save();
         // The sender has read their own message; nobody else has yet.
@@ -1313,6 +1327,19 @@ class ChatController extends Controller
         ]);
     }
 
+    /**
+     * Pushes go after the response in a request, so the person who sent waits
+     * for nothing. From a job or a command (ChatBot) there is no response, and a
+     * queue worker never "terminates" between jobs, so they are queued instead.
+     */
+    private function later(\Closure $work): void
+    {
+        $job = dispatch($work);
+        if (! app()->runningInConsole() || app()->runningUnitTests()) {
+            $job->afterResponse();
+        }
+    }
+
     /** @param string[] $userIds push to these people's devices, after the response is sent */
     /**
      * A push per person: tapping it opens the chat (`chat:{id}`, read by the
@@ -1323,7 +1350,7 @@ class ChatController extends Controller
     private function push(array $userIds, string $title, string $line, string $organization, string $chatId, bool $urgent = false, ?string $hidden = 'New message', array $native = [], ?int $ttl = null): void
     {
         $userIds = array_values($userIds);
-        dispatch(function () use ($userIds, $title, $line, $organization, $chatId, $urgent, $hidden, $native, $ttl) {
+        $this->later(static function () use ($userIds, $title, $line, $organization, $chatId, $urgent, $hidden, $native, $ttl) {
             $push = app(PushSender::class);
             $org = Organization::query()->find($organization);
             if (! $push->configured() || $org === null || ! app(SettingsResolver::class)->get('notifications.push_enabled', $org)) {
@@ -1367,7 +1394,7 @@ class ChatController extends Controller
                             category: ($native['type'] ?? null) === 'chat_message' ? 'CHAT_MESSAGE' : null);
                     }
                 });
-        })->afterResponse();
+        });
     }
 
     /**
@@ -1381,7 +1408,7 @@ class ChatController extends Controller
         if ($userIds === []) {
             return;
         }
-        dispatch(function () use ($userIds, $data) {
+        $this->later(static function () use ($userIds, $data) {
             $push = app(PushSender::class);
             $all = DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get();
             $devices = $all->filter(fn (DeviceToken $d) => $d->drawsChat());
@@ -1393,7 +1420,7 @@ class ChatController extends Controller
             if ($phones->isNotEmpty()) {
                 app(ApnsSender::class)->sendRaw($phones, $data, 'background');
             }
-        })->afterResponse();
+        });
     }
 
     /**

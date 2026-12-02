@@ -2356,7 +2356,7 @@ Route::prefix('v1')
             Route::get('ai-assistance/answer', [AssistantController::class, 'answer']);
         });
         // Ask EzBizi (Jose, 2026-12-01, design 220 A): Merav, Eve, Administrators.
-        Route::middleware('permission:ai_assistance.ask.view')->prefix('ask/threads')->group(function () {
+        Route::middleware('permission:ask_ezbizi.view')->prefix('ask/threads')->group(function () {
             Route::get('', [AskEzBiziController::class, 'index']);
             Route::post('', [AskEzBiziController::class, 'store']);
             Route::get('{thread}', [AskEzBiziController::class, 'show']);

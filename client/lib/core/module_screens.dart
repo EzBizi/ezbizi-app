@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../screens/financials_screen.dart';
 import '../screens/ai_assistance_screen.dart';
+import '../screens/ai_assistance/ask_tab.dart';
+import 'timestamps.dart';
 import '../screens/guidelines_screen.dart';
 import '../screens/ads_manager_screen.dart';
 import '../screens/ads_performance_screen.dart';
@@ -111,6 +113,14 @@ final Map<String, ModuleScreen> moduleScreens = {
   'ai_assistance': ModuleScreen(
     Icons.smart_toy_outlined,
     (api, session) => AiAssistanceScreen(api: api, session: session),
+  ),
+  // Ask EzBizi, its own sidebar entry (Jose 2026-12-01), out of AI Assistance.
+  'ask_ezbizi': ModuleScreen(
+    Icons.question_answer_outlined,
+    (api, session) => AskTab(
+      api: api,
+      formats: session.me?.display ?? DisplayFormats.fallback,
+    ),
   ),
   'guidelines': ModuleScreen(
     Icons.menu_book_outlined,

@@ -19,9 +19,6 @@
                 "Parts",
                 "Manuals",
                 "Answers",
-                "WhatsApp groups",
-                "Staff bot",
-                "Ask EzBizi",
                 "Settings"
             ],
             "grants": {
@@ -45,20 +42,6 @@
                     "ai_assistance.answers.view",
                     "ai_assistance.view"
                 ],
-                "WhatsApp groups": [
-                    "ai_assistance.manage",
-                    "ai_assistance.view",
-                    "ai_assistance.whatsapp_groups.view"
-                ],
-                "Staff bot": [
-                    "ai_assistance.manage",
-                    "ai_assistance.staff_bot.view",
-                    "ai_assistance.view"
-                ],
-                "Ask EzBizi": [
-                    "ai_assistance.ask.view",
-                    "ai_assistance.view"
-                ],
                 "Settings": [
                     "ai_assistance.settings.view",
                     "ai_assistance.view"
@@ -67,6 +50,11 @@
         },
         "api_keys": {
             "label": "API keys",
+            "parent": null,
+            "tabs": []
+        },
+        "ask_ezbizi": {
+            "label": "Ask EzBizi",
             "parent": null,
             "tabs": []
         },
@@ -1179,19 +1167,17 @@
         "ads_performance.view",
         "ai_assistance.ai.view",
         "ai_assistance.answers.view",
-        "ai_assistance.ask.view",
         "ai_assistance.command",
         "ai_assistance.library.view",
         "ai_assistance.manage",
         "ai_assistance.manuals.view",
         "ai_assistance.parts.view",
         "ai_assistance.settings.view",
-        "ai_assistance.staff_bot.view",
         "ai_assistance.view",
-        "ai_assistance.whatsapp_groups.view",
         "api_keys.delete",
         "api_keys.edit",
         "api_keys.view",
+        "ask_ezbizi.view",
         "audit.view",
         "automations.build.view",
         "automations.create",

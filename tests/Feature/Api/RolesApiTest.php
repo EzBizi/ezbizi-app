@@ -205,14 +205,13 @@ class RolesApiTest extends TestCase
         //            nothing can spend; the requirement describes the product.
         // Roles audit 2026-11-09: the screens' own hidden requirements, declared.
         // Roles audit 2026-11-24 (docs/agents/roles-permissions-audit-2026-11-24.md):
-        //   ai_assistance  WhatsApp groups and Staff bot are editors whose every
-        //            endpoint asks for `manage`; the screen drew neither without it.
         //   memberships  the Dashboard counts the members list, which is
         //            `memberships.members.view` on the server.
         //   training  Knowledge's Library tab reads AI Assistance's library
         //            (design 218, 2026-12-01).
         // company retired into HR › People › Org chart (design 219).
-        $argued = ['ai_assistance', 'estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'training', 'work_hours'];
+        // ai_assistance: WhatsApp groups and Staff bot retired 2026-12-01, nothing left to require.
+        $argued = ['estimates', 'field', 'guidelines', 'inspection', 'leads', 'memberships', 'organizations', 'project_board', 'reports', 'training', 'work_hours'];
 
         $declaring = [];
 
@@ -229,14 +228,14 @@ class RolesApiTest extends TestCase
 
     public function test_a_requirement_declared_later_blocks_only_a_new_tick(): void
     {
-        // Roles audit 2026-11-24: Staff bot gained `requires manage`. A role
+        // Roles audit 2026-11-24: (was Staff bot, retired 12-01; People & rates requires hr.payroll.view). A role
         // that already held the tab without manage must still save other
         // edits; ticking the tab anew without manage is still refused.
         $alpha = $this->provisionTenant('Alpha');
 
         $roleId = $this->inTenant($alpha['org'], function () {
             $role = Role::create(['name' => 'Bot desk']);
-            $role->syncPermissionKeys(['ai_assistance.view', 'ai_assistance.staff_bot.view']);
+            $role->syncPermissionKeys(['work_hours.view', 'work_hours.people_rates.view']);
 
             return $role->getKey();
         });
@@ -244,7 +243,7 @@ class RolesApiTest extends TestCase
         // An unrelated edit to the role as stored: accepted, the tab kept.
         $this->signedInAs($alpha['admin'])
             ->patchJson("/api/v1/roles/{$roleId}", ['permissions' => [
-                'ai_assistance.view', 'ai_assistance.staff_bot.view', 'customers.view',
+                'work_hours.view', 'work_hours.people_rates.view', 'customers.view',
             ]])
             ->assertOk();
 
@@ -254,7 +253,7 @@ class RolesApiTest extends TestCase
             ->assertCreated()->json('data.id');
         $this->signedInAs($alpha['admin'])
             ->patchJson("/api/v1/roles/{$fresh}", ['permissions' => [
-                'customers.view', 'ai_assistance.view', 'ai_assistance.staff_bot.view',
+                'customers.view', 'work_hours.view', 'work_hours.people_rates.view',
             ]])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('permissions');
