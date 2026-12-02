@@ -1912,11 +1912,14 @@ class _ChatThreadState extends State<ChatThread> {
                     ),
                   const SizedBox(width: 6),
                   if (hasText || _editing != null)
-                    IconButton.filled(
-                      key: const ValueKey('chat-send'),
-                      tooltip: _editing != null ? 'Save' : 'Send',
-                      icon: Icon(_editing != null ? Icons.check : Icons.send),
-                      onPressed: () => unawaited(_send()),
+                    // Sending keeps the keyboard up (Bar 01a238ec).
+                    TextFieldTapRegion(
+                      child: IconButton.filled(
+                        key: const ValueKey('chat-send'),
+                        tooltip: _editing != null ? 'Save' : 'Send',
+                        icon: Icon(_editing != null ? Icons.check : Icons.send),
+                        onPressed: () => unawaited(_send()),
+                      ),
                     )
                   else
                     // Tap: record, then Send or Delete. Hold: record while held.

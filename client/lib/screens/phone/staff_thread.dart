@@ -258,10 +258,13 @@ class _StaffThreadState extends State<StaffThread> {
                 ),
               ),
               const SizedBox(width: 6),
-              IconButton(
-                tooltip: 'Send',
-                icon: const Icon(Icons.send, size: 20),
-                onPressed: _sending ? null : _send,
+              // Sending keeps the keyboard up (Bar 01a238ec).
+              TextFieldTapRegion(
+                child: IconButton(
+                  tooltip: 'Send',
+                  icon: const Icon(Icons.send, size: 20),
+                  onPressed: _sending ? null : _send,
+                ),
               ),
             ],
           ),

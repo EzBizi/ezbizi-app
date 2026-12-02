@@ -1201,11 +1201,14 @@ class _AskTabState extends State<AskTab> {
                     icon: const Icon(Icons.mic_none),
                   ),
             const SizedBox(width: 8),
-            IconButton.filled(
-              key: const ValueKey('ask-send'),
-              tooltip: 'Send',
-              onPressed: _busy ? null : _send,
-              icon: const Icon(Icons.send),
+            // Sending keeps the keyboard up (Bar 01a238ec).
+            TextFieldTapRegion(
+              child: IconButton.filled(
+                key: const ValueKey('ask-send'),
+                tooltip: 'Send',
+                onPressed: _busy ? null : _send,
+                icon: const Icon(Icons.send),
+              ),
             ),
           ],
         ),

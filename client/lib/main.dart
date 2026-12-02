@@ -246,7 +246,10 @@ class _EzBiziAppState extends State<EzBiziApp> {
        */
       // Zoom on the desktop apps (Kimberly 01a213cf): everything below,
       // popups and calls included, at the person's own level.
-      builder: (context, child) => AppZoom(
+      // KeyboardCloser: a tap outside a box, a drag or Done puts the keyboard
+      // away, on every screen (Bar 01a238ec).
+      builder: (context, child) => KeyboardCloser(
+        child: AppZoom(
         session: _session,
         child: PageProblemBanner(
           child: Stack(
@@ -258,6 +261,7 @@ class _EzBiziAppState extends State<EzBiziApp> {
             ],
           ),
         ),
+      ),
       ),
       home: _home(),
     );

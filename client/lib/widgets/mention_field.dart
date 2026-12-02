@@ -138,31 +138,35 @@ class _MentionFieldState extends State<MentionField> {
       mainAxisSize: MainAxisSize.min,
       children: [
         widget.child,
+        // Part of the box: picking a name keeps the keyboard up (Bar
+        // 01a238ec closes it on a tap outside a box).
         if (matches.isNotEmpty)
-          Card(
-            key: const Key('mention-list'),
-            margin: const EdgeInsets.only(top: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final p in matches)
-                  ListTile(
-                    key: ValueKey('mention-${p.id}'),
-                    dense: true,
-                    leading: const Icon(Icons.alternate_email, size: 18),
-                    title: Text(p.name),
-                    // Jennine 12-02: "Eddie" found Adnan Alvi but the row only said
-                    // Adnan, so she never knew it was him; say what matched.
-                    subtitle:
-                        p.name.toLowerCase().contains(q!) ||
-                            PeopleSearchList.knownAs(_also[p.id]) == null
-                        ? null
-                        : Text(
-                            'Also known as ${PeopleSearchList.knownAs(_also[p.id])}',
-                          ),
-                    onTap: () => _pick(p),
-                  ),
-              ],
+          TextFieldTapRegion(
+            child: Card(
+              key: const Key('mention-list'),
+              margin: const EdgeInsets.only(top: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final p in matches)
+                    ListTile(
+                      key: ValueKey('mention-${p.id}'),
+                      dense: true,
+                      leading: const Icon(Icons.alternate_email, size: 18),
+                      title: Text(p.name),
+                      // Jennine 12-02: "Eddie" found Adnan Alvi but the row only said
+                      // Adnan, so she never knew it was him; say what matched.
+                      subtitle:
+                          p.name.toLowerCase().contains(q!) ||
+                              PeopleSearchList.knownAs(_also[p.id]) == null
+                          ? null
+                          : Text(
+                              'Also known as ${PeopleSearchList.knownAs(_also[p.id])}',
+                            ),
+                      onTap: () => _pick(p),
+                    ),
+                ],
+              ),
             ),
           ),
       ],

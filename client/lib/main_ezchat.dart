@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
 import 'core/client_platform.dart';
+import 'core/soft_keyboard.dart';
 import 'core/issue_reporter.dart';
 import 'core/os_notifications.dart';
 import 'core/push_registration.dart';
@@ -84,12 +85,16 @@ class _EzChatAppState extends State<EzChatApp> {
     theme: EzBiziTheme.ezChat(Brightness.light),
     darkTheme: EzBiziTheme.ezChat(Brightness.dark),
     themeMode: EzBiziTheme.modeFor(_session.me?.theme ?? 'system'),
-    // The ring and the call above every screen, as in EzBizi.
-    builder: (context, child) => Stack(
-      children: [
-        ?child,
-        ChatCallLayer(api: _api, session: _session),
-      ],
+    scrollBehavior: dragClosesKeyboard,
+    // The ring and the call above every screen, as in EzBizi; the keyboard
+    // closes as it does there (Bar 01a238ec).
+    builder: (context, child) => KeyboardCloser(
+      child: Stack(
+        children: [
+          ?child,
+          ChatCallLayer(api: _api, session: _session),
+        ],
+      ),
     ),
     home: _home(),
   );
