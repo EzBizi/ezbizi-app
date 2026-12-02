@@ -1361,12 +1361,17 @@ class TimeClockWindow {
 }
 
 class TimeClockOpen {
-  const TimeClockOpen({required this.id});
+  const TimeClockOpen({required this.id, this.clockedInAt});
 
   final String id;
 
-  factory TimeClockOpen.fromJson(Map<String, dynamic> json) =>
-      TimeClockOpen(id: json['id'] as String);
+  /// When the shift began (EzTech's "On the clock since").
+  final DateTime? clockedInAt;
+
+  factory TimeClockOpen.fromJson(Map<String, dynamic> json) => TimeClockOpen(
+    id: json['id'] as String,
+    clockedInAt: DateTime.tryParse('${json['clocked_in_at'] ?? ''}'),
+  );
 }
 
 class OrganizationSummary {
