@@ -342,4 +342,52 @@ class AskEzBiziTest extends TestCase
         $this->assertStringContainsString($t['franchise']->name, $this->prompts[2]);
         $this->assertStringContainsString('Creating or editing their data is never a change', $this->prompts[0]);
     }
+
+    /** Jose 12-02: the team sends a preview of how it will look; it is a thread file, read with the session. */
+    public function test_a_team_reply_carries_a_preview_file(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'ask_ezbizi.build']);
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'mode' => 'build', 'messages' => []]));
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $html = tempnam(sys_get_temp_dir(), 'p').'.html';
+        file_put_contents($html, '<h1>Proposed</h1>');
+
+        $this->artisan('ask:reply', ['thread' => $thread->id, 'status' => 'building', 'message' => 'Here is how it will look.', '--file' => [$html]])->assertSuccessful();
+        $this->artisan('ask:reply', ['thread' => $thread->id, 'status' => 'building', 'message' => 'x', '--file' => [__FILE__]])->assertFailed();
+
+        $m = $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$thread->id}")->assertOk()->json('data.messages.0');
+        $this->assertSame('team', $m['role']);
+        $this->assertSame('text/html', $m['files'][0]['mime']);
+        $body = $this->signedInAs($user)->get("/api/v1/ask/threads/{$thread->id}/files/{$m['id']}/0")->assertOk()->streamedContent();
+        $this->assertSame('<h1>Proposed</h1>', $body);
+        @unlink($html);
+    }
+
+    /** Jose 12-02 "feel alive": the trace shows the real steps, as they happen and on the answer. */
+    public function test_a_turn_records_its_real_steps(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $t['admin']->id, 'title' => 'x', 'messages' => []]));
+        $this->grok([
+            ['kind' => 'answer'],
+            ['calls' => [['path' => 'customers', 'query' => '', 'view' => '']]],
+            ['reply' => 'None yet.'],
+        ]);
+        $turn = (string) \Illuminate\Support\Str::uuid();
+
+        $m = $this->signedInAs($t['admin'])->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => 'How many customers?', 'turn' => $turn])
+            ->assertOk()->json('data.messages.1');
+        $labels = array_column($m['steps'], 'label');
+        $this->assertSame('Understanding your message', $labels[0]);
+        $this->assertContains('Looking it up in EzBizi', $labels);
+        $this->assertContains('Reading Customers · 0 found', $labels);
+        $this->assertTrue(collect($m['steps'])->every(fn ($s) => $s['done']));
+        $this->assertIsInt($m['thought_ms']);
+
+        $this->signedInAs($t['admin'])->getJson("/api/v1/ask/threads/turns/{$turn}")->assertOk()->assertJsonPath('data.0.label', 'Understanding your message');
+        // Only the asker's own turn.
+        $other = $this->userWithRole($t, 'Dispatcher', ['ask_ezbizi.view']);
+        $this->signedInAs($other)->getJson("/api/v1/ask/threads/turns/{$turn}")->assertOk()->assertJsonPath('data', []);
+    }
 }

@@ -25,6 +25,15 @@ final class AppAsk
 {
     public const MAX_CALLS = 3;
 
+    /**
+     * Told of each read as it lands: (path, how many rows, or null). EzAI's
+     * live thinking trace (Jose 12-02) shows these real steps, never invented
+     * ones. ponytail: a static hook for one listener; a dispatcher if a second appears.
+     *
+     * @var (\Closure(string, ?int): void)|null
+     */
+    public static ?\Closure $onRead = null;
+
     private const BLOCKED = ['auth', 'staff', 'mcp', 'me/api-keys', 'me/sessions'];
 
     private const MAX_CHARS = 12000;
@@ -316,9 +325,14 @@ final class AppAsk
                 $raw = (string) $response->getContent();
                 // Only JSON reaches Grok: audio, files and pages (an LSA recording) never do.
                 $json = str_contains((string) $response->headers->get('Content-Type'), 'json');
+                $decoded = $json ? json_decode($raw, true) : null;
                 $out[$path] = $response->getStatusCode() >= 400
                     ? 'HTTP '.$response->getStatusCode().($response->getStatusCode() === 422 ? ': '.mb_substr($raw, 0, 400) : '')
-                    : ($json ? self::cut(json_decode($raw, true) ?? $raw) : 'not readable here');
+                    : ($json ? self::cut($decoded ?? $raw) : 'not readable here');
+                if (self::$onRead !== null) {
+                    $rows = is_array($decoded['data'] ?? null) && array_is_list($decoded['data']) ? count($decoded['data']) : null;
+                    (self::$onRead)($path, $response->getStatusCode() < 400 ? ($decoded['meta']['total'] ?? $rows) : null);
+                }
             }
 
             return $out;

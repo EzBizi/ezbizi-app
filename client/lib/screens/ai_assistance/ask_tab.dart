@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -12,6 +14,8 @@ import '../../core/files.dart';
 import '../../core/mic_dictation.dart';
 import '../../core/pasted_image.dart';
 import '../../core/session.dart';
+import '../email/message_html.dart';
+import '../../widgets/ez_ai_presence.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/list_search.dart';
@@ -96,6 +100,15 @@ class _AskTabState extends State<AskTab> {
   Timer? _listenTicker;
   bool _transcribing = false;
 
+  /// The live trace (Jose 12-02 "feel alive"): the turn's real steps, polled
+  /// while EzAI works, and the answer that types out when it lands.
+  List<Map> _liveSteps = const [];
+
+  /// The microphone's levels for this recording (one stream per recording).
+  Stream<double>? _levels;
+  Timer? _stepPoll;
+  String? _justArrived;
+
   /// The mode a new conversation starts in (Jose 12-02): Assistant is Grok,
   /// Build goes to the EzBizi team. Only Build holders see the toggle.
   String _mode = 'assistant';
@@ -124,6 +137,7 @@ class _AskTabState extends State<AskTab> {
     _rename.dispose();
     _scroll.dispose();
     _listenTicker?.cancel();
+    _stepPoll?.cancel();
     if (_listeningSince != null) unawaited(_mic.cancel());
     super.dispose();
   }
@@ -210,10 +224,24 @@ class _AskTabState extends State<AskTab> {
     if (body.isEmpty || _busy) return;
     final id = _selected;
     final files = [for (final f in _files) (name: f.name, bytes: f.bytes)];
+    final turn = _uuid();
     setState(() {
       _busy = true;
       _error = null;
       _waitingOn = body;
+      _liveSteps = const [];
+    });
+    ezAiMood.value = EzAiMood.thinking;
+    _stepPoll?.cancel();
+    _stepPoll = Timer.periodic(const Duration(milliseconds: 700), (_) async {
+      final r = await widget.api.get('/ask/threads/turns/$turn');
+      if (!mounted || _waitingOn == null || r.data is! List) return;
+      setState(
+        () => _liveSteps = [
+          for (final x in r.data as List)
+            if (x is Map) x,
+        ],
+      );
     });
     _toBottom();
     final path = id == null ? '/ask/threads' : '/ask/threads/$id/messages';
@@ -221,9 +249,16 @@ class _AskTabState extends State<AskTab> {
       path,
       'files',
       files,
-      fields: {'body': body, if (id == null) 'mode': _mode, 'view': ?_view},
+      fields: {
+        'body': body,
+        if (id == null) 'mode': _mode,
+        'view': ?_view,
+        'turn': turn,
+      },
     );
+    _stepPoll?.cancel();
     if (!mounted) return;
+    if (!r.ok || r.data is! Map) ezAiMood.value = EzAiMood.idle;
     if (!r.ok || r.data is! Map) {
       // 503 is the AI being away: the words stay in the box to send again.
       setState(() {
@@ -242,15 +277,29 @@ class _AskTabState extends State<AskTab> {
       if (!mounted) return;
     }
     _composer.clear();
+    final answered = newest?['role'] == 'assistant';
+    ezAiMood.value = answered ? EzAiMood.answering : EzAiMood.idle;
     setState(() {
       _busy = false;
       _waitingOn = null;
+      _justArrived = answered ? '${newest!['id']}' : null;
       _files.clear();
       _thread = thread;
       _selected = '${thread['id']}';
     });
     _toBottom();
     await _loadList();
+  }
+
+  /// A version-4 UUID for the turn the trace is polled by.
+  static String _uuid() {
+    final r = math.Random.secure();
+    final b = List<int>.generate(16, (_) => r.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}'
+        '-${h.substring(16, 20)}-${h.substring(20)}';
   }
 
   Future<void> _listen() async {
@@ -262,6 +311,8 @@ class _AskTabState extends State<AskTab> {
       return;
     }
     if (!mounted) return unawaited(_mic.cancel());
+    ezAiMood.value = EzAiMood.listening;
+    _levels = _mic.levels().asBroadcastStream();
     setState(() {
       _error = null;
       _listeningSince = DateTime.now();
@@ -274,6 +325,7 @@ class _AskTabState extends State<AskTab> {
   /// Stop listening; [keep] sends the clip for its words, else it is dropped.
   Future<void> _stopListening({required bool keep}) async {
     _listenTicker?.cancel();
+    ezAiMood.value = EzAiMood.idle;
     setState(() {
       _listeningSince = null;
       _transcribing = keep;
@@ -555,6 +607,124 @@ class _AskTabState extends State<AskTab> {
     },
   );
 
+  /// The EzBizi team's "how it will look" (Jose 12-02): their HTML drawn in a
+  /// mini browser frame, sandboxed with scripts off (the mail viewer), read
+  /// with the session's token. Full screen on a tap.
+  Widget _preview(BuildContext context, Map message, Map f) {
+    final scheme = Theme.of(context).colorScheme;
+    final url = _fileUrl(message, f);
+    final bytes = _pictures[url] ??= widget.api.getBytes(url);
+    Widget page() => FutureBuilder<List<int>?>(
+      future: bytes,
+      builder: (context, snap) => snap.data == null
+          ? Center(
+              child: snap.connectionState == ConnectionState.done
+                  ? const Text('The preview could not be loaded.')
+                  : const CircularProgressIndicator(),
+            )
+          : MessageHtmlView(
+              html: utf8.decode(snap.data!, allowMalformed: true),
+              ownHtml: true,
+            ),
+    );
+    final name = '${f['name']}'.replaceAll(RegExp(r'\.html?$'), '');
+    return Container(
+      key: ValueKey('ask-preview-${message['id']}-${f['index']}'),
+      margin: const EdgeInsets.only(top: 10),
+      decoration: BoxDecoration(
+        border: Border.all(color: scheme.tertiary, width: 1.5),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Preview: $name',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.tertiaryContainer,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    'DRAFT',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: scheme.onTertiaryContainer,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Open full screen',
+                  icon: const Icon(Icons.open_in_full, size: 18),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: Text('Preview: $name')),
+                        body: page(),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // A mini browser frame: three dots and the page's name.
+          Container(
+            color: scheme.surfaceContainerHighest,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              children: [
+                for (final c in [
+                  scheme.outline,
+                  scheme.outline,
+                  scheme.outline,
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 5),
+                    child: CircleAvatar(radius: 4, backgroundColor: c),
+                  ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${f['name']}',
+                      style: Theme.of(context).textTheme.labelSmall,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: 300, child: page()),
+        ],
+      ),
+    );
+  }
+
   String _fileUrl(Map message, Map f) =>
       '/ask/threads/$_selected/files/${message['id']}/${f['index']}';
 
@@ -769,7 +939,9 @@ class _AskTabState extends State<AskTab> {
                   controller: _scroll,
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (messages.isEmpty && _waitingOn == null)
+                    if (messages.isEmpty && _waitingOn == null) ...[
+                      const SizedBox(height: 24),
+                      const Center(child: EzAiPresence(size: 96)),
                       Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
@@ -779,6 +951,7 @@ class _AskTabState extends State<AskTab> {
                           style: theme.textTheme.bodyLarge,
                         ),
                       ),
+                    ],
                     for (final m in messages) _bubble(context, m),
                     if (_waitingOn != null) ...[
                       _bubble(context, {'role': 'user', 'body': _waitingOn}),
@@ -863,7 +1036,33 @@ class _AskTabState extends State<AskTab> {
                     ],
                   ),
                 ),
-              SelectableText.rich(emphasis('${m['body'] ?? ''}')),
+              if (!mine && (m['steps'] as List?)?.isNotEmpty == true)
+                EzAiTrace(
+                  steps: [
+                    for (final x in m['steps'] as List)
+                      if (x is Map) x,
+                  ],
+                  thoughtMs: (m['thought_ms'] as int?) ?? 0,
+                ),
+              if (!mine && m['id'] != null && m['id'] == _justArrived)
+                EzAiTypeOut(
+                  key: ValueKey('ask-typeout-${m['id']}'),
+                  text: '${m['body'] ?? ''}',
+                  build: (shown, typing) => SelectableText.rich(
+                    TextSpan(
+                      children: [
+                        emphasis(shown),
+                        if (typing)
+                          TextSpan(
+                            text: '▍',
+                            style: TextStyle(color: scheme.primary),
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                SelectableText.rich(emphasis('${m['body'] ?? ''}')),
               for (final url in [
                 for (final u in (m['media'] as List?) ?? const [])
                   if (u is String && !u.toLowerCase().endsWith('.mp4')) u,
@@ -882,6 +1081,8 @@ class _AskTabState extends State<AskTab> {
                 ),
               for (final f in files)
                 if ('${f['mime']}'.startsWith('image/')) _picture(m, f),
+              for (final f in files)
+                if (f['mime'] == 'text/html') _preview(context, m, f),
               if (m['action'] is Map) _actionCard(context, m),
               if (files.isNotEmpty ||
                   cites.isNotEmpty ||
@@ -894,7 +1095,9 @@ class _AskTabState extends State<AskTab> {
                   runSpacing: 6,
                   children: [
                     for (final f in files)
-                      if (!'${f['mime']}'.startsWith('image/')) _fileChip(m, f),
+                      if (!'${f['mime']}'.startsWith('image/') &&
+                          f['mime'] != 'text/html')
+                        _fileChip(m, f),
                     for (final c in cites) _citeChip(c),
                     if (m['offer_build'] == true && _canBuild)
                       ActionChip(
@@ -1026,27 +1229,18 @@ class _AskTabState extends State<AskTab> {
   }
 
   Widget _typing(BuildContext context) => Align(
+    key: const ValueKey('ask-typing'),
     alignment: Alignment.centerLeft,
-    child: Container(
-      key: const ValueKey('ask-typing'),
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          SizedBox(width: 10),
-          Text('EzBizi is looking into it…'),
-        ],
-      ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 8, right: 8),
+          child: EzAiPresence(size: 32),
+        ),
+        Flexible(child: EzAiTrace(steps: _liveSteps)),
+      ],
     ),
   );
 
@@ -1114,11 +1308,7 @@ class _AskTabState extends State<AskTab> {
                   const SizedBox(width: 8),
                   const Expanded(child: Text('Writing down what you said…')),
                 ] else ...[
-                  Icon(
-                    Icons.fiber_manual_record,
-                    size: 14,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                  EzAiLevelBars(levels: _levels ?? const Stream.empty()),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

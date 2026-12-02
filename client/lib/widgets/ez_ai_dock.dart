@@ -5,6 +5,7 @@ import '../core/deep_links.dart';
 import '../core/session.dart';
 import '../core/timestamps.dart';
 import '../screens/ai_assistance/ask_tab.dart';
+import 'ez_ai_presence.dart';
 
 /// EzAI follows you (Jose 12-02, design option 1, UI/UX render
 /// BGe6Edfv9XAkgz9GwGAVDc): a bubble on every screen for EzAI holders. On a
@@ -94,20 +95,26 @@ class _EzAiDockState extends State<EzAiDock> {
         padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: scheme.primary,
-              child: Icon(
-                Icons.smart_toy_outlined,
-                size: 18,
-                color: scheme.onPrimary,
-              ),
-            ),
+            const EzAiPresence(size: 36),
             const SizedBox(width: 10),
-            const Expanded(
-              child: Text(
-                'EzAI',
-                style: TextStyle(fontWeight: FontWeight.w800),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'EzAI',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  ValueListenableBuilder<EzAiMood>(
+                    valueListenable: ezAiMood,
+                    builder: (context, mood, _) => Text(
+                      ezAiMoodLabel(mood),
+                      key: const ValueKey('ez-ai-mood'),
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
+                  ),
+                ],
               ),
             ),
             IconButton(
@@ -167,11 +174,7 @@ class _EzAiDockState extends State<EzAiDock> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: scheme.primary,
-                  child: Icon(Icons.smart_toy_outlined, color: scheme.onPrimary),
-                ),
+                const EzAiPresence(size: 36),
                 const SizedBox(width: 10),
                 const Text(
                   'EzAI · tap to continue',
@@ -185,18 +188,18 @@ class _EzAiDockState extends State<EzAiDock> {
     }
     return Material(
       key: const ValueKey('ez-ai-bubble'),
-      color: scheme.primary,
+      color: scheme.surface,
       shape: const CircleBorder(),
       elevation: 6,
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: _toggle,
-        child: SizedBox(
+        child: const SizedBox(
           width: 60,
           height: 60,
           child: Tooltip(
             message: 'EzAI',
-            child: Icon(Icons.smart_toy_outlined, color: scheme.onPrimary, size: 28),
+            child: Center(child: EzAiPresence(size: 48)),
           ),
         ),
       ),

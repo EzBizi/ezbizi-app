@@ -34,6 +34,16 @@ class MicDictation {
     return true;
   }
 
+  /// How loud the room is, 0..1, ten times a second while recording: the
+  /// listening bars (Jose 12-02), drawn from the real microphone.
+  Stream<double> levels() {
+    final recorder = _recorder;
+    if (recorder == null) return const Stream.empty();
+    return recorder
+        .onAmplitudeChanged(const Duration(milliseconds: 100))
+        .map((a) => ((a.current + 50) / 50).clamp(0.0, 1.0));
+  }
+
   /// The clip as (file name, bytes), or null when nothing was recorded.
   Future<(String, List<int>)?> stop() async {
     final recorder = _recorder;

@@ -30,6 +30,13 @@ class AskEzBiziController extends Controller
 {
     private const TURNS = 8;
 
+    /** The turn's real steps so far, and where the app reads them while it waits. */
+    private array $steps = [];
+
+    private ?string $stepsKey = null;
+
+    private float $stepAt = 0.0;
+
     public function __construct(private readonly FileStore $store, private readonly UploadLimits $limits) {}
 
     public function index(Request $request): JsonResponse
@@ -169,10 +176,23 @@ class AskEzBiziController extends Controller
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
         }
 
+        $turn = (string) $request->input('turn', '');
+        $this->stepsKey = Str::isUuid($turn) ? 'ask-turn:'.$request->user()->getKey().':'.$turn : null;
+        $started = microtime(true);
+        $this->step('Understanding your message');
+        AppAsk::$onRead = fn (string $path, ?int $n) => $this->step(
+            'Reading '.((self::cites([$path])[0]['label'] ?? null) ?: $path).($n === null ? '' : ' · '.$n.' found'), done: true);
+
         // ponytail: attachments are stored and shown, the model gets their names only; pass the images when a screenshot question needs them.
         $named = $files === [] ? '' : ' [attached: '.implode(', ', array_column($files, 'name')).']';
         try {
             $route = $this->route($request, $thread, $body.$named);
+            $this->step(match ($route['kind'] ?? 'answer') {
+                'change' => 'A change to EzBizi itself',
+                'open' => 'Finding the screen',
+                'act' => 'Preparing it for your Confirm',
+                default => 'Looking it up in EzBizi',
+            });
             [$reply, $extra, $a] = match ($route['kind'] ?? 'answer') {
                 'change' => $request->user()->hasPermission('ask_ezbizi.build')
                     ? ['That is a change to EzBizi itself. Tap Send to Build and the EzBizi team takes it from here.', ['offer_build' => true], []]
@@ -183,7 +203,10 @@ class AskEzBiziController extends Controller
             };
         } catch (\RuntimeException) {
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
+        } finally {
+            AppAsk::$onRead = null;
         }
+        $this->step(null);
 
         $reply ??= (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way.');
         if (str_contains($reply, self::CHANGE_MARKER)) {
@@ -199,11 +222,42 @@ class AskEzBiziController extends Controller
             'files' => [],
             'media' => $a['media'] ?? [],
             ...$extra,
+            'steps' => $this->steps,
+            'thought_ms' => (int) round((microtime(true) - $started) * 1000),
             'at' => now()->toIso8601String(),
         ];
         $thread->update(['messages' => $messages]);
 
         return $thread;
+    }
+
+    /**
+     * One real step: the one before it is done (with its time), this one runs.
+     * Null closes the last. Kept 5 minutes for the app's poll (turnSteps).
+     */
+    private function step(?string $label, bool $done = false): void
+    {
+        $now = microtime(true);
+        $last = array_key_last($this->steps);
+        if ($last !== null && ! $this->steps[$last]['done']) {
+            $this->steps[$last]['done'] = true;
+            $this->steps[$last]['ms'] = (int) round(($now - $this->stepAt) * 1000);
+        }
+        if ($label !== null) {
+            $this->steps[] = ['label' => $label, 'done' => $done, 'ms' => $done ? 0 : null];
+        }
+        $this->stepAt = $now;
+        if ($this->stepsKey !== null) {
+            \Illuminate\Support\Facades\Cache::put($this->stepsKey, $this->steps, 300);
+        }
+    }
+
+    /** The steps of a turn still running, for the app's live trace (only the asker's own). */
+    public function turnSteps(Request $request, string $turn): JsonResponse
+    {
+        abort_unless(Str::isUuid($turn), 404);
+
+        return response()->json(['data' => \Illuminate\Support\Facades\Cache::get('ask-turn:'.$request->user()->getKey().':'.$turn, [])]);
     }
 
     /**
@@ -620,6 +674,8 @@ READS (GET path [query]):
             'media' => $m['media'] ?? [],
             'open' => $m['open'] ?? null,
             'offer_build' => (bool) ($m['offer_build'] ?? false),
+            'steps' => $m['steps'] ?? [],
+            'thought_ms' => $m['thought_ms'] ?? null,
             'moved_to' => $m['moved_to'] ?? null,
             'action' => isset($m['action']) ? collect($m['action'])->only(['method', 'path', 'summary', 'rows', 'twice', 'state', 'status'])->all() : null,
             'files' => array_map(fn ($f, $i) => ['index' => $i, 'name' => $f['name'], 'mime' => $f['mime'], 'size' => $f['size']],

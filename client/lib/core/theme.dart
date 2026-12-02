@@ -27,6 +27,11 @@ class EzBiziTheme {
   /// on white, yellow is 1.5:1, green 2.3:1, blue and red under 4:1. The
   /// fifth, white/dark, is `colorScheme.onSurface`, which already flips with
   /// the mode.
+  /// EzAI's mark (Jose 12-02, sparkle-bot): brand cyan into deep cyan. The
+  /// render's violet is out under the no-purple rule.
+  static const ezAiLight = _cyan;
+  static const ezAiDeep = _cyanDeep;
+
   static const fieldGreen = Color(0xFF22C55E);
   static const fieldRed = Color(0xFFEF4444);
   static const fieldYellow = Color(0xFFFACC15);
@@ -84,7 +89,10 @@ class EzBiziTheme {
   static ThemeData ezTech(Brightness brightness) {
     final base = _build(brightness);
     final dark = brightness == Brightness.dark;
-    final seeded = ColorScheme.fromSeed(seedColor: ezTechRed, brightness: brightness);
+    final seeded = ColorScheme.fromSeed(
+      seedColor: ezTechRed,
+      brightness: brightness,
+    );
     return base.copyWith(
       colorScheme: base.colorScheme.copyWith(
         primary: dark ? const Color(0xFFF87171) : const Color(0xFFC8102E),
@@ -576,11 +584,19 @@ class EzBiziTheme {
               fontSize: size,
               fontWeight: FontWeight.w800,
               letterSpacing: -1,
-              color: isEzTech ? ezTechRed : isEzChat ? ezChatGreen : _cyan,
+              color: isEzTech
+                  ? ezTechRed
+                  : isEzChat
+                  ? ezChatGreen
+                  : _cyan,
             ),
           ),
           TextSpan(
-            text: isEzTech ? 'Tech' : isEzChat ? 'Chat' : 'Bizi',
+            text: isEzTech
+                ? 'Tech'
+                : isEzChat
+                ? 'Chat'
+                : 'Bizi',
             style: TextStyle(
               fontSize: size,
               fontWeight: FontWeight.w800,
