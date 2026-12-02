@@ -1342,10 +1342,29 @@ class ChatController extends Controller
      */
     private function later(\Closure $work): void
     {
-        $job = dispatch($work);
+        $job = dispatch(self::tenanted($work));
         if (! app()->runningInConsole() || app()->runningUnitTests()) {
             $job->afterResponse();
         }
+    }
+
+    /**
+     * $work bound to the tenant it was made in. A queued closure runs in the
+     * worker, which has no tenant: ChatBot's posts from jobs and tinker failed
+     * there reading Settings ("No tenant in context", desk 12-02).
+     */
+    public static function tenanted(\Closure $work): \Closure
+    {
+        $organization = app(TenantContext::class)->id();
+
+        return static function () use ($work, $organization) {
+            $tenant = app(TenantContext::class);
+            if ($organization === null || $tenant->id() === $organization) {
+                return $work();
+            }
+
+            return $tenant->run(Organization::query()->findOrFail($organization), $work);
+        };
     }
 
     /** @param string[] $userIds push to these people's devices, after the response is sent */
