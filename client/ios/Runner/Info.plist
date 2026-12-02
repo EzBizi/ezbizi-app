@@ -37,9 +37,9 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Your organization uses your location while you are working, for your safety, to see when you arrive at a job, and to suggest the fastest route between your jobs. It is also sent when you press SOS.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>EzBizi saves a how-to video to your Photos when you tap Download on it. It only adds that video; it never reads your photos.</string>
+	<string>EzBizi saves a how-to video to your Photos when you tap Download on it. It only adds that video.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>EzBizi uses the camera to add photos to a job, and during a video call with colleagues in Chat after you start or answer one.</string>
+	<string>EzBizi uses the camera when you choose Take Photo to attach a picture, and during a video call with colleagues in Chat after you start or answer one.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>EzBizi opens your photo library only when you choose Photo Library to attach a picture, such as a screenshot for a suggestion, Ez AI or a job. Only the picture you pick is sent; nothing else in your library is read.</string>
 	<key>NSMicrophoneUsageDescription</key>
