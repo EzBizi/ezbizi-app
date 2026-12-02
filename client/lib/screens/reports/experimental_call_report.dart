@@ -2138,10 +2138,12 @@ class _ExperimentalCallReportState extends State<ExperimentalCallReport> {
     return _booked(person) / answered * 100;
   }
 
-  /// The AI coaching reads of the calls [name] answered in these dates.
+  /// The AI coaching reads of the calls [name] answered in these dates; a
+  /// call excluded from rating by hand counts towards none (Jose, 2026-12-02).
   List<Map<String, dynamic>> _scoresOf(String name) => [
     for (final call in _answeredBy(name))
-      if (call['score'] is Map) (call['score'] as Map).cast<String, dynamic>(),
+      if (call['score'] is Map && call['rating_excluded'] == null)
+        (call['score'] as Map).cast<String, dynamic>(),
   ];
 
   bool get _scored => (_report?['calls'] as List? ?? const []).any(
@@ -3064,10 +3066,12 @@ class _ExperimentalCallReportState extends State<ExperimentalCallReport> {
     // shows the score given by AI"); a dash until the call is scored, and
     // "Missed" on a call nobody answered (Jose, 2026-10-14).
     final aiScore = notTheirs ? null : (call['score'] as Map?)?['score'];
+    // Excluded from rating by hand (Jose, 2026-12-02): its score counts for nobody.
+    final outOfRating = call['rating_excluded'] != null;
     final score = Text(
-      aiScore != null ? '$aiScore / 10' : '',
+      aiScore == null ? '' : (outOfRating ? 'Excluded' : '$aiScore / 10'),
       key: ValueKey('score-cell-$callId'),
-      style: aiScore == null ? TextStyle(color: muted) : null,
+      style: aiScore == null || outOfRating ? TextStyle(color: muted) : null,
     );
 
     return Column(
@@ -3299,6 +3303,17 @@ class _ExperimentalCallReportState extends State<ExperimentalCallReport> {
                     ToneHeading(label, tone),
                     Copyable('$text'),
                   ],
+              ],
+              if (call['answered_by'] != null) ...[
+                const SizedBox(height: 6),
+                RatingExclusion(
+                  api: widget.api,
+                  callId: '${call['id']}',
+                  excluded: call['rating_excluded'] as Map?,
+                  editable: widget.canEdit,
+                  onSaved: _load,
+                  onError: _actionFailed,
+                ),
               ],
               const Divider(height: 16),
               numbers,
