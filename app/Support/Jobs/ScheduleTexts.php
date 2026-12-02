@@ -133,15 +133,9 @@ final class ScheduleTexts
         JobNote::query()->create(['organization_id' => $job->organization_id, 'job_id' => $job->id, 'body' => $body]);
     }
 
-    /** The franchise's cleared line, then the company's, then the organization's. */
-    /** The texting line cleared for the job: its branch's, else its company's, else the organization's. */
+    /** The job's company's texting line (TextingLine), never a person's. */
     public function line(Job $job): ?PhoneNumber
     {
-        $cleared = PhoneNumber::query()->where('sms_outbound_allowed', true)->get();
-        $companyId = $job->franchise?->company_id;
-
-        return $cleared->first(fn ($n) => $n->scope_type === PhoneNumber::SCOPE_FRANCHISE && $n->scope_id === $job->franchise_id)
-            ?? $cleared->first(fn ($n) => $n->scope_type === PhoneNumber::SCOPE_COMPANY && $companyId !== null && $n->scope_id === $companyId)
-            ?? $cleared->first(fn ($n) => $n->scope_type === PhoneNumber::SCOPE_ORGANIZATION);
+        return \App\Support\Phone\TextingLine::for($job->franchise_id, $job->franchise?->company_id);
     }
 }

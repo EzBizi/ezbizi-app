@@ -6815,12 +6815,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (madeBy is! Map || madeBy['type'] != 'automation') {
       return const SizedBox.shrink();
     }
-    final logo = Image.asset(
-      'assets/logo/app-icon-120.png',
-      width: 18,
-      height: 18,
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-    );
+    final logo = EzBiziTheme.monogram(context, size: 18);
     return Tooltip(
       key: ValueKey('task-owner-ezbizi-${t['id']}'),
       message: mark

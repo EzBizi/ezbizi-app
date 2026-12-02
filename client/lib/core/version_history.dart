@@ -13,7 +13,15 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0692', date: '2 Dec 2026', items: [
+    VersionRelease(version: '0.0.0693', date: '2 Dec 2026', items: [
+      'Ez AI now sends change requests straight to the EzBizi team, whose replies and progress (Received, Building, Merged, Live) show in the same conversation; replies no longer show stray asterisks',
+      'Jobs, Book is laid out like Workiz: client with address and service area, job, schedule and team side by side, with a large Book job button',
+      'People pickers show the other name a person is known by when that is what you searched (for example Eddie for Adnan Alvi)',
+      'HR, PTO: every day off is listed, including days before the last yearly reset, without switching the year',
+      'Automatic texts to customers go from the company texting line (Settings, Phone, Texting line), never from a staff member line',
+      'iPhone: the EzBizi app builds again (0691 and 0692 skipped iPhone)',
+    ]),
+    VersionRelease(version: '0.0.0692', date: '2 Dec 2026', deployed: '2026-12-02 16:08', items: [
       'Ask EzBizi is now called Ez AI, and its button reads New conversation',
       'EzTech, the technicians app: inspections, reports, the review QR code, your profile and the clock, with the same location sharing and safety recording as EzBizi',
       'EzChat: tabs are Chats, Groups, Calls and You; Calls is your call history, the list runs to the bottom of the screen, and You edits your full profile',

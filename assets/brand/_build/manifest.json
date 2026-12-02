@@ -1,0 +1,3544 @@
+{
+ "wordmark/ezbizi-wordmark-light.svg": {
+  "w": 1525,
+  "h": 539,
+  "use": "Wordmark for light backgrounds (Bizi + arrow black)",
+  "group": "g1",
+  "bytes": 4103
+ },
+ "wordmark/ezbizi-wordmark-light-512.png": {
+  "w": 512,
+  "h": 181,
+  "use": "Wordmark for light backgrounds (Bizi + arrow black), transparent",
+  "group": "g1",
+  "bytes": 8784
+ },
+ "wordmark/ezbizi-wordmark-light-1024.png": {
+  "w": 1024,
+  "h": 362,
+  "use": "Wordmark for light backgrounds (Bizi + arrow black), transparent",
+  "group": "g1",
+  "bytes": 19628
+ },
+ "wordmark/ezbizi-wordmark-light-2048.png": {
+  "w": 2048,
+  "h": 724,
+  "use": "Wordmark for light backgrounds (Bizi + arrow black), transparent",
+  "group": "g1",
+  "bytes": 46197
+ },
+ "wordmark/ezbizi-wordmark-dark.svg": {
+  "w": 1525,
+  "h": 539,
+  "use": "Wordmark for dark backgrounds (Bizi + arrow white)",
+  "group": "g1",
+  "bytes": 4103
+ },
+ "wordmark/ezbizi-wordmark-dark-512.png": {
+  "w": 512,
+  "h": 181,
+  "use": "Wordmark for dark backgrounds (Bizi + arrow white), transparent",
+  "group": "g1",
+  "bytes": 9007
+ },
+ "wordmark/ezbizi-wordmark-dark-1024.png": {
+  "w": 1024,
+  "h": 362,
+  "use": "Wordmark for dark backgrounds (Bizi + arrow white), transparent",
+  "group": "g1",
+  "bytes": 20295
+ },
+ "wordmark/ezbizi-wordmark-dark-2048.png": {
+  "w": 2048,
+  "h": 724,
+  "use": "Wordmark for dark backgrounds (Bizi + arrow white), transparent",
+  "group": "g1",
+  "bytes": 47933
+ },
+ "wordmark/ezbizi-wordmark-black.svg": {
+  "w": 1525,
+  "h": 539,
+  "use": "One-colour black (print, fax, stamps, embossing)",
+  "group": "g1",
+  "bytes": 4103
+ },
+ "wordmark/ezbizi-wordmark-black-512.png": {
+  "w": 512,
+  "h": 181,
+  "use": "One-colour black (print, fax, stamps, embossing), transparent",
+  "group": "g1",
+  "bytes": 7761
+ },
+ "wordmark/ezbizi-wordmark-black-1024.png": {
+  "w": 1024,
+  "h": 362,
+  "use": "One-colour black (print, fax, stamps, embossing), transparent",
+  "group": "g1",
+  "bytes": 17056
+ },
+ "wordmark/ezbizi-wordmark-black-2048.png": {
+  "w": 2048,
+  "h": 724,
+  "use": "One-colour black (print, fax, stamps, embossing), transparent",
+  "group": "g1",
+  "bytes": 40427
+ },
+ "wordmark/ezbizi-wordmark-white.svg": {
+  "w": 1525,
+  "h": 539,
+  "use": "One-colour white (photos, coloured backgrounds)",
+  "group": "g1",
+  "bytes": 4103
+ },
+ "wordmark/ezbizi-wordmark-white-512.png": {
+  "w": 512,
+  "h": 181,
+  "use": "One-colour white (photos, coloured backgrounds), transparent",
+  "group": "g1",
+  "bytes": 8095
+ },
+ "wordmark/ezbizi-wordmark-white-1024.png": {
+  "w": 1024,
+  "h": 362,
+  "use": "One-colour white (photos, coloured backgrounds), transparent",
+  "group": "g1",
+  "bytes": 18095
+ },
+ "wordmark/ezbizi-wordmark-white-2048.png": {
+  "w": 2048,
+  "h": 724,
+  "use": "One-colour white (photos, coloured backgrounds), transparent",
+  "group": "g1",
+  "bytes": 42498
+ },
+ "monogram/ezbizi-monogram-light.svg": {
+  "w": 667,
+  "h": 508,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme",
+  "group": "g2",
+  "bytes": 1507
+ },
+ "monogram/ezbizi-monogram-light-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme, square transparent",
+  "group": "g2",
+  "bytes": 350
+ },
+ "monogram/ezbizi-monogram-light-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme, square transparent",
+  "group": "g2",
+  "bytes": 605
+ },
+ "monogram/ezbizi-monogram-light-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme, square transparent",
+  "group": "g2",
+  "bytes": 826
+ },
+ "monogram/ezbizi-monogram-light-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme, square transparent",
+  "group": "g2",
+  "bytes": 1108
+ },
+ "monogram/ezbizi-monogram-light-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme, square transparent",
+  "group": "g2",
+  "bytes": 2022
+ },
+ "monogram/ezbizi-monogram-light-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme, square transparent",
+  "group": "g2",
+  "bytes": 4344
+ },
+ "monogram/ezbizi-monogram-light-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, light scheme, square transparent",
+  "group": "g2",
+  "bytes": 9950
+ },
+ "monogram/ezbizi-monogram-dark.svg": {
+  "w": 667,
+  "h": 508,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme",
+  "group": "g2",
+  "bytes": 1507
+ },
+ "monogram/ezbizi-monogram-dark-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme, square transparent",
+  "group": "g2",
+  "bytes": 356
+ },
+ "monogram/ezbizi-monogram-dark-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme, square transparent",
+  "group": "g2",
+  "bytes": 609
+ },
+ "monogram/ezbizi-monogram-dark-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme, square transparent",
+  "group": "g2",
+  "bytes": 831
+ },
+ "monogram/ezbizi-monogram-dark-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme, square transparent",
+  "group": "g2",
+  "bytes": 1104
+ },
+ "monogram/ezbizi-monogram-dark-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme, square transparent",
+  "group": "g2",
+  "bytes": 2029
+ },
+ "monogram/ezbizi-monogram-dark-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme, square transparent",
+  "group": "g2",
+  "bytes": 4385
+ },
+ "monogram/ezbizi-monogram-dark-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, dark scheme, square transparent",
+  "group": "g2",
+  "bytes": 10088
+ },
+ "monogram/ezbizi-monogram-black.svg": {
+  "w": 667,
+  "h": 508,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme",
+  "group": "g2",
+  "bytes": 1507
+ },
+ "monogram/ezbizi-monogram-black-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme, square transparent",
+  "group": "g2",
+  "bytes": 291
+ },
+ "monogram/ezbizi-monogram-black-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme, square transparent",
+  "group": "g2",
+  "bytes": 508
+ },
+ "monogram/ezbizi-monogram-black-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme, square transparent",
+  "group": "g2",
+  "bytes": 703
+ },
+ "monogram/ezbizi-monogram-black-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme, square transparent",
+  "group": "g2",
+  "bytes": 952
+ },
+ "monogram/ezbizi-monogram-black-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme, square transparent",
+  "group": "g2",
+  "bytes": 1744
+ },
+ "monogram/ezbizi-monogram-black-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme, square transparent",
+  "group": "g2",
+  "bytes": 3728
+ },
+ "monogram/ezbizi-monogram-black-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, black scheme, square transparent",
+  "group": "g2",
+  "bytes": 8331
+ },
+ "monogram/ezbizi-monogram-white.svg": {
+  "w": 667,
+  "h": 508,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme",
+  "group": "g2",
+  "bytes": 1507
+ },
+ "monogram/ezbizi-monogram-white-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme, square transparent",
+  "group": "g2",
+  "bytes": 292
+ },
+ "monogram/ezbizi-monogram-white-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme, square transparent",
+  "group": "g2",
+  "bytes": 509
+ },
+ "monogram/ezbizi-monogram-white-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme, square transparent",
+  "group": "g2",
+  "bytes": 705
+ },
+ "monogram/ezbizi-monogram-white-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme, square transparent",
+  "group": "g2",
+  "bytes": 953
+ },
+ "monogram/ezbizi-monogram-white-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme, square transparent",
+  "group": "g2",
+  "bytes": 1783
+ },
+ "monogram/ezbizi-monogram-white-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme, square transparent",
+  "group": "g2",
+  "bytes": 3956
+ },
+ "monogram/ezbizi-monogram-white-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi monogram \"Ez\" + arrow for sizes <= 64 px, white scheme, square transparent",
+  "group": "g2",
+  "bytes": 8847
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+  "w": 20,
+  "h": 20,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 652
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 1275
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+  "w": 60,
+  "h": 60,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 1906
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+  "w": 29,
+  "h": 29,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 897
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+  "w": 58,
+  "h": 58,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 1944
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+  "w": 87,
+  "h": 87,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 3013
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 1275
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+  "w": 80,
+  "h": 80,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 2680
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 4153
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 4153
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 6033
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+  "w": 76,
+  "h": 76,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 2616
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+  "w": 152,
+  "h": 152,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 5105
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+  "w": 167,
+  "h": 167,
+  "use": "EzBizi iOS app icon",
+  "group": "g4ezbizi",
+  "bytes": 5607
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi iOS app icon, App Store marketing, no alpha",
+  "group": "g4ezbizi",
+  "bytes": 72590
+ },
+ "apps/ezbizi/ios/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/ios/Runner)",
+  "group": "g4ezbizi",
+  "bytes": 2641
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/app_icon_16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzBizi macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 617
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/app_icon_32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzBizi macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 1208
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/app_icon_64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzBizi macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 1792
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/app_icon_128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzBizi macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 4373
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/app_icon_256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 9702
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/app_icon_512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 23739
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/app_icon_1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 68401
+ },
+ "apps/ezbizi/macos/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/macos/Runner)",
+  "group": "g4ezbizi",
+  "bytes": 1359
+ },
+ "apps/ezbizi/macos/AppIcon.icns": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi macOS .icns (16-1024, for DMG/installer)",
+  "group": "g4ezbizi",
+  "bytes": 146369
+ },
+ "apps/ezbizi/windows/app_icon.ico": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi Windows app icon (16,24,32,48,64,128,256), drop-in for client/windows/runner/resources/app_icon.ico",
+  "group": "g4ezbizi",
+  "bytes": 113596
+ },
+ "apps/ezbizi/android/res/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzBizi Android legacy launcher icon",
+  "group": "g4ezbizi",
+  "bytes": 1708
+ },
+ "apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 1260
+ },
+ "apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_background.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzBizi Android adaptive background",
+  "group": "g4ezbizi",
+  "bytes": 1701
+ },
+ "apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_monochrome.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzBizi Android 13+ themed-icon monochrome layer",
+  "group": "g4ezbizi",
+  "bytes": 1103
+ },
+ "apps/ezbizi/android/res/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzBizi Android legacy launcher icon",
+  "group": "g4ezbizi",
+  "bytes": 2558
+ },
+ "apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 1842
+ },
+ "apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_background.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzBizi Android adaptive background",
+  "group": "g4ezbizi",
+  "bytes": 2423
+ },
+ "apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_monochrome.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzBizi Android 13+ themed-icon monochrome layer",
+  "group": "g4ezbizi",
+  "bytes": 1638
+ },
+ "apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzBizi Android legacy launcher icon",
+  "group": "g4ezbizi",
+  "bytes": 3379
+ },
+ "apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 2483
+ },
+ "apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_background.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzBizi Android adaptive background",
+  "group": "g4ezbizi",
+  "bytes": 3592
+ },
+ "apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_monochrome.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzBizi Android 13+ themed-icon monochrome layer",
+  "group": "g4ezbizi",
+  "bytes": 2255
+ },
+ "apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzBizi Android legacy launcher icon",
+  "group": "g4ezbizi",
+  "bytes": 5081
+ },
+ "apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 3799
+ },
+ "apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_background.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzBizi Android adaptive background",
+  "group": "g4ezbizi",
+  "bytes": 5611
+ },
+ "apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzBizi Android 13+ themed-icon monochrome layer",
+  "group": "g4ezbizi",
+  "bytes": 3446
+ },
+ "apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzBizi Android legacy launcher icon",
+  "group": "g4ezbizi",
+  "bytes": 6882
+ },
+ "apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 5332
+ },
+ "apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzBizi Android adaptive background",
+  "group": "g4ezbizi",
+  "bytes": 8332
+ },
+ "apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzBizi Android 13+ themed-icon monochrome layer",
+  "group": "g4ezbizi",
+  "bytes": 4865
+ },
+ "apps/ezbizi/android/res/mipmap-anydpi-v26/ic_launcher.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Adaptive icon definition (background + foreground + monochrome)",
+  "group": "g4ezbizi",
+  "bytes": 335
+ },
+ "apps/ezbizi/android/res/values/ic_launcher_background.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Fallback flat background colour (gradient midpoint)",
+  "group": "g4ezbizi",
+  "bytes": 121
+ },
+ "apps/ezbizi/android/play-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi Google Play store icon (512, full square; Play applies the mask)",
+  "group": "g4ezbizi",
+  "bytes": 25436
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+  "w": 20,
+  "h": 20,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 347
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 631
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+  "w": 60,
+  "h": 60,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 915
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+  "w": 29,
+  "h": 29,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 443
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+  "w": 58,
+  "h": 58,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 899
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+  "w": 87,
+  "h": 87,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 1516
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 631
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+  "w": 80,
+  "h": 80,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 1394
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 2039
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 2039
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 2994
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+  "w": 76,
+  "h": 76,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 1332
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+  "w": 152,
+  "h": 152,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 2578
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+  "w": 167,
+  "h": 167,
+  "use": "EzBizi iOS app icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 2877
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi iOS app icon (light mode), App Store marketing, no alpha",
+  "group": "g4ezbizi",
+  "bytes": 21859
+ },
+ "apps/ezbizi/light/ios/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/ios/Runner)",
+  "group": "g4ezbizi",
+  "bytes": 2641
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/app_icon_16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzBizi macOS app icon (light mode) (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 399
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/app_icon_32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzBizi macOS app icon (light mode) (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 765
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/app_icon_64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzBizi macOS app icon (light mode) (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 1374
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/app_icon_128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzBizi macOS app icon (light mode) (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 3626
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/app_icon_256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi macOS app icon (light mode) (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 8151
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/app_icon_512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi macOS app icon (light mode) (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 18245
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/app_icon_1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi macOS app icon (light mode) (Apple template: 824 body, margin, shadow)",
+  "group": "g4ezbizi",
+  "bytes": 45036
+ },
+ "apps/ezbizi/light/macos/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/macos/Runner)",
+  "group": "g4ezbizi",
+  "bytes": 1359
+ },
+ "apps/ezbizi/light/macos/AppIcon.icns": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi macOS .icns (light mode) (16-1024, for DMG/installer)",
+  "group": "g4ezbizi",
+  "bytes": 106227
+ },
+ "apps/ezbizi/light/windows/app_icon.ico": {
+  "w": 256,
+  "h": 256,
+  "use": "EzBizi Windows app icon (light mode) (16,24,32,48,64,128,256), drop-in for client/windows/runner/resources/app_icon.ico",
+  "group": "g4ezbizi",
+  "bytes": 108909
+ },
+ "apps/ezbizi/light/android/res/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzBizi Android legacy launcher icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 849
+ },
+ "apps/ezbizi/light/android/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzBizi Android adaptive foreground (light mode) (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 1247
+ },
+ "apps/ezbizi/light/android/res/mipmap-mdpi/ic_launcher_background.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzBizi Android adaptive background (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 212
+ },
+ "apps/ezbizi/light/android/res/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzBizi Android legacy launcher icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 1339
+ },
+ "apps/ezbizi/light/android/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzBizi Android adaptive foreground (light mode) (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 1817
+ },
+ "apps/ezbizi/light/android/res/mipmap-hdpi/ic_launcher_background.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzBizi Android adaptive background (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 318
+ },
+ "apps/ezbizi/light/android/res/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzBizi Android legacy launcher icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 1779
+ },
+ "apps/ezbizi/light/android/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzBizi Android adaptive foreground (light mode) (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 2436
+ },
+ "apps/ezbizi/light/android/res/mipmap-xhdpi/ic_launcher_background.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzBizi Android adaptive background (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 462
+ },
+ "apps/ezbizi/light/android/res/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzBizi Android legacy launcher icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 2588
+ },
+ "apps/ezbizi/light/android/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzBizi Android adaptive foreground (light mode) (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 3732
+ },
+ "apps/ezbizi/light/android/res/mipmap-xxhdpi/ic_launcher_background.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzBizi Android adaptive background (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 755
+ },
+ "apps/ezbizi/light/android/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzBizi Android legacy launcher icon (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 3654
+ },
+ "apps/ezbizi/light/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzBizi Android adaptive foreground (light mode) (108dp, mark inside 66% safe zone)",
+  "group": "g4ezbizi",
+  "bytes": 5214
+ },
+ "apps/ezbizi/light/android/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzBizi Android adaptive background (light mode)",
+  "group": "g4ezbizi",
+  "bytes": 1168
+ },
+ "apps/ezbizi/light/android/res/mipmap-anydpi-v26/ic_launcher.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Adaptive icon definition (background + foreground)",
+  "group": "g4ezbizi",
+  "bytes": 267
+ },
+ "apps/ezbizi/light/android/res/values/ic_launcher_background.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Fallback flat background colour (gradient midpoint)",
+  "group": "g4ezbizi",
+  "bytes": 121
+ },
+ "apps/ezbizi/light/android/play-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzBizi Google Play store icon (light mode) (512, full square; Play applies the mask)",
+  "group": "g4ezbizi",
+  "bytes": 10157
+ },
+ "apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi iOS 18 default appearance (no alpha)",
+  "group": "g4ezbizi",
+  "bytes": 72590
+ },
+ "apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi iOS 18 dark appearance (transparent bg, light glyph)",
+  "group": "g4ezbizi",
+  "bytes": 18327
+ },
+ "apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzBizi iOS 18 tinted appearance (grayscale, transparent bg)",
+  "group": "g4ezbizi",
+  "bytes": 18341
+ },
+ "apps/ezbizi/ios/AppIcon-ios18.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode 16+ single-size icon set with dark + tinted appearances",
+  "group": "g4ezbizi",
+  "bytes": 714
+ },
+ "client-dropin/android/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzBizi drop-in for client/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+  "group": "g4ezbizi",
+  "bytes": 1708
+ },
+ "client-dropin/android/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzBizi drop-in for client/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+  "group": "g4ezbizi",
+  "bytes": 2558
+ },
+ "client-dropin/android/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzBizi drop-in for client/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+  "group": "g4ezbizi",
+  "bytes": 3379
+ },
+ "client-dropin/android/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzBizi drop-in for client/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+  "group": "g4ezbizi",
+  "bytes": 5081
+ },
+ "client-dropin/android/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzBizi drop-in for client/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+  "group": "g4ezbizi",
+  "bytes": 6882
+ },
+ "web/favicon.ico": {
+  "w": 48,
+  "h": 48,
+  "use": "Browser favicon (16/32/48), drop-in for client/web and site root",
+  "group": "g5",
+  "bytes": 15086
+ },
+ "web/public/favicon.ico": {
+  "w": 48,
+  "h": 48,
+  "use": "Drop-in for public/favicon.ico (currently a 0-byte file)",
+  "group": "g5",
+  "bytes": 15086
+ },
+ "web/favicon.png": {
+  "w": 64,
+  "h": 64,
+  "use": "Drop-in for client/web/favicon.png (64)",
+  "group": "g5",
+  "bytes": 2501
+ },
+ "web/favicon-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "PNG favicon 32 (<link rel=icon sizes=32x32>)",
+  "group": "g5",
+  "bytes": 1181
+ },
+ "web/apple-touch-icon.png": {
+  "w": 180,
+  "h": 180,
+  "use": "iOS home-screen bookmark icon (180, opaque)",
+  "group": "g5",
+  "bytes": 6033
+ },
+ "web/icons/Icon-192.png": {
+  "w": 192,
+  "h": 192,
+  "use": "PWA icon \"any\" 192, drop-in for client/web/icons",
+  "group": "g5",
+  "bytes": 7866
+ },
+ "web/icons/Icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "PWA icon \"any\" 512, drop-in for client/web/icons",
+  "group": "g5",
+  "bytes": 31639
+ },
+ "web/icons/Icon-maskable-192.png": {
+  "w": 192,
+  "h": 192,
+  "use": "PWA maskable 192 (full bleed, mark inside 80% safe circle)",
+  "group": "g5",
+  "bytes": 6361
+ },
+ "web/icons/Icon-maskable-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "PWA maskable 512 (full bleed, mark inside 80% safe circle)",
+  "group": "g5",
+  "bytes": 24351
+ },
+ "web/safari-pinned-tab.svg": {
+  "w": 707,
+  "h": 549,
+  "use": "Safari pinned tab / mask-icon (one colour)",
+  "group": "g5",
+  "bytes": 1501
+ },
+ "web/favicon.svg": {
+  "w": 64,
+  "h": 64,
+  "use": "Scalable SVG favicon",
+  "group": "g5",
+  "bytes": 1842
+ },
+ "integrations/logo-oauth-120.png": {
+  "w": 120,
+  "h": 120,
+  "use": "OAuth consent logo 120 (drop-in for assets/logo/logo-oauth-120.png)",
+  "group": "g6",
+  "bytes": 5232
+ },
+ "integrations/google-consent-logo-120.png": {
+  "w": 120,
+  "h": 120,
+  "use": "Google OAuth consent screen logo (square 120x120, opaque)",
+  "group": "g6",
+  "bytes": 4394
+ },
+ "integrations/meta-app-icon-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "Meta (Facebook) developer app icon 1024",
+  "group": "g6",
+  "bytes": 72590
+ },
+ "integrations/stripe-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "Stripe Connect branding icon (square, >=128)",
+  "group": "g6",
+  "bytes": 26912
+ },
+ "integrations/stripe-logo-1200x400.png": {
+  "w": 1200,
+  "h": 400,
+  "use": "Stripe Connect branding logo (light, white bg)",
+  "group": "g6",
+  "bytes": 21536
+ },
+ "integrations/marketplace/icon-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "Marketplace listing icon 32 (drop-in for assets/marketplace/icon-32.png)",
+  "group": "g6",
+  "bytes": 1181
+ },
+ "integrations/marketplace/icon-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "Marketplace listing icon 48 (drop-in for assets/marketplace/icon-48.png)",
+  "group": "g6",
+  "bytes": 1797
+ },
+ "integrations/marketplace/icon-96.png": {
+  "w": 96,
+  "h": 96,
+  "use": "Marketplace listing icon 96 (drop-in for assets/marketplace/icon-96.png)",
+  "group": "g6",
+  "bytes": 3954
+ },
+ "integrations/marketplace/icon-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "Marketplace listing icon 128 (drop-in for assets/marketplace/icon-128.png)",
+  "group": "g6",
+  "bytes": 5193
+ },
+ "integrations/marketplace/banner-220x140.png": {
+  "w": 220,
+  "h": 140,
+  "use": "Marketplace banner 220x140 (drop-in for assets/marketplace/banner-220x140.png)",
+  "group": "g6",
+  "bytes": 12111
+ },
+ "integrations/play-feature-graphic/ezbizi-feature-1024x500-dark.png": {
+  "w": 1024,
+  "h": 500,
+  "use": "EzBizi Google Play feature graphic (dark)",
+  "group": "g6",
+  "bytes": 116118
+ },
+ "integrations/play-feature-graphic/ezbizi-feature-1024x500-light.png": {
+  "w": 1024,
+  "h": 500,
+  "use": "EzBizi Google Play feature graphic (light)",
+  "group": "g6",
+  "bytes": 21783
+ },
+ "integrations/social/ezbizi-avatar-400-dark.png": {
+  "w": 400,
+  "h": 400,
+  "use": "EzBizi social profile avatar 400 (dark; mark inside the circle crop)",
+  "group": "g6",
+  "bytes": 15149
+ },
+ "integrations/social/ezbizi-avatar-400-light.png": {
+  "w": 400,
+  "h": 400,
+  "use": "EzBizi social profile avatar 400 (light; mark inside the circle crop)",
+  "group": "g6",
+  "bytes": 6816
+ },
+ "integrations/email/email-header-600-light.png": {
+  "w": 600,
+  "h": 140,
+  "use": "Email header logo, light (600x140)",
+  "group": "g6",
+  "bytes": 6232
+ },
+ "integrations/email/email-header-600-light@2x.png": {
+  "w": 1200,
+  "h": 280,
+  "use": "Email header logo, light (1200x280, retina)",
+  "group": "g6",
+  "bytes": 14227
+ },
+ "integrations/email/email-header-600-dark.png": {
+  "w": 600,
+  "h": 140,
+  "use": "Email header logo, dark (600x140)",
+  "group": "g6",
+  "bytes": 6347
+ },
+ "integrations/email/email-header-600-dark@2x.png": {
+  "w": 1200,
+  "h": 280,
+  "use": "Email header logo, dark (1200x280, retina)",
+  "group": "g6",
+  "bytes": 14424
+ },
+ "website/header-logo-light.svg": {
+  "w": 1555,
+  "h": 569,
+  "use": "WordPress header logo for light header",
+  "group": "g7",
+  "bytes": 4103
+ },
+ "website/header-logo-light@2x.png": {
+  "w": 328,
+  "h": 120,
+  "use": "WordPress header logo light, 2x for a 60 px tall header",
+  "group": "g7",
+  "bytes": 5513
+ },
+ "website/header-logo-dark.svg": {
+  "w": 1555,
+  "h": 569,
+  "use": "WordPress header logo for dark header",
+  "group": "g7",
+  "bytes": 4103
+ },
+ "website/header-logo-dark@2x.png": {
+  "w": 328,
+  "h": 120,
+  "use": "WordPress header logo dark, 2x for a 60 px tall header",
+  "group": "g7",
+  "bytes": 5641
+ },
+ "website/site-logo.svg": {
+  "w": 1525,
+  "h": 539,
+  "use": "WordPress Site Logo (Appearance > Customize > Site Identity), light",
+  "group": "g7",
+  "bytes": 4103
+ },
+ "website/site-logo@2x.png": {
+  "w": 1200,
+  "h": 424,
+  "use": "WordPress Site Logo, 2x PNG (light)",
+  "group": "g7",
+  "bytes": 24407
+ },
+ "website/site-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "WordPress Site Icon (square 512; WP makes favicons from it)",
+  "group": "g7",
+  "bytes": 26478
+ },
+ "apps/ezbizi/ios/LaunchImage.imageset/LaunchImage.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzBizi iOS launch image (1x)",
+  "group": "g8",
+  "bytes": 4987
+ },
+ "apps/ezbizi/ios/LaunchImage.imageset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode image set manifest",
+  "group": "g8",
+  "bytes": 414
+ },
+ "apps/ezbizi/ios/LaunchImage.imageset/LaunchImage@2x.png": {
+  "w": 240,
+  "h": 240,
+  "use": "EzBizi iOS launch image (2x)",
+  "group": "g8",
+  "bytes": 10370
+ },
+ "apps/ezbizi/ios/LaunchImage.imageset/LaunchImage@3x.png": {
+  "w": 360,
+  "h": 360,
+  "use": "EzBizi iOS launch image (3x)",
+  "group": "g8",
+  "bytes": 17430
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+  "w": 20,
+  "h": 20,
+  "use": "EzTech iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 603
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzTech iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 1343
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+  "w": 60,
+  "h": 60,
+  "use": "EzTech iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 2046
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+  "w": 29,
+  "h": 29,
+  "use": "EzTech iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 998
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+  "w": 58,
+  "h": 58,
+  "use": "EzTech iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 2102
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+  "w": 87,
+  "h": 87,
+  "use": "EzTech iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 3444
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzTech iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 1343
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+  "w": 80,
+  "h": 80,
+  "use": "EzTech iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 3168
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzTech iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 4584
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzTech iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 4584
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzTech iOS app icon",
+  "group": "u1",
+  "bytes": 19367
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+  "w": 76,
+  "h": 76,
+  "use": "EzTech iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 2966
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+  "w": 152,
+  "h": 152,
+  "use": "EzTech iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 5797
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+  "w": 167,
+  "h": 167,
+  "use": "EzTech iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 6285
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech iOS app icon, App Store marketing, no alpha",
+  "group": "u1",
+  "bytes": 213833
+ },
+ "apps/eztech/ios/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/ios/Runner)",
+  "group": "u1",
+  "bytes": 2641
+ },
+ "apps/eztech/macos/AppIcon.appiconset/app_icon_16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzTech macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 622
+ },
+ "apps/eztech/macos/AppIcon.appiconset/app_icon_32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzTech macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 1268
+ },
+ "apps/eztech/macos/AppIcon.appiconset/app_icon_64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzTech macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 2221
+ },
+ "apps/eztech/macos/AppIcon.appiconset/app_icon_128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzTech macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 5227
+ },
+ "apps/eztech/macos/AppIcon.appiconset/app_icon_256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 23801
+ },
+ "apps/eztech/macos/AppIcon.appiconset/app_icon_512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 60969
+ },
+ "apps/eztech/macos/AppIcon.appiconset/app_icon_1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 193326
+ },
+ "apps/eztech/macos/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/macos/Runner)",
+  "group": "u1",
+  "bytes": 1359
+ },
+ "apps/eztech/macos/AppIcon.icns": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech macOS .icns (16-1024)",
+  "group": "u1",
+  "bytes": 375789
+ },
+ "apps/eztech/windows/app_icon.ico": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech Windows app icon (16-256; glyph only to 64, glyph + name at 128, full at 256)",
+  "group": "u1",
+  "bytes": 133242
+ },
+ "apps/eztech/android/res/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzTech Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 1685
+ },
+ "apps/eztech/android/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzTech Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 3626
+ },
+ "apps/eztech/android/res/mipmap-mdpi/ic_launcher_background.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzTech Android adaptive background",
+  "group": "u1",
+  "bytes": 1963
+ },
+ "apps/eztech/android/res/mipmap-mdpi/ic_launcher_monochrome.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzTech Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 774
+ },
+ "apps/eztech/android/res/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzTech Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 2801
+ },
+ "apps/eztech/android/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzTech Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 6960
+ },
+ "apps/eztech/android/res/mipmap-hdpi/ic_launcher_background.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzTech Android adaptive background",
+  "group": "u1",
+  "bytes": 2682
+ },
+ "apps/eztech/android/res/mipmap-hdpi/ic_launcher_monochrome.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzTech Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 1202
+ },
+ "apps/eztech/android/res/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzTech Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 3857
+ },
+ "apps/eztech/android/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzTech Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 10450
+ },
+ "apps/eztech/android/res/mipmap-xhdpi/ic_launcher_background.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzTech Android adaptive background",
+  "group": "u1",
+  "bytes": 3883
+ },
+ "apps/eztech/android/res/mipmap-xhdpi/ic_launcher_monochrome.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzTech Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 1731
+ },
+ "apps/eztech/android/res/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzTech Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 5585
+ },
+ "apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzTech Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 18176
+ },
+ "apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_background.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzTech Android adaptive background",
+  "group": "u1",
+  "bytes": 6084
+ },
+ "apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzTech Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 2703
+ },
+ "apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzTech Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 21474
+ },
+ "apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzTech Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 27893
+ },
+ "apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzTech Android adaptive background",
+  "group": "u1",
+  "bytes": 8963
+ },
+ "apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzTech Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 3852
+ },
+ "apps/eztech/android/res/mipmap-anydpi-v26/ic_launcher.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Adaptive icon definition",
+  "group": "u1",
+  "bytes": 335
+ },
+ "apps/eztech/android/res/values/ic_launcher_background.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Fallback flat background colour",
+  "group": "u1",
+  "bytes": 121
+ },
+ "apps/eztech/android/play-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech Google Play store icon",
+  "group": "u1",
+  "bytes": 80363
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+  "w": 20,
+  "h": 20,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 333
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 703
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+  "w": 60,
+  "h": 60,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 1017
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+  "w": 29,
+  "h": 29,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 543
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+  "w": 58,
+  "h": 58,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 1111
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+  "w": 87,
+  "h": 87,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 2023
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 703
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+  "w": 80,
+  "h": 80,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 1879
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 2786
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 2786
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzTech iOS app icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 9740
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+  "w": 76,
+  "h": 76,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 1724
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+  "w": 152,
+  "h": 152,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 3467
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+  "w": 167,
+  "h": 167,
+  "use": "EzTech iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 3923
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech iOS app icon (light mode, white background), App Store marketing, no alpha",
+  "group": "u1",
+  "bytes": 90329
+ },
+ "apps/eztech/light/ios/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/ios/Runner)",
+  "group": "u1",
+  "bytes": 2641
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/app_icon_16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzTech macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 382
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/app_icon_32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzTech macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 804
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/app_icon_64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzTech macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 1612
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/app_icon_128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzTech macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 4367
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/app_icon_256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 15077
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/app_icon_512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 37801
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/app_icon_1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 107717
+ },
+ "apps/eztech/light/macos/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/macos/Runner)",
+  "group": "u1",
+  "bytes": 1359
+ },
+ "apps/eztech/light/macos/AppIcon.icns": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech macOS .icns (light mode, white background) (16-1024)",
+  "group": "u1",
+  "bytes": 223150
+ },
+ "apps/eztech/light/windows/app_icon.ico": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech Windows app icon (light mode, white background) (16-256; glyph only to 64, glyph + name at 128, full at 256)",
+  "group": "u1",
+  "bytes": 117576
+ },
+ "apps/eztech/light/android/res/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzTech Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 921
+ },
+ "apps/eztech/light/android/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzTech Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 2946
+ },
+ "apps/eztech/light/android/res/mipmap-mdpi/ic_launcher_background.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzTech Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 212
+ },
+ "apps/eztech/light/android/res/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzTech Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 1593
+ },
+ "apps/eztech/light/android/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzTech Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 5497
+ },
+ "apps/eztech/light/android/res/mipmap-hdpi/ic_launcher_background.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzTech Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 318
+ },
+ "apps/eztech/light/android/res/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzTech Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 2308
+ },
+ "apps/eztech/light/android/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzTech Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 7983
+ },
+ "apps/eztech/light/android/res/mipmap-xhdpi/ic_launcher_background.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzTech Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 462
+ },
+ "apps/eztech/light/android/res/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzTech Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 3376
+ },
+ "apps/eztech/light/android/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzTech Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 13708
+ },
+ "apps/eztech/light/android/res/mipmap-xxhdpi/ic_launcher_background.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzTech Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 755
+ },
+ "apps/eztech/light/android/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzTech Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 10357
+ },
+ "apps/eztech/light/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzTech Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 20835
+ },
+ "apps/eztech/light/android/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzTech Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 1168
+ },
+ "apps/eztech/light/android/res/mipmap-anydpi-v26/ic_launcher.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Adaptive icon definition",
+  "group": "u1",
+  "bytes": 267
+ },
+ "apps/eztech/light/android/res/values/ic_launcher_background.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Fallback flat background colour",
+  "group": "u1",
+  "bytes": 121
+ },
+ "apps/eztech/light/android/play-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech Google Play store icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 36413
+ },
+ "apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech iOS 18 default appearance (no alpha)",
+  "group": "u1",
+  "bytes": 213833
+ },
+ "apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech iOS 18 dark appearance (transparent background)",
+  "group": "u1",
+  "bytes": 147899
+ },
+ "apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech iOS 18 tinted appearance (grayscale of the dark one)",
+  "group": "u1",
+  "bytes": 95855
+ },
+ "apps/eztech/ios/AppIcon-ios18.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode 16+ single-size icon set with dark + tinted",
+  "group": "u1",
+  "bytes": 714
+ },
+ "apps/eztech/ios/LaunchImage.imageset/LaunchImage.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzTech iOS launch image",
+  "group": "u1",
+  "bytes": 5353
+ },
+ "apps/eztech/ios/LaunchImage.imageset/LaunchImage@2x.png": {
+  "w": 240,
+  "h": 240,
+  "use": "EzTech iOS launch image",
+  "group": "u1",
+  "bytes": 28848
+ },
+ "apps/eztech/ios/LaunchImage.imageset/LaunchImage@3x.png": {
+  "w": 360,
+  "h": 360,
+  "use": "EzTech iOS launch image",
+  "group": "u1",
+  "bytes": 50600
+ },
+ "apps/eztech/ios/LaunchImage.imageset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode image set manifest",
+  "group": "u1",
+  "bytes": 414
+ },
+ "client-dropin/android/mipmap-mdpi/ic_launcher_eztech.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzTech drop-in for client/android/app/src/main/res/mipmap-mdpi/ic_launcher_eztech.png",
+  "group": "u1",
+  "bytes": 1685
+ },
+ "client-dropin/android/mipmap-hdpi/ic_launcher_eztech.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzTech drop-in for client/android/app/src/main/res/mipmap-hdpi/ic_launcher_eztech.png",
+  "group": "u1",
+  "bytes": 2801
+ },
+ "client-dropin/android/mipmap-xhdpi/ic_launcher_eztech.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzTech drop-in for client/android/app/src/main/res/mipmap-xhdpi/ic_launcher_eztech.png",
+  "group": "u1",
+  "bytes": 3857
+ },
+ "client-dropin/android/mipmap-xxhdpi/ic_launcher_eztech.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzTech drop-in for client/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_eztech.png",
+  "group": "u1",
+  "bytes": 5585
+ },
+ "client-dropin/android/mipmap-xxxhdpi/ic_launcher_eztech.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzTech drop-in for client/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_eztech.png",
+  "group": "u1",
+  "bytes": 21474
+ },
+ "wordmark/eztech-wordmark-light.svg": {
+  "w": 644,
+  "h": 644,
+  "use": "EzTech logo (U1 lockup) for light backgrounds",
+  "group": "u1",
+  "bytes": 14284
+ },
+ "wordmark/eztech-wordmark-light-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech logo (U1 lockup) for light backgrounds, transparent",
+  "group": "u1",
+  "bytes": 63581
+ },
+ "wordmark/eztech-wordmark-light-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech logo (U1 lockup) for light backgrounds, transparent",
+  "group": "u1",
+  "bytes": 197250
+ },
+ "wordmark/eztech-wordmark-light-2048.png": {
+  "w": 2048,
+  "h": 2048,
+  "use": "EzTech logo (U1 lockup) for light backgrounds, transparent",
+  "group": "u1",
+  "bytes": 675387
+ },
+ "wordmark/eztech-wordmark-dark.svg": {
+  "w": 694,
+  "h": 695,
+  "use": "EzTech logo (U1 lockup) for dark backgrounds",
+  "group": "u1",
+  "bytes": 14498
+ },
+ "wordmark/eztech-wordmark-dark-512.png": {
+  "w": 512,
+  "h": 513,
+  "use": "EzTech logo (U1 lockup) for dark backgrounds, transparent",
+  "group": "u1",
+  "bytes": 78314
+ },
+ "wordmark/eztech-wordmark-dark-1024.png": {
+  "w": 1024,
+  "h": 1025,
+  "use": "EzTech logo (U1 lockup) for dark backgrounds, transparent",
+  "group": "u1",
+  "bytes": 239651
+ },
+ "wordmark/eztech-wordmark-dark-2048.png": {
+  "w": 2048,
+  "h": 2051,
+  "use": "EzTech logo (U1 lockup) for dark backgrounds, transparent",
+  "group": "u1",
+  "bytes": 765428
+ },
+ "wordmark/eztech-wordmark-black.svg": {
+  "w": 644,
+  "h": 644,
+  "use": "EzTech logo (U1 lockup) one colour black",
+  "group": "u1",
+  "bytes": 13897
+ },
+ "wordmark/eztech-wordmark-black-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech logo (U1 lockup) one colour black, transparent",
+  "group": "u1",
+  "bytes": 13560
+ },
+ "wordmark/eztech-wordmark-black-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech logo (U1 lockup) one colour black, transparent",
+  "group": "u1",
+  "bytes": 30533
+ },
+ "wordmark/eztech-wordmark-black-2048.png": {
+  "w": 2048,
+  "h": 2048,
+  "use": "EzTech logo (U1 lockup) one colour black, transparent",
+  "group": "u1",
+  "bytes": 72221
+ },
+ "wordmark/eztech-wordmark-white.svg": {
+  "w": 644,
+  "h": 644,
+  "use": "EzTech logo (U1 lockup) one colour white",
+  "group": "u1",
+  "bytes": 13897
+ },
+ "wordmark/eztech-wordmark-white-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech logo (U1 lockup) one colour white, transparent",
+  "group": "u1",
+  "bytes": 14628
+ },
+ "wordmark/eztech-wordmark-white-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzTech logo (U1 lockup) one colour white, transparent",
+  "group": "u1",
+  "bytes": 33136
+ },
+ "wordmark/eztech-wordmark-white-2048.png": {
+  "w": 2048,
+  "h": 2048,
+  "use": "EzTech logo (U1 lockup) one colour white, transparent",
+  "group": "u1",
+  "bytes": 78191
+ },
+ "monogram/eztech-monogram-light.svg": {
+  "w": 374,
+  "h": 374,
+  "use": "EzTech glyph (monogram), light scheme",
+  "group": "u1",
+  "bytes": 2764
+ },
+ "monogram/eztech-monogram-light-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzTech glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 568
+ },
+ "monogram/eztech-monogram-light-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzTech glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 1118
+ },
+ "monogram/eztech-monogram-light-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzTech glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 1537
+ },
+ "monogram/eztech-monogram-light-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzTech glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 2205
+ },
+ "monogram/eztech-monogram-light-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzTech glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 4226
+ },
+ "monogram/eztech-monogram-light-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 9008
+ },
+ "monogram/eztech-monogram-light-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 22355
+ },
+ "monogram/eztech-monogram-dark.svg": {
+  "w": 374,
+  "h": 374,
+  "use": "EzTech glyph (monogram), dark scheme",
+  "group": "u1",
+  "bytes": 2764
+ },
+ "monogram/eztech-monogram-dark-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzTech glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 431
+ },
+ "monogram/eztech-monogram-dark-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzTech glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 864
+ },
+ "monogram/eztech-monogram-dark-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzTech glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 1233
+ },
+ "monogram/eztech-monogram-dark-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzTech glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 1741
+ },
+ "monogram/eztech-monogram-dark-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzTech glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 3453
+ },
+ "monogram/eztech-monogram-dark-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 7541
+ },
+ "monogram/eztech-monogram-dark-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 18211
+ },
+ "monogram/eztech-monogram-black.svg": {
+  "w": 374,
+  "h": 374,
+  "use": "EzTech glyph (monogram), black scheme",
+  "group": "u1",
+  "bytes": 2764
+ },
+ "monogram/eztech-monogram-black-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzTech glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 263
+ },
+ "monogram/eztech-monogram-black-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzTech glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 448
+ },
+ "monogram/eztech-monogram-black-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzTech glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 610
+ },
+ "monogram/eztech-monogram-black-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzTech glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 903
+ },
+ "monogram/eztech-monogram-black-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzTech glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 1822
+ },
+ "monogram/eztech-monogram-black-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 3758
+ },
+ "monogram/eztech-monogram-black-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 8320
+ },
+ "monogram/eztech-monogram-white.svg": {
+  "w": 374,
+  "h": 374,
+  "use": "EzTech glyph (monogram), white scheme",
+  "group": "u1",
+  "bytes": 2764
+ },
+ "monogram/eztech-monogram-white-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzTech glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 268
+ },
+ "monogram/eztech-monogram-white-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzTech glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 444
+ },
+ "monogram/eztech-monogram-white-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzTech glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 616
+ },
+ "monogram/eztech-monogram-white-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzTech glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 907
+ },
+ "monogram/eztech-monogram-white-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzTech glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 1893
+ },
+ "monogram/eztech-monogram-white-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzTech glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 3955
+ },
+ "monogram/eztech-monogram-white-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzTech glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 8757
+ },
+ "integrations/play-feature-graphic/eztech-feature-1024x500-dark.png": {
+  "w": 1024,
+  "h": 500,
+  "use": "EzTech Google Play feature graphic (dark)",
+  "group": "u1",
+  "bytes": 163230
+ },
+ "integrations/social/eztech-avatar-400-dark.png": {
+  "w": 400,
+  "h": 400,
+  "use": "EzTech social profile avatar 400 (dark; inside the circle crop)",
+  "group": "u1",
+  "bytes": 46512
+ },
+ "integrations/play-feature-graphic/eztech-feature-1024x500-light.png": {
+  "w": 1024,
+  "h": 500,
+  "use": "EzTech Google Play feature graphic (light)",
+  "group": "u1",
+  "bytes": 38196
+ },
+ "integrations/social/eztech-avatar-400-light.png": {
+  "w": 400,
+  "h": 400,
+  "use": "EzTech social profile avatar 400 (light; inside the circle crop)",
+  "group": "u1",
+  "bytes": 21520
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+  "w": 20,
+  "h": 20,
+  "use": "EzChat iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 573
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzChat iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 1219
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+  "w": 60,
+  "h": 60,
+  "use": "EzChat iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 1851
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+  "w": 29,
+  "h": 29,
+  "use": "EzChat iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 899
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+  "w": 58,
+  "h": 58,
+  "use": "EzChat iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 1822
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+  "w": 87,
+  "h": 87,
+  "use": "EzChat iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 3310
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzChat iOS app icon (glyph only)",
+  "group": "u1",
+  "bytes": 1219
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+  "w": 80,
+  "h": 80,
+  "use": "EzChat iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 2896
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzChat iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 4285
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzChat iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 4285
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzChat iOS app icon",
+  "group": "u1",
+  "bytes": 17298
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+  "w": 76,
+  "h": 76,
+  "use": "EzChat iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 2771
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+  "w": 152,
+  "h": 152,
+  "use": "EzChat iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 5527
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+  "w": 167,
+  "h": 167,
+  "use": "EzChat iOS app icon (glyph + name)",
+  "group": "u1",
+  "bytes": 6184
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat iOS app icon, App Store marketing, no alpha",
+  "group": "u1",
+  "bytes": 204751
+ },
+ "apps/ezchat/ios/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/ios/Runner)",
+  "group": "u1",
+  "bytes": 2641
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/app_icon_16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzChat macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 571
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/app_icon_32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzChat macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 1078
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/app_icon_64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzChat macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 2105
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/app_icon_128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzChat macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 5323
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/app_icon_256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 23509
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/app_icon_512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 62991
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/app_icon_1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat macOS app icon (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 199346
+ },
+ "apps/ezchat/macos/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/macos/Runner)",
+  "group": "u1",
+  "bytes": 1359
+ },
+ "apps/ezchat/macos/AppIcon.icns": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat macOS .icns (16-1024)",
+  "group": "u1",
+  "bytes": 384702
+ },
+ "apps/ezchat/windows/app_icon.ico": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat Windows app icon (16-256; glyph only to 64, glyph + name at 128, full at 256)",
+  "group": "u1",
+  "bytes": 130384
+ },
+ "apps/ezchat/android/res/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzChat Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 1450
+ },
+ "apps/ezchat/android/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzChat Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 3268
+ },
+ "apps/ezchat/android/res/mipmap-mdpi/ic_launcher_background.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzChat Android adaptive background",
+  "group": "u1",
+  "bytes": 1677
+ },
+ "apps/ezchat/android/res/mipmap-mdpi/ic_launcher_monochrome.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzChat Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 659
+ },
+ "apps/ezchat/android/res/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzChat Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 2598
+ },
+ "apps/ezchat/android/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzChat Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 6430
+ },
+ "apps/ezchat/android/res/mipmap-hdpi/ic_launcher_background.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzChat Android adaptive background",
+  "group": "u1",
+  "bytes": 2327
+ },
+ "apps/ezchat/android/res/mipmap-hdpi/ic_launcher_monochrome.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzChat Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 1030
+ },
+ "apps/ezchat/android/res/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzChat Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 3550
+ },
+ "apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzChat Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 9592
+ },
+ "apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_background.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzChat Android adaptive background",
+  "group": "u1",
+  "bytes": 3494
+ },
+ "apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_monochrome.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzChat Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 1356
+ },
+ "apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzChat Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 5308
+ },
+ "apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzChat Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 16978
+ },
+ "apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_background.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzChat Android adaptive background",
+  "group": "u1",
+  "bytes": 5594
+ },
+ "apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzChat Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 2174
+ },
+ "apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzChat Android legacy launcher icon",
+  "group": "u1",
+  "bytes": 18857
+ },
+ "apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzChat Android adaptive foreground (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 26318
+ },
+ "apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzChat Android adaptive background",
+  "group": "u1",
+  "bytes": 8239
+ },
+ "apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzChat Android 13+ themed-icon monochrome layer (glyph)",
+  "group": "u1",
+  "bytes": 2962
+ },
+ "apps/ezchat/android/res/mipmap-anydpi-v26/ic_launcher.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Adaptive icon definition",
+  "group": "u1",
+  "bytes": 335
+ },
+ "apps/ezchat/android/res/values/ic_launcher_background.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Fallback flat background colour",
+  "group": "u1",
+  "bytes": 121
+ },
+ "apps/ezchat/android/play-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat Google Play store icon",
+  "group": "u1",
+  "bytes": 74101
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+  "w": 20,
+  "h": 20,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 343
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 750
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+  "w": 60,
+  "h": 60,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 1173
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+  "w": 29,
+  "h": 29,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 522
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+  "w": 58,
+  "h": 58,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 1098
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+  "w": 87,
+  "h": 87,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 2218
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph only)",
+  "group": "u1",
+  "bytes": 750
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+  "w": 80,
+  "h": 80,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 1980
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 3013
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 3013
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzChat iOS app icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 9800
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+  "w": 76,
+  "h": 76,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 1819
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+  "w": 152,
+  "h": 152,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 3868
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+  "w": 167,
+  "h": 167,
+  "use": "EzChat iOS app icon (light mode, white background) (glyph + name)",
+  "group": "u1",
+  "bytes": 4382
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat iOS app icon (light mode, white background), App Store marketing, no alpha",
+  "group": "u1",
+  "bytes": 101962
+ },
+ "apps/ezchat/light/ios/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/ios/Runner)",
+  "group": "u1",
+  "bytes": 2641
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/app_icon_16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzChat macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 372
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/app_icon_32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzChat macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 744
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/app_icon_64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzChat macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 1623
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/app_icon_128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzChat macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 4492
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/app_icon_256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 15443
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/app_icon_512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 39491
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/app_icon_1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat macOS app icon (light mode, white background) (Apple template: 824 body, margin, shadow)",
+  "group": "u1",
+  "bytes": 104722
+ },
+ "apps/ezchat/light/macos/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest (same names as client/macos/Runner)",
+  "group": "u1",
+  "bytes": 1359
+ },
+ "apps/ezchat/light/macos/AppIcon.icns": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat macOS .icns (light mode, white background) (16-1024)",
+  "group": "u1",
+  "bytes": 224284
+ },
+ "apps/ezchat/light/windows/app_icon.ico": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat Windows app icon (light mode, white background) (16-256; glyph only to 64, glyph + name at 128, full at 256)",
+  "group": "u1",
+  "bytes": 118184
+ },
+ "apps/ezchat/light/android/res/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzChat Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 899
+ },
+ "apps/ezchat/light/android/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzChat Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 2778
+ },
+ "apps/ezchat/light/android/res/mipmap-mdpi/ic_launcher_background.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzChat Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 212
+ },
+ "apps/ezchat/light/android/res/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzChat Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 1708
+ },
+ "apps/ezchat/light/android/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzChat Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 5104
+ },
+ "apps/ezchat/light/android/res/mipmap-hdpi/ic_launcher_background.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzChat Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 318
+ },
+ "apps/ezchat/light/android/res/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzChat Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 2410
+ },
+ "apps/ezchat/light/android/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzChat Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 7723
+ },
+ "apps/ezchat/light/android/res/mipmap-xhdpi/ic_launcher_background.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzChat Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 462
+ },
+ "apps/ezchat/light/android/res/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzChat Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 3690
+ },
+ "apps/ezchat/light/android/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzChat Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 13498
+ },
+ "apps/ezchat/light/android/res/mipmap-xxhdpi/ic_launcher_background.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzChat Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 755
+ },
+ "apps/ezchat/light/android/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzChat Android legacy launcher icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 10595
+ },
+ "apps/ezchat/light/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzChat Android adaptive foreground (light mode, white background) (108dp, inside the 66% safe zone)",
+  "group": "u1",
+  "bytes": 20775
+ },
+ "apps/ezchat/light/android/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzChat Android adaptive background (light mode, white background)",
+  "group": "u1",
+  "bytes": 1168
+ },
+ "apps/ezchat/light/android/res/mipmap-anydpi-v26/ic_launcher.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Adaptive icon definition",
+  "group": "u1",
+  "bytes": 267
+ },
+ "apps/ezchat/light/android/res/values/ic_launcher_background.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Fallback flat background colour",
+  "group": "u1",
+  "bytes": 121
+ },
+ "apps/ezchat/light/android/play-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat Google Play store icon (light mode, white background)",
+  "group": "u1",
+  "bytes": 38026
+ },
+ "apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat iOS 18 default appearance (no alpha)",
+  "group": "u1",
+  "bytes": 204751
+ },
+ "apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat iOS 18 dark appearance (transparent background)",
+  "group": "u1",
+  "bytes": 140036
+ },
+ "apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzChat iOS 18 tinted appearance (grayscale of the dark one)",
+  "group": "u1",
+  "bytes": 83850
+ },
+ "apps/ezchat/ios/AppIcon-ios18.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode 16+ single-size icon set with dark + tinted",
+  "group": "u1",
+  "bytes": 714
+ },
+ "apps/ezchat/ios/LaunchImage.imageset/LaunchImage.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzChat iOS launch image",
+  "group": "u1",
+  "bytes": 5028
+ },
+ "apps/ezchat/ios/LaunchImage.imageset/LaunchImage@2x.png": {
+  "w": 240,
+  "h": 240,
+  "use": "EzChat iOS launch image",
+  "group": "u1",
+  "bytes": 25516
+ },
+ "apps/ezchat/ios/LaunchImage.imageset/LaunchImage@3x.png": {
+  "w": 360,
+  "h": 360,
+  "use": "EzChat iOS launch image",
+  "group": "u1",
+  "bytes": 46209
+ },
+ "apps/ezchat/ios/LaunchImage.imageset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode image set manifest",
+  "group": "u1",
+  "bytes": 414
+ },
+ "client-dropin/android/mipmap-mdpi/ic_launcher_ezchat.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzChat drop-in for client/android/app/src/main/res/mipmap-mdpi/ic_launcher_ezchat.png",
+  "group": "u1",
+  "bytes": 1450
+ },
+ "client-dropin/android/mipmap-hdpi/ic_launcher_ezchat.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzChat drop-in for client/android/app/src/main/res/mipmap-hdpi/ic_launcher_ezchat.png",
+  "group": "u1",
+  "bytes": 2598
+ },
+ "client-dropin/android/mipmap-xhdpi/ic_launcher_ezchat.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzChat drop-in for client/android/app/src/main/res/mipmap-xhdpi/ic_launcher_ezchat.png",
+  "group": "u1",
+  "bytes": 3550
+ },
+ "client-dropin/android/mipmap-xxhdpi/ic_launcher_ezchat.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzChat drop-in for client/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_ezchat.png",
+  "group": "u1",
+  "bytes": 5308
+ },
+ "client-dropin/android/mipmap-xxxhdpi/ic_launcher_ezchat.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzChat drop-in for client/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_ezchat.png",
+  "group": "u1",
+  "bytes": 18857
+ },
+ "wordmark/ezchat-wordmark-light.svg": {
+  "w": 724,
+  "h": 544,
+  "use": "EzChat logo (U1 lockup) for light backgrounds",
+  "group": "u1",
+  "bytes": 13314
+ },
+ "wordmark/ezchat-wordmark-light-512.png": {
+  "w": 512,
+  "h": 385,
+  "use": "EzChat logo (U1 lockup) for light backgrounds, transparent",
+  "group": "u1",
+  "bytes": 58917
+ },
+ "wordmark/ezchat-wordmark-light-1024.png": {
+  "w": 1024,
+  "h": 769,
+  "use": "EzChat logo (U1 lockup) for light backgrounds, transparent",
+  "group": "u1",
+  "bytes": 163392
+ },
+ "wordmark/ezchat-wordmark-light-2048.png": {
+  "w": 2048,
+  "h": 1539,
+  "use": "EzChat logo (U1 lockup) for light backgrounds, transparent",
+  "group": "u1",
+  "bytes": 545020
+ },
+ "wordmark/ezchat-wordmark-dark.svg": {
+  "w": 759,
+  "h": 577,
+  "use": "EzChat logo (U1 lockup) for dark backgrounds",
+  "group": "u1",
+  "bytes": 13528
+ },
+ "wordmark/ezchat-wordmark-dark-512.png": {
+  "w": 512,
+  "h": 389,
+  "use": "EzChat logo (U1 lockup) for dark backgrounds, transparent",
+  "group": "u1",
+  "bytes": 71306
+ },
+ "wordmark/ezchat-wordmark-dark-1024.png": {
+  "w": 1024,
+  "h": 778,
+  "use": "EzChat logo (U1 lockup) for dark backgrounds, transparent",
+  "group": "u1",
+  "bytes": 194933
+ },
+ "wordmark/ezchat-wordmark-dark-2048.png": {
+  "w": 2048,
+  "h": 1557,
+  "use": "EzChat logo (U1 lockup) for dark backgrounds, transparent",
+  "group": "u1",
+  "bytes": 645038
+ },
+ "wordmark/ezchat-wordmark-black.svg": {
+  "w": 724,
+  "h": 544,
+  "use": "EzChat logo (U1 lockup) one colour black",
+  "group": "u1",
+  "bytes": 12931
+ },
+ "wordmark/ezchat-wordmark-black-512.png": {
+  "w": 512,
+  "h": 385,
+  "use": "EzChat logo (U1 lockup) one colour black, transparent",
+  "group": "u1",
+  "bytes": 11449
+ },
+ "wordmark/ezchat-wordmark-black-1024.png": {
+  "w": 1024,
+  "h": 769,
+  "use": "EzChat logo (U1 lockup) one colour black, transparent",
+  "group": "u1",
+  "bytes": 26486
+ },
+ "wordmark/ezchat-wordmark-black-2048.png": {
+  "w": 2048,
+  "h": 1539,
+  "use": "EzChat logo (U1 lockup) one colour black, transparent",
+  "group": "u1",
+  "bytes": 61675
+ },
+ "wordmark/ezchat-wordmark-white.svg": {
+  "w": 724,
+  "h": 544,
+  "use": "EzChat logo (U1 lockup) one colour white",
+  "group": "u1",
+  "bytes": 12931
+ },
+ "wordmark/ezchat-wordmark-white-512.png": {
+  "w": 512,
+  "h": 385,
+  "use": "EzChat logo (U1 lockup) one colour white, transparent",
+  "group": "u1",
+  "bytes": 12563
+ },
+ "wordmark/ezchat-wordmark-white-1024.png": {
+  "w": 1024,
+  "h": 769,
+  "use": "EzChat logo (U1 lockup) one colour white, transparent",
+  "group": "u1",
+  "bytes": 28767
+ },
+ "wordmark/ezchat-wordmark-white-2048.png": {
+  "w": 2048,
+  "h": 1539,
+  "use": "EzChat logo (U1 lockup) one colour white, transparent",
+  "group": "u1",
+  "bytes": 66213
+ },
+ "monogram/ezchat-monogram-light.svg": {
+  "w": 524,
+  "h": 397,
+  "use": "EzChat glyph (monogram), light scheme",
+  "group": "u1",
+  "bytes": 1628
+ },
+ "monogram/ezchat-monogram-light-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzChat glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 495
+ },
+ "monogram/ezchat-monogram-light-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzChat glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 1004
+ },
+ "monogram/ezchat-monogram-light-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzChat glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 1523
+ },
+ "monogram/ezchat-monogram-light-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzChat glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 2092
+ },
+ "monogram/ezchat-monogram-light-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzChat glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 4485
+ },
+ "monogram/ezchat-monogram-light-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 10776
+ },
+ "monogram/ezchat-monogram-light-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat glyph (monogram), light scheme, square transparent",
+  "group": "u1",
+  "bytes": 36371
+ },
+ "monogram/ezchat-monogram-dark.svg": {
+  "w": 524,
+  "h": 397,
+  "use": "EzChat glyph (monogram), dark scheme",
+  "group": "u1",
+  "bytes": 1628
+ },
+ "monogram/ezchat-monogram-dark-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzChat glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 388
+ },
+ "monogram/ezchat-monogram-dark-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzChat glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 754
+ },
+ "monogram/ezchat-monogram-dark-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzChat glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 1169
+ },
+ "monogram/ezchat-monogram-dark-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzChat glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 1567
+ },
+ "monogram/ezchat-monogram-dark-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzChat glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 3277
+ },
+ "monogram/ezchat-monogram-dark-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 8535
+ },
+ "monogram/ezchat-monogram-dark-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat glyph (monogram), dark scheme, square transparent",
+  "group": "u1",
+  "bytes": 24362
+ },
+ "monogram/ezchat-monogram-black.svg": {
+  "w": 524,
+  "h": 397,
+  "use": "EzChat glyph (monogram), black scheme",
+  "group": "u1",
+  "bytes": 1628
+ },
+ "monogram/ezchat-monogram-black-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzChat glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 250
+ },
+ "monogram/ezchat-monogram-black-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzChat glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 421
+ },
+ "monogram/ezchat-monogram-black-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzChat glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 600
+ },
+ "monogram/ezchat-monogram-black-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzChat glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 748
+ },
+ "monogram/ezchat-monogram-black-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzChat glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 1383
+ },
+ "monogram/ezchat-monogram-black-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 2920
+ },
+ "monogram/ezchat-monogram-black-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat glyph (monogram), black scheme, square transparent",
+  "group": "u1",
+  "bytes": 6571
+ },
+ "monogram/ezchat-monogram-white.svg": {
+  "w": 524,
+  "h": 397,
+  "use": "EzChat glyph (monogram), white scheme",
+  "group": "u1",
+  "bytes": 1628
+ },
+ "monogram/ezchat-monogram-white-16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzChat glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 247
+ },
+ "monogram/ezchat-monogram-white-32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzChat glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 426
+ },
+ "monogram/ezchat-monogram-white-48.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzChat glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 595
+ },
+ "monogram/ezchat-monogram-white-64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzChat glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 751
+ },
+ "monogram/ezchat-monogram-white-128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzChat glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 1436
+ },
+ "monogram/ezchat-monogram-white-256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzChat glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 3061
+ },
+ "monogram/ezchat-monogram-white-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzChat glyph (monogram), white scheme, square transparent",
+  "group": "u1",
+  "bytes": 6887
+ },
+ "integrations/play-feature-graphic/ezchat-feature-1024x500-dark.png": {
+  "w": 1024,
+  "h": 500,
+  "use": "EzChat Google Play feature graphic (dark)",
+  "group": "u1",
+  "bytes": 137024
+ },
+ "integrations/social/ezchat-avatar-400-dark.png": {
+  "w": 400,
+  "h": 400,
+  "use": "EzChat social profile avatar 400 (dark; inside the circle crop)",
+  "group": "u1",
+  "bytes": 42736
+ },
+ "integrations/play-feature-graphic/ezchat-feature-1024x500-light.png": {
+  "w": 1024,
+  "h": 500,
+  "use": "EzChat Google Play feature graphic (light)",
+  "group": "u1",
+  "bytes": 41281
+ },
+ "integrations/social/ezchat-avatar-400-light.png": {
+  "w": 400,
+  "h": 400,
+  "use": "EzChat social profile avatar 400 (light; inside the circle crop)",
+  "group": "u1",
+  "bytes": 22806
+ }
+}

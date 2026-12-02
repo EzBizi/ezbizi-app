@@ -136,6 +136,36 @@ class WorkizWebSessionTest extends TestCase
         });
     }
 
+    /** Membership 12-02: Workiz service plans have no API; templates and client plans land whole from the web session. */
+    public function test_service_plan_templates_and_client_plans_land_whole(): void
+    {
+        $this->connected();
+        // Shapes captured from A-1 NJ (108720), 2026-12-02; descriptions trimmed.
+        Http::fake([
+            'app.workiz.com/ajaxc/franchise/' => Http::response(['flag' => true, 'data' => []]),
+            'app.workiz.com/core-service/api/servicePlans' => Http::response(['flag' => true, 'data' => [
+                ['_id' => '647f79a69ec992eba20fec45', 'accountId' => '108720', 'name' => 'Annual Chimney Maintenance', 'servicePeriodNumber' => 1, 'servicePeriodType' => 'year',
+                    'visits' => 1, 'jobType' => '411229', 'billingOptions' => [['billingCycle' => 'monthly', 'amount' => 26.66, 'discount' => '25']], 'price' => 319.9,
+                    'archived' => false, 'subscriptions' => 14, 'collectedRevenue' => 1502.21, 'createdAt' => '2023-06-06T18:23:34.075Z'],
+            ]]),
+            'app.workiz.com/core-service/api/clientsPlans/plansByAccountId' => Http::response(['flag' => true, 'from' => 1, 'to' => 1, 'total' => 1, 'pages' => 1, 'aaData' => [
+                ['_id' => '6863f7a9d756af3edb063477', 'accountId' => '108720', 'templatePlanId' => '647f79a69ec992eba20fec45', 'clientId' => '7250',
+                    'startDate' => '2025-07-01T00:00:00.000Z', 'endDate' => '2026-07-01T00:00:00.000Z', 'status' => 'Pending approval', 'isCanceled' => false,
+                    'billingCycle' => 'annually', 'amount' => 99.99, 'lastBillingCycle' => ['status' => 'pending', 'paymentIds' => []]],
+            ]]),
+        ]);
+
+        $this->artisan('ezbizi:workiz-web-service-plans')->expectsOutputToContain('2 Workiz service plan row(s) read.')->assertSuccessful();
+
+        $this->inTenant($this->t['org'], function () {
+            $plan = WorkizRecord::query()->where('type', 'service_plan')->sole();
+            $this->assertSame(['647f79a69ec992eba20fec45', $this->t['franchise']->id, 'active', 14], [$plan->remote_id, $plan->franchise_id, $plan->status, $plan->payload['subscriptions']]);
+            $member = WorkizRecord::query()->where('type', 'client_plan')->sole();
+            $this->assertSame(['6863f7a9d756af3edb063477', '7250', 'Pending approval', 'pending'], [$member->remote_id, $member->payload['clientId'], $member->status, $member->payload['lastBillingCycle']['status']]);
+        });
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'plansByAccountId') && $r['accountId'] === '108720');
+    }
+
     public function test_the_payments_report_lands_per_mapped_account(): void
     {
         $this->connected();

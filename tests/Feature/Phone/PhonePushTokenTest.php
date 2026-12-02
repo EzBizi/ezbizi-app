@@ -190,9 +190,9 @@ class PhonePushTokenTest extends TestCase
     }
 
     /** @return array<string, mixed> the voice grant inside a minted token */
-    private function voiceGrantOf(PhoneConnection $connection, ?string $platform): array
+    private function voiceGrantOf(PhoneConnection $connection, ?string $platform, string $app = 'ezbizi'): array
     {
-        $jwt = (new HttpTwilioGateway)->accessToken($connection, 'user-1', $platform);
+        $jwt = (new HttpTwilioGateway)->accessToken($connection, 'user-1', $platform, $app);
 
         [, $payload] = explode('.', $jwt);
         $claims = json_decode(
@@ -247,6 +247,21 @@ class PhonePushTokenTest extends TestCase
             'CR'.str_repeat('2', 32),
             $grant['push_credential_sid'] ?? null,
         );
+    }
+
+    /** EzCall (12-02): a companion app's token names ITS bundle's credential. */
+    public function test_a_companion_app_token_carries_that_apps_credential(): void
+    {
+        $t = $this->provisionTenant();
+        $connection = $this->connection($t, [
+            'push_credential_ios_sid' => 'CR'.str_repeat('1', 32),
+            'push_credentials' => ['ios.ezcall' => 'CR'.str_repeat('3', 32)],
+        ]);
+
+        $this->assertSame('CR'.str_repeat('3', 32), $this->voiceGrantOf($connection, 'ios', 'ezcall')['push_credential_sid'] ?? null);
+        $this->assertSame('CR'.str_repeat('1', 32), $this->voiceGrantOf($connection, 'ios')['push_credential_sid'] ?? null);
+        // No Android credential for EzCall yet: none, never EzBizi's.
+        $this->assertArrayNotHasKey('push_credential_sid', $this->voiceGrantOf($connection, 'android', 'ezcall'));
     }
 
     public function test_an_android_token_carries_its_own_credential(): void

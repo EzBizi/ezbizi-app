@@ -201,8 +201,61 @@ class _ReportsScreenState extends State<ReportsScreen> {
   /// A notification's call, if one is waiting for Reports: to Performance,
   /// when this person holds it, with that call open. Without the tab the link
   /// is still consumed, so it cannot open later behind their back.
+  /// A report's tab key → its group's label and the pill inside it (the
+  /// server's TabDefinition `within`; most pills share the tab's key).
+  static const _linkTabs = {
+    'experimental': ('Team', 'team', 'performance'),
+    'scoring': ('Team', 'team', 'scoring'),
+    'techs': ('Team', 'team', 'techs'),
+    'tech_checks': ('Team', 'team', 'tech_checks'),
+    'marketing': ('Marketing', 'marketing', 'marketing'),
+    'meta': ('Marketing', 'marketing', 'meta'),
+    'thumbtack': ('Marketing', 'marketing', 'thumbtack'),
+    'jobs': ('Jobs', 'jobs', 'overview'),
+    'cancelled': ('Jobs', 'jobs', 'cancelled'),
+    'pending': ('Jobs', 'jobs', 'pending'),
+    'estimates': ('Jobs', 'jobs', 'estimates'),
+    'dispatch': ('Office', 'office', 'dispatch'),
+    'tasks': ('Office', 'office', 'tasks'),
+    'workspace': ('Office', 'office', 'workspace'),
+    'complaints': ('Office', 'office', 'complaints'),
+    'accounting': ('Office', 'office', 'accounting'),
+    'recruiting': ('Office', 'office', 'recruiting'),
+  };
+
+  /// The pill a link opened, per group; and a count that rebuilds the
+  /// groups so a second link to an open group lands too.
+  final Map<String, String> _linked = {};
+  int _linkGen = 0;
+
+  /// Ez AI's "Reports › Jobs, last week" (Jose 12-02): the group, the pill
+  /// and the range, when this person holds that report.
+  void _takeTabLink(DeepLink link) {
+    final to = _linkTabs[link.id];
+    if (to == null || !_mayOpen(link.id)) return;
+    final canExperiment = widget.session.me?.can('reports.build') ?? false;
+    final at = _chips(
+      canBuildHere: canExperiment,
+      canExperiment: canExperiment,
+    ).indexWhere((c) => c.$1 == to.$1);
+    if (at < 0) return;
+    _chip = at;
+    _subs[to.$2] = to.$3;
+    _linked[to.$2] = to.$3;
+    _linkGen++;
+    final from = DateTime.tryParse(link.params['from'] ?? '');
+    final until = DateTime.tryParse(link.params['to'] ?? '');
+    if (from != null || until != null) {
+      _span = _lastSpan[widget.session] = DateSpan(
+        from ?? until!,
+        until ?? from!,
+      );
+    }
+  }
+
   void _takeLink() {
     final link = DeepLinks.take('reports');
+    if (link?.type == 'tab') return _takeTabLink(link!);
     if (link?.type != 'call') return;
 
     final canExperiment = widget.session.me?.can('reports.build') ?? false;
@@ -516,10 +569,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
           'Team',
           Icons.groups_outlined,
           () => _Family(
-            key: const ValueKey('family-team'),
+            key: ValueKey('family-team-$_linkGen'),
             session: widget.session,
             name: 'team',
-            initial: _openCall == null ? null : 'performance',
+            initial:
+                _linked['team'] ?? (_openCall == null ? null : 'performance'),
             onSub: (sub) => setState(() => _subs['team'] = sub),
             tabs: [
               if (_mayOpen('experimental'))
@@ -582,9 +636,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           'Marketing',
           Icons.campaign_outlined,
           () => _Family(
-            key: const ValueKey('family-marketing'),
+            key: ValueKey('family-marketing-$_linkGen'),
             session: widget.session,
             name: 'marketing',
+            initial: _linked['marketing'],
             onSub: (sub) => setState(() => _subs['marketing'] = sub),
             tabs: [
               if (_mayOpen('marketing') && reachesProfit)
@@ -653,9 +708,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Icons.work_outline,
           () => _Family(
             // Its own state: two families in one place must not share it.
-            key: const ValueKey('family-jobs'),
+            key: ValueKey('family-jobs-$_linkGen'),
             session: widget.session,
             name: 'jobs',
+            initial: _linked['jobs'],
             tabs: [
               if (_mayOpen('jobs'))
                 (
@@ -725,9 +781,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Icons.apartment_outlined,
           () => _Family(
             // Its own state: two families in one place must not share it.
-            key: const ValueKey('family-office'),
+            key: ValueKey('family-office-$_linkGen'),
             session: widget.session,
             name: 'office',
+            initial: _linked['office'],
             onSub: (sub) => setState(() => _subs['office'] = sub),
             tabs: [
               for (final (key, spec) in [

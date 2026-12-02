@@ -402,9 +402,9 @@ final class FakeTwilioGateway implements TwilioGateway
         return 'CR'.substr(md5($connection->id.$platform), 0, 32);
     }
 
-    public function accessToken(PhoneConnection $connection, string $identity, ?string $platform = null): string
+    public function accessToken(PhoneConnection $connection, string $identity, ?string $platform = null, string $app = 'ezbizi'): string
     {
-        $this->record(__FUNCTION__, [$connection->id, $identity, $platform]);
+        $this->record(__FUNCTION__, [$connection->id, $identity, $platform, $app]);
 
         return 'fake-access-token.'.$identity.'.'.$connection->id;
     }

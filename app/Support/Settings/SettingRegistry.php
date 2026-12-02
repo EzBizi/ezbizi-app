@@ -1526,6 +1526,16 @@ class SettingRegistry
                 help: 'An older missed call is history, not news, and raises no alert.',
             ),
             new SettingDefinition(
+                key: 'phone.texting_line',
+                label: 'Texting line',
+                type: SettingDefinition::TYPE_STRING,
+                default: '',
+                editPermission: 'phone.edit',
+                help: 'The number automatic texts to customers go from (missed calls, booking links, '
+                    .'confirmations). Empty: your one cleared toll-free number, if you have exactly one; '
+                    .'never a staff member line. With neither, those texts are not sent.',
+            ),
+            new SettingDefinition(
                 key: 'phone.queue_wait_greeting',
                 label: 'Hold message opening',
                 type: SettingDefinition::TYPE_STRING,

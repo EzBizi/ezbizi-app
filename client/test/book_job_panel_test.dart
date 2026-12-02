@@ -54,7 +54,8 @@ void main() {
       isTrue,
       reason: 'the preselected area is asked for, for who covers it',
     );
-    expect(find.byKey(const ValueKey('book-done-location')), findsOneWidget);
+    // The address is part of Client now (Workiz's layout, Eve 2026-12-02).
+    expect(find.byKey(const ValueKey('book-done-client')), findsOneWidget);
     expect(find.text('1 area matches 06105'), findsOneWidget);
 
     _optionsAsked.clear();
@@ -427,7 +428,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, prefill: _fromLead(), size: const Size(390, 844));
-    for (final id in ['client', 'location', 'details', 'schedule']) {
+    for (final id in ['client', 'details', 'schedule']) {
       expect(find.byKey(ValueKey('book-section-$id')), findsOneWidget);
     }
     expect(
@@ -435,10 +436,14 @@ void main() {
       findsNothing,
       reason: 'a closed card shows its summary',
     );
-    await tester.tap(find.text('Job details'));
+    await tester.ensureVisible(find.text('Job'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Job'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('book-title')), findsOneWidget);
-    await tester.tap(find.text('When'));
+    await tester.ensureVisible(find.text('Schedule'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Schedule'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('book-unscheduled')), findsOneWidget);
     expect(tester.takeException(), isNull);

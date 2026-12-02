@@ -45,6 +45,7 @@ class PhoneRegisterPush extends Command
 {
     protected $signature = 'ezbizi:phone-push-credential
         {--platform= : ios or android.}
+        {--app=ezbizi : Which app bundle (ezbizi, ezcall): a credential is per bundle.}
         {--connection= : One connection id. Default: every connected one.}
         {--certificate= : [ios] Path to the VoIP certificate, PEM.}
         {--private-key= : [ios] Path to its private key, PEM.}
@@ -71,6 +72,7 @@ class PhoneRegisterPush extends Command
             return self::FAILURE;
         }
 
+        $app = (string) $this->option('app');
         $column = $platform === 'ios'
             ? 'push_credential_ios_sid'
             : 'push_credential_android_sid';
@@ -88,7 +90,7 @@ class PhoneRegisterPush extends Command
                 ->get());
 
             foreach ($connections as $connection) {
-                if ($connection->{$column} && ! $this->option('replace')) {
+                if ($connection->pushCredentialFor($platform, $app) && ! $this->option('replace')) {
                     $this->line("skip {$connection->id}: has one already (--replace to overwrite)");
 
                     continue;
@@ -105,7 +107,9 @@ class PhoneRegisterPush extends Command
 
                 $tenant->run(
                     $organization,
-                    fn () => $connection->forceFill([$column => $sid])->save(),
+                    fn () => $connection->forceFill($app === 'ezbizi'
+                        ? [$column => $sid]
+                        : ['push_credentials' => [...(array) $connection->push_credentials, "{$platform}.{$app}" => $sid]])->save(),
                 );
                 $done++;
                 $this->info("{$connection->id}: {$sid}");

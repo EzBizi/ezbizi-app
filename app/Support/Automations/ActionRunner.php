@@ -1367,7 +1367,7 @@ class ActionRunner
             ? 'Every line of this message needs a field this enquiry does not have (a '
                 .'booking link, with no booking page or open area for their ZIP), so nothing was sent.'
             : ($bySms && app(LeadTexts::class)->line($subject) === null
-                ? "No texting line is cleared to send for this lead's company, so nothing was sent."
+                ? \App\Support\Phone\TextingLine::UNSET
                 : null);
         if ($skip !== null) {
             return ['type' => $type, 'ok' => true, 'skipped' => true, 'detail' => $skip];

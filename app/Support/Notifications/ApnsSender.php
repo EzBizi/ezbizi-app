@@ -335,6 +335,8 @@ class ApnsSender
             'ezchat' => (string) config('services.apns.ezchat_topic', 'com.ezbizi.ezchat'),
             // EzTech, the technician companion (Jose 2026-12-02).
             'eztech' => (string) config('services.apns.eztech_topic', 'com.ezbizi.eztech'),
+            // EzCall, the calls-and-texts companion (Jose 2026-12-02).
+            'ezcall' => (string) config('services.apns.ezcall_topic', 'com.ezbizi.ezcall'),
             default => (string) $this->settings()['topic'],
         };
     }
