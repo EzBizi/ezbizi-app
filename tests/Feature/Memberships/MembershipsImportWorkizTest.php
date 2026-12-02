@@ -31,6 +31,9 @@ class MembershipsImportWorkizTest extends TestCase
             $rec('service_plan', 'SP-1', ['_id' => 'SP-1', 'name' => 'Gold', 'price' => 319.9, 'servicePeriodNumber' => 2,
                 'servicePeriodType' => 'year', 'visits' => 2, 'jobType' => 'JT-9', 'archived' => false,
                 'billingOptions' => [['billingCycle' => 'monthly', 'amount' => 13.33]]]);
+            // Another branch's copy of the same template: still one plan.
+            $rec('service_plan', 'SP-2', ['_id' => 'SP-2', 'name' => 'Gold', 'price' => 319.9, 'servicePeriodNumber' => 2,
+                'servicePeriodType' => 'year', 'visits' => 2, 'jobType' => 'JT-9', 'billingOptions' => [['billingCycle' => 'monthly']]]);
             $rec('client_plan', 'CP-1', ['_id' => 'CP-1', 'templatePlanId' => 'SP-1', 'clientId' => '1001', 'status' => 'active',
                 'startDate' => '2026-03-01', 'endDate' => '2028-03-01', 'isCanceled' => false, 'lastBillingCycle' => ['amountPaid' => 13.33]]);
             $rec('client_plan', 'CP-2', ['_id' => 'CP-2', 'templatePlanId' => 'SP-1', 'clientId' => '1001', 'status' => 'Pending approval']);

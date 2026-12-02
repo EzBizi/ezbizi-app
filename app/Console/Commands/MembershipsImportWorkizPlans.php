@@ -30,6 +30,7 @@ class MembershipsImportWorkizPlans extends Command
         return $tenant->run($organization, function () {
             $dry = (bool) $this->option('dry-run');
             $plans = [];
+            $byName = [];
             $made = ['plans' => 0, 'members' => 0, 'skipped_pending' => 0, 'skipped_no_customer' => 0, 'skipped_deleted' => 0];
 
             foreach (WorkizRecord::query()->where('type', 'service_plan')->get() as $row) {
@@ -46,18 +47,15 @@ class MembershipsImportWorkizPlans extends Command
                     'job_type'        => $this->jobTypeName($row->franchise_id, (string) ($p['jobType'] ?? '')),
                     'is_active'       => ! ($p['archived'] ?? false),
                 ];
-                $plan = MembershipPlan::query()->firstOrNew(['external_ref' => 'workiz:'.$row->remote_id]);
-                $plan->external_ref = 'workiz:'.$row->remote_id;
-                // Same name in two branches: one EzBizi plan per Workiz template.
-                if (! $plan->exists && MembershipPlan::query()->where('name', $values['name'])->exists()) {
-                    $values['name'] = mb_substr($values['name'].' ('.$row->franchise?->name.')', 0, 120);
-                }
-                $plan->fill($values);
+                // Workiz copies each template into every branch (same name, same
+                // price): one EzBizi plan per name, holding the first copy's id.
+                $plan = $byName[$values['name']] ??= MembershipPlan::query()->where('name', $values['name'])->first() ?? new MembershipPlan;
+                $plan->external_ref ??= 'workiz:'.$row->remote_id;
+                $plan->fill(array_filter($values, fn ($v) => $v !== null));
                 if (! $dry) {
                     $plan->save();
                 }
                 $plans[$row->remote_id] = $plan;
-                $made['plans']++;
             }
 
             foreach (WorkizRecord::query()->where('type', 'client_plan')->get() as $row) {
@@ -102,6 +100,7 @@ class MembershipsImportWorkizPlans extends Command
                 $made['members']++;
             }
 
+            $made['plans'] = count($byName);
             $this->line(($dry ? 'Dry run: ' : '').json_encode($made));
 
             return self::SUCCESS;
