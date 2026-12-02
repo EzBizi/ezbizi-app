@@ -89,6 +89,20 @@ void main() {
     expect(find.byKey(const ValueKey('ez-ai-bubble')), findsOneWidget);
   });
 
+  // Mobile review 12-02: on a phone the bubble sat on Paid Time Off's
+  // search results while typing. It folds while the keyboard is up.
+  testWidgets('on a phone the bubble steps aside while typing', (tester) async {
+    await pump(tester, phone: true, app: const SizedBox.expand());
+    expect(find.byKey(const ValueKey('ez-ai-bubble')), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ez-ai-bubble')), findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ez-ai-bubble')), findsOneWidget);
+  });
+
   testWidgets('no bubble where it is not shown', (tester) async {
     await pump(tester, phone: false, app: const SizedBox.expand(), show: false);
     expect(find.byKey(const ValueKey('ez-ai-bubble')), findsNothing);
