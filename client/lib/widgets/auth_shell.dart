@@ -160,27 +160,9 @@ class _IdentityPanel extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: EzBiziTheme.accent,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(Icons.bolt, color: Colors.white, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'EzBizi',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.4,
-                    ),
-                  ),
-                ]),
+                // The wordmark itself (12-02 rebrand), white on the navy panel
+                // in both themes, where a bolt tile and the name in text were.
+                EzBiziTheme.wordmark(context, size: 26, onDark: true),
 
                 // Even flex above and below the cluster, so it sits on the
                 // panel's true centre instead of drifting downwards.

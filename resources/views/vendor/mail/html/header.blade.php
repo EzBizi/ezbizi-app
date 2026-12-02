@@ -16,7 +16,7 @@
 <table class="band" align="center" width="570" cellpadding="0" cellspacing="0" role="presentation">
 <tr>
 <td class="band-cell">
-<a href="{{ $url }}" class="wordmark"><img src="{{ rtrim((string) config('ezbizi.hosts.customer'), '/') }}/icons/Icon-192.png" width="26" height="26" alt="" class="band-icon"><span style="color: #00B4D8;">Ez</span><span style="color: #ffffff;">Bizi</span></a>
+<a href="{{ $url }}" class="wordmark"><img src="{{ rtrim((string) config('ezbizi.hosts.customer'), '/') }}/icons/ezbizi-monogram-dark-128.png" width="26" height="26" alt="" class="band-icon"><span style="color: #00AEEF;">Ez</span><span style="color: #ffffff;">Bizi</span></a>
 </td>
 </tr>
 </table>

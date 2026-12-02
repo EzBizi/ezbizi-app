@@ -34,7 +34,6 @@ void main() {
       todayLabel: 'jueves 24 septiembre',
     );
 
-    expect(find.byKey(const ValueKey('lock-app-icon')), findsOneWidget);
     // The organization's day, from the server, not the device's clock.
     expect(find.text('jueves 24 septiembre'), findsOneWidget);
     expect(find.byKey(EzBiziTheme.wordmarkKey), findsOneWidget);

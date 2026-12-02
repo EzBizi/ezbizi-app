@@ -180,22 +180,9 @@ class _LockScreenState extends State<LockScreen> with WidgetsBindingObserver {
         : UiStrings.t('time_clock.lock_sentence');
 
     final top = <Widget>[
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
-            child: Image.asset(
-              'assets/logo/app-icon-120.png',
-              key: const ValueKey('lock-app-icon'),
-              width: 34,
-              height: 34,
-            ),
-          ),
-          const SizedBox(width: 10),
-          EzBiziTheme.wordmark(context, size: 24),
-        ],
-      ),
+      // The wordmark alone (12-02 rebrand): the new app icon IS the wordmark,
+      // so the icon beside it said EzBizi twice, too small to read.
+      EzBiziTheme.wordmark(context, size: 26),
       const SizedBox(height: 22),
       Text(
         formats.formatTime(clock.hour, clock.minute),
