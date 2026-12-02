@@ -47,6 +47,8 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
   final _price = TextEditingController();
   final _description = TextEditingController();
   final _workizType = TextEditingController();
+  final _months = TextEditingController();
+  final _visits = TextEditingController();
   String _billing = 'yearly';
 
   bool get _canEdit => widget.session.me?.can('memberships.edit') ?? false;
@@ -74,6 +76,8 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
     _name.dispose();
     _description.dispose();
     _workizType.dispose();
+    _months.dispose();
+    _visits.dispose();
     _price.dispose();
     super.dispose();
   }
@@ -124,6 +128,8 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
     _billing = plan?.billing ?? 'yearly';
     _description.text = plan?.description ?? '';
     _workizType.text = plan?.workizJobType ?? '';
+    _months.text = '${plan?.durationMonths ?? 12}';
+    _visits.text = '${plan?.visitsPerPlan ?? 1}';
   });
 
   Future<void> _save() async {
@@ -157,6 +163,8 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
       'billing': _billing,
       'description': description.isEmpty ? null : description,
       'workiz_job_type': workizType.isEmpty ? null : workizType,
+      'duration_months': int.tryParse(_months.text.trim()) ?? 12,
+      'visits_per_plan': int.tryParse(_visits.text.trim()) ?? 1,
     };
     final response = _editing == 'new'
         ? await widget.api.post('/memberships/plans', {
@@ -345,6 +353,30 @@ class _MembershipsSettingsState extends State<MembershipsSettings> {
                       SearchOption(value: 'monthly', label: 'Monthly'),
                     ],
                     onChanged: (v) => setState(() => _billing = v ?? 'yearly'),
+                  ),
+                ),
+                SizedBox(
+                  width: 140,
+                  child: TextField(
+                    key: const Key('plan-months'),
+                    controller: _months,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Duration (months)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 140,
+                  child: TextField(
+                    key: const Key('plan-visits'),
+                    controller: _visits,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Visits per plan',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
               ],
