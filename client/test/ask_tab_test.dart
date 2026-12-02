@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// AI Assistance › Ask EzBizi (design 220 A): ask, get an answer that points
+/// AI Assistance › Ez AI (design 220 A): ask, get an answer that points
 /// at a screen, turn it into a suggestion, watch its progress.
 void main() {
   const answer = {

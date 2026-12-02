@@ -12,7 +12,7 @@ import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
 import '../../widgets/list_search.dart';
 
-/// AI Assistance › Ask EzBizi (design 220, layout A, Jose 2026-12-01).
+/// AI Assistance › Ez AI (design 220, layout A, Jose 2026-12-01).
 ///
 /// A conversation with EzBizi about EzBizi: conversations on the left, the
 /// chat in the middle, the suggestion it became on the right. An answer
@@ -353,7 +353,7 @@ class _AskTabState extends State<AskTab> {
           style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
           onPressed: _busy ? null : _newQuestion,
           icon: const Icon(Icons.add_comment_outlined),
-          label: const Text('Ask a question'),
+          label: const Text('New conversation'),
         ),
         const SizedBox(height: 12),
         if ((threads?.length ?? 0) > 3) ...[
@@ -617,7 +617,7 @@ class _AskTabState extends State<AskTab> {
               Icon(Icons.forum_outlined, size: 48, color: scheme.primary),
               const SizedBox(height: 12),
               Text(
-                'Pick a conversation, or ask a new question.',
+                'Pick a conversation, or start a new one.',
                 style: theme.textTheme.titleMedium,
               ),
             ],

@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
 
-/** Ask EzBizi (Jose, 2026-12-01): the tab's tick, privacy, the AI turn, filing a Suggestion. */
+/** Ez AI (Jose, 2026-12-01): the tab's tick, privacy, the AI turn, filing a Suggestion. */
 class AskEzBiziTest extends TestCase
 {
     use BuildsTenants;
@@ -64,7 +64,7 @@ class AskEzBiziTest extends TestCase
 
         // The second question went with the first turn.
         $this->assertStringContainsString('ASSISTANT: Hi! Ask me about any screen.', end($this->prompts));
-        $this->assertStringContainsString('Ask EzBizi', end($this->prompts));
+        $this->assertStringContainsString('Ez AI', end($this->prompts));
     }
 
     public function test_cites_name_the_screen(): void

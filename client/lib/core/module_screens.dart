@@ -114,7 +114,7 @@ final Map<String, ModuleScreen> moduleScreens = {
     Icons.smart_toy_outlined,
     (api, session) => AiAssistanceScreen(api: api, session: session),
   ),
-  // Ask EzBizi, its own sidebar entry (Jose 2026-12-01), out of AI Assistance.
+  // Ez AI, its own sidebar entry (Jose 2026-12-01), out of AI Assistance.
   'ask_ezbizi': ModuleScreen(
     Icons.question_answer_outlined,
     (api, session) => AskTab(

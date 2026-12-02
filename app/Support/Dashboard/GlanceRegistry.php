@@ -152,7 +152,7 @@ class GlanceRegistry
         // conversation; neither has a figure worth a home-screen box yet.
         // Private conversations; nothing of the business to count (Jose 12-01).
         'ask_ezbizi' => [
-            'label' => 'Ask EzBizi',
+            'label' => 'Ez AI',
             'sentence' => 'Ask how EzBizi works and turn the answer into a suggestion.',
         ],
         'ai_assistance' => [
