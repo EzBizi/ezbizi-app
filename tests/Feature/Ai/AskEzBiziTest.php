@@ -268,4 +268,54 @@ class AskEzBiziTest extends TestCase
         // Someone else's thread does not exist for you.
         $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])->assertNotFound();
     }
+
+    /** Bar 12-02: "Everdoors jobs last week" answered from a name search; a company reads through its view, sub-companies included. */
+    public function test_a_company_question_reads_through_its_view_with_its_sub_companies(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        [$parent, $child] = $this->inTenant($t['org'], function () use ($t) {
+            $parent = \App\Models\Company::create(['organization_id' => $t['org']->id, 'name' => 'Everdoors']);
+            \App\Models\Franchise::create(['company_id' => $parent->id, 'name' => 'Everdoors CT']);
+            $child = \App\Models\Company::create(['organization_id' => $t['org']->id, 'name' => 'Speedy', 'parent_company_id' => $parent->id]);
+            $speedy = \App\Models\Franchise::create(['company_id' => $child->id, 'name' => 'Speedy NJ']);
+            \App\Models\Customer::create(['owning_franchise_id' => $speedy->id, 'name' => 'Sub Company Customer', 'number' => 'C-1']);
+            \App\Models\Customer::create(['owning_franchise_id' => $t['franchise']->id, 'name' => 'Elsewhere Customer', 'number' => 'C-2']);
+
+            return [$parent, $child];
+        });
+        $this->grok([
+            ['calls' => [['path' => 'customers', 'query' => '', 'view' => "company:{$parent->id}"]]],
+            ['reply' => 'Everdoors (with Speedy): 1 customer.'],
+        ]);
+
+        $a = $this->inTenant($t['org'], fn () => \App\Support\Ai\AppAsk::answerWithMedia($t['admin'], 'How many customers does Everdoors have?', 75));
+
+        $this->assertSame('Everdoors (with Speedy): 1 customer.', $a['reply']);
+        $data = end($this->prompts);
+        $this->assertStringContainsString('Sub Company Customer', $data);
+        $this->assertStringNotContainsString('Elsewhere Customer', $data);
+        $plan = $this->prompts[0];
+        $this->assertStringContainsString("Speedy [{$child->id}] (sub-company of Everdoors)", $plan);
+        $this->assertStringContainsString('Never total a company by searching its name', $plan);
+        $this->assertSame([['label' => 'Customers', 'path' => 'customers']], \App\Http\Controllers\Api\AskEzBiziController::cites($a['read']));
+    }
+
+    /** Jose 12-02: rename a conversation; "Hello" is never its title. */
+    public function test_a_greeting_gives_way_and_a_thread_can_be_renamed(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $this->grok([['kind' => 'answer'], ['calls' => [], 'reply' => 'Hi!'], ['kind' => 'answer'], ['calls' => [], 'reply' => 'Here.']]);
+
+        $id = $this->signedInAs($user)->postJson('/api/v1/ask/threads', ['body' => 'Hello'])->json('data.id');
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/messages", ['body' => 'Booking tab like Workiz'])
+            ->assertJsonPath('data.title', 'Booking tab like Workiz');
+
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Workiz booking'])->assertOk()->assertJsonPath('data.title', 'Workiz booking');
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$id}", ['title' => str_repeat('x', 81)])->assertStatus(422);
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$id}", ['title' => ''])->assertJsonPath('data.title', 'Booking tab like Workiz');
+
+        $other = $this->userWithRole($t, 'Dispatcher', ['ask_ezbizi.view']);
+        $this->signedInAs($other)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Mine now'])->assertNotFound();
+    }
 }

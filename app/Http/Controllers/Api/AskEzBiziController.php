@@ -60,7 +60,7 @@ class AskEzBiziController extends Controller
         [$body, $files] = $this->input($request);
         $thread = AskThread::create([
             'user_id' => $request->user()->getKey(),
-            'title' => Str::limit($body, 80, '…'),
+            'title' => self::autoTitle([['role' => 'user', 'body' => $body]]),
             'messages' => [],
             'mode' => $mode,
         ]);
@@ -96,6 +96,31 @@ class AskEzBiziController extends Controller
         return response()->json(['data' => ['text' => trim(implode(' ', array_map(fn ($s) => trim((string) ($s['text'] ?? '')), $segments)))]]);
     }
 
+    /** Rename (Jose 12-02); an empty name gives back the automatic one. */
+    public function rename(Request $request, string $id): JsonResponse
+    {
+        $thread = $this->mine($request, $id);
+        $title = trim((string) $request->validate(['title' => ['nullable', 'string', 'max:80']])['title']);
+        $thread->update(['title' => $title !== '' ? $title : self::autoTitle($thread->messages)]);
+
+        return response()->json(['data' => $this->present($thread)]);
+    }
+
+    /** "Hello", "hi there", "thanks": not what a conversation is about. */
+    public static function isGreeting(string $text): bool
+    {
+        return (bool) preg_match('/^\W*(hi|hello|hey|hola|good (morning|afternoon|evening)|thanks?|thank you|ok(ay)?|yo)\b[\w\s!.,?]{0,12}$/i', trim($text));
+    }
+
+    /** The first message that is not a greeting, else the first one. */
+    public static function autoTitle(array $messages): string
+    {
+        $asked = collect($messages)->where('role', 'user')->pluck('body')->map(fn ($b) => trim((string) $b))->filter();
+        $title = $asked->first(fn ($b) => ! self::isGreeting($b)) ?? $asked->first() ?? 'Conversation';
+
+        return Str::limit(preg_replace('/\s+/', ' ', $title), 80, '…');
+    }
+
     public function destroy(Request $request, string $id): JsonResponse
     {
         $thread = $this->mine($request, $id);
@@ -126,6 +151,9 @@ class AskEzBiziController extends Controller
         $messages = $thread->messages;
         $messages[] = ['id' => (string) Str::uuid(), 'role' => 'user', 'body' => $body, 'cites' => [], 'files' => $files, 'at' => now()->toIso8601String()];
         $thread->update(['messages' => $messages]);
+        if (self::isGreeting((string) $thread->title) && ! self::isGreeting($body)) {
+            $thread->update(['title' => self::autoTitle($messages)]);
+        }
 
         if ($thread->mode === AskThread::BUILD) {
             // The team answers (ask:reply); one receipt for the first message, then quiet.
@@ -407,7 +435,7 @@ class AskEzBiziController extends Controller
         $registry = app(ModuleRegistry::class);
 
         return collect($paths)->map(function (string $p) use ($registry) {
-            $path = strtok($p, '?');
+            $path = strtok(explode(' @', $p)[0], '?');   // "jobs?x=1 @company:ID": the read's view rides after the path
             $parts = array_values(array_filter(explode('/', $path), fn ($s) => preg_match('/^[a-z][a-z-]*$/', $s)));
             if ($parts === []) {
                 return null;

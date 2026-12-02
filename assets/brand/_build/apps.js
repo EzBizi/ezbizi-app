@@ -27,6 +27,23 @@ function handsetPolys(tilt){const Rm=150,t=58,a0=-158,a1=-22,A=d=>d*Math.PI/180;
   return [band,cup(a0+14),cup(a1-14)].map(p=>rot(mv(p,0,40),tilt));}
 function arcBand(cx,cy,r,t,a0,a1){const A=d=>d*Math.PI/180,pts=[];for(let k=0;k<=16;k++){const a=A(a0+(a1-a0)*k/16);pts.push([cx+(r+t/2)*Math.cos(a),cy+(r+t/2)*Math.sin(a),k===0||k===16?t/2:0]);}
   for(let k=16;k>=0;k--){const a=A(a0+(a1-a0)*k/16);pts.push([cx+(r-t/2)*Math.cos(a),cy+(r-t/2)*Math.sin(a),k===0||k===16?t/2:0]);}return pts;}
+// EzCall final (Jose 12-02: "just the phone logo"): a big upright classic receiver - a thick arched handle that
+// carries the name, with flared ear/mouth cups at its ends, tilted outward
+function fatHandset(){const top=[],bot=[];const L=250;
+  for(let k=0;k<=24;k++){const x=-L+2*L*k/24,u=1-(x/L)**2;top.push([x,-110-74*u,0]);}
+  for(let k=24;k>=0;k--){const x=-L+2*L*k/24,u=1-(x/L)**2;bot.push([x,96-30*u,0]);}
+  top[0][2]=70;top[24][2]=70;bot[0][2]=30;bot[24][2]=30;
+  // cup: flared block hanging from the handle end, wider at the face, rotated outward
+  const cup=side=>{const base=[[-78,0,30],[78,0,30],[112,190,46],[-112,190,46]];const ang=-side*22*Math.PI/180,c=Math.cos(ang),s2=Math.sin(ang);
+    return base.map(([x,y,r])=>[side*(L-50)+x*c-y*s2,20+x*s2+y*c,r]);};
+  return [[...top,...bot],cup(1),cup(-1)];}
+// EzCall final (desk 12-02): the standard dialer handset, lying diagonally (ear cup top-left, mouth cup bottom-right),
+// drawn heavy so "EzCall" can sit across its middle
+function dialHandset(){const Rm=150,t=86,a0=-158,a1=-22,A=d=>d*Math.PI/180;const band=[];
+  for(let k=0;k<=28;k++){const a=A(a0+(a1-a0)*k/28);band.push([(Rm+t/2)*Math.cos(a),(Rm+t/2)*Math.sin(a),0]);}
+  for(let k=28;k>=0;k--){const a=A(a0+(a1-a0)*k/28);band.push([(Rm-t/2)*Math.cos(a),(Rm-t/2)*Math.sin(a),0]);}
+  const cup=ang=>{const a=A(ang),c=Math.cos(a),s2=Math.sin(a);const r1=Rm-104,r2=Rm+t/2+6,hw=78;return [[r1,-hw,40],[r2,-hw,44],[r2,hw,44],[r1,hw,40]].map(([r,w,rr])=>[r*c-w*s2,r*s2+w*c,rr]);};
+  return [band,cup(a0+16),cup(a1-16)].map(p=>rot(mv(p,0,40),-135));}
 const GLYPHS={
   'ezchat:A':{surface:()=>I.glyph('ezchat','A').map(L=>({...L,cuts:[]})),white:()=>I.glyph('ezchat','A'),vc:0.40,ox:-0.004,tx:0.024},
   'eztech:A':{surface:()=>I5.gearUpright(false),white:()=>I5.gearUpright(true),vc:0.5,ox:0},
@@ -35,6 +52,8 @@ const GLYPHS={
   'ezcall:A':{surface:()=>[{solids:[circD(0,0,200)],cuts:[]}],emboss:()=>handsetPolys(-135).map(p=>rp(mv(p,0,-112,0.40))),white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.6,ox:0,nw:0.54,nws:0.58},
   'ezcall:B':{surface:()=>[{solids:[circD(0,0,200)],cuts:[]}],emboss:()=>handsetPolys(-135).map(p=>rp(mv(p,-12,-94,0.34))).concat([rp(arcBand(-8,-100,46,14,-78,-12)),rp(arcBand(-8,-100,68,14,-78,-12))]),
     white:()=>[{solids:handsetPolys(-135).map(p=>rp(mv(p,-20,20,0.86))).concat([rp(arcBand(10,-10,120,30,-80,-10)),rp(arcBand(10,-10,176,30,-80,-10))]),cuts:[]}],vc:0.6,ox:0,nw:0.54,nws:0.58},
+  'ezcall:D':{surface:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],white:()=>[{solids:handsetPolys(-135).map(rp),cuts:[]}],vc:0.80,hx:0.645,ox:0,nw:0.33,nws:0.38,gh:0.74,gw:0.74},
+  'ezcall:H':{surface:()=>[{solids:fatHandset().map(rp),cuts:[]}],white:()=>[{solids:fatHandset().map(rp),cuts:[]}],vc:0.34,ox:0,nw:0.40,nws:0.40,gh:0.66},
   'ezclient:A':{surface:()=>[{solids:[rp([[-188,-8,22],[0,-188,26],[188,-8,22],[162,-8,0],[162,176,30],[-162,176,30],[-162,-8,0]])],cuts:[]}],
     white:()=>[{solids:[rp([[-188,-8,22],[0,-188,26],[188,-8,22],[162,-8,0],[162,176,30],[-162,176,30],[-162,-8,0]])],cuts:[rp([[-44,62,26],[44,62,26],[44,176,0],[-44,176,0]])]}],vc:0.63,ox:0,nw:0.52,nws:0.54},
   'ezclient:B':{surface:()=>[{solids:[circD(0,-126,74),rp([[-182,214,30],[-182,56,80],[-120,-6,40],[120,-6,40],[182,56,80],[182,214,30]])],cuts:[]}],
@@ -64,10 +83,10 @@ function u1Body(app,key,W,H,scheme,small){const p=PAL[app],g=GLYPHS[`${app}:${ke
     nm=I5.shadowed(nameMark(app,p.EZ,INK),scheme==='paper'?0.14:(small?0.30:0.22));by=I5.shadowed(byNone,scheme==='paper'?0.12:(small?0.26:0.18));}
   else{const c=scheme==='black'?'#000000':WHITE;gl=surfaceMark(app,key,{top:c,bot:c},{opacity:scheme==='black'?0.10:0.20});
     nm=nameMark(app,c,c);by=recol(byNone,{'#000000':c,'#00AEEF':c});}
-  const G1=fitW(gl,0,0,S0*0.70,S0*(g.gh||0.62));const c=G1.h*g.vc;
+  const G1=fitW(gl,0,0,S0*(g.gw||0.70),S0*(g.gh||0.62));const c=G1.h*g.vc;
   const N=fitW(nm,0,0,S0*(small?(g.nws||0.62):(g.nw||0.56)),S0);const B=fitW(by,0,0,S0*(small?0.40:0.30)*(g.nw?g.nw/0.56:1),S0);
   const gap=S0*0.03;const t=c-(N.h+gap+B.h)/2+B.h*0.25;
-  const tx=(g.tx||0)*S0;const items=[[G1,W/2+g.ox*S0,0],[N,W/2+tx,t],[B,W/2+tx,t+N.h+gap]];
+  const tx=(g.tx||0)*S0+(g.hx!=null?(g.hx-0.5)*G1.w:0);const items=[[G1,W/2+g.ox*S0,0],[N,W/2+tx,t],[B,W/2+tx,t+N.h+gap]];
   const top=Math.min(...items.map(q=>q[2])),bot=Math.max(...items.map(q=>q[2]+q[0].h));const shift=H/2-(top+bot)/2;
   return items.map(([q,cx,tt])=>q.at(cx,tt+shift)).join('');}
 // white glyph (+ name) for small sizes; on paper the glyph uses the app colour
