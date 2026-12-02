@@ -50,7 +50,7 @@ class AskEzBiziTest extends TestCase
     public function test_a_turn_answers_cites_the_screen_and_carries_the_thread(): void
     {
         $t = $this->provisionTenant('Alpha');
-        $user = $this->userWithRole($t, 'Lead Manager', ['ai_assistance.ask.view']);
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
         $this->grok([
             ['calls' => [], 'reply' => 'Hi! Ask me about any screen.'],
             ['calls' => [], 'reply' => 'Card 4111 1111 1111 1111 was on file.'],
@@ -78,8 +78,8 @@ class AskEzBiziTest extends TestCase
     public function test_a_colleagues_thread_does_not_exist_for_you(): void
     {
         $t = $this->provisionTenant('Alpha');
-        $a = $this->userWithRole($t, 'A', ['ai_assistance.ask.view'], 'a@x.test');
-        $b = $this->userWithRole($t, 'B', ['ai_assistance.ask.view'], 'b@x.test');
+        $a = $this->userWithRole($t, 'A', ['ask_ezbizi.view'], 'a@x.test');
+        $b = $this->userWithRole($t, 'B', ['ask_ezbizi.view'], 'b@x.test');
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $a->id, 'title' => 'x', 'messages' => []]));
 
         $this->signedInAs($b)->getJson("/api/v1/ask/threads/{$thread->id}")->assertNotFound();
@@ -89,7 +89,7 @@ class AskEzBiziTest extends TestCase
     public function test_filing_makes_a_suggestion_and_its_progress_shows_in_the_thread(): void
     {
         $t = $this->provisionTenant('Alpha');
-        $user = $this->userWithRole($t, 'Lead Accounting', ['ai_assistance.ask.view']);
+        $user = $this->userWithRole($t, 'Lead Accounting', ['ask_ezbizi.view']);
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => [
             ['id' => 'm1', 'role' => 'user', 'body' => 'Reports should split by branch', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()],
         ]]));

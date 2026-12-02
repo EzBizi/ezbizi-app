@@ -939,7 +939,7 @@ const Map<String, Tour> tabTours = {
       TourStep(
         anchor: 'tour-ai_assistance-tabs',
         title: 'AI Assistance',
-        body: 'AI, Library, WhatsApp groups and Settings, as your role allows.',
+        body: 'AI, Library and Settings, as your role allows.',
       ),
       TourStep(
         anchor: 'tour-ai_assistance-ask',

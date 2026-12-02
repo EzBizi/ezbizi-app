@@ -135,6 +135,15 @@ final class WhatsAppGroups
      */
     public function deliverDocumentsToUser(WhatsAppNumber $number, User $user, string $title, array $documents): int
     {
+        // EzChat first (Jose 12-01); WhatsApp stops for this person once they have seen one there.
+        $seen = self::seenOnEzChat($user);
+        foreach ($documents as $d) {
+            self::toEzChat($user, self::titled($d['title'], (string) ($d['text'] ?? '')), $d['pdf'], $d['filename']);
+        }
+        if ($seen) {
+            return count($documents);
+        }
+
         if (($e164 = ThumbtackAssociatePhoneNumbers::e164((string) $user->phone)) === null) {
             return 0;
         }
@@ -157,17 +166,56 @@ final class WhatsAppGroups
      */
     public function deliverTextToUser(WhatsAppNumber $number, User $user, string $title, string $body, ?string $key = null, ?Model $issuer = null, ?string $pdf = null): bool
     {
+        $filename = Str::slug($title).'.pdf';
+        // $pdf: a report with its own document (the weekly company PDF); else the text, printed.
+        $pdf ??= $this->pdf($number, self::titled($title, $body), $issuer);
+
+        // EzChat first (Jose 12-01); WhatsApp stops for this person once they have seen one there.
+        $seen = self::seenOnEzChat($user);
+        $posted = self::toEzChat($user, self::titled($title, $body), $pdf, $filename);
+        if ($seen && $posted) {
+            return true;
+        }
+
         $e164 = ThumbtackAssociatePhoneNumbers::e164((string) $user->phone);
 
         if ($e164 === null) {
-            return false;
+            return $posted;
         }
 
-        $filename = Str::slug($title).'.pdf';
-        // $pdf: a report with its own document (the weekly company PDF); else the text, printed.
-        $mediaId = $this->upload($number, $pdf ?? $this->pdf($number, self::titled($title, $body), $issuer), $filename);
+        $mediaId = $this->upload($number, $pdf, $filename);
 
         return $this->toPerson($number, $user, $title, $mediaId, $filename, $key, $body);
+    }
+
+    /**
+     * The report in the person's EzChat chat with the EzBizi bot (desk plan,
+     * Jose 12-01). Never stops the WhatsApp copy: a failure here is reported
+     * and the report still goes out the old way.
+     */
+    private static function toEzChat(User $user, string $text, ?string $pdf, ?string $filename): bool
+    {
+        try {
+            \App\Support\Chat\ChatBot::post($user, $text, $pdf, $filename);
+
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
+    /** They opened the bot chat after a report was in it: EzChat reaches them, WhatsApp can stop. */
+    private static function seenOnEzChat(User $user): bool
+    {
+        try {
+            return \App\Support\Chat\ChatBot::received($user);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     /**

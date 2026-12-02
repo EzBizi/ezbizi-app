@@ -365,6 +365,8 @@ class AppServiceProvider extends ServiceProvider
 
         // An emailed report, kept as it went (Reports › Reports, Jose 2026-11-25).
         Event::listen(MessageSent::class, [ReportEmail::class, 'record']);
+        // The EzBizi bot in EzChat answers staff questions (Jose 12-01: EzChat replaces the staff WhatsApp line).
+        Event::listen(\App\Support\Chat\ChatBotMessageReceived::class, fn (\App\Support\Chat\ChatBotMessageReceived $e) => \App\Jobs\AnswerChatBotMessage::listen($e));
 
         /*
          * `/up` is already registered in bootstrap/app.php. Laravel's default

@@ -20,14 +20,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/api_client.dart';
 import '../core/session.dart';
 import '../core/theme.dart';
-import '../core/timestamps.dart';
 import '../widgets/ai_mark.dart';
 import '../widgets/side_panel.dart';
 import '../widgets/tab_bar_like.dart';
-import 'ai_assistance/ask_tab.dart';
-import 'ai_assistance/staff_bot_tab.dart';
 import 'ai_assistance/tech_tabs.dart';
-import 'ai_assistance/whatsapp_groups_tab.dart';
 import 'settings_screen.dart';
 
 class AiAssistanceScreen extends StatefulWidget {
@@ -98,38 +94,7 @@ class _AiAssistanceScreenState extends State<AiAssistanceScreen> {
         () =>
             AnswersTab(api: widget.api, canEdit: _may('ai_assistance.manage')),
       ),
-    // Where the reports replacing the Rodrigo bot's are sent (UI queue 61).
-    // Its own grant, and manage: every endpoint behind it asks for manage, so
-    // without it the tab could only show a refusal.
-    if (_may('ai_assistance.whatsapp_groups.view') &&
-        _may('ai_assistance.manage'))
-      (
-        'whatsapp',
-        'WhatsApp groups',
-        Icons.groups_outlined,
-        () => WhatsAppGroupsTab(api: widget.api),
-      ),
-    // The staff line's menu for each role (UI queue 88). Its own grant, and
-    // manage, which every endpoint behind it asks for.
-    if (_may('ai_assistance.staff_bot.view') && _may('ai_assistance.manage'))
-      (
-        'staff_bot',
-        'Staff bot',
-        Icons.smart_toy_outlined,
-        () => StaffBotTab(api: widget.api),
-      ),
-    // Ask EzBizi (design 220 A, Jose 2026-12-01): questions about EzBizi
-    // that can become a suggestion. Its own grant (Grok's backend).
-    if (_may('ai_assistance.ask.view'))
-      (
-        'ask',
-        'Ask EzBizi',
-        Icons.question_answer_outlined,
-        () => AskTab(
-          api: widget.api,
-          formats: widget.session.me?.display ?? DisplayFormats.fallback,
-        ),
-      ),
+    // WhatsApp groups and Staff bot retired (Jose 12-01: EzChat replaces WhatsApp for staff).
     if (_may('ai_assistance.settings.view'))
       (
         'settings',

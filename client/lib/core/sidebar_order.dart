@@ -83,6 +83,7 @@ const List<({String label, List<String> keys})> sidebarGroups = [
     label: 'Work',
     keys: [
       'dashboard',
+      'ask_ezbizi',
       'jobs',
       'project_board',
       'scheduling',
