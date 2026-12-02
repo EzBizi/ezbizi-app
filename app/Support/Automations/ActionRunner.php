@@ -4481,10 +4481,10 @@ class ActionRunner
         // report is what is open now, so once per run instead: every run of an every-3-hours rule sends.
         $once = "report.text:{$automation->id}:{$kind}:".(in_array($kind, DailyTexts::PER_BRANCH, true) ? $day->format('Y-m-d\TH') : $day->toDateString());
         $sent = 0;
-        foreach ($messages as [$title, $text, $part]) {
+        foreach ($messages as [$title, $text, $part, $list]) {
             $to = self::deliverReportText((string) ($action['from'] ?? ''), self::idList($action['user_ids'] ?? []),
                 $automation->scope_type, $automation->scope_id, $title, $text, $once.($part === '' ? '' : ":{$part}"),
-                app(DailyTexts::class)->attachment($kind, $org, $day, $branches));
+                app(DailyTexts::class)->attachment($kind, $org, $day, $branches), $list);
             if (is_string($to)) {
                 return ['type' => $type, 'ok' => false, 'detail' => $to];
             }
@@ -4504,10 +4504,13 @@ class ActionRunner
      * (a rule, or the Reports workspace's "Send now"). $once: a key per person
      * so a re-run sends nothing twice; null sends every time. Inside the tenant.
      *
+     * $list: [account, the list on one line] sends it as a list to act on (text, the open-jobs template), not a report.
+     *
      * @param  list<string>  $userIds
+     * @param  array{0: string, 1: string}|null  $list
      * @return int|string how many it went to, or why nothing could go
      */
-    public static function deliverReportText(string $from, array $userIds, ?string $scopeType, ?string $scopeId, string $title, string $text, ?string $once = null, ?string $pdf = null): int|string
+    public static function deliverReportText(string $from, array $userIds, ?string $scopeType, ?string $scopeId, string $title, string $text, ?string $once = null, ?string $pdf = null, ?array $list = null): int|string
     {
         // The Reports number when there is one, whatever the rule names (Jose, 2026-11-09).
         $number = WhatsAppNumber::forPurpose('reports')
@@ -4526,8 +4529,10 @@ class ActionRunner
             }
             try {
                 // The key names the rule, so ReportDeliveryCheck can tell its maker one did not arrive.
-                $sent += app(WhatsAppGroups::class)->deliverTextToUser($number, $user, $title, $text, $once === null ? null : "{$once}:{$user->id}",
-                    $scopeType === 'company' ? Company::query()->find($scopeId) : null, $pdf) ? 1 : 0;
+                $sent += ($list !== null
+                    ? app(WhatsAppGroups::class)->deliverListToUser($number, $user, $title, $text, $list[0], $list[1], $once === null ? null : "{$once}:{$user->id}")
+                    : app(WhatsAppGroups::class)->deliverTextToUser($number, $user, $title, $text, $once === null ? null : "{$once}:{$user->id}",
+                        $scopeType === 'company' ? Company::query()->find($scopeId) : null, $pdf)) ? 1 : 0;
             } catch (RuntimeException $refusal) {
                 // Not sent, so a retry may try again rather than report "nobody has a phone".
                 if ($once !== null) {

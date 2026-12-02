@@ -46,8 +46,8 @@ class ReportWorkspaceController extends Controller
         $org = $request->user()->organization;
         $sent = 0;
         // One message, or one per branch for the open jobs (Merav, 2026-12-02).
-        foreach ($texts->messages($kind, $org->name, $org, $day, $branches) as [$title, $text]) {
-            $to = ReportSource::during('workspace:'.$kind, fn () => ActionRunner::deliverReportText((string) ($in['from'] ?? ''), $in['user_ids'], $scopeType, $scopeId, $title, $text));
+        foreach ($texts->messages($kind, $org->name, $org, $day, $branches) as [$title, $text, , $list]) {
+            $to = ReportSource::during('workspace:'.$kind, fn () => ActionRunner::deliverReportText((string) ($in['from'] ?? ''), $in['user_ids'], $scopeType, $scopeId, $title, $text, list: $list));
             abort_if(is_string($to), 422, is_string($to) ? $to : '');
             $sent += $to;
         }

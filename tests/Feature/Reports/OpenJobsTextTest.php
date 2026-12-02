@@ -7,11 +7,13 @@ use App\Models\AutomationEvent;
 use App\Models\Franchise;
 use App\Models\SocialConnection;
 use App\Models\WhatsAppMessage;
+use App\Models\WhatsAppNumber;
 use App\Models\WorkizJob;
 use App\Support\Automations\ActionRunner;
 use App\Support\Reports\Texts\DailyTexts;
 use App\Support\Reports\Texts\OpenJobs;
 use App\Support\Social\SocialProvider;
+use App\Support\Social\WhatsAppPeriodReports;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -143,7 +145,13 @@ class OpenJobsTextTest extends TestCase
             Carbon::setTestNow('2026-12-02 12:00:00');
             $first = app(ActionRunner::class)->run($step, $event, null, automation: $rule);
             $this->assertSame('Handed 2 messages to WhatsApp, 2 in all.', $first['detail']);
-            $this->assertSame(2, WhatsAppMessage::query()->count());
+            // No 24-hour window: Meta's open_jobs_update, the account bold, the list on one line, its "Send list" button.
+            $this->assertSame(['open_jobs_update', 'open_jobs_update'], WhatsAppMessage::query()->pluck('template_name')->all());
+            Http::assertSent(fn (Request $r) => ($r['template']['name'] ?? null) === 'open_jobs_update'
+                && $r['template']['components'][0]['parameters'][0]['text'] === '*A1 Chimney - NJ*'
+                && $r['template']['components'][0]['parameters'][1]['text'] === 'As of 7:00 AM: Ada Tech: #500001 - Ann Lee, #500002 - Cy Lee • Ada Tech, Bo Tech: #500003 - Bea Lee • New Tech: #500009 - Dan Lee'
+                && $r['template']['components'][1] === ['type' => 'button', 'sub_type' => 'quick_reply', 'index' => '0',
+                    'parameters' => [['type' => 'payload', 'payload' => 'open_jobs:'.$this->t['org']->id]]]);
             app(ActionRunner::class)->run($step, $event, null, automation: $rule);
             $this->assertSame(2, WhatsAppMessage::query()->count(), 'a re-run of the same run sends nothing twice');
             Carbon::setTestNow('2026-12-02 15:00:00');
@@ -151,5 +159,41 @@ class OpenJobsTextTest extends TestCase
             $this->assertSame(4, WhatsAppMessage::query()->count(), 'the next run sends again');
             Carbon::setTestNow();
         });
+    }
+
+    /** Meta, 2026-12-02: her "Send list" tap (or the words typed) on the Reports number answers with the lists as text. */
+    public function test_send_list_on_the_reports_number_answers_with_the_lists(): void
+    {
+        $this->fakeWorkiz();
+        $reports = (string) Str::uuid();
+        DB::table('whatsapp_numbers')->insert([
+            ['id' => $reports, 'organization_id' => $this->t['org']->id, 'phone_number_id' => '1366054836581646', 'waba_id' => '2086442795335686',
+                'display_number' => '+19545550100', 'purpose' => 'reports', 'created_at' => now(), 'updated_at' => now()],
+            ['id' => (string) Str::uuid(), 'organization_id' => $this->t['org']->id, 'phone_number_id' => '1309270845610102', 'waba_id' => '1090541950244647',
+                'display_number' => '+19545550101', 'purpose' => null, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $this->inTenant($this->t['org'], function () use ($reports) {
+            $this->t['admin']->forceFill(['phone' => '+13055550123'])->save();
+            $periodReports = app(WhatsAppPeriodReports::class);
+            $other = WhatsAppNumber::query()->where('purpose', null)->first();
+
+            $this->assertFalse($periodReports->reply($other, '13055550123', 'Send list'), 'another number is not the Reports one');
+            $this->assertFalse($periodReports->reply(WhatsAppNumber::query()->find($reports), '13055550199', 'Send list'), 'a stranger gets nothing');
+            $this->assertSame(0, WhatsAppMessage::query()->count());
+
+            $this->assertTrue($periodReports->reply(WhatsAppNumber::query()->find($reports), '13055550123', 'send list.'));
+            $this->assertSame(2, WhatsAppMessage::query()->where('counterparty', '13055550123')->count(), 'each account has its list');
+        });
+    }
+
+    public function test_the_one_line_list_ends_with_how_many_more_past_the_limit(): void
+    {
+        $rows = collect(range(1, 40))->map(fn (int $i) => ['crew' => 'Ada Tech', 'serial' => (string) (500000 + $i), 'client' => 'Ann Lee']);
+        $line = DailyTexts::oneLine($rows, 'As of 1:00 PM: ', 200);
+
+        $this->assertLessThanOrEqual(200, mb_strlen($line));
+        $this->assertStringStartsWith('As of 1:00 PM: Ada Tech: #500001 - Ann Lee, #500002 - Ann Lee', $line);
+        $this->assertMatchesRegularExpression('/, #500008 - Ann Lee … \+32 more$/u', $line);
+        $this->assertStringNotContainsString("\n", DailyTexts::oneLine($rows));
     }
 }

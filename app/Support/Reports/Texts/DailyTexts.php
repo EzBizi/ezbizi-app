@@ -140,17 +140,18 @@ final class DailyTexts
 
     /**
      * What one send is: the text under its title, or for a PER_BRANCH kind a message per branch
-     * that has something. Each carries what tells it apart in the send ('' for a single one).
+     * that has something. Each carries what tells it apart in the send ('' for a single one) and,
+     * for a list, its account and the list on one line for the WhatsApp template (else null).
      *
      * @param  list<string>|null  $branches
-     * @return list<array{0: string, 1: string, 2: string}> title, text, branch id
+     * @return list<array{0: string, 1: string, 2: string, 3: ?array{0: string, 1: string}}> title, text, part, list
      */
     public function messages(string $kind, string $whose, Organization $organization, CarbonImmutable $day, ?array $branches = null): array
     {
         if (! in_array($kind, self::PER_BRANCH, true)) {
             [$title, $text] = $this->headed($kind, $whose, $organization, $day, $branches);
 
-            return trim($text) === '' ? [] : [[$title, $text, '']];
+            return trim($text) === '' ? [] : [[$title, $text, '', null]];
         }
         // Read live from Workiz at every run (Merav: "you need to update the list by yourself from workiz").
         $read = OpenJobs::read($day);
@@ -160,7 +161,8 @@ final class DailyTexts
             ->groupBy('account')->sortBy(fn ($rows, $account) => [$order[$rows->first()['franchise_id']] ?? PHP_INT_MAX, $account]);
         foreach ($accounts as $account => $rows) {
             $out[] = [self::ICONS[$kind].' '.$account.' · '.self::NAMES[$kind].' · '.$day->format('D, M j, g:i A'),
-                $this->openJobs((string) $account, $rows, $read['at'], $read['note']), (string) $account];
+                $this->openJobs((string) $account, $rows, $read['at'], $read['note']), (string) $account,
+                [(string) $account, self::oneLine($rows, 'As of '.$read['at']->format('g:i A').($read['note'] === null ? '' : " (Workiz could not be read; EzBizi's copy)").': ')]];
         }
 
         return $out;
@@ -855,6 +857,45 @@ final class DailyTexts
     }
 
     /**
+     * The open jobs on one line for the WhatsApp template's {{2}}: "Ada Tech: #500001 - Ann Lee,
+     * #500002 - Cy Lee • Bo Tech: …", the most jobs first, "… +N more" past what the template takes
+     * (Meta: 1,024 characters filled in, its own words and the account included).
+     *
+     * @param  Collection<int, array{crew: string, serial: string, client: string}>  $rows
+     */
+    public static function oneLine(Collection $rows, string $lead = '', int $max = 700): string
+    {
+        $parts = [];
+        foreach (self::crews($rows) as $who => $jobs) {
+            foreach ($jobs->values() as $i => $job) {
+                $parts[] = ($i === 0 ? ($parts === [] ? '' : ' • ').$who.': ' : ', ').'#'.$job['serial'].' - '.$job['client'];
+            }
+        }
+        $line = $lead;
+        foreach ($parts as $i => $part) {
+            $more = ' … +'.(count($parts) - $i).' more';
+            if (mb_strlen($line.$part) > $max - mb_strlen($more)) {
+                return $line.$more;
+            }
+            $line .= $part;
+        }
+
+        return $line;
+    }
+
+    /**
+     * Jobs by crew, the most first, Unassigned last of its size, each crew's jobs by number.
+     *
+     * @param  Collection<int, array{crew: string, serial: string, client: string}>  $rows
+     * @return Collection<string, Collection<int, array<string, string>>>
+     */
+    private static function crews(Collection $rows): Collection
+    {
+        return $rows->groupBy('crew')->sortBy(fn ($jobs, $who) => [-$jobs->count(), $who === 'Unassigned' ? 1 : 0, mb_strtolower((string) $who)])
+            ->map(fn ($jobs) => $jobs->sortBy(fn ($j) => (int) $j['serial']));
+    }
+
+    /**
      * One Workiz account's open jobs as Merav sends them (2026-12-02): her ATTENTION note, the
      * account, when it was read, then each technician (or crew) with "#job - Client" a line, the
      * most jobs first, Unassigned last of its size.
@@ -867,11 +908,10 @@ final class DailyTexts
             'The system shows that the following Jobs are still open. Please close them or post an update today.', '',
             'Area managers, please make sure all jobs are closed or updated by the end of the day.', '',
             $account, 'As of '.$at->format('g:i A'), ...($note === null ? [] : [$note])];
-        $groups = $rows->groupBy('crew')->sortBy(fn ($jobs, $who) => [-$jobs->count(), $who === 'Unassigned' ? 1 : 0, mb_strtolower((string) $who)]);
-        foreach ($groups as $who => $jobs) {
+        foreach (self::crews($rows) as $who => $jobs) {
             $lines[] = '';
             $lines[] = (string) $who;
-            foreach ($jobs->sortBy(fn ($j) => (int) $j['serial']) as $job) {
+            foreach ($jobs as $job) {
                 $lines[] = '#'.$job['serial'].' - '.$job['client'];
             }
         }

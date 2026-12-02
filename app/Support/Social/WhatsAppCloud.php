@@ -116,6 +116,7 @@ final class WhatsAppCloud
         string $language = 'en_US',
         array $bodyParameters = [],
         ?array $document = null,
+        ?string $quickReply = null,
     ): WhatsAppMessage {
         $components = [
             ...($document === null ? [] : [['type' => 'header', 'parameters' => [['type' => 'document', 'document' => $document]]]]),
@@ -126,6 +127,9 @@ final class WhatsAppCloud
                     array_values($bodyParameters),
                 ),
             ]]),
+            // A template's first quick-reply button and what its tap carries back (open_jobs_update's "Send list").
+            ...($quickReply === null ? [] : [['type' => 'button', 'sub_type' => 'quick_reply', 'index' => '0',
+                'parameters' => [['type' => 'payload', 'payload' => $quickReply]]]]),
         ];
 
         return $this->deliver($row, [
@@ -183,6 +187,7 @@ final class WhatsAppCloud
         ?string $from = null,
         ?string $idempotencyKey = null,
         ?array $document = null,
+        ?string $quickReply = null,
     ): WhatsAppMessage {
         /*
          * A key already sent (or still owed) answers with that row and sends
@@ -212,7 +217,7 @@ final class WhatsAppCloud
             $row->forceFill(['body' => implode("\n", array_filter(array_map('strval', $parameters), fn (string $v) => $v !== "\u{2800}"))])->save();
         }
 
-        return $this->sendTemplate($row, $template, $language, array_map('strval', $parameters), $document);
+        return $this->sendTemplate($row, $template, $language, array_map('strval', $parameters), $document, $quickReply);
     }
 
     /**
