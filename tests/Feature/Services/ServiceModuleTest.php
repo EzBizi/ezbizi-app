@@ -21,6 +21,7 @@ class ServiceModuleTest extends TestCase
                 'services.create',
                 'services.edit',
                 'services.delete',
+                'services.financials',
                 // The two chips. Their labels live in the registry beside
                 // these keys and are copied from the chip bar; the keys are
                 // what a role actually holds.
