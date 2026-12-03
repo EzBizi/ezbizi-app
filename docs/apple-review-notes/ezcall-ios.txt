@@ -1,0 +1,10 @@
+EzCall is the calls-and-texts companion of EzBizi, a field-service business app. It shows only the customer side of a business's EzBizi phone system: recent calls, the keypad, text conversations with customers, voicemail, and the person's own status. Same accounts as EzBizi; accounts are created by an organization's invitation, not in this app.
+
+Sign in with the credentials in the Sign-In Information fields. That account belongs to a demonstration organization holding invented data only. The demo organization has no phone line connected, so the Calls, Messages and Voicemail tabs show their empty states and the keypad explains that no line is set up; a business connects its own Twilio account in EzBizi to place and receive calls.
+
+Permissions:
+- Microphone: used only during a call the person places or answers. Calls are not recorded by the app; a business may turn on call recording, which is held by the business's phone provider and played from there.
+- Notifications: missed calls, new voicemails and customer texts.
+- VoIP push / CallKit: incoming calls ring like a phone call when the app is closed.
+
+No payment is asked for or taken in the app. A person deletes their own account under You > Delete my account (password and typing DELETE).
