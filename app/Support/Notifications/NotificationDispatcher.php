@@ -267,7 +267,8 @@ class NotificationDispatcher
         // Monday's "Received directly on your device" master switch.
         $alertable = $alertable->filter(fn (User $u) => ($u->preferences['notifications.push'] ?? true) !== false)->values();
 
-        $pushed = $inAppOnly ? 0 : $this->alsoByPush($alertable, $title, $body, $scope, $urgent || $this->isUrgent($source, $eventId), $rowIds, $this->pushHeader($scope, $subject));
+        $pushed = $inAppOnly ? 0 : $this->alsoByPush($alertable, $title, $body, $scope, $urgent || $this->isUrgent($source, $eventId), $rowIds, $this->pushHeader($scope, $subject),
+            $this->routingFor($subject, $eventId));
 
         /*
          * HOW MANY PEOPLE WERE TOLD — on any channel, not how many rows exist.
@@ -314,6 +315,22 @@ class NotificationDispatcher
      * arrive through rules (source `automation`, the same as every other rule),
      * so they are known by the event that raised them.
      */
+    /**
+     * Which app a push belongs to (PushRouting, Jose 12-03): a job's reach
+     * EzTech; a missed call, voicemail or inbound text EzCall; the rest EzBizi.
+     */
+    private function routingFor(?Model $subject, ?string $eventId): string
+    {
+        if ($subject instanceof \App\Models\Job) {
+            return PushRouting::FIELD;
+        }
+        $event = $eventId === null ? null : AutomationEvent::query()->whereKey($eventId)->value('event_key');
+
+        // EzCall's Calls, Voicemail and Messages tabs act on these (Phone, 12-03).
+        return in_array($event, ['reports.call.missed', 'phone.call.missed', 'phone.voicemail.left', 'phone.sms.received'], true)
+            ? PushRouting::CALL : PushRouting::GENERAL;
+    }
+
     private function isUrgent(string $source, ?string $eventId): bool
     {
         if ($source === 'alert') {
@@ -332,18 +349,18 @@ class NotificationDispatcher
     }
 
     /** @param array<string, string> $rowIds user id => that person's notification id */
-    private function alsoByPush(Collection $recipients, string $title, ?string $body, Model $scope, bool $urgent = false, array $rowIds = [], string $header = 'EzBizi'): int
+    private function alsoByPush(Collection $recipients, string $title, ?string $body, Model $scope, bool $urgent = false, array $rowIds = [], string $header = 'EzBizi', string $routing = PushRouting::GENERAL): int
     {
         if (! $this->channelOn('notifications.push_enabled', $scope) || ! $this->push->configured()) {
             return 0;
         }
 
-        $devices = DeviceToken::query()
-            // EzChat handsets get chat messages and call rings only (ChatController);
-            // EzTech is the technician's whole app, so it gets what EzBizi gets.
-            ->whereIn('app', ['ezbizi', 'eztech'])
+        // One app per person and platform (PushRouting; Jose 12-03): EzBizi,
+        // or EzTech for a job's pushes or where it is the only app. EzChat and
+        // EzCall get their own kinds only.
+        $devices = PushRouting::pick(DeviceToken::query()
             ->whereIn('user_id', $recipients->map->getKey()->all())
-            ->get();
+            ->get(), $routing);
 
         if ($devices->isEmpty()) {
             return 0;
@@ -353,6 +370,8 @@ class NotificationDispatcher
             ->groupBy('user_id')
             ->filter(fn (Collection $forOnePerson, $userId) => $this->push->send(
                 $forOnePerson, $header, $body, $urgent, $rowIds[$userId] ?? null, $title,
+                // The icon counts this app's own unread bell rows.
+                badge: PushRouting::bellUnread((string) $userId),
             ) > 0)
             ->count();
 
