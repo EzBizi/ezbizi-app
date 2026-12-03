@@ -607,67 +607,25 @@ class EzBiziTheme {
     // The companions: a flat horizontal wordmark at text height ("Ez" in the
     // app's colour, the name in ink or white), never the square lockup with
     // its "By EzBizi" line, which was unreadable at header size (Jose 12-02).
-    // [lockup] keeps the full lockup where there is room for it: sign-in.
-    if (!lockup && (isEzChat || isEzTech || isEzCall)) {
-      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+    // Sign-in too (Jose 12-03: "that same logo ... on the login screen"), so
+    // [lockup] no longer changes a companion's mark.
+    final dark = onDark || Theme.of(context).brightness == Brightness.dark;
+    if (isEzChat || isEzTech || isEzCall) {
       final mark = isEzCall ? 'ezcall' : isEzTech ? 'eztech' : 'ezchat';
       return SvgPicture.asset(
         'assets/logo/$mark-wordmark-h-${dark ? 'dark' : 'light'}.svg',
         key: wordmarkKey,
-        height: size * 1.15,
+        height: size * (lockup ? 1.8 : 1.15), // bigger on sign-in, where there is room
         alignment: Alignment.centerLeft,
         semanticsLabel: isEzCall ? 'EzCall' : isEzTech ? 'EzTech' : 'EzChat',
       );
     }
-    if (isEzChat) {
-      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
-      return Image.asset(
-        dark ? 'assets/logo/ezchat-wordmark-dark.png' : 'assets/logo/ezchat-wordmark-light.png',
-        key: wordmarkKey,
-        height: size * 3,
-        semanticLabel: 'EzChat',
-      );
-    }
-    if (!isEzChat) {
-      final dark = onDark || Theme.of(context).brightness == Brightness.dark;
-      // EzTech and EzCall have their own approved marks (Jose 12-02).
-      final mark = isEzCall ? 'ezcall' : isEzTech ? 'eztech' : 'ezbizi';
-      return SvgPicture.asset(
-        'assets/logo/$mark-wordmark-${dark ? 'dark' : 'light'}.svg',
-        key: wordmarkKey,
-        height: size * 1.5,
-        alignment: Alignment.centerLeft,
-        semanticsLabel: isEzCall ? 'EzCall' : isEzTech ? 'EzTech' : 'EzBizi',
-      );
-    }
-    final onSurface = Theme.of(context).brightness == Brightness.dark
-        ? Colors.white
-        : _ink;
-
-    return RichText(
+    return SvgPicture.asset(
+      'assets/logo/ezbizi-wordmark-${dark ? 'dark' : 'light'}.svg',
       key: wordmarkKey,
-      text: TextSpan(
-        children: [
-          TextSpan(
-            text: 'Ez',
-            style: TextStyle(
-              fontSize: size,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1,
-              color: isEzCall ? ezCallPurple : isEzTech ? ezTechRed : isEzChat ? ezChatGreen : _cyan,
-            ),
-          ),
-          TextSpan(
-            text: isEzCall ? 'Call' : isEzTech ? 'Tech' : isEzChat ? 'Chat' : 'Bizi',
-            style: TextStyle(
-              fontSize: size,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -1,
-              color: onSurface,
-            ),
-          ),
-        ],
-      ),
+      height: size * 1.5,
+      alignment: Alignment.centerLeft,
+      semanticsLabel: 'EzBizi',
     );
   }
 

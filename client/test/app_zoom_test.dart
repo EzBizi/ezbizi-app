@@ -183,6 +183,36 @@ void main() {
     expect(controller.offset, before);
   });
 
+  // Chevel 01a23c0f: the wheel zoomed instead of scrolling. Ctrl went down,
+  // the window lost focus before it came up (a screenshot, Ctrl+click into
+  // another window), so the release never arrived and Ctrl read as held until
+  // the next key press. Leaving the window lets go of Ctrl.
+  testWidgets('a Ctrl released in another window does not stick to the wheel', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final session = await pump(
+      tester,
+      ListView(
+        controller: controller,
+        children: [for (var i = 0; i < 100; i++) Text('Row $i')],
+      ),
+    );
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(
+      pointer.hover(tester.getCenter(find.byType(ListView))),
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, 300)));
+    await tester.pump();
+    expect(session.me!.zoom, 1.0);
+    expect(saved, isEmpty);
+    expect(controller.offset, greaterThan(0));
+  });
+
   testWidgets('web and phones: nothing scales, keys do nothing', (
     tester,
   ) async {

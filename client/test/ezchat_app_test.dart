@@ -1,3 +1,4 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
@@ -67,14 +68,13 @@ void main() {
     expect(app.theme!.colorScheme.primary, const Color(0xFF15803D));
   });
 
-  // Jose 12-02: the approved EzChat lockup (U1), not the old text mark.
-  testWidgets('the EzChat lockup, light on a light theme', (tester) async {
+  // Jose 12-03: sign-in shows the same flat wordmark as the top bar.
+  testWidgets('the EzChat wordmark, light on a light theme', (tester) async {
     await pump(tester);
-    final mark = tester.widget<Image>(find.byKey(EzBiziTheme.wordmarkKey));
-    expect(mark.semanticLabel, 'EzChat');
+    final mark = tester.widget<SvgPicture>(find.byKey(EzBiziTheme.wordmarkKey));
     expect(
-      (mark.image as AssetImage).assetName,
-      'assets/logo/ezchat-wordmark-light.png',
+      (mark.bytesLoader as SvgAssetLoader).assetName,
+      'assets/logo/ezchat-wordmark-h-light.svg',
     );
   });
 
