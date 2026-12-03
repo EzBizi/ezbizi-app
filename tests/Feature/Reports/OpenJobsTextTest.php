@@ -91,6 +91,18 @@ class OpenJobsTextTest extends TestCase
                     ? [$row('500002', '701', 'A1 Chimney - NJ', '[1]', 'Cy'), $row('500001', '701', 'A1 Chimney - NJ', '[1]', 'Ann'), $row('500003', '701', 'A1 Chimney - NJ', '[1,2]', 'Bea')]
                     : [$row('500009', '701', 'A1 Chimney - NJ', '[9]', 'Dan'), $row('600001', '702', 'A1 Chimney - OH', '[3]', 'Eve')]]);
             }
+            // The account switcher: the login's master is Nationwide (not listed), NJ and OH are sub-accounts; Workiz will not switch into 703.
+            if (str_ends_with($request->url(), '/ajaxc/franchise/')) {
+                $sub = fn (string $fid, string $name) => ['fid' => $fid, 'invite_status' => '1', 'status' => '1', 'account_status' => 'active', 'account_custom_name' => $name];
+
+                return Http::response(['flag' => true, 'data' => [$sub('701', 'A1 Chimney - NJ'), $sub('702', 'A1 Chimney - OH'), $sub('703', 'A1 Chimney - NY')]]);
+            }
+            if (str_ends_with($request->url(), '/ajaxc/account/getInfo/')) {
+                return Http::response(['flag' => true, 'data' => ['account_name' => 'A1 Chimney - Nationwide']]);
+            }
+            if (str_ends_with($request->url(), '/ajaxc/franchise/franchiseLogin/')) {
+                return Http::response(['flag' => ! in_array($request['acid'], ['700', '703'], true)]);
+            }
             // Workiz › Messages: one client waiting, one answered, a team chat, a STOP.
             if (str_contains($request->url(), '/ajaxc/messaging/headers/')) {
                 $talk = fn (string $name, string $text, string $way, string $menu = 'Client') => ['name' => $name, 'phone' => '2015550100', 'message_plain' => $text,
@@ -240,6 +252,22 @@ class OpenJobsTextTest extends TestCase
                 '#500101 - Fay Lee - Dec 1', '#500102 - Fay Lee - Dec 2', '',
                 "\u{1F3F7}\u{FE0F} *Pending jobs with no tag (1)*: add a tag immediately.",
                 '#500201 - Fay Lee'], explode("\n", $messages[0][1]));
+        });
+    }
+
+    /** 12-03 7 AM: every branch said "Workiz's messages could not be read": EzBizi switched into the master (Nationwide), which Workiz refuses, and that one refusal blanked all nine. */
+    public function test_client_messages_read_the_master_as_main_and_one_refused_account_leaves_the_others(): void
+    {
+        $this->fakeWorkiz();
+        $this->inTenant($this->t['org'], function () {
+            $job = fn (string $acid, string $name) => ['acid' => $acid, 'account' => $name, 'franchise_id' => null, 'serial' => '1', 'status' => 'Pending'];
+            $read = (new \ReflectionMethod(OpenJobs::class, 'unanswered'))->invoke(null, [
+                $job('700', 'A1 Chimney - Nationwide'), $job('701', 'A1 Chimney - NJ'), $job('702', 'A1 Chimney - OH'), $job('703', 'A1 Chimney - NY')]);
+
+            $this->assertSame(['A1 Chimney - Nationwide', 'A1 Chimney - NJ', 'A1 Chimney - OH'], array_column($read['rows'], 'account'));
+            $this->assertSame('A1 Chimney - NY: Workiz would not switch to this account, so it was not read', $read['refused']);
+            Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/franchiseLogin/') && $r['acid'] === '700');
+            Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/franchiseLogin/') && $r['acid'] === '702');
         });
     }
 

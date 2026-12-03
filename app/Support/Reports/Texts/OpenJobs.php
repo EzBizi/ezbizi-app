@@ -134,8 +134,9 @@ final class OpenJobs
 
     /**
      * Client conversations whose last message is the client's, with no reply after it (Merav: "each
-     * message with no reply"): Workiz › Messages, in each account the job rows came from (their ids
-     * and names are Workiz's own; the login's account list named a sub-account "main" on 12-02).
+     * message with no reply"): Workiz › Messages, in each account the job rows came from. A sub-account
+     * is opened by its id; the master (A-1: Nationwide) is "main", never switched into (Workiz refuses,
+     * 12-03), and the login's own account_id is only where it signed in (A-1: OH, a sub-account).
      * Workiz's job texts go out as ours, so are never the last word; team chats and STOP are left out.
      *
      * @param  list<array<string, mixed>>  $jobs
@@ -147,15 +148,24 @@ final class OpenJobs
         if ($connection === null) {
             return ['rows' => [], 'refused' => 'no Workiz web login is connected'];
         }
-        $home = (string) (((array) $connection->credentials)['account_id'] ?? '');
-        $accounts = collect($jobs)->filter(fn (array $r) => ($r['acid'] ?? '') !== '')->unique('acid');
-        $rows = [];
+        $subs = WorkizWebSession::accounts($connection);
+        // ponytail: the master is known by its name (getInfo's = the view's, measured 12-03); id it if names drift.
+        $accounts = collect($jobs)->filter(fn (array $r) => ($r['acid'] ?? '') !== '')->unique('acid')
+            ->map(fn (array $r) => ['as' => isset($subs[$r['acid']]) ? (string) $r['acid'] : ($r['account'] === $subs['main'] ? 'main' : null)] + $r);
+        if (count($subs) === 1 && $accounts->contains('as', null)) {
+            // accounts() lists only "main" while another reader holds the login.
+            return ['rows' => [], 'refused' => WorkizWebSession::BUSY];
+        }
+        [$rows, $refused] = [[], []];
         foreach ($accounts as $account) {
             // ponytail: the first page of each inbox (Workiz's newest); has_more's paging is not captured yet.
-            $acid = $account['acid'] === $home ? 'main' : $account['acid'];
-            $got = WorkizWebSession::inAccount($connection, $acid, fn () => WorkizWebSession::call($connection, '/ajaxc/messaging/headers/'));
+            $got = $account['as'] === null ? ['refused' => 'not among the accounts this login reaches']
+                : WorkizWebSession::inAccount($connection, $account['as'], fn () => WorkizWebSession::call($connection, '/ajaxc/messaging/headers/'));
             if (($got['refused'] ?? null) !== null) {
-                return ['rows' => [], 'refused' => $got['refused']];
+                // One account Workiz will not open leaves the others read (12-03: Nationwide's refusal blanked all nine).
+                $refused[] = $account['account'].': '.rtrim((string) $got['refused'], '.');
+
+                continue;
             }
             [$name, $branch] = [$account['account'], $account['franchise_id']];
             foreach ((array) ($got['data']['data'] ?? []) as $h) {
@@ -171,7 +181,7 @@ final class OpenJobs
             }
         }
 
-        return ['rows' => $rows, 'refused' => null];
+        return ['rows' => $rows, 'refused' => $refused === [] ? null : implode('; ', $refused)];
     }
 
     private static function stale(CarbonImmutable $at, ?string $refused): string
