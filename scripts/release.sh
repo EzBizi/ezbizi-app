@@ -751,8 +751,12 @@ for COMP in eztech ezchat ezcall; do
     if run ./scripts/build-app.sh android --"$COMP" --skip-gates        && cp client/build/app/outputs/bundle/release/app-release.aab "$DIST_ANDROID/${COMP_NAME}-${VERSION}-${COMMIT}.aab"; then
       # Play takes the very first bundle of a new app only by hand; until then
       # this warns and the AAB waits in dist/.
-      if PLAY_PACKAGE=com.ezbizi.$COMP ./scripts/play-upload.sh "$DIST_ANDROID/${COMP_NAME}-${VERSION}-${COMMIT}.aab" internal "$VERSION"; then
-        COMP_NOTES+=("android ✓ uploaded to Play (internal)")
+      # Jose 12-03: EzChat sat on 0671 for phones because every bundle went to
+      # internal only. Published companions go to production like EzBizi;
+      # EzCall stays internal until its first production release exists.
+      PLAY_TRACK=production; [ "$COMP" = ezcall ] && PLAY_TRACK=internal
+      if PLAY_PACKAGE=com.ezbizi.$COMP ./scripts/play-upload.sh "$DIST_ANDROID/${COMP_NAME}-${VERSION}-${COMMIT}.aab" "$PLAY_TRACK" "$VERSION"; then
+        COMP_NOTES+=("android ✓ uploaded to Play ($PLAY_TRACK)")
       else
         COMP_NOTES+=("android ✓ built — ⚠ Play upload failed, AAB in ${DIST_ANDROID}")
       fi
