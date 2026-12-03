@@ -944,8 +944,10 @@ final class DailyTexts
      */
     private function openJobs(string $account, Collection $rows, CarbonImmutable $at, ?string $note): string
     {
+        // Merav's words, 12-03 13:54Z, as she wrote them (her parenthesis closed).
         $lines = ["ATTENTION \u{2757}\u{FE0F}", '',
-            'The system shows that the following Jobs are still open. Please close them or post an update today.', '',
+            'The system shows that the following Jobs are still open. Please close them or post an update today.',
+            '(if you already sent the closings, please ignore.)',
             'Area managers, please make sure all jobs are closed or updated by the end of the day.', '',
             $account, 'As of '.$at->format('g:i A'), ...($note === null ? [] : [$note])];
         foreach (self::crews($rows) as $who => $jobs) {

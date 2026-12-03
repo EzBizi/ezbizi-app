@@ -134,7 +134,9 @@ class OpenJobsTextTest extends TestCase
             $this->assertSame("\u{2757} A1 Chimney - NJ · Open jobs · Wed, Dec 2, 1:00 PM", $messages[0][0]);
             $lines = explode("\n", $messages[0][1]);
             $this->assertSame("ATTENTION \u{2757}\u{FE0F}", $lines[0]);
-            $this->assertSame('The system shows that the following Jobs are still open. Please close them or post an update today.', $lines[2]);
+            // Merav's header, 12-03 13:54Z.
+            $this->assertSame(["ATTENTION \u{2757}\u{FE0F}", '', 'The system shows that the following Jobs are still open. Please close them or post an update today.',
+                '(if you already sent the closings, please ignore.)', 'Area managers, please make sure all jobs are closed or updated by the end of the day.', ''], array_slice($lines, 0, 6));
             // Workiz's names, read now; the crew from EzBizi's copy, or by Workiz id for a job the copy has not got yet.
             // #500010 is a subcontractor's only (Merav 12-03): not on the list.
             $this->assertSame(['A1 Chimney - NJ', 'As of 1:00 PM', '',
