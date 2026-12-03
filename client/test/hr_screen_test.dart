@@ -1312,15 +1312,18 @@ void main() {
   });
 
   /// Email is shown and not editable, and says why where it is drawn.
-  testWidgets('email is read only on the record, with the reason beside it', (
+  testWidgets('HR can edit the sign-in email on the record (Jose 2026-12-03)', (
     tester,
   ) async {
     await _pump(tester, _handler());
     await _tap(tester, _tab('People'));
     await _openPerson(tester, 'Bea Okafor');
 
-    expect(find.widgetWithText(TextField, 'Email'), findsNothing);
-    expect(find.textContaining('They sign in with this'), findsOneWidget);
+    final box = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Email (sign-in)'),
+    );
+    expect(box.enabled, isNot(false));
+    expect(find.textContaining('They sign in with this'), findsNothing);
   });
 
   /// Jose, 2026-09-29: "i also want all the missing field to light up like we

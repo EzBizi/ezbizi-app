@@ -1221,9 +1221,7 @@ class _PersonRecordState extends State<_PersonRecord> {
               for (final r in reports) person(r),
             ],
             if (!widget.self &&
-                (widget.session.me?.permissions.contains(
-                      'hr.org_chart.view',
-                    ) ??
+                (widget.session.me?.permissions.contains('hr.org_chart.view') ??
                     false)) ...[
               const Divider(height: 20),
               TextButton.icon(
@@ -2288,11 +2286,7 @@ class _Field extends StatelessWidget {
     required this.child,
     this.why,
     this.empty = false,
-    this.suffix,
   });
-
-  /// Inside the box, as a text field's suffix, so the box keeps its height.
-  final Widget? suffix;
 
   final String label;
   final Widget child;
@@ -2311,7 +2305,6 @@ class _Field extends StatelessWidget {
         helperText: why,
         helperMaxLines: 3,
         border: const OutlineInputBorder(),
-        suffixIcon: suffix,
         // Enabled while empty: a disabled box draws no amber border.
         enabled: empty,
       ),
@@ -2382,6 +2375,7 @@ class _PersonalSectionState extends State<_PersonalSection> {
     'middle_name',
     'last_name',
     'phone',
+    'email',
     'address_line1',
     'address_line2',
     'city',
@@ -2620,17 +2614,9 @@ class _PersonalSectionState extends State<_PersonalSection> {
           ),
         ),
         const SizedBox(height: 14),
-        _Field(
-          label: 'Email',
-          why:
-              'They sign in with this, so it is theirs to change under Your '
-              'account — changing it from here could lock them out.',
-          suffix: _copyButton(
-            'email',
-            () => widget.person['email']?.toString() ?? '',
-          ),
-          child: Text(widget.person['email']?.toString() ?? ''),
-        ),
+        // Their sign-in email (Jose 2026-12-03). The server keeps it unique,
+        // tells the old address and asks the new one to confirm itself.
+        text('email', 'Email (sign-in)'),
         if (editable)
           _SaveBar(
             label: 'Save personal details',
