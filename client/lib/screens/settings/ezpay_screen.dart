@@ -541,6 +541,12 @@ class _EzPayScreenState extends State<EzPayScreen> {
                     children: [
                       Text('Recent payments', style: t.textTheme.titleSmall),
                       const SizedBox(height: 6),
+                      if (_transactions.isEmpty)
+                        Text(
+                          'No payments yet this month.',
+                          key: const ValueKey('ezpay-recent-empty'),
+                          style: t.textTheme.bodySmall,
+                        ),
                       for (final x in _transactions.take(6))
                         ListTile(
                           dense: true,
@@ -572,7 +578,9 @@ class _EzPayScreenState extends State<EzPayScreen> {
               flex: 2,
               child: Column(
                 children: [
-                  if (_built.contains('instant')) ...[
+                  // Offered only when there is money to send now.
+                  if (_built.contains('instant') &&
+                      ((_summary['instant_available'] as num?) ?? 0) > 0) ...[
                     _instantOffer(context),
                     const SizedBox(height: 16),
                   ],

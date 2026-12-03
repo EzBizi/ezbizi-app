@@ -204,6 +204,15 @@ void main() {
     );
   });
 
+  testWidgets(
+    'EzPay Overview: no Pay out offer at \$0, and an empty month says so',
+    (tester) async {
+      await _pump(tester, posted: [], ezpay: true, noPayments: true);
+      expect(find.byKey(const ValueKey('ezpay-recent-empty')), findsOneWidget);
+      expect(find.textContaining('Pay out'), findsNothing);
+    },
+  );
+
   testWidgets('no card when payments are not set up on the server', (
     tester,
   ) async {
@@ -221,6 +230,7 @@ Future<void> _pump(
   bool configured = true,
   bool mayConnect = true,
   bool ezpay = false,
+  bool noPayments = false,
   VoidCallback? onOpenEzPay,
 }) async {
   tester.view.physicalSize = const Size(1280, 2400);
@@ -280,6 +290,9 @@ Future<void> _pump(
             'week_count': 1,
           },
         });
+      }
+      if (path.endsWith('/ezpay/transactions') && noPayments) {
+        return _json({'data': []});
       }
       if (path.endsWith('/ezpay/transactions')) {
         return _json({
