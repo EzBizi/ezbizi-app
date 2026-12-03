@@ -14,6 +14,7 @@ import '../../core/files.dart';
 import '../../core/mic_dictation.dart';
 import '../../core/pasted_image.dart';
 import '../../core/session.dart';
+import '../../core/theme.dart';
 import '../email/message_html.dart';
 import '../../widgets/ez_ai_presence.dart';
 import '../../core/timestamps.dart';
@@ -99,6 +100,9 @@ class _AskTabState extends State<AskTab> {
   DateTime? _listeningSince;
   Timer? _listenTicker;
   bool _transcribing = false;
+
+  /// The conversation whose Delete is waiting for its confirm, in its row.
+  String? _rowDelete;
 
   /// The live trace (Jose 12-02 "feel alive"): the turn's real steps, polled
   /// while EzAI works, and the answer that types out when it lands.
@@ -446,8 +450,86 @@ class _AskTabState extends State<AskTab> {
     ),
   );
 
-  Future<void> _delete() async {
-    final id = _selected;
+  /// The conversation menu (Jose 12-03, like Claude's sidebar): right-click on
+  /// a computer, long-press on a phone.
+  Future<void> _rowMenu(Map t, Offset at) async {
+    final id = '${t['id']}';
+    final pinned = t['pinned'] == true;
+    final archived = t['archived'] == true;
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final v = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & const Size(1, 1),
+        Offset.zero & box.size,
+      ),
+      items: [
+        const PopupMenuItem(
+          value: 'rename',
+          child: ListTile(
+            leading: Icon(Icons.edit_outlined),
+            title: Text('Rename'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'pin',
+          child: ListTile(
+            leading: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
+            title: Text(pinned ? 'Unpin' : 'Pin'),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'archive',
+          child: ListTile(
+            leading: Icon(
+              archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+            ),
+            title: Text(archived ? 'Unarchive' : 'Archive'),
+          ),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          key: const ValueKey('ask-menu-delete'),
+          value: 'delete',
+          child: ListTile(
+            leading: Icon(
+              Icons.delete_outline,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            title: Text(
+              'Delete',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ),
+      ],
+    );
+    if (!mounted || v == null) return;
+    switch (v) {
+      case 'rename':
+        _startRename(t);
+      case 'pin':
+        await _flag(id, {'pinned': !pinned});
+      case 'archive':
+        await _flag(id, {'archived': !archived});
+      case 'delete':
+        // Asks in the row itself, not a dialog (house rule: no modals).
+        setState(() => _rowDelete = id);
+    }
+  }
+
+  Future<void> _flag(String id, Map<String, dynamic> body) async {
+    final r = await widget.api.patch('/ask/threads/$id', body);
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() => _error = r.message);
+      return;
+    }
+    await _loadList();
+  }
+
+  Future<void> _delete([String? which]) async {
+    final id = which ?? _selected;
     if (id == null || _busy) return;
     setState(() => _busy = true);
     final r = await widget.api.delete('/ask/threads/$id');
@@ -459,9 +541,11 @@ class _AskTabState extends State<AskTab> {
         _error = r.message;
         return;
       }
-      _selected = null;
-      _thread = null;
-      _open = false;
+      if (id == _selected) {
+        _selected = null;
+        _thread = null;
+        _open = false;
+      }
     });
     await _loadList();
   }
@@ -520,6 +604,10 @@ class _AskTabState extends State<AskTab> {
             '${t['title']}'.toLowerCase().contains(_query.toLowerCase()))
           t,
     ];
+    final archived = [
+      for (final t in shown)
+        if (t['archived'] == true) t,
+    ];
     return ListView(
       key: const ValueKey('ask-threads'),
       padding: const EdgeInsets.all(14),
@@ -556,38 +644,115 @@ class _AskTabState extends State<AskTab> {
             ),
           ),
         for (final t in shown)
-          Card(
-            key: ValueKey('ask-thread-${t['id']}'),
-            margin: const EdgeInsets.only(bottom: 8),
-            color: '${t['id']}' == _selected
-                ? theme.colorScheme.secondaryContainer
-                : null,
-            child: ListTile(
-              onTap: () => _openThread('${t['id']}'),
-              onLongPress: () => _startRename(t),
-              // The open thread renames in its header; one box at a time.
-              title: _renaming == '${t['id']}' && _selected != '${t['id']}'
-                  ? _renameBox()
-                  : GestureDetector(
-                      onDoubleTap: () => _startRename(t),
-                      child: Text(
-                        '${t['title'] ?? 'Question'}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-              subtitle: Text(
-                [
-                  if (t['mode'] == 'build') 'Build',
-                  _statusLabel(t),
-                  _when(t['updated_at']),
-                ].where((s) => s.isNotEmpty).join(' · '),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-            ),
+          if (t['archived'] != true) _row(context, t),
+        if (archived.isNotEmpty)
+          ExpansionTile(
+            key: const ValueKey('ask-archived'),
+            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: const Icon(Icons.archive_outlined),
+            title: Text('Archived (${archived.length})'),
+            children: [for (final t in archived) _row(context, t)],
           ),
       ],
+    );
+  }
+
+  /// One conversation: its mode's icon, Build with an accent stripe (Jose
+  /// 12-03: tell them apart at a glance), a pin when pinned.
+  Widget _row(BuildContext context, Map t) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final build = t['mode'] == 'build';
+    return GestureDetector(
+      onSecondaryTapDown: (d) => _rowMenu(t, d.globalPosition),
+      onLongPressStart: (d) => _rowMenu(t, d.globalPosition),
+      child: Card(
+        key: ValueKey('ask-thread-${t['id']}'),
+        margin: const EdgeInsets.only(bottom: 8),
+        clipBehavior: Clip.antiAlias,
+        color: '${t['id']}' == _selected
+            ? scheme.secondaryContainer
+            : build
+            ? scheme.primaryContainer.withValues(alpha: 0.35)
+            : null,
+        child: Container(
+          decoration: build
+              ? BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: scheme.primary, width: 4),
+                  ),
+                )
+              : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                onTap: () => _openThread('${t['id']}'),
+                leading: Icon(
+                  build ? Icons.construction : Icons.auto_awesome,
+                  key: ValueKey('ask-row-mode-${t['mode'] ?? 'assistant'}'),
+                  color: build ? scheme.primary : EzBiziTheme.ezAiDeep,
+                ),
+                // The open thread renames in its header; one box at a time.
+                title: _renaming == '${t['id']}' && _selected != '${t['id']}'
+                    ? _renameBox()
+                    : GestureDetector(
+                        onDoubleTap: () => _startRename(t),
+                        child: Text(
+                          '${t['title'] ?? 'Question'}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                subtitle: Text(
+                  [
+                    if (build) 'Build',
+                    _statusLabel(t),
+                    _when(t['updated_at']),
+                  ].where((s) => s.isNotEmpty).join(' · '),
+                ),
+                trailing: t['pinned'] == true
+                    ? Icon(
+                        Icons.push_pin,
+                        size: 18,
+                        key: const ValueKey('ask-row-pinned'),
+                        color: scheme.primary,
+                      )
+                    : const Icon(Icons.chevron_right),
+              ),
+              if (_rowDelete == '${t['id']}')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    children: [
+                      const Text('Delete it and its files?'),
+                      TextButton(
+                        onPressed: () => setState(() => _rowDelete = null),
+                        child: const Text('Keep it'),
+                      ),
+                      FilledButton(
+                        key: const ValueKey('ask-menu-delete-confirm'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: scheme.error,
+                          foregroundColor: scheme.onError,
+                        ),
+                        onPressed: () {
+                          setState(() => _rowDelete = null);
+                          _delete('${t['id']}');
+                        },
+                        child: const Text('Delete'),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
