@@ -191,7 +191,12 @@ class HeaderAboveList extends StatelessWidget {
                       ? (box.maxHeight - _listFloor).clamp(0, box.maxHeight)
                       : double.infinity,
                 ),
-                child: SingleChildScrollView(primary: false, child: header),
+                // Opaque: floating back in mid-list it is drawn OVER the
+                // rows, which showed through it (mobile review 12-03).
+                child: ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: SingleChildScrollView(primary: false, child: header),
+                ),
               ),
             ),
           ],

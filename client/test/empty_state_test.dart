@@ -239,4 +239,29 @@ void main() {
     expect(find.text('row').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  // Mobile review 12-03: floating back in mid-list the header is drawn over
+  // the rows, and with no background of its own they showed through it.
+  testWidgets('a floating header is opaque over the rows', (tester) async {
+    final was = hasSoftKeyboard;
+    hasSoftKeyboard = () => true;
+    addTearDown(() => hasSoftKeyboard = was);
+    tester.view.physicalSize = const Size(411, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HeaderAboveList(
+            header: const SizedBox(height: 200, child: Text('header')),
+            list: ListView(children: const [Text('row')]),
+          ),
+        ),
+      ),
+    );
+    final box = tester.widget<ColoredBox>(
+      find.ancestor(of: find.text('header'), matching: find.byType(ColoredBox)).first,
+    );
+    expect(box.color.a, 1, reason: 'the rows show through the header');
+  });
 }
