@@ -35,6 +35,10 @@ class EzAiDock extends StatefulWidget {
   final bool phone;
   final Widget child;
 
+  /// The bubble's resting height: clear of a composer row (a 56 px field in
+  /// its padding) at the bottom of any screen, so it never covers mic or Send.
+  static const double lift = 92;
+
   @override
   State<EzAiDock> createState() => _EzAiDockState();
 }
@@ -42,6 +46,9 @@ class EzAiDock extends StatefulWidget {
 class _EzAiDockState extends State<EzAiDock> {
   bool _open = false;
   bool _minimised = false;
+
+  /// Bar 12-03, "the conversation view is too small": the panel takes the room.
+  bool _full = false;
 
   /// The chat is made on first open: nobody pays its first load until then.
   bool _started = false;
@@ -117,6 +124,12 @@ class _EzAiDockState extends State<EzAiDock> {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              key: const ValueKey('ez-ai-expand'),
+              tooltip: _full ? 'Make it smaller' : 'Make it bigger',
+              icon: Icon(_full ? Icons.close_fullscreen : Icons.open_in_full),
+              onPressed: () => setState(() => _full = !_full),
             ),
             IconButton(
               key: const ValueKey('ez-ai-minimise'),
@@ -227,16 +240,17 @@ class _EzAiDockState extends State<EzAiDock> {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height: box.maxHeight * 0.64,
+                    height: box.maxHeight * (_full ? 1 : 0.64),
                     child: _panel(context),
                   ),
                 // Kept alive while closed: the conversation is not lost.
                 if (show && !_open && _started) Offstage(child: _chat),
                 if (show && !_open)
                   Positioned(
-                    // Above the phone's tab bar, which sits outside this body.
+                    // Above the phone's tab bar, which sits outside this body,
+                    // and above any composer's mic and Send (Mobile 12-03).
                     right: 20 - _offset.dx,
-                    bottom: 20 - _offset.dy,
+                    bottom: EzAiDock.lift - _offset.dy,
                     child: GestureDetector(
                       onPanUpdate: (d) => setState(() {
                         _offset = Offset(
@@ -245,8 +259,8 @@ class _EzAiDockState extends State<EzAiDock> {
                             0,
                           ),
                           (_offset.dy + d.delta.dy).clamp(
-                            -(box.maxHeight - 100),
-                            0,
+                            -(box.maxHeight - EzAiDock.lift - 80),
+                            EzAiDock.lift - 20,
                           ),
                         );
                       }),
@@ -261,7 +275,8 @@ class _EzAiDockState extends State<EzAiDock> {
         ),
         if (docked) ...[
           const VerticalDivider(width: 1),
-          SizedBox(width: 400, child: _panel(context)),
+          // Bigger: wide enough for the list beside the conversation.
+          SizedBox(width: _full ? 780 : 400, child: _panel(context)),
         ],
       ],
     );
