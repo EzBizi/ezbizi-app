@@ -141,4 +141,49 @@ class FakeStripeGateway extends StripeGateway
     {
         $this->closed[] = $disputeId;
     }
+
+    public array $readerLists = [];
+
+    public array $registered = [];
+
+    public array $deletedReaders = [];
+
+    /** @var array<string, string> ezbizi customer id => stripe customer id */
+    public array $customers = [];
+
+    public array $cardLists = [];
+
+    public array $removedCards = [];
+
+    public function readers(string $accountId): array
+    {
+        return $this->readerLists[$accountId] ?? [];
+    }
+
+    public function registerReader(string $accountId, string $code, string $label, string $place, array $address): array
+    {
+        $this->registered[] = compact('accountId', 'code', 'label', 'place', 'address');
+
+        return ['id' => 'tmr_'.count($this->registered), 'label' => $label, 'device' => 'stripe_m2'];
+    }
+
+    public function deleteReader(string $accountId, string $readerId): void
+    {
+        $this->deletedReaders[] = [$accountId, $readerId];
+    }
+
+    public function customerFor(string $accountId, string $ezbiziId, ?string $name, ?string $email): string
+    {
+        return $this->customers[$ezbiziId] ??= 'cus_'.count($this->customers);
+    }
+
+    public function savedCards(string $accountId): array
+    {
+        return $this->cardLists[$accountId] ?? [];
+    }
+
+    public function removeCard(string $accountId, string $paymentMethodId): void
+    {
+        $this->removedCards[] = [$accountId, $paymentMethodId];
+    }
 }

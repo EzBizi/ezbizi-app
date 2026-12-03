@@ -1464,6 +1464,11 @@ Route::prefix('v1')
             Route::get('disputes', 'disputes');
             Route::post('disputes/{dispute}/respond', 'respond');
             Route::post('disputes/{dispute}/accept', 'accept');
+            Route::get('readers', 'readers');
+            Route::post('readers', 'registerReader');
+            Route::delete('readers/{reader}', 'removeReader');
+            Route::get('cards', 'cards');
+            Route::delete('cards/{card}', 'removeCard');
         });
         Route::middleware('permission:financials.bills.view')->group(function (): void {
             Route::get('financials/bills', [FinancialBillsController::class, 'index']);

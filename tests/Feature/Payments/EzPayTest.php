@@ -200,6 +200,44 @@ class EzPayTest extends TestCase
         $this->signedInAs($this->userWithRole($t, 'technician'))->postJson('/api/v1/ezpay/payouts/instant', ['payee' => $co->company_id])->assertForbidden();
     }
 
+    public function test_readers_are_listed_registered_at_the_account_and_removed_by_approvers_only(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        [$co, $branch] = $this->accounts($t);
+        $this->stripe->readerLists = ['acct_branch' => [
+            ['id' => 'tmr_1', 'label' => 'Van 4', 'device' => 'stripe_m2', 'status' => 'online', 'last_seen' => Carbon::parse('2026-12-02 10:00')->getTimestamp(), 'location' => 'Alpha'],
+        ]];
+        $as = $this->signedInAs($t['admin']);
+
+        $rows = $as->getJson('/api/v1/ezpay/readers')->assertOk()->json('data');
+        $this->assertSame([['tmr_1', 'Van 4', 'stripe m2', 'Online', $branch->franchise_id]], array_map(fn ($r) => [$r['id'], $r['reader'], $r['device'], $r['status'], $r['payee']], $rows));
+
+        $as->postJson('/api/v1/ezpay/readers', ['payee' => $co->company_id, 'code' => 'simulated-wpe', 'label' => 'Office',
+            'line1' => '1 Main St', 'city' => 'Stamford', 'state' => 'ct', 'postal_code' => '06901'])->assertCreated();
+        $this->assertSame(['acct_co', 'simulated-wpe', 'CT'], [$this->stripe->registered[0]['accountId'], $this->stripe->registered[0]['code'], $this->stripe->registered[0]['address']['state']]);
+
+        // A reader is removed only from the account that holds it, by an approver.
+        $as->deleteJson('/api/v1/ezpay/readers/tmr_1?payee='.$co->company_id)->assertNotFound();
+        $this->signedInAs($this->userWithRole($t, 'technician'))->deleteJson('/api/v1/ezpay/readers/tmr_1?payee='.$branch->franchise_id)->assertForbidden();
+        $this->signedInAs($t['admin'])->deleteJson('/api/v1/ezpay/readers/tmr_1?payee='.$branch->franchise_id)->assertOk();
+        $this->assertSame([['acct_branch', 'tmr_1']], $this->stripe->deletedReaders);
+    }
+
+    public function test_saved_cards_are_listed_and_forgotten_on_their_own_account(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        [$co] = $this->accounts($t);
+        $this->stripe->cardLists = ['acct_co' => [['id' => 'pm_1', 'customer' => 'Pat Customer', 'ezbizi_customer' => 'c-1', 'brand' => 'Visa', 'last4' => '4242', 'expires' => '04/29']]];
+        $as = $this->signedInAs($t['admin']);
+
+        $rows = $as->getJson('/api/v1/ezpay/cards')->assertOk()->json('data');
+        $this->assertSame(['pm_1', 'Visa', '4242', $co->company_id], [$rows[0]['id'], $rows[0]['brand'], $rows[0]['last4'], $rows[0]['payee']]);
+
+        $as->deleteJson('/api/v1/ezpay/cards/pm_9?payee='.$co->company_id)->assertNotFound();
+        $as->deleteJson('/api/v1/ezpay/cards/pm_1?payee='.$co->company_id)->assertOk();
+        $this->assertSame([['acct_co', 'pm_1']], $this->stripe->removedCards);
+    }
+
     /** INV-00042 for $125, paid online through PaymentIntent [$intent]. */
     private function paidInvoice(array $t, string $intent, ?string $disk = null, ?string $path = null): void
     {

@@ -294,6 +294,98 @@ class StripeGateway
         $this->call(fn () => $this->client()->disputes->close($disputeId, [], ['stripe_account' => $accountId]));
     }
 
+    // ── EzPay: readers (Stripe Terminal) and saved cards ──
+
+    /**
+     * The account's Terminal readers.
+     *
+     * @return list<array{id: string, label: string, device: string, status: string, last_seen: ?int, location: ?string}>
+     */
+    public function readers(string $accountId): array
+    {
+        return $this->call(function () use ($accountId) {
+            $list = $this->client()->terminal->readers->all(['limit' => 100, 'expand' => ['data.location']], ['stripe_account' => $accountId]);
+
+            return array_map(fn ($r) => ['id' => (string) $r->id, 'label' => (string) ($r->label ?? $r->serial_number ?? $r->id),
+                'device' => (string) $r->device_type, 'status' => (string) ($r->status ?? 'offline'),
+                'last_seen' => $r->last_seen_at ? intdiv((int) $r->last_seen_at, 1000) : null,
+                'location' => is_object($r->location) ? (string) $r->location->display_name : null], $list->data);
+        });
+    }
+
+    /**
+     * Register a reader by the code it shows, at the account's Terminal
+     * location named [place] (made the first time, at [address]).
+     */
+    public function registerReader(string $accountId, string $code, string $label, string $place, array $address): array
+    {
+        return $this->call(function () use ($accountId, $code, $label, $place, $address) {
+            $on = ['stripe_account' => $accountId];
+            $location = null;
+            foreach ($this->client()->terminal->locations->all(['limit' => 100], $on)->data as $l) {
+                if ($l->display_name === $place) {
+                    $location = $l;
+                }
+            }
+            $location ??= $this->client()->terminal->locations->create(['display_name' => $place, 'address' => $address + ['country' => 'US']], $on);
+            $r = $this->client()->terminal->readers->create(['registration_code' => $code, 'label' => $label, 'location' => $location->id], $on);
+
+            return ['id' => (string) $r->id, 'label' => (string) $r->label, 'device' => (string) $r->device_type];
+        });
+    }
+
+    public function deleteReader(string $accountId, string $readerId): void
+    {
+        $this->call(fn () => $this->client()->terminal->readers->delete($readerId, [], ['stripe_account' => $accountId]));
+    }
+
+    /**
+     * The account's Stripe customer for an EzBizi customer, made the first
+     * time; Checkout then offers its saved cards and to save a new one.
+     */
+    public function customerFor(string $accountId, string $ezbiziId, ?string $name, ?string $email): string
+    {
+        return $this->call(function () use ($accountId, $ezbiziId, $name, $email) {
+            $on = ['stripe_account' => $accountId];
+            $id = preg_replace('/[^A-Za-z0-9-]/', '', $ezbiziId);
+            // ponytail: Search lags about a minute, so two first payments within it can make two customers; merge in Stripe if seen.
+            $found = $this->client()->customers->search(['query' => "metadata['ezbizi_customer']:'{$id}'", 'limit' => 1], $on)->data[0] ?? null;
+
+            return (string) ($found ?? $this->client()->customers->create(array_filter([
+                'name' => $name, 'email' => $email, 'metadata' => ['ezbizi_customer' => $id],
+            ]), $on))->id;
+        });
+    }
+
+    /**
+     * Cards saved on the account by EzBizi customers.
+     *
+     * @return list<array{id: string, customer: ?string, ezbizi_customer: string, brand: string, last4: string, expires: string}>
+     */
+    public function savedCards(string $accountId): array
+    {
+        return $this->call(function () use ($accountId) {
+            $on = ['stripe_account' => $accountId];
+            $out = [];
+            // ponytail: one list call per customer; past a few hundred saved customers, page and cache.
+            foreach ($this->client()->customers->search(['query' => "-metadata['ezbizi_customer']:null", 'limit' => 100], $on)->data as $c) {
+                foreach ($this->client()->paymentMethods->all(['customer' => $c->id, 'type' => 'card', 'limit' => 20], $on)->data as $pm) {
+                    $out[] = ['id' => (string) $pm->id, 'customer' => $c->name ? (string) $c->name : null,
+                        'ezbizi_customer' => (string) ($c->metadata['ezbizi_customer'] ?? ''),
+                        'brand' => ucfirst((string) $pm->card->brand), 'last4' => (string) $pm->card->last4,
+                        'expires' => sprintf('%02d/%02d', $pm->card->exp_month, $pm->card->exp_year % 100)];
+                }
+            }
+
+            return $out;
+        });
+    }
+
+    public function removeCard(string $accountId, string $paymentMethodId): void
+    {
+        $this->call(fn () => $this->client()->paymentMethods->detach($paymentMethodId, [], ['stripe_account' => $accountId]));
+    }
+
     /**
      * Verify a webhook against every configured secret (the Connect endpoint
      * and the platform's v2 event destination are signed separately) and

@@ -113,6 +113,19 @@ class InvoicePaymentsTest extends TestCase
         $this->assertSame('paid', $this->inTenant($t['org'], fn () => $invoice->fresh()->status));
     }
 
+    public function test_a_customers_invoice_pays_as_their_stripe_customer_so_cards_can_be_saved(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $invoice = $this->sentInvoice($t);
+        $this->inTenant($t['org'], fn () => $invoice->forceFill(['bill_to_id' => 'c-77'])->save());
+
+        $this->get(URL::temporarySignedRoute('invoice.pay', now()->addDay(), ['invoice' => $invoice->id]))->assertRedirect();
+        $params = $this->stripe->sessions[0]['params'];
+        $this->assertSame('cus_0', $params['customer']);
+        $this->assertSame(['payment_method_save' => 'enabled'], $params['saved_payment_method_options']);
+        $this->assertSame(['c-77' => 'cus_0'], $this->stripe->customers);
+    }
+
     /** EzPay settings at the tenant's company. */
     private function ezpay(array $t, array $values): void
     {

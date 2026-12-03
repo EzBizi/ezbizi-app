@@ -56,6 +56,8 @@ class _EzPayScreenState extends State<EzPayScreen> {
   List<Map> _transactions = const [];
   List<Map> _payouts = const [];
   List<Map> _disputes = const [];
+  List<Map> _cards = const [];
+  List<Map> _readers = const [];
   Map<String, dynamic> _settings = const {};
   int _tab = 0;
 
@@ -70,6 +72,8 @@ class _EzPayScreenState extends State<EzPayScreen> {
     'account',
     'settings',
     'instant',
+    'cards',
+    'readers',
   };
 
   /// Workiz Pay's tab order; [_built] says which are drawn.
@@ -129,6 +133,8 @@ class _EzPayScreenState extends State<EzPayScreen> {
       widget.api.get('/ezpay/transactions', {...only, 'from': ?_from}),
       widget.api.get('/ezpay/payouts', only),
       widget.api.get('/ezpay/disputes', only),
+      widget.api.get('/ezpay/cards', only),
+      widget.api.get('/ezpay/readers', only),
       widget.api.get('/settings', _settingsScope),
     ]);
     if (!mounted) return;
@@ -145,12 +151,14 @@ class _EzPayScreenState extends State<EzPayScreen> {
       _transactions = rows(2);
       _payouts = rows(3);
       _disputes = rows(4);
+      _cards = rows(5);
+      _readers = rows(6);
       for (final c in _typedFields.values) {
         c.dispose();
       }
       _typedFields.clear();
       _settings = {
-        for (final row in rows(5))
+        for (final row in rows(7))
           if ('${row['key']}'.startsWith('ezpay.')) '${row['key']}': row,
       };
     });
@@ -1070,7 +1078,7 @@ class _EzPayScreenState extends State<EzPayScreen> {
   @override
   void dispose() {
     _note.dispose();
-    for (final c in _typedFields.values) {
+    for (final c in [..._typedFields.values, ..._readerForm.values]) {
       c.dispose();
     }
     super.dispose();
@@ -1664,124 +1672,357 @@ class _EzPayScreenState extends State<EzPayScreen> {
     );
   }
 
-  // ── Expense card: Stripe Issuing, once Stripe allows it ───────
+  // ── Cards: customers' saved cards ─────────────────────────────
+
+  String _cardSearch = '';
+  String? _confirmForget;
 
   Widget _cardsTab(BuildContext context) {
     final t = Theme.of(context);
-    final cards = ((_summary['cards'] as List?) ?? const []).cast<Map>();
+    final q = _cardSearch.toLowerCase();
+    final rows = [
+      for (final c in _cards)
+        if (q.isEmpty ||
+            '${c['customer']} ${c['brand']} ${c['last4']} ${c['account']}'
+                .toLowerCase()
+                .contains(q))
+          c,
+    ];
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Card(
-          margin: const EdgeInsets.only(bottom: 16),
-          color: t.colorScheme.secondaryContainer.withValues(alpha: 0.5),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                const Icon(Icons.info_outline),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Expense cards run on Stripe Issuing. Stripe has to switch Issuing on for EzPay accounts '
-                    'first, because they use the full Stripe Dashboard. EzPay has asked; this tab works '
-                    'once Stripe says yes.',
-                  ),
-                ),
-                FilledButton(onPressed: () {}, child: const Text('Apply')),
-              ],
+        Text(
+          'Cards customers saved when they paid. Their next Pay link offers them; nothing is charged without the customer.',
+          style: t.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: 300,
+          child: TextField(
+            key: const ValueKey('ezpay-cards-search'),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Customer or last 4 digits',
+              isDense: true,
+              border: OutlineInputBorder(),
             ),
+            onChanged: (v) => setState(() => _cardSearch = v),
           ),
         ),
-        _asOf(context),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            _tile(
-              context,
-              'Spent this month',
-              _money(_summary['expenses_month']),
-              [
-                '${_summary['expenses_count'] ?? 0} card payments',
-                'Last month ${_money(_summary['expenses_last_month'])}',
-              ],
-            ),
-            _tile(
-              context,
-              'Receipts',
-              '${_summary['receipts'] ?? 0} of ${_summary['expenses_count'] ?? 0}',
-              ['have a receipt photo', 'Missing ones are asked for by text'],
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Text('Cards', style: t.textTheme.titleMedium),
-            const Spacer(),
-            FilledButton.icon(
-              onPressed: () {},
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Issue a card'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Card(
           margin: EdgeInsets.zero,
-          child: SizedBox(
-            width: double.infinity,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             child: DataTable(
               headingTextStyle: t.textTheme.labelMedium,
               columns: const [
+                DataColumn(label: Text('Customer')),
                 DataColumn(label: Text('Card')),
-                DataColumn(label: Text('Holder')),
-                DataColumn(label: Text('Type')),
-                DataColumn(label: Text('Limit')),
-                DataColumn(label: Text('Allowed')),
-                DataColumn(label: Text('Spent this month'), numeric: true),
-                DataColumn(label: Text('Status')),
+                DataColumn(label: Text('Expires')),
+                DataColumn(label: Text('Account')),
+                DataColumn(label: Text('')),
               ],
               rows: [
-                for (final c in cards)
+                for (final c in rows)
                   DataRow(
                     cells: [
-                      DataCell(Text('${c['card']}')),
-                      DataCell(Text('${c['holder']}')),
-                      DataCell(Text('${c['type']}')),
-                      DataCell(Text('${c['limit']}')),
-                      DataCell(Text('${c['allowed']}')),
-                      DataCell(Text(_money(c['spent'] as num?))),
-                      DataCell(Text('${c['status']}')),
+                      DataCell(Text('${c['customer'] ?? '—'}')),
+                      DataCell(Text('${c['brand']} ••${c['last4']}')),
+                      DataCell(Text('${c['expires']}')),
+                      DataCell(Text('${c['account']}')),
+                      DataCell(
+                        _confirmForget == c['id']
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton(
+                                    key: ValueKey(
+                                      'ezpay-forget-yes:${c['id']}',
+                                    ),
+                                    onPressed: _busy ? null : () => _forget(c),
+                                    child: const Text('Yes, forget it'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        setState(() => _confirmForget = null),
+                                    child: const Text('No'),
+                                  ),
+                                ],
+                              )
+                            : TextButton(
+                                key: ValueKey('ezpay-forget:${c['id']}'),
+                                onPressed: () => setState(
+                                  () => _confirmForget = '${c['id']}',
+                                ),
+                                child: const Text('Forget'),
+                              ),
+                      ),
                     ],
                   ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              _cards.isEmpty
+                  ? 'No saved cards yet. Customers can save one on the Pay link.'
+                  : 'None match.',
+              style: t.textTheme.bodySmall,
+            ),
+          ),
+        const Divider(height: 32),
+        Text('Expense cards', style: t.textTheme.titleMedium),
         Text(
-          'Each card has its own limit (a day, week, month or year) and the kinds of shop it works at '
-          '(fuel, hardware, parking…). Card payments land in Financials as expenses, with the receipt.',
+          'Company cards for your team (Workiz\'s Expense card) need Stripe Issuing, which Stripe has to switch on '
+          'for accounts that keep their own Stripe Dashboard. Not asked for yet.',
           style: t.textTheme.bodySmall,
         ),
       ],
     );
   }
 
-  // ── Readers: Tap to Pay and Stripe card readers ───────────────
+  Future<void> _forget(Map c) async {
+    setState(() {
+      _busy = true;
+      _confirmForget = null;
+    });
+    final r = await widget.api.delete('/ezpay/cards/${c['id']}', {
+      'payee': '${c['payee']}',
+    });
+    _done(r, 'Forgotten.');
+  }
+
+  // ── Readers: Stripe card readers and Tap to Pay ───────────────
+
+  bool _adding = false;
+  final Map<String, TextEditingController> _readerForm = {
+    for (final k in ['code', 'label', 'line1', 'city', 'state', 'postal_code'])
+      k: TextEditingController(),
+  };
+  String _readerSearch = '';
+  String? _confirmRemoveReader;
 
   Widget _readersTab(BuildContext context) {
     final t = Theme.of(context);
-    final readers = ((_summary['readers'] as List?) ?? const []).cast<Map>();
-    Widget offer(
-      IconData icon,
-      String title,
-      String price,
-      List<String> points,
-      String action,
-    ) => Expanded(
+    final q = _readerSearch.toLowerCase();
+    final rows = [
+      for (final r in _readers)
+        if (q.isEmpty ||
+            '${r['reader']} ${r['account']} ${r['device']}'
+                .toLowerCase()
+                .contains(q))
+          r,
+    ];
+    Widget field(String key, String label, {double width = 200}) => SizedBox(
+      width: width,
+      child: TextField(
+        key: ValueKey('ezpay-reader-$key'),
+        controller: _readerForm[key],
+        decoration: InputDecoration(
+          labelText: label,
+          isDense: true,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('Take cards in person', style: t.textTheme.titleLarge),
+        Text(
+          'A reader is registered to one company or branch, so what it takes is paid into that account, at ${_rates['tap']}.',
+          style: t.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 16,
+          runSpacing: 16,
+          children: [
+            _offerCard(
+              context,
+              Icons.point_of_sale_outlined,
+              'Stripe card reader',
+              'from \$59',
+              const [
+                'Chip, swipe and contactless',
+                'Order it in the account\'s Stripe Dashboard › Terminal',
+                'Then add it here with the code on its screen',
+              ],
+              'Order from Stripe',
+              () => launchUrl(
+                Uri.parse('https://dashboard.stripe.com/terminal/shop'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+            _offerCard(
+              context,
+              Icons.contactless_outlined,
+              'Tap to Pay on phones',
+              'Free',
+              const [
+                'The technician\'s phone is the reader',
+                'Coming to the EzTech app: Android first',
+                'iPhone after Apple approves EzTech',
+              ],
+              null,
+              null,
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Readers', style: t.textTheme.titleMedium),
+            SizedBox(
+              width: 260,
+              child: TextField(
+                key: const ValueKey('ezpay-readers-search'),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Reader or account',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() => _readerSearch = v),
+              ),
+            ),
+            if (!_adding)
+              FilledButton.icon(
+                key: const ValueKey('ezpay-reader-add'),
+                onPressed: _payee == null
+                    ? null
+                    : () => setState(() => _adding = true),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(
+                  _payee == null
+                      ? 'Pick an account to add a reader'
+                      : 'Add a reader',
+                ),
+              ),
+          ],
+        ),
+        if (_adding) ...[
+          const SizedBox(height: 12),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  field('code', 'Code on the reader\'s screen', width: 240),
+                  field('label', 'Name, for example Van 4'),
+                  field('line1', 'Street', width: 260),
+                  field('city', 'City'),
+                  field('state', 'State (2 letters)', width: 140),
+                  field('postal_code', 'ZIP', width: 120),
+                  FilledButton(
+                    key: const ValueKey('ezpay-reader-save'),
+                    onPressed: _busy ? null : _registerReader,
+                    child: const Text('Add'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _adding = false),
+                    child: const Text('Cancel'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingTextStyle: t.textTheme.labelMedium,
+              columns: const [
+                DataColumn(label: Text('Reader')),
+                DataColumn(label: Text('Kind')),
+                DataColumn(label: Text('Account')),
+                DataColumn(label: Text('Last seen')),
+                DataColumn(label: Text('Status')),
+                DataColumn(label: Text('')),
+              ],
+              rows: [
+                for (final r in rows)
+                  DataRow(
+                    cells: [
+                      DataCell(Text('${r['reader']}')),
+                      DataCell(Text('${r['device']}')),
+                      DataCell(Text('${r['account']}')),
+                      DataCell(Text('${r['last']}')),
+                      DataCell(Text('${r['status']}')),
+                      DataCell(
+                        _confirmRemoveReader == r['id']
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton(
+                                    key: ValueKey(
+                                      'ezpay-reader-remove-yes:${r['id']}',
+                                    ),
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _removeReader(r),
+                                    child: const Text('Yes, remove'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => setState(
+                                      () => _confirmRemoveReader = null,
+                                    ),
+                                    child: const Text('No'),
+                                  ),
+                                ],
+                              )
+                            : TextButton(
+                                key: ValueKey('ezpay-reader-remove:${r['id']}'),
+                                onPressed: () => setState(
+                                  () => _confirmRemoveReader = '${r['id']}',
+                                ),
+                                child: const Text('Remove'),
+                              ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              _readers.isEmpty ? 'No readers yet.' : 'None match.',
+              style: t.textTheme.bodySmall,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _offerCard(
+    BuildContext context,
+    IconData icon,
+    String title,
+    String price,
+    List<String> points,
+    String? action,
+    VoidCallback? onAction,
+  ) {
+    final t = Theme.of(context);
+    return SizedBox(
+      width: 420,
       child: Card(
         margin: EdgeInsets.zero,
         child: Padding(
@@ -1794,7 +2035,7 @@ class _EzPayScreenState extends State<EzPayScreen> {
                   Icon(icon, size: 32, color: t.colorScheme.primary),
                   const SizedBox(width: 12),
                   Expanded(child: Text(title, style: t.textTheme.titleMedium)),
-                  Text(price, style: t.textTheme.headlineSmall),
+                  Text(price, style: t.textTheme.titleLarge),
                 ],
               ),
               const SizedBox(height: 10),
@@ -1809,91 +2050,41 @@ class _EzPayScreenState extends State<EzPayScreen> {
                     ],
                   ),
                 ),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: () {}, child: Text(action)),
+              if (action != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(onPressed: onAction, child: Text(action)),
+              ],
             ],
           ),
         ),
       ),
     );
-    return ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        _asOf(context),
-        Text('Take cards in person', style: t.textTheme.titleLarge),
-        Text(
-          'In-person card payments go to the job\'s branch account like any other payment, at ${_rates['tap']}.',
-          style: t.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 16),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            offer(
-              Icons.contactless_outlined,
-              'Tap to Pay on iPhone and Android',
-              'Free',
-              const [
-                'The technician\'s phone is the reader, in the EzTech app',
-                'Contactless cards, Apple Pay and Google Pay',
-                'No hardware to buy or charge',
-                'iPhone: waiting on Apple\'s approval for EzTech',
-              ],
-              'Turn on (coming)',
-            ),
-            const SizedBox(width: 16),
-            offer(
-              Icons.point_of_sale_outlined,
-              'Stripe card reader',
-              'from \$59',
-              const [
-                'Chip, swipe and contactless',
-                'Pairs with the EzTech app over Bluetooth',
-                'Bought from Stripe, delivered to the branch',
-                'Registered to a branch, so its payments land there',
-              ],
-              'Order from Stripe',
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Text('Readers', style: t.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Card(
-          margin: EdgeInsets.zero,
-          child: SizedBox(
-            width: double.infinity,
-            child: DataTable(
-              headingTextStyle: t.textTheme.labelMedium,
-              columns: const [
-                DataColumn(label: Text('Reader')),
-                DataColumn(label: Text('Branch')),
-                DataColumn(label: Text('Used by')),
-                DataColumn(label: Text('Last used')),
-                DataColumn(label: Text('Status')),
-              ],
-              rows: [
-                for (final r in readers)
-                  DataRow(
-                    cells: [
-                      DataCell(Text('${r['reader']}')),
-                      DataCell(Text('${r['branch']}')),
-                      DataCell(Text('${r['user']}')),
-                      DataCell(Text('${r['last']}')),
-                      DataCell(Text('${r['status']}')),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ),
-        if (readers.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text('No readers yet.', style: t.textTheme.bodySmall),
-          ),
-      ],
-    );
+  }
+
+  Future<void> _registerReader() async {
+    setState(() => _busy = true);
+    final r = await widget.api.post('/ezpay/readers', {
+      'payee': _payee,
+      for (final e in _readerForm.entries) e.key: e.value.text.trim(),
+    });
+    if (r.ok) {
+      _adding = false;
+      for (final c in _readerForm.values) {
+        c.clear();
+      }
+    }
+    _done(r, 'Reader added.');
+  }
+
+  Future<void> _removeReader(Map r) async {
+    setState(() {
+      _busy = true;
+      _confirmRemoveReader = null;
+    });
+    final res = await widget.api.delete('/ezpay/readers/${r['id']}', {
+      'payee': '${r['payee']}',
+    });
+    _done(res, 'Removed.');
   }
 
   // ── Small pieces ──────────────────────────────────────────────

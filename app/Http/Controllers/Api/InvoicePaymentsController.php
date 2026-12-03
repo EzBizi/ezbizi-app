@@ -186,6 +186,15 @@ final class InvoicePaymentsController extends Controller
             $currency = strtolower((string) ($found->currency ?: 'usd'));
             $line = fn (string $name, int $cents) => ['quantity' => 1, 'price_data' => ['currency' => $currency, 'unit_amount' => $cents, 'product_data' => ['name' => $name]]];
             $email = array_values((array) $found->bill_to_emails)[0] ?? null;
+            // The customer's Stripe customer on this account: Checkout shows their saved cards and offers to save one.
+            $customer = null;
+            if ($found->bill_to_type === 'customer' && $found->bill_to_id && in_array($method, ['card', 'later'], true)) {
+                try {
+                    $customer = $this->stripe->customerFor($account->stripe_account_id, (string) $found->bill_to_id, $found->bill_to_name, $email);
+                } catch (RuntimeException $e) {
+                    report($e);
+                }
+            }
             try {
                 $session = $this->stripe->createCheckoutSession($account->stripe_account_id, [
                     'mode' => 'payment',
@@ -210,6 +219,8 @@ final class InvoicePaymentsController extends Controller
                         'receipt_email' => $offer['receipts'] && $email ? $email : null,
                         'statement_descriptor_suffix' => $method === 'card' && $offer['suffix'] !== '' ? $offer['suffix'] : null,
                     ]),
+                    // Stripe reads a null as a value: only sent when there is a customer.
+                    ...($customer ? ['customer' => $customer, 'saved_payment_method_options' => ['payment_method_save' => 'enabled']] : []),
                     'metadata' => $meta,
                     // The customer pays "with EzPay"; Stripe's terms want it named too (Jose, 2026-12-03).
                     'custom_text' => ['submit' => ['message' => 'Pay with EzPay · powered by Stripe']],
