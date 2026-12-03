@@ -626,7 +626,9 @@ class EzBiziTheme {
       return SvgPicture.asset(
         'assets/logo/$mark-wordmark-h-${dark ? 'dark' : 'light'}.svg',
         key: wordmarkKey,
-        height: size * (lockup ? 1.8 : 1.15), // bigger on sign-in, where there is room
+        // x1.43: the file now carries the app mark above the letters (Bar 01a23d0f), so the
+        // letters keep the height they had (and match EzBizi's).
+        height: size * (lockup ? 1.8 : 1.15) * 1.43, // bigger on sign-in, where there is room
         alignment: Alignment.centerLeft,
         semanticsLabel: isEzCall ? 'EzCall' : isEzTech ? 'EzTech' : 'EzChat',
       );

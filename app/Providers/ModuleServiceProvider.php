@@ -5128,6 +5128,8 @@ class ModuleServiceProvider extends ServiceProvider
                     new TabDefinition('map', 'Live map'),
                     new TabDefinition('route', 'Route'),
                     new TabDefinition('recordings', 'Recordings'),
+                    // Eve 12-03 (01a23ca6): the job text and the customer's tech texts.
+                    new TabDefinition('text_templates', 'Text templates'),
                     new TabDefinition('settings', 'Settings'),
                 ],
                 auditActionPrefixes: ['field'],

@@ -179,6 +179,12 @@ flutter:
     # See ClientPlatform.installedAssetPath.
     - assets/logo/app-icon-120.png
 
+    # The Switch-app tiles (Jose 12-03, round 12): the 64 px launcher monogram per app.
+    - assets/logo/app-tile-ezbizi.png
+    - assets/logo/app-tile-ezchat.png
+    - assets/logo/app-tile-eztech.png
+    - assets/logo/app-tile-ezcall.png
+
     # The wordmark (Jose 12-02 rebrand, assets/brand/wordmark): black "Bizi" on
     # light, white on dark. EzBiziTheme.wordmark picks one by brightness.
     - assets/logo/ezbizi-wordmark-light.svg

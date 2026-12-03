@@ -1374,22 +1374,26 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         // its updates, files and history come along.
         String? parent;
         if (action == 'to-sub') {
-          parent = await showDialog<String>(
+          // A second menu where the first was (no modals: theme_conventions).
+          parent = await showMenu<String>(
             context: context,
-            builder: (c) => SimpleDialog(
-              key: const ValueKey('convert-pick-parent'),
-              title: const Text('Make it a subitem of'),
-              children: [
-                for (final x in _tasks.where(
-                  (x) => x['parent_task_id'] == null && x['id'] != id,
-                ))
-                  SimpleDialogOption(
-                    key: ValueKey('convert-parent-${x['id']}'),
-                    onPressed: () => Navigator.pop(c, x['id'] as String),
-                    child: Text(taskTitle(x)),
-                  ),
-              ],
-            ),
+            position: where,
+            items: [
+              const PopupMenuItem(
+                enabled: false,
+                height: 30,
+                child: Text('Make it a subitem of'),
+              ),
+              for (final x in _tasks.where(
+                (x) => x['parent_task_id'] == null && x['id'] != id,
+              ))
+                PopupMenuItem(
+                  key: ValueKey('convert-parent-${x['id']}'),
+                  value: x['id'] as String,
+                  height: 36,
+                  child: Text(taskTitle(x)),
+                ),
+            ],
           );
           if (parent == null || !mounted) return;
         }

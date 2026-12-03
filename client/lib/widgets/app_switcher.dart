@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/app_mode.dart';
 import '../core/session.dart';
@@ -86,37 +85,21 @@ class _AppRow extends StatelessWidget {
   }
 }
 
-/// An app's tile: the "Ez" + arrow monogram on the app's colour, EzBizi's on
-/// the brand navy. ponytail: one monogram for all four until the brand kit's
-/// EzChat bubble / EzTech gear marks are approved; swap the asset per app then.
+/// An app's tile: the round-12 small icon (Jose 12-03, assets/brand): "Ez" in the
+/// app's colour with its small white mark (EzBizi: "Ez" and its arrow) on the
+/// dark gradient of the app's hue, the same picture as the 64 px launcher.
 class AppTile extends StatelessWidget {
   const AppTile({super.key, required this.app, this.size = 40});
   final AppMode app;
   final double size;
 
+  static String asset(AppMode app) => 'assets/logo/app-tile-${app.name}.png';
+
   @override
-  Widget build(BuildContext context) {
-    final colour = switch (app) {
-      AppMode.ezbizi => null,
-      AppMode.ezchat => EzBiziTheme.ezChatGreen,
-      AppMode.eztech => EzBiziTheme.ezTechRed,
-      AppMode.ezcall => EzBiziTheme.ezCallPurple,
-    };
-    return Container(
-      width: size,
-      height: size,
-      padding: EdgeInsets.all(size * 0.16),
-      decoration: BoxDecoration(
-        color: colour,
-        gradient: colour == null ? EzBiziTheme.brandGradient : null,
-        borderRadius: BorderRadius.circular(size * 0.26),
-      ),
-      child: SvgPicture.asset(
-        'assets/logo/ezbizi-monogram-dark.svg',
-        colorFilter: colour == null ? null : const ColorFilter.mode(EzBiziTheme.paper, BlendMode.srcIn),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.22),
+        child: Image.asset(asset(app), width: size, height: size, filterQuality: FilterQuality.medium),
+      );
 }
 
 /// A companion app's tabs as a rail on the left, inside EzBizi on a wide
