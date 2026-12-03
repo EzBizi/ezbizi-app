@@ -1321,6 +1321,10 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                 item('below', 'Create new task below', Icons.add),
                 item('subtask', 'Add subtask', Icons.subdirectory_arrow_right),
                 item('top', 'Move to top', Icons.vertical_align_top),
+                if (t['parent_task_id'] != null)
+                  item('to-item', 'Convert to item', Icons.north_west)
+                else if (!_tasks.any((x) => x['parent_task_id'] == t['id']))
+                  item('to-sub', 'Convert to subitem…', Icons.south_east),
                 const PopupMenuDivider(),
                 item('archive', 'Archive', Icons.archive_outlined),
                 item('delete', 'Delete', Icons.delete_outline),
@@ -1364,6 +1368,41 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         }
         await _load();
         if (mounted) await _openTask(made);
+      case 'to-item':
+      case 'to-sub':
+        // Monday's "Convert to item" / "Convert to subitem": the same task, so
+        // its updates, files and history come along.
+        String? parent;
+        if (action == 'to-sub') {
+          parent = await showDialog<String>(
+            context: context,
+            builder: (c) => SimpleDialog(
+              key: const ValueKey('convert-pick-parent'),
+              title: const Text('Make it a subitem of'),
+              children: [
+                for (final x in _tasks.where(
+                  (x) => x['parent_task_id'] == null && x['id'] != id,
+                ))
+                  SimpleDialogOption(
+                    key: ValueKey('convert-parent-${x['id']}'),
+                    onPressed: () => Navigator.pop(c, x['id'] as String),
+                    child: Text(taskTitle(x)),
+                  ),
+              ],
+            ),
+          );
+          if (parent == null || !mounted) return;
+        }
+        final res = await widget.api.post('/tasks/$id/convert', {
+          'parent_task_id': ?parent,
+        });
+        if (!mounted) return;
+        if (!res.ok) return _say(res.reason);
+        await _load();
+        if (!mounted) return;
+        _say(
+          parent == null ? 'Converted to an item' : 'Converted to a subitem',
+        );
       default:
         await _rowAction(t, action);
     }

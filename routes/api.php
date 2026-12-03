@@ -1170,6 +1170,7 @@ Route::prefix('v1')
         Route::post('tasks/{task}/unlock', [TasksController::class, 'unlock']);
         Route::post('tasks', [TasksController::class, 'store']);
         Route::patch('tasks/{task}/move', [TasksController::class, 'move']);
+        Route::post('tasks/{task}/convert', [TasksController::class, 'convert']);
         Route::post('tasks/{task}/copy', [TasksController::class, 'copy']);
         Route::post('tasks/{task}/suggest-label', [TasksController::class, 'suggestLabel']);
         Route::post('tasks/{id}/restore', [TasksController::class, 'restore']);

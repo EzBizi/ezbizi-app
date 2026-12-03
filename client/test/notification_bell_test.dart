@@ -503,6 +503,39 @@ void main() {
     expect(find.text('New email'), findsOneWidget);
   });
 
+  testWidgets('Ranya 12-03: a row tapped twice closes only the panel, never '
+      'the screen under it', (tester) async {
+    addTearDown(() => DeepLinks.pending.value = null);
+    final opened = <String>[];
+    await _pumpWithItem(
+      tester,
+      item: {
+        'id': 'n-r',
+        'source': 'tasks',
+        'title': 'Natalie Escobar posted on Rich Bunt',
+        'body': null,
+        'subject': {'type': 'Task', 'id': 'task-1'},
+        'meta': {
+          'module': 'tasks',
+          'filter': null,
+          'record': {'type': 'task', 'id': 'task-1', 'update': 'upd-1'},
+        },
+        'read_at': null,
+        'created_at': '2026-12-03T13:20:00+00:00',
+      },
+      onOpenModule: (m, f, r) => opened.add(m),
+    );
+    await tester.tap(find.byIcon(Icons.notifications_none));
+    await tester.pumpAndSettle();
+    final row = find.text('Natalie Escobar posted on Rich Bunt');
+    await tester.tap(row);
+    await tester.tap(row, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppBar), findsOneWidget, reason: 'the screen stays');
+    expect(opened, ['tasks']);
+  });
+
   testWidgets('a task mention opens its board at the task and the update', (
     tester,
   ) async {
@@ -623,7 +656,10 @@ void main() {
     await tester.tap(find.byIcon(Icons.notifications_none));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('notification-actor-n-card')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('notification-actor-n-card')),
+      findsOneWidget,
+    );
     expect(find.text('AR'), findsOneWidget);
     expect(find.byIcon(Icons.reply), findsOneWidget);
     expect(find.text('Outgoing Calls · Call back Mr Smith'), findsOneWidget);
@@ -752,7 +788,9 @@ void main() {
     },
   );
 
-  testWidgets('each task notification kind can be switched off', (tester) async {
+  testWidgets('each task notification kind can be switched off', (
+    tester,
+  ) async {
     // Jose, 2026-11-17: task board coverage with a per-type toggle.
     final patches = <Object?>[];
     await _pumpWithSession(
@@ -801,7 +839,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Communication'), findsOneWidget);
-    final email = find.byKey(const ValueKey('notification-email-task.mentioned'));
+    final email = find.byKey(
+      const ValueKey('notification-email-task.mentioned'),
+    );
     await tester.ensureVisible(email);
     await tester.tap(email);
     await tester.pumpAndSettle();
@@ -966,13 +1006,19 @@ Future<void> _pumpWithSession(
             {
               'group': 'Communication',
               'kinds': [
-                {'key': 'task.mentioned', 'label': 'Mentioned me in an update or reply'},
+                {
+                  'key': 'task.mentioned',
+                  'label': 'Mentioned me in an update or reply',
+                },
               ],
             },
             {
               'group': 'Project Management',
               'kinds': [
-                {'key': 'project_board.part_late', 'label': 'A part is 3 days late'},
+                {
+                  'key': 'project_board.part_late',
+                  'label': 'A part is 3 days late',
+                },
               ],
             },
           ],
@@ -1128,7 +1174,9 @@ Future<void> _pumpWithItem(
       if (request.method == 'DELETE') {
         posted?.add('DELETE ${request.url.path}');
         deleted = true;
-        return _json({'data': {'deleted': 1}});
+        return _json({
+          'data': {'deleted': 1},
+        });
       }
 
       return _json({

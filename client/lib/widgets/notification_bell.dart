@@ -42,6 +42,9 @@ import 'tag.dart';
 /// worst. Coming back to the app is therefore the moment the count is most
 /// likely to be wrong and the moment a person is most likely to look at it, and
 /// `resumed` is the only event that catches it.
+/// Unread tags, for the badge on the Task Board in the sidebar (Analorena 12-03).
+final unreadMentions = ValueNotifier<int>(0);
+
 class NotificationBell extends StatefulWidget {
   const NotificationBell({
     super.key,
@@ -243,6 +246,11 @@ class _NotificationBellState extends State<NotificationBell>
       _unread =
           (response.body['meta'] as Map<String, dynamic>?)?['unread'] as int? ??
           0;
+      // ponytail: counted from the fetched page; a server count if a person
+      // ever has more unread tags than one page holds.
+      unreadMentions.value = _items
+          .where((n) => n['kind'] == 'mentioned' && n['read_at'] == null)
+          .length;
     });
 
     unawaited(_announce(arrived));
@@ -320,6 +328,29 @@ class _NotificationBellState extends State<NotificationBell>
     // Muted by this person in the panel: they still collect in the bell, they
     // just do not pop up. The server stops their pushes and emails the same way.
     if (widget.session?.me?.notificationAlerts == false) return;
+
+    // Analorena 12-03: "people are missing notifications". A tag also shows
+    // in the app itself, phone or desktop, and Open goes to the update.
+    final tag = arrivals.where((n) => n['kind'] == 'mentioned').firstOrNull;
+    if (tag != null && mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          key: const ValueKey('mention-banner'),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 30),
+          showCloseIcon: true,
+          content: Text(
+            [tag['title'], tag['body']].whereType<String>().join(': '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          action: SnackBarAction(
+            label: 'Open',
+            onPressed: () => _openFromToast(tag['id']?.toString()),
+          ),
+        ),
+      );
+    }
 
     /*
      * NOT WHEN THIS DEVICE IS ALREADY BEING PUSHED TO.
@@ -402,7 +433,8 @@ class _NotificationBellState extends State<NotificationBell>
     }
 
     // A chat message or call: Communication › Chat, that chat (Jose 11-27).
-    if (ChatTab.chatOf(payload) case final chat? when widget.onOpenModule != null) {
+    if (ChatTab.chatOf(payload) case final chat?
+        when widget.onOpenModule != null) {
       _go((
         module: 'phone',
         filter: null,
@@ -500,17 +532,24 @@ class _NotificationBellState extends State<NotificationBell>
 
   /// One row: `read`, `unread` or `delete`, then the list re-read.
   Future<void> _rowAction(String id, String action) async {
-    final record = ((_items.where((i) => i['id']?.toString() == id).firstOrNull?['meta']
-            as Map?)?['record']) as Map?;
+    final record =
+        ((_items.where((i) => i['id']?.toString() == id).firstOrNull?['meta']
+                as Map?)?['record'])
+            as Map?;
     final response = switch (action) {
       'delete' => await widget.api.delete('/notifications/$id'),
-      'like' => await widget.api.post('/tasks/${record?['id']}/updates/${record?['update']}/like', {}),
+      'like' => await widget.api.post(
+        '/tasks/${record?['id']}/updates/${record?['update']}/like',
+        {},
+      ),
       'read' => await widget.api.post('/notifications/$id/read', {}),
       _ => await widget.api.post('/notifications/$id/unread', {}),
     };
     if (!mounted) return;
     if (!response.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(response.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(response.message)));
     }
     await _refresh();
   }
@@ -522,7 +561,9 @@ class _NotificationBellState extends State<NotificationBell>
     final response = await widget.api.delete('/notifications');
     if (!mounted) return;
     if (!response.ok) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(response.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(response.message)));
     }
     await _refresh();
   }
@@ -650,7 +691,11 @@ class _NotificationBellState extends State<NotificationBell>
                     TextButton(
                       key: const Key('notifications-delete-all'),
                       style: _confirmDeleteAll
-                          ? TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error)
+                          ? TextButton.styleFrom(
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.error,
+                            )
                           : null,
                       onPressed: () async {
                         if (!_confirmDeleteAll) {
@@ -661,7 +706,9 @@ class _NotificationBellState extends State<NotificationBell>
                         await _deleteAll();
                         if (context.mounted) repaint(() {});
                       },
-                      child: Text(_confirmDeleteAll ? 'Delete all — sure?' : 'Delete all'),
+                      child: Text(
+                        _confirmDeleteAll ? 'Delete all — sure?' : 'Delete all',
+                      ),
                     ),
                   FilledButton(
                     onPressed: () => Navigator.of(context).pop(),
@@ -695,25 +742,25 @@ class _NotificationBellState extends State<NotificationBell>
                       },
                     ),
                     if (_show != 'questions')
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: ListSearch(
-                              key: const Key('notifications-search'),
-                              controller: _search,
-                              hint: 'Search notifications',
-                              width: double.infinity,
-                              onChanged: (v) {
-                                _query = v.trim().toLowerCase();
-                                repaint(() {});
-                              },
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: ListSearch(
+                                key: const Key('notifications-search'),
+                                controller: _search,
+                                hint: 'Search notifications',
+                                width: double.infinity,
+                                onChanged: (v) {
+                                  _query = v.trim().toLowerCase();
+                                  repaint(() {});
+                                },
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                     if (_show == 'questions')
                       _questionList(context, repaint)
                     else if (_inboxRows().isEmpty)
@@ -779,173 +826,207 @@ class _NotificationBellState extends State<NotificationBell>
                               color: scheme.errorContainer,
                               alignment: Alignment.centerRight,
                               padding: const EdgeInsets.only(right: 16),
-                              child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+                              child: Icon(
+                                Icons.delete_outline,
+                                color: scheme.onErrorContainer,
+                              ),
                             ),
                             onDismissed: (_) async {
                               // Out of the list at once: a dismissed row
                               // still in the tree is an assertion.
-                              repaint(() => _items.removeWhere((i) => i['id'] == n['id']));
+                              repaint(
+                                () => _items.removeWhere(
+                                  (i) => i['id'] == n['id'],
+                                ),
+                              );
                               await _rowAction(n['id'].toString(), 'delete');
                               if (context.mounted) repaint(() {});
                             },
                             child: ListTile(
-                            key: ValueKey('notification-row-${n['id']}'),
-                            dense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                            ),
-                            tileColor: unread
-                                ? scheme.primaryContainer.withValues(
-                                    alpha: 0.45,
-                                  )
-                                : null,
-                            // The module it is about, with a dot while unread: every
-                            // row was the same circle, and "A new lead..." twenty
-                            // times over said nothing about when (Jose, 2026-09-30).
-                            leading: Badge(
-                              key: ValueKey('notification-icon-${n['id']}'),
-                              isLabelVisible: unread,
-                              smallSize: 8,
-                              backgroundColor: scheme.primary,
-                              // Monday's cards (2026-11-27): the person who did
-                              // it, with what they did as a small badge; the
-                              // module icon when nobody did (a rule, the system).
-                              child: switch (n['actor']) {
-                                {'name': final String name} => _ActorAvatar(
-                                  key: ValueKey('notification-actor-${n['id']}'),
-                                  name: name,
-                                  action: n['action'] as String?,
-                                ),
-                                _ => Icon(
-                                  icon ?? Icons.info_outline,
-                                  size: 20,
-                                  // A rule's "Mark as urgent (red)".
-                                  color: n['urgent'] == true
-                                      ? scheme.error
-                                      : unread
-                                      ? scheme.primary
-                                      : scheme.onSurfaceVariant,
-                                ),
-                              },
-                            ),
-                            // Header / what happened / content — the same three
-                            // lines as the push (Jose, 2026-10-22).
-                            title: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (n['header'] case final String header)
-                                  Text(
-                                    header,
+                              key: ValueKey('notification-row-${n['id']}'),
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              tileColor: unread
+                                  ? scheme.primaryContainer.withValues(
+                                      alpha: 0.45,
+                                    )
+                                  : null,
+                              // The module it is about, with a dot while unread: every
+                              // row was the same circle, and "A new lead..." twenty
+                              // times over said nothing about when (Jose, 2026-09-30).
+                              leading: Badge(
+                                key: ValueKey('notification-icon-${n['id']}'),
+                                isLabelVisible: unread,
+                                smallSize: 8,
+                                backgroundColor: scheme.primary,
+                                // Monday's cards (2026-11-27): the person who did
+                                // it, with what they did as a small badge; the
+                                // module icon when nobody did (a rule, the system).
+                                child: switch (n['actor']) {
+                                  {'name': final String name} => _ActorAvatar(
                                     key: ValueKey(
-                                      'notification-header-${n['id']}',
+                                      'notification-actor-${n['id']}',
                                     ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelSmall
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
+                                    name: name,
+                                    action: n['action'] as String?,
                                   ),
-                                Text(
-                                  n['title'] as String,
-                                  style: unread
-                                      ? const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                        )
-                                      : null,
-                                ),
-                                // "Board · item", Monday's second line.
-                                if (n['context'] case final String where)
-                                  Text(
-                                    where,
-                                    key: ValueKey('notification-context-${n['id']}'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: scheme.onSurfaceVariant),
+                                  _ => Icon(
+                                    icon ?? Icons.info_outline,
+                                    size: 20,
+                                    // A rule's "Mark as urgent (red)".
+                                    color: n['urgent'] == true
+                                        ? scheme.error
+                                        : unread
+                                        ? scheme.primary
+                                        : scheme.onSurfaceVariant,
                                   ),
-                              ],
-                            ),
-                            subtitle: n['body'] != null
-                                ? Text(n['body'] as String)
-                                : null,
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                if (when.isNotEmpty)
-                                  Text(
-                                    when,
-                                    key: ValueKey(
-                                      'notification-when-${n['id']}',
+                                },
+                              ),
+                              // Header / what happened / content — the same three
+                              // lines as the push (Jose, 2026-10-22).
+                              title: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (n['header'] case final String header)
+                                    Text(
+                                      header,
+                                      key: ValueKey(
+                                        'notification-header-${n['id']}',
+                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
                                     ),
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
+                                  Text(
+                                    n['title'] as String,
+                                    style: unread
+                                        ? const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          )
+                                        : null,
                                   ),
-                                if (n['source'] == 'automation') ...[
-                                  const SizedBox(height: 4),
-                                  const Tag('Rule'),
+                                  // "Board · item", Monday's second line.
+                                  if (n['context'] case final String where)
+                                    Text(
+                                      where,
+                                      key: ValueKey(
+                                        'notification-context-${n['id']}',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
                                 ],
-                              ],
-                            ),
-                                // Monday parity (desk, 2026-11-24): per-row
-                                // read/unread and delete; a swipe also deletes.
-                                PopupMenuButton<String>(
-                                  key: ValueKey('notification-menu-${n['id']}'),
-                                  tooltip: 'More',
-                                  icon: const Icon(Icons.more_vert, size: 18),
-                                  onSelected: (action) async {
-                                    await _rowAction(n['id'].toString(), action);
-                                    if (context.mounted) repaint(() {});
-                                  },
-                                  itemBuilder: (_) => [
-                                    PopupMenuItem(
-                                      value: unread ? 'read' : 'unread',
-                                      child: Text(unread ? 'Mark as read' : 'Mark as unread'),
+                              ),
+                              subtitle: n['body'] != null
+                                  ? Text(n['body'] as String)
+                                  : null,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      if (when.isNotEmpty)
+                                        Text(
+                                          when,
+                                          key: ValueKey(
+                                            'notification-when-${n['id']}',
+                                          ),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      if (n['source'] == 'automation') ...[
+                                        const SizedBox(height: 4),
+                                        const Tag('Rule'),
+                                      ],
+                                    ],
+                                  ),
+                                  // Monday parity (desk, 2026-11-24): per-row
+                                  // read/unread and delete; a swipe also deletes.
+                                  PopupMenuButton<String>(
+                                    key: ValueKey(
+                                      'notification-menu-${n['id']}',
                                     ),
-                                    // Like, where the notification is about
-                                    // an update (Task Board's like route).
-                                    if (((n['meta'] as Map?)?['record'] as Map?)?['update'] != null)
-                                      const PopupMenuItem(value: 'like', child: Text('Like')),
-                                    const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            onTap: () async {
-                              if (unread) {
-                                final r = await widget.api.post(
-                                  '/notifications/${n['id']}/read',
-                                  {},
-                                );
+                                    tooltip: 'More',
+                                    icon: const Icon(Icons.more_vert, size: 18),
+                                    onSelected: (action) async {
+                                      await _rowAction(
+                                        n['id'].toString(),
+                                        action,
+                                      );
+                                      if (context.mounted) repaint(() {});
+                                    },
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem(
+                                        value: unread ? 'read' : 'unread',
+                                        child: Text(
+                                          unread
+                                              ? 'Mark as read'
+                                              : 'Mark as unread',
+                                        ),
+                                      ),
+                                      // Like, where the notification is about
+                                      // an update (Task Board's like route).
+                                      if (((n['meta'] as Map?)?['record']
+                                              as Map?)?['update'] !=
+                                          null)
+                                        const PopupMenuItem(
+                                          value: 'like',
+                                          child: Text('Like'),
+                                        ),
+                                      const PopupMenuItem(
+                                        value: 'delete',
+                                        child: Text('Delete'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              onTap: () async {
+                                if (unread) {
+                                  final r = await widget.api.post(
+                                    '/notifications/${n['id']}/read',
+                                    {},
+                                  );
 
+                                  if (!context.mounted) return;
+
+                                  if (!r.ok) {
+                                    // Access can disappear after the list was fetched.
+                                    // Re-read the governed feed before repainting so a
+                                    // filtered notification leaves neither a stale
+                                    // title nor a stale unread count behind.
+                                    await _refresh();
+                                    if (!context.mounted) return;
+                                    repaint(() {});
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(r.message)),
+                                    );
+                                    return;
+                                  }
+                                }
+
+                                await _refresh();
                                 if (!context.mounted) return;
 
-                                if (!r.ok) {
-                                  // Access can disappear after the list was fetched.
-                                  // Re-read the governed feed before repainting so a
-                                  // filtered notification leaves neither a stale
-                                  // title nor a stale unread count behind.
-                                  await _refresh();
-                                  if (!context.mounted) return;
-                                  repaint(() {});
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(r.message)),
-                                  );
-                                  return;
-                                }
-                              }
-
-                              await _refresh();
-                              if (!context.mounted) return;
-
-                              /*
+                                /*
                          * GO TO WHAT IT IS ABOUT, if there is anywhere to go.
                          *
                          * Read from the REFRESHED list rather than from the row
@@ -958,26 +1039,35 @@ class _NotificationBellState extends State<NotificationBell>
                          * "New Live Chat Lead" meant being told about a lead and
                          * given no way to open it.
                          */
-                              // With the filter (Jose asked for the Leads tab AND
-                              // its chat filter) and the record, so Leads opens
-                              // THAT lead rather than the newest.
-                              final destination = _destinationOf(
-                                n['id'].toString(),
-                              );
+                                // With the filter (Jose asked for the Leads tab AND
+                                // its chat filter) and the record, so Leads opens
+                                // THAT lead rather than the newest.
+                                final destination = _destinationOf(
+                                  n['id'].toString(),
+                                );
 
-                              if (destination != null &&
-                                  widget.onOpenModule != null) {
-                                Navigator.of(context).pop();
-                                _go(destination);
-                                return;
-                              }
+                                if (destination != null &&
+                                    widget.onOpenModule != null) {
+                                  // Ranya 12-03: a second tap while the first
+                                  // waited on a slow network popped the screen
+                                  // under the panel, leaving the app black.
+                                  // Only the panel itself is ever closed.
+                                  if (ModalRoute.of(context)?.isCurrent !=
+                                      true) {
+                                    return;
+                                  }
+                                  Navigator.of(context).pop();
+                                  _go(destination);
+                                  return;
+                                }
 
-                              // repaint, not setState: setState rebuilds the
-                              // bell behind the panel, and the panel's own
-                              // page is cached by the route.
-                              repaint(() {});
-                            },
-                          ));
+                                // repaint, not setState: setState rebuilds the
+                                // bell behind the panel, and the panel's own
+                                // page is cached by the route.
+                                repaint(() {});
+                              },
+                            ),
+                          );
                         },
                       ),
                   ],
@@ -1208,7 +1298,9 @@ class _NotificationSettingsState extends State<NotificationSettings> {
   Future<void> _loadCatalogue() async {
     final response = await widget.api.get('/notifications/kinds');
     if (!mounted || !response.ok) return;
-    setState(() => _catalogue = (response.data as List).cast<Map<String, dynamic>>());
+    setState(
+      () => _catalogue = (response.data as List).cast<Map<String, dynamic>>(),
+    );
   }
 
   Future<void> _save(String key, Object value) async {
@@ -1224,9 +1316,13 @@ class _NotificationSettingsState extends State<NotificationSettings> {
     final muted = me?.notificationMutedModules ?? const <String>[];
     final modules = me?.reachableModules ?? const [];
     final mutedKinds =
-        (me?.preferences['notifications.muted_kinds'] as List? ?? const []).whereType<String>().toList();
+        (me?.preferences['notifications.muted_kinds'] as List? ?? const [])
+            .whereType<String>()
+            .toList();
     final emailKinds =
-        (me?.preferences['notifications.email_kinds'] as List? ?? const []).whereType<String>().toList();
+        (me?.preferences['notifications.email_kinds'] as List? ?? const [])
+            .whereType<String>()
+            .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1289,8 +1385,14 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
               ),
-              const SizedBox(width: 56, child: Text('In-app', textAlign: TextAlign.center)),
-              const SizedBox(width: 56, child: Text('Email', textAlign: TextAlign.center)),
+              const SizedBox(
+                width: 56,
+                child: Text('In-app', textAlign: TextAlign.center),
+              ),
+              const SizedBox(
+                width: 56,
+                child: Text('Email', textAlign: TextAlign.center),
+              ),
             ],
           ),
           for (final k in (group['kinds'] as List).cast<Map<String, dynamic>>())
@@ -1304,7 +1406,9 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                     value: !mutedKinds.contains(k['key']),
                     onChanged: (on) => _save(
                       'notifications.muted_kinds',
-                      on ? mutedKinds.where((x) => x != k['key']).toList() : [...mutedKinds, k['key'] as String],
+                      on
+                          ? mutedKinds.where((x) => x != k['key']).toList()
+                          : [...mutedKinds, k['key'] as String],
                     ),
                   ),
                 ),
@@ -1315,7 +1419,9 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                     value: emailKinds.contains(k['key']),
                     onChanged: (on) => _save(
                       'notifications.email_kinds',
-                      on ? [...emailKinds, k['key'] as String] : emailKinds.where((x) => x != k['key']).toList(),
+                      on
+                          ? [...emailKinds, k['key'] as String]
+                          : emailKinds.where((x) => x != k['key']).toList(),
                     ),
                   ),
                 ),
@@ -1326,8 +1432,6 @@ class _NotificationSettingsState extends State<NotificationSettings> {
     );
   }
 }
-
-
 
 /// The actor's initials with a small badge for what they did (Monday's phone
 /// notifications, 2026-11-27): assigned, wrote an update, replied, reacted.
@@ -1342,7 +1446,9 @@ class _ActorAvatar extends StatelessWidget {
     'task.mentioned' => Icons.alternate_email,
     'task.reply.mine' || 'task.reply.thread' => Icons.reply,
     'task.reaction' => Icons.thumb_up,
-    'task.reply' || 'task.update.owner' || 'task.update.subscribed' => Icons.chat_bubble,
+    'task.reply' ||
+    'task.update.owner' ||
+    'task.update.subscribed' => Icons.chat_bubble,
     'task.status' => Icons.swap_horiz,
     'task.file' => Icons.attach_file,
     'task.invited' => Icons.group_add,

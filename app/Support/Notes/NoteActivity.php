@@ -81,9 +81,11 @@ class NoteActivity
         $title = $author->name.' mentioned you';
         // A note's bold/italic/underline tags stay in the app (Jose 11-25).
         $body = Str::limit(trim(\App\Support\NotesMarkup::plain($text)), 160);
-        DB::afterCommit(function () use ($ids, $allowed, $record, $title, $body) {
+        // Analorena 12-03: a task mention is a task.mentioned bell, so it opens the update and counts as a Mention.
+        $kind = $record instanceof Task ? 'task.mentioned' : null;
+        DB::afterCommit(function () use ($ids, $allowed, $record, $title, $body, $kind, $author) {
             foreach ($ids as $id) {
-                $this->notifications->dispatch($title, $body, $record, onlyTo: $allowed[$id], source: 'mention');
+                $this->notifications->dispatch($title, $body, $record, onlyTo: $allowed[$id], source: 'mention', kind: $kind, actor: $author);
             }
         });
 
