@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\DeviceToken;
 use App\Models\Job;
 use App\Models\PhoneConnection;
+use App\Models\PhoneDeviceRegistration;
 use App\Models\User;
 use App\Support\Notifications\NotificationDispatcher;
 use App\Support\Settings\SettingsResolver;
@@ -90,21 +91,32 @@ class ChatPushTest extends TestCase
         $this->assertSame('ezbizi_notifications', $last['android']['notification']['channel_id']);
     }
 
-    /** Desk 11-27: every phone buzzes but the one with that chat on screen. */
-    public function test_only_the_handset_with_the_chat_open_stays_quiet(): void
+    /**
+     * Desk 11-27, 12-03 #4: the phone with the chat on screen stays quiet, in
+     * every app on it: reading in EzBizi quiets EzChat on that phone. Another
+     * phone still buzzes.
+     */
+    public function test_the_phone_with_the_chat_open_stays_quiet_in_every_app(): void
     {
-        // A second handset with EzChat (one app per platform takes chat: PushRouting).
-        $this->inTenant($this->t['org'], fn () => DeviceToken::create([
-            'organization_id' => $this->t['org']->id, 'user_id' => $this->ana->id, 'platform' => 'android',
-            'app' => 'ezchat', 'token' => 'ana-tablet', 'last_registered_at' => now(), 'created_at' => now(),
-        ]));
+        $this->apns();
+        $this->inTenant($this->t['org'], function () {
+            DeviceToken::create([
+                'organization_id' => $this->t['org']->id, 'user_id' => $this->ana->id, 'platform' => 'android',
+                'app' => 'ezbizi', 'token' => 'ana-phone-ezbizi', 'last_registered_at' => now(), 'created_at' => now(),
+            ]);
+            DeviceToken::create([
+                'organization_id' => $this->t['org']->id, 'user_id' => $this->ana->id, 'platform' => 'ios',
+                'app' => 'ezchat', 'token' => 'ana-iphone', 'last_registered_at' => now(), 'created_at' => now(),
+            ]);
+        });
         $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
-        $this->signedInAs($this->ana)->getJson("/api/v1/chat/pulse?viewing={$chat}&device=ana-phone")->assertOk();
+        // Reading it in EzBizi on the Android phone.
+        $this->signedInAs($this->ana)->getJson("/api/v1/chat/pulse?viewing={$chat}&device=ana-phone-ezbizi")->assertOk();
 
         $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'On my way'])->assertCreated();
 
-        $this->assertCount(0, $this->sentTo('ana-phone'), 'reading it there');
-        $this->assertCount(1, $this->sentTo('ana-tablet'), 'open elsewhere is not reading it here');
+        $this->assertCount(0, $this->sentTo('ana-phone'), 'EzChat on the same phone stays quiet');
+        $this->assertCount(1, $this->alerts('ana-iphone'), 'another phone still buzzes');
     }
 
     /** Desk 11-27: an @mention reaches someone who muted the group; a plain message does not. */
@@ -265,7 +277,7 @@ class ChatPushTest extends TestCase
      * Jose 12-03: every push came once per installed app. One chat message to
      * someone with EzBizi, EzChat and EzTech on an iPhone is one push, to
      * EzChat, badged with chat's unread only. A bell notification goes to
-     * EzBizi alone, and a job's to EzTech.
+     * EzBizi alone, a job's too (EzTech cannot open one yet).
      */
     public function test_one_push_per_platform_to_the_app_that_owns_it(): void
     {
@@ -312,7 +324,8 @@ class ChatPushTest extends TestCase
             title: 'You are on a job', subject: $job, onlyTo: $this->ana));
         $field = $apple()->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'You are on a job')->values();
         $this->assertCount(1, $field);
-        $this->assertStringEndsWith('/ana-iphone-eztech', $field[0]->url());
+        // EzBizi first: EzTech cannot open a job yet (desk 12-03 #2).
+        $this->assertStringEndsWith('/ana-iphone-ezbizi', $field[0]->url());
 
         // An inbound customer text: EzCall's Messages tab (Phone, 12-03).
         $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices',
@@ -326,6 +339,7 @@ class ChatPushTest extends TestCase
         $call = $apple()->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'New text from a customer')->values();
         $this->assertCount(1, $call);
         $this->assertStringEndsWith('/ana-iphone-ezcall', $call[0]->url());
+        $this->assertSame(1, $call[0]['aps']['badge'], "EzCall's icon counts its texts, not the whole bell (desk 12-03 #11)");
     }
 
     /**
@@ -371,5 +385,84 @@ class ChatPushTest extends TestCase
         // (The test app replays the first message's push once per request; only this one counts.)
         $this->assertNotContains('Keys on the hook', $alerts('ana-stale-ezchat')->map(fn ($r) => $r['aps']['alert']['body'])->all());
         $this->assertContains('Keys on the hook', $alerts('ana-ezbizi')->map(fn ($r) => $r['aps']['alert']['body'])->all());
+    }
+
+    private function apns(): void
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        openssl_pkey_export($key, $pem);
+        $path = storage_path('framework/testing/apns-'.Str::uuid7().'.p8');
+        file_put_contents($path, $pem);
+        config(['services.apns.key_id' => '8C7774ZGVH', 'services.apns.team_id' => '2CMZQR34RL',
+            'services.apns.topic' => 'com.ezbizi.app', 'services.apns.key' => $path, 'services.apns.production' => true]);
+    }
+
+    /** Distinct pushes of $type to an Apple token (the test app replays after-response pushes per request). */
+    private function alerts(string $token, string $type = 'alert')
+    {
+        return collect(Http::recorded())->map(fn ($p) => $p[0])
+            ->filter(fn ($r) => str_ends_with($r->url(), '/3/device/'.$token) && $r->header('apns-push-type')[0] === $type)
+            ->unique(fn ($r) => json_encode($r->data()))->values();
+    }
+
+    /** Desk 12-03 #3: a deactivated person's phones are forgotten and hear nothing. */
+    public function test_a_deactivated_person_gets_no_chat_push(): void
+    {
+        $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
+        $this->inTenant($this->t['org'], function () {
+            $line = PhoneConnection::factory()->create([
+                'organization_id' => $this->t['org']->id, 'scope_type' => PhoneConnection::SCOPE_ORGANIZATION,
+                'scope_id' => $this->t['org']->id,
+            ]);
+            PhoneDeviceRegistration::create([
+                'organization_id' => $this->t['org']->id, 'connection_id' => $line->id, 'user_id' => $this->ana->id,
+                'device_id' => 'ana-softphone', 'label' => 'Phone', 'platform' => 'android', 'last_seen_at' => now(),
+            ]);
+        });
+        $this->inTenant($this->t['org'], fn () => $this->ana->forceFill(['is_active' => false])->save());
+        $this->assertSame(0, DeviceToken::query()->withoutGlobalScopes()->where('user_id', $this->ana->id)->count(), 'their push tokens go');
+        $this->assertSame(0, PhoneDeviceRegistration::query()->withoutGlobalScopes()->where('user_id', $this->ana->id)->count(),
+            'and every softphone the dial plan rings');
+
+        // A token that slipped in anyway still hears nothing.
+        $this->inTenant($this->t['org'], fn () => DeviceToken::create([
+            'organization_id' => $this->t['org']->id, 'user_id' => $this->ana->id, 'platform' => 'android',
+            'app' => 'ezchat', 'token' => 'ana-late', 'last_registered_at' => now(), 'created_at' => now(),
+        ]));
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'Still there?'])->assertCreated();
+        $this->assertCount(0, $this->sentTo('ana-late'));
+    }
+
+    /**
+     * Desk 12-03 #15 and #9: an iPhone's alert and VoIP tokens route together,
+     * so EzBizi's VoIP token never rings beside EzChat's alert; and somebody
+     * with only EzCall still gets a bell push.
+     */
+    public function test_one_phone_rings_in_one_app_and_a_companion_only_user_still_hears(): void
+    {
+        $this->apns();
+        $this->inTenant($this->t['org'], fn () => PhoneConnection::factory()->create([
+            'organization_id' => $this->t['org']->id, 'scope_type' => PhoneConnection::SCOPE_ORGANIZATION,
+            'scope_id' => $this->t['org']->id, 'api_key_sid' => 'SK'.str_repeat('a', 32), 'credentials' => 'secret-for-signing',
+        ]));
+        foreach ([['ana-voip-ezbizi', 'ios_voip', 'ezbizi'], ['ana-iphone-ezchat', 'ios', 'ezchat']] as [$token, $platform, $app]) {
+            $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices',
+                ['token' => $token, 'platform' => $platform, 'app' => $app])->assertSuccessful();
+        }
+        $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/calls", ['video' => false])->assertCreated();
+        $this->assertCount(0, $this->alerts('ana-voip-ezbizi', 'voip'), "EzBizi's CallKit stays quiet");
+        $this->assertCount(1, $this->alerts('ana-iphone-ezchat'), 'EzChat shows the call');
+
+        // Only EzCall on the phone: a general bell push still reaches it.
+        $this->inTenant($this->t['org'], function () {
+            DeviceToken::query()->withoutGlobalScopes()->where('user_id', $this->ana->id)->delete();
+            DeviceToken::create([
+                'organization_id' => $this->t['org']->id, 'user_id' => $this->ana->id, 'platform' => 'ios',
+                'app' => 'ezcall', 'token' => 'ana-iphone-ezcall', 'last_registered_at' => now(), 'created_at' => now(),
+            ]);
+            app(NotificationDispatcher::class)->dispatch(title: 'Timesheet approved', onlyTo: $this->ana);
+        });
+        $this->assertCount(1, $this->alerts('ana-iphone-ezcall')->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'Timesheet approved'));
     }
 }

@@ -68,6 +68,10 @@ class PushRegistration {
   /// Lets a test start from nothing. Static listener state outlives a test
   /// otherwise, and the second test of a pair then measures the first one's
   /// handler.
+  /// A test's handset the server can reach.
+  @visibleForTesting
+  static void markRegisteredForTest() => _registered = true;
+
   @visibleForTesting
   static void resetForTest() {
     _androidListening = false;

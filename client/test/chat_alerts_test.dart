@@ -6,6 +6,7 @@ import 'package:ezbizi_client/screens/phone/chat/chat_alerts.dart';
 import 'package:ezbizi_client/screens/phone/chat/chat_tab.dart';
 import 'package:ezbizi_client/screens/phone/chat/chat_thread.dart';
 import 'package:flutter/material.dart';
+import 'package:ezbizi_client/core/push_registration.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -90,6 +91,15 @@ void main() {
     // The same pulse again shows nothing new.
     await beat('r1', [chat('c1', 'm2')]);
     expect(shown, ['Ana']);
+  });
+
+  // Desk 12-03 #5: a handset the server pushes to shows no local copy too.
+  test('a registered handset leaves it to the push', () async {
+    PushRegistration.markRegisteredForTest();
+    addTearDown(PushRegistration.resetForTest);
+    await alerts.poll();
+    await beat('r1', [chat('c1', 'm2')]);
+    expect(shown, isEmpty);
   });
 
   test('mine, muted, and the chat on screen stay quiet', () async {
