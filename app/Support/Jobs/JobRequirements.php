@@ -36,7 +36,13 @@ final class JobRequirements
         $settings = app(SettingsResolver::class);
         $place = $franchise->company ?? $franchise->organization;
 
-        return array_values(array_filter(array_keys(self::FIELDS), fn (string $f) => (bool) $settings->get('jobs.require.'.$f, $place)));
+        // Written out, so the settings readership scan sees each one read.
+        $keys = ['first_name' => 'jobs.require.first_name', 'last_name' => 'jobs.require.last_name', 'company' => 'jobs.require.company',
+            'phone' => 'jobs.require.phone', 'secondary_phone' => 'jobs.require.secondary_phone', 'email' => 'jobs.require.email',
+            'ad_group' => 'jobs.require.ad_group', 'parts' => 'jobs.require.parts', 'total' => 'jobs.require.total',
+            'client_address' => 'jobs.require.client_address'];
+
+        return array_values(array_filter(array_keys(self::FIELDS), fn (string $f) => (bool) $settings->get($keys[$f], $place)));
     }
 
     /**
