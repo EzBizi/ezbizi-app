@@ -178,7 +178,14 @@ class EstimatesController extends Controller
             throw ValidationException::withMessages(['status' => "An estimate cannot go from {$before} to {$after}."]);
         }
 
-        if (array_key_exists('lines', $input) && ! in_array($before, self::OPEN, true)) {
+        // Settings › Jobs › Estimates (Eve, 2026-12-03): an approved estimate is
+        // locked, or, with the lock off, its title, note and lines still change.
+        $locked = $before === 'accepted' && $this->setting($estimate, 'estimates.lock_approved');
+        if ($locked && array_intersect_key($input, array_flip(['title', 'note', 'issued_on', 'lines'])) !== []) {
+            throw ValidationException::withMessages(['status' => 'Approved estimates are locked. Settings › Jobs › Estimates can turn the lock off.']);
+        }
+        $editable = in_array($before, self::OPEN, true) || ($before === 'accepted' && ! $locked);
+        if (array_key_exists('lines', $input) && ! $editable) {
             throw ValidationException::withMessages(['lines' => "A decided estimate's lines are fixed."]);
         }
 
@@ -208,6 +215,18 @@ class EstimatesController extends Controller
             $this->audit->logChange('estimate.updated', $estimate);
             $estimate->save();
 
+            // Approving one declines the job's other open estimates (Settings ›
+            // Jobs › Estimates, Eve 2026-12-03).
+            if ($accepted && $estimate->job_id !== null && $this->setting($estimate, 'estimates.auto_decline_siblings')) {
+                Estimate::query()->where('job_id', $estimate->job_id)->whereKeyNot($estimate->getKey())
+                    ->whereIn('status', self::OPEN)->get()
+                    ->each(function (Estimate $other) {
+                        $other->status = 'declined';
+                        $this->audit->logChange('estimate.updated', $other);
+                        $other->save();
+                    });
+            }
+
             if ($accepted) {
                 $this->events->emit('estimate.accepted', $estimate, [
                     'before' => ['status' => $before],
@@ -217,6 +236,13 @@ class EstimatesController extends Controller
         });
 
         return response()->json(['data' => $this->present($estimate->fresh(), detailed: true)]);
+    }
+
+    /** An Estimates setting for this estimate's company. */
+    private function setting(Estimate $estimate, string $key): bool
+    {
+        return (bool) app(\App\Support\Settings\SettingsResolver::class)
+            ->get($key, $estimate->franchise?->company ?? $estimate->organization);
     }
 
     /** DELETE /api/v1/estimates/{estimate} */
@@ -296,6 +322,10 @@ class EstimatesController extends Controller
             'number'      => $e->number,
             'title'       => $e->title,
             'status'      => $e->status,
+            // Whether its title, note and lines can change: open, or approved with
+            // the lock off (Settings › Jobs › Estimates).
+            'editable'    => in_array($e->status, self::OPEN, true)
+                || ($e->status === 'accepted' && ! $this->setting($e, 'estimates.lock_approved')),
             'source'      => $e->source,
             'franchise'   => ['id' => $e->franchise_id, 'name' => $e->franchise?->name],
             'customer'    => ['id' => $e->customer_id, 'name' => $e->customer?->name, 'number' => $e->customer?->number],

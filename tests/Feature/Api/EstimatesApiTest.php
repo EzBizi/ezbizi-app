@@ -140,7 +140,8 @@ class EstimatesApiTest extends TestCase
         $id = $this->create()->json('data.id');
         $this->amend($id, ['status' => 'sent'])->assertOk();
         $this->amend($id, ['status' => 'accepted'])->assertOk();
-        $this->amend($id, ['status' => 'accepted', 'note' => 'Called to confirm'])->assertOk();
+        // Saved again as approved (no change: approved estimates are locked by default).
+        $this->amend($id, ['status' => 'accepted'])->assertOk();
 
         $events = $this->inTenant($this->alpha['org'], fn () => AutomationEvent::query()
             ->where('event_key', 'estimate.accepted')->where('subject_id', $id)->get());
@@ -184,6 +185,39 @@ class EstimatesApiTest extends TestCase
         $this->amend($sent, ['status' => 'sent'])->assertOk();
         $this->signedInAs($this->alpha['admin'])->deleteJson("/api/v1/estimates/{$sent}")
             ->assertStatus(422)->assertJsonValidationErrors(['status' => 'archive it instead']);
+    }
+
+    /** Eve, 2026-12-03: Settings › Jobs › Estimates, A-1's Workiz values by default. */
+    public function test_approving_one_declines_the_jobs_others_and_locks_it_unless_the_settings_say_otherwise(): void
+    {
+        $job = $this->inTenant($this->alpha['org'], fn () => Job::create([
+            'franchise_id' => $this->alpha['franchise']->id, 'customer_id' => $this->customer,
+            'number' => 'J-1', 'title' => 'A job', 'status' => 'scheduled', 'currency' => 'USD',
+        ])->id);
+        $line = ['lines' => [['name' => 'Sweep', 'quantity' => 1, 'unit_price_minor' => 10000]], 'job_id' => $job];
+        [$a, $b, $c] = [$this->create($line)->json('data.id'), $this->create($line)->json('data.id'), $this->create($line)->json('data.id')];
+        foreach ([$a, $b] as $id) {
+            $this->amend($id, ['status' => 'sent'])->assertOk();
+        }
+
+        $this->amend($a, ['status' => 'accepted'])->assertOk();
+        $status = fn (string $id) => $this->signedInAs($this->alpha['admin'])->getJson("/api/v1/estimates/{$id}")->json('data.status');
+        $this->assertSame(['accepted', 'declined', 'declined'], [$status($a), $status($b), $status($c)]);
+        $this->amend($a, ['note' => 'changed'])->assertStatus(422)->assertJsonValidationErrors(['status' => 'locked']);
+
+        // Both off: the approved one is editable, and approving leaves the others.
+        $this->inTenant($this->alpha['org'], function () {
+            $set = app(\App\Support\Settings\SettingsResolver::class);
+            $set->set('estimates.lock_approved', $this->alpha['org'], false);
+            $set->set('estimates.auto_decline_siblings', $this->alpha['org'], false);
+        });
+        $this->amend($a, ['lines' => [['name' => 'Cap', 'quantity' => 1, 'unit_price_minor' => 5000]]])
+            ->assertOk()->assertJsonPath('data.total_minor', 5000);
+        $d = $this->create($line)->json('data.id');
+        $e = $this->create($line)->json('data.id');
+        $this->amend($d, ['status' => 'sent'])->assertOk();
+        $this->amend($d, ['status' => 'accepted'])->assertOk();
+        $this->assertSame('draft', $status($e));
     }
 
     public function test_the_job_must_be_the_customers_and_the_franchises(): void

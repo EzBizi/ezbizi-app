@@ -982,6 +982,43 @@ class SettingRegistry
     private function jobs(): array
     {
         return [
+            // Estimates (Eve, 2026-12-03, Workiz › Estimates settings); A-1's values as defaults.
+            new SettingDefinition(
+                key: 'estimates.client_view_after_done', section: 'Estimates', label: 'Clients can see estimates on done jobs',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'Approved or won estimates stay in the client\'s portal after the job is Done.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.attach_pdf', section: 'Estimates', label: 'Attach a PDF to sent estimates',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'A PDF copy of the estimate goes with it when it is sent to the client.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.lock_approved', section: 'Estimates', label: 'Lock approved estimates',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'Once approved, an estimate cannot be edited. Off: its title, note and lines can still change.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.auto_decline_siblings', section: 'Estimates', label: 'Approving one estimate declines the others on the job',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'When one estimate on a job is approved, the job\'s other open estimates are declined.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.deposit_card_on_file', section: 'Estimates', label: 'Save the card when a deposit is taken',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'The client\'s card is kept on file when they pay an estimate\'s deposit.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.deposit_pay_later', section: 'Estimates', label: 'Clients can approve now and pay the deposit later',
+                type: SettingDefinition::TYPE_BOOL, default: false,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'The client can approve without paying the deposit then, and pay it offline or later.',
+            ),
             /*
              * Project Management's six sub-tabs (Jose, 2026-11-06): each one's
              * job statuses, in any case, and for a split by date, scheduled
