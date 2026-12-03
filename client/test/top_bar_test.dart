@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ezbizi_client/widgets/tab_bar_like.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -97,6 +98,10 @@ void main() {
           direction: direction,
         ).dispatch(page);
 
+        // Bar 01a23c49 (12-03): the top bar goes with it, and the page's
+        // tab strips are told to slide away.
+        final bar = tester.getSize(find.byType(AppBar)).height;
+
         scroll(ScrollDirection.reverse);
         await tester.pumpAndSettle();
         expect(
@@ -104,10 +109,28 @@ void main() {
           touch ? 0 : open,
           reason: touch ? 'the title stayed' : 'a desk lost its title',
         );
+        expect(
+          tester.getSize(find.byType(AppBar)).height,
+          touch ? lessThan(bar) : bar,
+          reason: touch ? 'the top bar stayed' : 'a desk lost its top bar',
+        );
+        expect(
+          tester
+              .widget<PageScrolledAway>(find.byType(PageScrolledAway))
+              .away,
+          touch,
+        );
 
         scroll(ScrollDirection.forward);
         await tester.pumpAndSettle();
         expect(tester.getSize(header).height, open);
+        expect(tester.getSize(find.byType(AppBar)).height, bar);
+        expect(
+          tester
+              .widget<PageScrolledAway>(find.byType(PageScrolledAway))
+              .away,
+          isFalse,
+        );
       },
     );
   }

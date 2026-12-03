@@ -147,8 +147,21 @@ class _TabBarLikeState extends State<TabBarLike> {
     _measure();
   }
 
+  // Bar 01a23c49 (12-03): on a phone the tabs slide away while the page is
+  // scrolled down and come back on the way up, as the top bar does. The same
+  // tree either way, so the strip keeps its scroll position.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ClipRect(
+    child: AnimatedAlign(
+      alignment: Alignment.bottomCenter,
+      heightFactor: PageScrolledAway.of(context) ? 0 : 1,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      child: _strip(context),
+    ),
+  );
+
+  Widget _strip(BuildContext context) {
     final labels = widget.labels;
     final selected = widget.selected;
     final missing = widget.missing;
@@ -430,3 +443,20 @@ enum TabLevel { primary, secondary, tertiary }
 
 /// The smallest height a pill takes taps over (mobile review P4).
 const double pillHitHeight = 40;
+
+/// A phone's page was scrolled down: the shell folds its top bar and every
+/// tab strip on the page slides away; scrolling back up brings them back
+/// (Bar, suggestion 01a23c49, 12-03). Set only by the shell, on touch screens.
+class PageScrolledAway extends InheritedWidget {
+  const PageScrolledAway({super.key, required this.away, required super.child});
+
+  final bool away;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageScrolledAway>()?.away ??
+      false;
+
+  @override
+  bool updateShouldNotify(PageScrolledAway oldWidget) =>
+      oldWidget.away != away;
+}

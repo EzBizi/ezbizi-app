@@ -64,6 +64,7 @@ import 'core/camera_bridge/bridge_boot.dart';
 import 'core/token_store.dart';
 import 'widgets/build_stamp.dart';
 import 'widgets/module_page_header.dart';
+import 'widgets/tab_bar_like.dart' show PageScrolledAway;
 import 'widgets/tab_help.dart';
 import 'widgets/open_in_window.dart';
 import 'widgets/notification_bell.dart';
@@ -1388,8 +1389,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     IssueReporter.module = shownId;
     IssueReporter.route = Address.pathOf(shownId);
 
-    // A phone with the keyboard up keeps only the toolbar and "Viewing as".
-    final folded = !wide && _typing;
+    // A phone with the keyboard up keeps only the toolbar and "Viewing as";
+    // so does a phone whose page is scrolled down (Bar 01a23c49: the bars
+    // slide away while scrolling and come back on the way up).
+    final folded =
+        !wide &&
+        (_typing || (hasSoftKeyboard() && _scrolledAwayFor == shownId));
     // A phone on its side (or a 700+ tablet in portrait) has room in the bar:
     // the company picker sits there and its own row goes, 44 px of a ~250 px
     // landscape page (mobile review 11-24).
@@ -2430,7 +2435,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             child: ModuleToolbarScope(
               slot: toolbar,
               action: action,
-              child: destination.screen,
+              child: PageScrolledAway(
+                away: hasSoftKeyboard() && _scrolledAwayFor == destination.id,
+                child: destination.screen,
+              ),
             ),
           ),
         ),
