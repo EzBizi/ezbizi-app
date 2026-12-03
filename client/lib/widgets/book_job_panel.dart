@@ -498,6 +498,59 @@ class _BookJobPanelState extends State<BookJobPanel> {
       (l) => l.price.text.trim().isNotEmpty && _price(l.price.text) == null,
     ))
       'Service price',
+    ..._requiredMissing(),
+  ];
+
+  /// Settings › Jobs › Required fields for new jobs and the job type's
+  /// required custom fields (Eve, 2026-12-03); the server checks them too.
+  List<String> _requiredMissing() {
+    final on = {
+      for (final f in (_options?['required_fields'] as List?) ?? const []) '$f',
+    };
+    final isNew = _who == _Who.newClient;
+    final words = _name.text.trim().split(RegExp(r'\s+'))
+      ..removeWhere((w) => w.isEmpty);
+    bool blank(TextEditingController c) => c.text.trim().isEmpty;
+    return [
+      if (isNew && on.contains('last_name') && words.length < 2) 'Last name',
+      if (isNew && on.contains('phone') && blank(_phone)) 'Primary phone',
+      if (isNew &&
+          on.contains('secondary_phone') &&
+          (_morePhones.isEmpty || blank(_morePhones.first)))
+        'Secondary phone',
+      if (isNew && on.contains('email') && blank(_email)) 'Email',
+      if (isNew && on.contains('company') && blank(_company)) 'Company',
+      if (on.contains('ad_group') &&
+          (_externalCompany ?? '').trim().isEmpty &&
+          (_jobSource ?? '').trim().isEmpty)
+        'External company or ad group',
+      if (on.contains('client_address') && blank(_line1)) 'Client address',
+      if (on.contains('parts') && _lineItems.isEmpty) 'Parts',
+      if (on.contains('total') &&
+          _lineItems.fold<int>(
+                0,
+                (t, l) => t + (l['price_minor'] as int) * (l['qty'] as int),
+              ) <=
+              0)
+        'Total',
+      for (final f in _fieldsForType())
+        if (f['required'] == true &&
+            f['type'] != 'files' &&
+            (_custom['${f['name']}'] ?? '').trim().isEmpty)
+          '${f['name']}',
+    ];
+  }
+
+  /// The custom fields this job type takes (none listed: every type).
+  List<Map<String, dynamic>> _fieldsForType() => [
+    for (final f in _maps(_options?['custom_fields']))
+      if (((f['job_types'] as List?) ?? const []).isEmpty ||
+          ((f['job_types'] as List).any(
+            (t) =>
+                '$t'.trim().toLowerCase() ==
+                (_jobType ?? '').trim().toLowerCase(),
+          )))
+        f,
   ];
 
   static int? _price(String typed) {
@@ -1400,7 +1453,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
     List<String> words(String key) => [
       for (final w in (o[key] as List? ?? [])) '$w',
     ];
-    final fields = _maps(o['custom_fields']);
+    final fields = _fieldsForType();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

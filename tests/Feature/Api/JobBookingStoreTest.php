@@ -48,6 +48,36 @@ class JobBookingStoreTest extends TestCase
         });
     }
 
+    /** Eve, 2026-12-03: Settings › Jobs › Required fields and a type's required custom fields block a new job. */
+    public function test_a_new_job_is_refused_until_the_required_fields_and_the_types_required_custom_fields_are_in(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $f = $alpha['franchise'];
+        $area = $this->inTenant($alpha['org'], function () use ($alpha, $f) {
+            foreach (['last_name', 'email', 'ad_group'] as $field) {
+                app(\App\Support\Settings\SettingsResolver::class)->set('jobs.require.'.$field, $alpha['org'], true);
+            }
+            foreach ([['Pricing', 'Chimney Sweep', true], ['Gate code', '', false], ['Wood', 'Masonry Work', true]] as $i => [$name, $types, $required]) {
+                \App\Models\BusinessListItem::create(['organization_id' => $alpha['org']->id, 'list_key' => 'jobs.custom_fields', 'item_key' => $name,
+                    'value' => ['name' => $name, 'type' => 'dropdown', 'options' => 'A | B', 'job_types' => $types, 'required' => $required], 'sort' => $i, 'active' => true]);
+            }
+
+            return ServiceArea::create(['organization_id' => $alpha['org']->id, 'franchise_id' => $f->id, 'name' => 'North']);
+        });
+        $body = ['franchise_id' => $f->id, 'customer' => ['name' => 'Ann'], 'location' => ['address_line1' => '1 Main St', 'city' => 'Columbus', 'state' => 'OH', 'postal_code' => '43004'],
+            'service_area_id' => $area->id, 'title' => 'Sweep', 'job_type' => 'Chimney Sweep', 'scheduled' => false];
+        $api = $this->signedInAs($alpha['admin']);
+
+        $api->postJson('/api/v1/jobs/book', $body)->assertUnprocessable()
+            ->assertJsonValidationErrors(['last_name', 'email', 'ad_group', 'custom_fields.Pricing'])
+            ->assertJsonMissingValidationErrors(['custom_fields.Wood', 'custom_fields.Gate code', 'phone']);
+        $this->assertSame(['Pricing', 'Gate code', 'Wood'],
+            array_column($api->getJson("/api/v1/jobs/book/options?franchise_id={$f->id}")->json('data.custom_fields'), 'name'), 'options carry the list');
+
+        $api->postJson('/api/v1/jobs/book', ['customer' => ['name' => 'Ann Client', 'email' => 'ann@example.test'], 'job_source' => 'Yelp',
+            'custom_fields' => ['Pricing' => 'A']] + $body)->assertCreated();
+    }
+
     public function test_unscheduled_for_an_existing_customer_and_the_area_must_be_the_branchs(): void
     {
         $alpha = $this->provisionTenant('Alpha');
