@@ -202,7 +202,7 @@ class AskEzBiziController extends Controller
         // and the app polls for it. Inline (sync) until EZAI_QUEUE_CONNECTION names the worker's connection.
         $turn = (string) $request->input('turn', '');
         AnswerEzAiTurn::dispatch($thread->id, (string) $request->user()->getKey(), $body, $files,
-            Str::isUuid($turn) ? $turn : (string) Str::uuid(), $this->view($request));
+            Str::isUuid($turn) ? $turn : (string) Str::uuid(), $this->view($request), self::here($request));
 
         return $thread->refresh();
     }
@@ -234,7 +234,7 @@ class AskEzBiziController extends Controller
         abort_if($asked === null, 422, 'There is nothing to try again.');
         $turn = (string) $request->input('turn', '');
         AnswerEzAiTurn::dispatch($thread->id, (string) $request->user()->getKey(), (string) $asked['body'], $asked['files'] ?? [],
-            Str::isUuid($turn) ? $turn : (string) Str::uuid(), $this->view($request));
+            Str::isUuid($turn) ? $turn : (string) Str::uuid(), $this->view($request), self::here($request));
 
         return response()->json(['data' => $this->present($thread->refresh())]);
     }
@@ -268,9 +268,9 @@ class AskEzBiziController extends Controller
      *
      * @param  list<array<string, mixed>>  $files
      */
-    public function answer(User $user, AskThread $thread, string $body, array $files, string $turn, ?string $view): void
+    public function answer(User $user, AskThread $thread, string $body, array $files, string $turn, ?string $view, ?string $here = null): void
     {
-        $request = Request::create('/api/v1/ask', 'POST', array_filter(['turn' => $turn, 'view' => $view]));
+        $request = Request::create('/api/v1/ask', 'POST', array_filter(['turn' => $turn, 'view' => $view, 'here' => $here]));
         $request->setUserResolver(fn () => $user);
         $this->deadline = microtime(true) + 105;
         $messages = $thread->messages;
@@ -309,7 +309,7 @@ class AskEzBiziController extends Controller
                     : ['That is a change to EzBizi itself. Ask an administrator to pass it to the EzBizi team.', [], []],
                 'open' => [...$this->open($request, (array) ($route['open'] ?? [])), []],
                 'act' => [...$this->propose((array) ($route['act'] ?? [])), []],
-                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, max(10, min(75, $this->left() - 5)), $this->context($thread).$this->looking($request), $this->view($request))],
+                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, max(10, min(75, $this->left() - 5)), $this->context($thread).$this->looking($request).$this->where($request), $this->view($request))],
             };
         } catch (\RuntimeException) {
             $this->step(null);
@@ -391,7 +391,7 @@ class AskEzBiziController extends Controller
 
         $openSchema = [...$o, 'properties' => ['scope' => ['type' => 'string'], 'module' => ['type' => 'string'], 'tab' => ['type' => 'string'],
             'record_type' => ['type' => 'string'], 'record_id' => ['type' => 'string'], 'params' => ['type' => 'string']]];
-        $talk = $this->looking($request)
+        $talk = $this->looking($request).$this->where($request)
             ."\n\nCONVERSATION SO FAR:\n".$this->transcript($thread, 6, skipLast: true)."\n\nMESSAGE: {$message}\n\n";
 
         // 1) The route, short (desk 12-02: the 39 KB action list made every turn 5-24 s): rules, screens, companies.
@@ -749,6 +749,34 @@ READS (GET path [query]):
             'franchise' => (string) $user->reachableFranchises()->firstWhere('id', $id)?->name,
             default => 'all companies',
         };
+    }
+
+    /** Where they are (Jose 12-03, phase 2): `jobs`, or `jobs:job:<id>`; anything else is dropped. */
+    private const RECORD_PATHS = ['job' => 'jobs', 'lead' => 'leads', 'customer' => 'customers', 'task' => 'tasks'];
+
+    public static function here(Request $request): ?string
+    {
+        $h = (string) $request->input('here', '');
+
+        return preg_match('/^[a-z_]{1,40}(:(job|lead|customer|task):[A-Za-z0-9-]{1,40})?$/', $h) ? $h : null;
+    }
+
+    /** "This job" means the one open on their screen; the screen they are on frames the question. */
+    private function where(Request $request): string
+    {
+        $h = self::here($request);
+        if ($h === null) {
+            return '';
+        }
+        [$module, $type, $id] = array_pad(explode(':', $h, 3), 3, null);
+        $label = app(ModuleRegistry::class)->get($module)?->label ?? $module;
+        $out = "\n\nTHEY ARE ON THE {$label} SCREEN.";
+        if ($type !== null && $id !== null) {
+            $out .= " The {$type} open on it is id {$id} (GET ".self::RECORD_PATHS[$type]."/{$id} reads it): \"this {$type}\", \"it\" mean that one; "
+                .'read it before answering about it.';
+        }
+
+        return $out;
     }
 
     /** "They are looking at …": the answer follows a switch they made themselves. */

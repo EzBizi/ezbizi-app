@@ -35,6 +35,7 @@ class AnswerEzAiTurn implements ShouldQueue
         public array $files,
         public string $turn,
         public ?string $view,
+        public ?string $here = null,
     ) {
         // EZAI_QUEUE_CONNECTION=database-ezai once deploy/ezbizi-worker-ezai@.service runs;
         // until then 'sync': answered inline as before, so nothing waits on a queue nobody serves.
@@ -54,7 +55,7 @@ class AnswerEzAiTurn implements ShouldQueue
 
                 return;
             }
-            app(AskEzBiziController::class)->answer($user, $thread, $this->body, $this->files, $this->turn, $this->view);
+            app(AskEzBiziController::class)->answer($user, $thread, $this->body, $this->files, $this->turn, $this->view, $this->here);
         });
     }
 

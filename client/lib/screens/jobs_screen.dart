@@ -1,3 +1,4 @@
+import '../core/ez_ai_here.dart';
 import '../core/deep_links.dart';
 import '../widgets/module_page_header.dart';
 import '../widgets/list_filters.dart';
@@ -1529,11 +1530,13 @@ class _JobsScreenState extends State<JobsScreen> {
     }
 
     setState(() => _openId = id);
+    ezAiLookAt('job', id); // EzAI: "this job" (12-03)
   }
 
   void _undock(bool changed) {
     _openDirty.value = false;
     setState(() => _openId = null);
+    ezAiLookAt('job', null);
     if (changed) _load();
   }
 

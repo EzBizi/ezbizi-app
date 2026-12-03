@@ -367,6 +367,22 @@ class AskEzBiziTest extends TestCase
             $this->inTenant($t['org'], fn () => AskThread::find($id))->messages[5]['body']);
     }
 
+    /** Jose 12-03, phase 2: the screen and the record open on it frame the question; a malformed one is dropped. */
+    public function test_the_record_on_screen_is_this_one(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $this->grok([['kind' => 'answer'], ['calls' => [], 'reply' => 'It is booked.']]);
+        $this->signedInAs($user)->postJson('/api/v1/ask/threads', ['body' => 'Summarize this job', 'here' => 'jobs:job:01abc-9'])->assertCreated();
+        $this->assertStringContainsString('THEY ARE ON THE Jobs SCREEN. The job open on it is id 01abc-9 (GET jobs/01abc-9 reads it)', $this->prompts[0]);
+        $this->assertStringContainsString('The job open on it is id 01abc-9', end($this->prompts));
+
+        $this->prompts = [];
+        $this->grok([['kind' => 'answer'], ['calls' => [], 'reply' => 'Hm.']]);
+        $this->signedInAs($user)->postJson('/api/v1/ask/threads', ['body' => 'Hi', 'here' => 'jobs:job:1 OR 1=1'])->assertCreated();
+        $this->assertStringNotContainsString('THEY ARE ON', implode('', $this->prompts));
+    }
+
     /** Jose 12-03, phase 1: Stop drops the answer being written; Try again asks once more. */
     public function test_stop_drops_the_answer_and_try_again_asks_again(): void
     {
