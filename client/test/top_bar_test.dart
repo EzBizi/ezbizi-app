@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ezbizi_client/widgets/app_switcher.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -67,6 +68,27 @@ void main() {
       greaterThanOrEqualTo(300),
     );
   });
+
+  /// Jose 12-03: the phone bar had no EzBizi mark, and with it no way to
+  /// switch apps. Every phone width draws it in the top bar, first.
+  for (final (w, h) in [(375.0, 667.0), (402.0, 874.0), (874.0, 402.0)]) {
+    for (final choices in [false, true]) {
+      testWidgets('a ${w.toInt()}x${h.toInt()} phone shows the EzBizi mark'
+          '${choices ? ' beside a company choice' : ''}', (tester) async {
+        final was = hasSoftKeyboard;
+        hasSoftKeyboard = () => true;
+        addTearDown(() => hasSoftKeyboard = was);
+        await _pump(tester, width: w, height: h, choices: choices);
+        final mark = find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(AppSwitcherMark),
+        );
+        expect(mark, findsOneWidget);
+        expect(tester.getSize(mark).width, greaterThan(30), reason: 'squeezed');
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 
   /// Suggestion 01a2320e (Bar, an iPhone Duo, 12-01): on a touch screen the
   /// title row tucks away while the page is scrolled down and comes back on

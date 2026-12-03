@@ -11,16 +11,27 @@ import '../core/theme.dart';
 /// companion app run on its own, or one person with only EzBizi) it is the
 /// plain wordmark.
 class AppSwitcherMark extends StatelessWidget {
-  const AppSwitcherMark({super.key, required this.session, this.size = 20});
+  const AppSwitcherMark({
+    super.key,
+    required this.session,
+    this.size = 20,
+    this.compact = false,
+  });
 
   final Session session;
   final double size;
+
+  /// The monogram instead of the wordmark: a phone bar too narrow for the
+  /// word keeps the mark and its chevron (Jose 12-03).
+  final bool compact;
 
   static const buttonKey = ValueKey('app-switcher');
 
   @override
   Widget build(BuildContext context) {
-    final mark = EzBiziTheme.wordmark(context, size: size);
+    final mark = compact
+        ? EzBiziTheme.monogram(context, size: size + 6)
+        : EzBiziTheme.wordmark(context, size: size);
     final apps = AppModes.allowed(session);
     if (!AppModes.hosted || apps.length < 2) return mark;
 

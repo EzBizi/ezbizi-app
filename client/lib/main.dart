@@ -553,6 +553,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// Scrolling back up, or reaching the top, brings the title back.
   String? _scrolledAwayFor;
 
+  void _toggleMobileView() {
+    final on = !_mobileView;
+    setState(() => _mobileView = on);
+    // Not awaited, and that is the point rather than laziness: the layout has
+    // already changed by the line above, and the window catching up is a
+    // separate, fallible thing. Awaiting it would also hang a widget test,
+    // where a plugin call never completes.
+    unawaited(
+      on ? MobileViewWindow.shrink(_phoneWidth) : MobileViewWindow.restore(),
+    );
+  }
+
   bool _pageScrolled(String id, ScrollNotification n) {
     if (!hasSoftKeyboard() || n.metrics.axis != Axis.vertical) return false;
     bool? away;
@@ -1534,7 +1546,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 // still NAMES the company in words, which is what the logo was
                 // saying in pixels -- nothing that identifies the business is
                 // lost, only a second copy of it.
-                if (roomyBar) return Row(children: [Flexible(child: switcher)]);
+                if (roomyBar) {
+                  return Row(
+                    children: [
+                      AppSwitcherMark(session: widget.session, size: 18),
+                      const SizedBox(width: 12),
+                      Flexible(child: switcher),
+                    ],
+                  );
+                }
                 if (!wide) {
                   // The switcher draws NOTHING for a single-company business
                   // (`ScopeSwitcher.hasChoices`) — there is nowhere else to
@@ -1547,13 +1567,30 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   // here keeps one definition of "is there a choice".
                   // With a choice, the switcher has its own row below
                   // (`_BarStates.scope`).
-                  return ScopeSwitcher.hasChoices(me)
-                      ? const SizedBox.shrink()
-                      : Text(
-                          me.scope.label,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        );
+                  // Jose 12-03: the phone bar had no EzBizi mark, and with it
+                  // no way to switch apps. The mark (and its chevron) comes
+                  // first; the company name follows only when there is room
+                  // and no switcher row below says it.
+                  return Row(
+                    children: [
+                      AppSwitcherMark(
+                        session: widget.session,
+                        size: 18,
+                        // Under ~120 the word does not fit beside the icons.
+                        compact: constraints.maxWidth < 120,
+                      ),
+                      if (!ScopeSwitcher.hasChoices(me)) ...[
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            me.scope.label,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
                 }
 
                 return Row(
@@ -1591,7 +1628,37 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               // somewhere roomier, by Jose's pick (layout 4) — which means it
               // is the way back as well as the way in, and the way back must
               // not be somewhere a phone does not draw.
-              if (me.development != null)
+              // On a phone the two staff-only switches share one ⋯ menu, so
+              // the EzBizi mark keeps its room (Jose 12-03).
+              if (!wide && (me.development != null || me.viewAsAvailable || me.viewingAs != null))
+                PopupMenuButton<String>(
+                  key: const Key('shell-more'),
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_vert),
+                  onSelected: (v) => v == 'mobile' ? _toggleMobileView() : _viewAs(),
+                  itemBuilder: (_) => [
+                    if (me.development != null)
+                      PopupMenuItem(
+                        value: 'mobile',
+                        child: Text(
+                          _mobileView
+                              ? UiStrings.t('shell.exit_mobile_view')
+                              : UiStrings.t('shell.mobile_view'),
+                        ),
+                      ),
+                    if (me.viewAsAvailable || me.viewingAs != null)
+                      PopupMenuItem(
+                        key: const Key('shell-more-view-as'),
+                        value: 'view-as',
+                        child: Text(
+                          me.viewingAs == null
+                              ? 'View as a role or person'
+                              : 'Viewing as ${me.viewingAs!.label}',
+                        ),
+                      ),
+                  ],
+                ),
+              if (wide && me.development != null)
                 IconButton(
                   icon: Icon(
                     _mobileView
@@ -1602,20 +1669,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   tooltip: _mobileView
                       ? UiStrings.t('shell.exit_mobile_view')
                       : UiStrings.t('shell.mobile_view'),
-                  onPressed: () {
-                    final on = !_mobileView;
-                    setState(() => _mobileView = on);
-                    // Not awaited, and that is the point rather than
-                    // laziness: the layout has already changed by the line
-                    // above, and the window catching up is a separate,
-                    // fallible thing. Awaiting it would also hang a widget
-                    // test, where a plugin call never completes.
-                    unawaited(
-                      on
-                          ? MobileViewWindow.shrink(_phoneWidth)
-                          : MobileViewWindow.restore(),
-                    );
-                  },
+                  onPressed: _toggleMobileView,
                 ),
               // Light / dark, one tap, from anywhere.
               //
@@ -1655,7 +1709,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 ),
               // "View as" a role or person (design 205): developers who are
               // Administrators; lit while on, so it can be switched or left.
-              if (me.viewAsAvailable || me.viewingAs != null)
+              if (wide && (me.viewAsAvailable || me.viewingAs != null))
                 IconButton(
                   key: const Key('shell-view-as'),
                   tooltip: me.viewingAs == null
