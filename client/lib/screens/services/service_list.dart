@@ -103,6 +103,8 @@ class _ServiceListState extends State<ServiceList> {
       // The whole catalogue in one page (server cap 200), so the kind chips
       // and their counts describe every service, not the first 50.
       'per_page': '200',
+      // The catalogue lists retired rows too; pickers elsewhere do not.
+      'include_inactive': '1',
       if (_sort == 'price') 'sort': 'price',
       if (_search.text.trim().isNotEmpty) 'search': _search.text.trim(),
     });

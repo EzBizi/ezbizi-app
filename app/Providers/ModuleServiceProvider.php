@@ -3107,7 +3107,7 @@ class ModuleServiceProvider extends ServiceProvider
                     .'audit_events row, so there is no record of who changed what or when. '
                     .'This states a defect, not a decision, and it is not permission to stay '
                     .'this way — see TODO #35 for how to close it and delete this line.',
-                actions: ModuleDefinition::DEFAULT_ACTIONS,
+                actions: [...ModuleDefinition::DEFAULT_ACTIONS, 'financials'],
                 /*
                  * Labels copied from the chip bar in
                  * client/lib/screens/services_screen.dart, not written fresh — an
