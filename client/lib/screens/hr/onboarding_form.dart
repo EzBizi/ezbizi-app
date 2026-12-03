@@ -2354,10 +2354,15 @@ class _OnboardingFormState extends State<OnboardingForm> {
       key: answerKey(question.key),
       controller: _box(question),
       enabled: enabled,
-      keyboardType: numeric
+      keyboardType: numeric || taxIdDashes.containsKey(question.key)
           ? const TextInputType.numberWithOptions(decimal: true)
           : null,
-      inputFormatters: numeric ? _decimal : null,
+      inputFormatters: numeric
+          ? _decimal
+          : [
+              if (taxIdDashes[question.key] case final dashes?)
+                TaxIdFormatter(dashes),
+            ],
       decoration: InputDecoration(
         border: const OutlineInputBorder(),
         // An example of what goes in, inside the empty box (Jose, 2026-10-26:
@@ -3709,6 +3714,8 @@ class _CommissionTiersState extends State<CommissionTiers> {
 /// Examples shown inside an empty box, by question key. Numbers are typed
 /// bare: the contract prints the "\$" and "%" around them.
 const fieldExamples = <String, String>{
+  'ssn': 'XXX-XX-XXXX',
+  'ein': 'XX-XXXXXXX',
   'salary_amount': 'e.g. 120000',
   'hourly_rate': 'e.g. 25',
   'daily_deduction': 'e.g. 150',
@@ -3725,3 +3732,36 @@ const fieldExamples = <String, String>{
   'paid_holidays': 'e.g. Company-designated Jewish and American holidays',
   'job_title': 'e.g. Chief Operating Officer',
 };
+
+/// Where the dashes go in a tax ID (Merav 2026-12-02): SSN 123-45-6789,
+/// EIN 12-3456789. Nine digits either way; the server checks the count.
+const taxIdDashes = {
+  'ssn': [3, 5],
+  'ein': [2],
+};
+
+/// Digits only, nine at most, with the dashes put in as they are typed.
+class TaxIdFormatter extends TextInputFormatter {
+  TaxIdFormatter(this.dashes);
+
+  final List<int> dashes;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final kept = digits.length > 9 ? digits.substring(0, 9) : digits;
+    final out = StringBuffer();
+    for (var i = 0; i < kept.length; i++) {
+      if (dashes.contains(i)) out.write('-');
+      out.write(kept[i]);
+    }
+    final text = out.toString();
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+}
