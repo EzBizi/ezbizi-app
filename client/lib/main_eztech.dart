@@ -811,8 +811,13 @@ class _PillBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // The home indicator's inset once, trimmed as EzChat's bar does (Jose
+    // 12-03: a gap under the bar on an iPhone).
+    final inset = MediaQuery.viewPaddingOf(context).bottom;
     return SafeArea(
       top: false,
+      bottom: false,
+      minimum: EdgeInsets.only(bottom: inset >= 30 ? inset - 24 : inset),
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(

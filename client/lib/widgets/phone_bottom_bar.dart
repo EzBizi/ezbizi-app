@@ -74,7 +74,25 @@ class PhoneBottomBar extends StatelessWidget {
   final int selected;
   final ValueChanged<int>? onTap;
 
-  static const height = 72.0;
+  /// One line of labels (Jobs, Scheduling, Leads…). Jose 12-03: "a gap of
+  /// unused space" under the bar's labels on an iPhone; the old 72 kept room
+  /// for a second line every label left empty.
+  static const height = 56.0;
+
+  /// When a label has two words and may wrap.
+  static const twoLineHeight = 68.0;
+
+  /// How much of a home-indicator inset (iPhone, gesture Android) the bar
+  /// gives back: the labels sit just above the indicator, as on iOS, and the
+  /// bar's colour still runs to the edge.
+  static double bottomInset(BuildContext context) {
+    // padding, not viewPadding: the Roles editor's preview of this bar sits
+    // inside a page, where the phone's inset is already spent.
+    final inset = MediaQuery.paddingOf(context).bottom;
+    // An iPhone's 34 pt zone has room to spare above its indicator; Android's
+    // ~24 dp gesture strip does not (the labels sat on the handle).
+    return inset >= 30 ? inset - 14 : inset;
+  }
 
   /// A phone on its side: the label beside the icon, as iOS draws a compact
   /// tab bar, so the bar gives the ~250 px page 24 px back.
@@ -129,7 +147,6 @@ class PhoneBottomBar extends StatelessWidget {
                   else
                     const SizedBox(height: 3),
                   Flexible(
-                    fit: sideways ? FlexFit.loose : FlexFit.tight,
                     child: Text(
                       label,
                       textAlign: TextAlign.center,
@@ -155,18 +172,27 @@ class PhoneBottomBar extends StatelessWidget {
       );
     }
 
+    final twoLines = !sideways && items.any((it) => it.label.contains(' '));
     return Material(
       color: scheme.surfaceContainer,
       child: SafeArea(
         top: false,
-        child: SizedBox(
-          height: sideways ? sidewaysHeight : height,
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset(context)),
+          child: SizedBox(
+          height: sideways
+              ? sidewaysHeight
+              : twoLines
+              ? twoLineHeight
+              : height,
           // Text scale is capped so two lines always fit the bar's height.
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.15,
             child: Row(
               children: [for (final (i, it) in items.indexed) item(i, it)],
             ),
+          ),
           ),
         ),
       ),

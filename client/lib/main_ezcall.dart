@@ -188,6 +188,8 @@ class _EzCallHomeState extends State<EzCallHome> {
     return Scaffold(
       bottomNavigationBar: rail ? null : NavigationBar(
         key: const ValueKey('ezcall-bar'),
+        // Material's 80 left a band under the labels on an iPhone (Jose 12-03).
+        height: 64,
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() {
           _tab = i;
