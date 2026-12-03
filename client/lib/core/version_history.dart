@@ -13,15 +13,15 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0704', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0703', date: '3 Dec 2026', items: [
       'Notifications arrive once, in the app they belong to: chat in EzChat, jobs in EzTech, calls, voicemails and texts in EzCall, everything else in EzBizi; each app counts only its own unread',
       'Being tagged is hard to miss: a push with sound, a banner with Open, and a count on Task Board; opening it goes straight to the update',
       'Task Board: Convert to subitem and Convert to item, as on Monday',
       'Desktop: tapping a notification twice no longer turns the app black',
       'New jobs: required fields (Settings > Jobs) and job custom fields by job type (Settings > Lists), filled from Workiz',
       'Field > Text templates: the job text your technicians get with Send Job, plus On the way and Running late for customers',
-    ]),
-    VersionRelease(version: '0.0.0703', date: '3 Dec 2026', items: [
+      'New Job looks like Workiz: Client Details, Service Location, Job Details and Scheduled, with required fields marked *',
+      'The Switch app menu and the EzChat, EzTech and EzCall top bars show the new icons',
       'Services is now the Price book: a table on desktop and a list on phones, with service or product, cost (admins), brand, model, taxable, online booking and stock',
       'Leads: your own lead statuses (Settings > Lists > Lead statuses): add, rename, reorder and restore defaults',
       'Settings > Lists > Job types: name, order, duration and active, filled from Workiz; new jobs offer them in that order and set the job length',
