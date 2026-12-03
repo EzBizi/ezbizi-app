@@ -30,6 +30,8 @@ class AskEzBiziController extends Controller
 {
     private const TURNS = 8;
 
+    private const WRITING = 'Writing the answer';
+
     /** The turn's real steps so far, and where the app reads them while it waits. */
     private array $steps = [];
 
@@ -180,8 +182,14 @@ class AskEzBiziController extends Controller
         $this->stepsKey = Str::isUuid($turn) ? 'ask-turn:'.$request->user()->getKey().':'.$turn : null;
         $started = microtime(true);
         $this->step('Understanding your message');
-        AppAsk::$onRead = fn (string $path, ?int $n) => $this->step(
-            'Reading '.((self::cites([$path])[0]['label'] ?? null) ?: $path).($n === null ? '' : ' · '.$n.' found'), done: true);
+        // Each read lands done; after it the answer is being written, so the trace never sits idle.
+        AppAsk::$onRead = function (string $path, ?int $n): void {
+            if (($this->steps[array_key_last($this->steps)]['label'] ?? null) === self::WRITING) {
+                array_pop($this->steps);
+            }
+            $this->step('Reading '.((self::cites([$path])[0]['label'] ?? null) ?: $path).($n === null ? '' : ' · '.$n.' found'), done: true);
+            $this->step(self::WRITING);
+        };
 
         // ponytail: attachments are stored and shown, the model gets their names only; pass the images when a screenshot question needs them.
         $named = $files === [] ? '' : ' [attached: '.implode(', ', array_column($files, 'name')).']';
