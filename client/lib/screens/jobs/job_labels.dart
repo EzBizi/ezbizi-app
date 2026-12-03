@@ -11,11 +11,30 @@ class JobLabels {
     this.jobTypes = const [],
     this.subStatuses = const [],
     this.tags = const [],
+    this.subStatusByStatus = const {},
+    this.subStatusColours = const {},
   });
 
   final List<String> jobTypes;
   final List<String> subStatuses;
   final List<String> tags;
+
+  /// Settings › Lists › Job sub-statuses (Eve, 2026-12-03): each status's own.
+  final Map<String, List<String>> subStatusByStatus;
+  final Map<String, String> subStatusColours;
+
+  /// The sub-statuses listed under [status] (Canceled and Cancelled alike).
+  List<String> subStatusesFor(String status) {
+    String norm(String s) =>
+        s.trim().toLowerCase().replaceAll('cancelled', 'canceled');
+    for (final e in subStatusByStatus.entries) {
+      if (norm(e.key) == norm(status) ||
+          (norm(e.key).contains('cancel') && norm(status).contains('cancel'))) {
+        return e.value;
+      }
+    }
+    return const [];
+  }
 
   static JobLabels? of(Object? raw) {
     if (raw is! Map) return null;
@@ -30,6 +49,16 @@ class JobLabels {
       jobTypes: words(raw['job_types']),
       subStatuses: words(raw['sub_statuses']),
       tags: words(raw['tags']),
+      subStatusByStatus: {
+        if (raw['sub_status_by_status'] is Map)
+          for (final e in (raw['sub_status_by_status'] as Map).entries)
+            '${e.key}': words(e.value),
+      },
+      subStatusColours: {
+        if (raw['sub_status_colours'] is Map)
+          for (final e in (raw['sub_status_colours'] as Map).entries)
+            '${e.key}': '${e.value}',
+      },
     );
   }
 }

@@ -156,15 +156,11 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
     _files.load();
     _load();
     // Live: a sync, webhook or automation changing this job shows here.
-    _live = LiveChanges.of(widget.api).subscribe(
-      {'jobs'},
-      (batch) {
-        if (batch.reload || batch.touched('jobs').contains(widget.id)) {
-          return _refresh();
-        }
-      },
-      active: LiveChanges.visible(this),
-    );
+    _live = LiveChanges.of(widget.api).subscribe({'jobs'}, (batch) {
+      if (batch.reload || batch.touched('jobs').contains(widget.id)) {
+        return _refresh();
+      }
+    }, active: LiveChanges.visible(this));
   }
 
   LiveSubscription? _live;
@@ -441,6 +437,16 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
         : null,
   );
 
+  /// Canceled needs one of its reasons (Settings › Lists › Job sub-statuses).
+  bool get _cancelReasonMissing {
+    final reasons = _labels?.subStatusesFor(_status) ?? const <String>[];
+    return _status.toLowerCase().contains('cancel') &&
+        reasons.isNotEmpty &&
+        !reasons.any(
+          (r) => r.toLowerCase() == (_subStatus ?? '').trim().toLowerCase(),
+        );
+  }
+
   Widget _statusLine(bool editable) {
     final showSub = _subStatus != null || statusTakesSubStatus(_status);
     final sub = SearchPickerField<String>(
@@ -449,7 +455,13 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
       label: 'Sub-status',
       hint: 'None',
       allowClear: true,
-      options: _words(_labels?.subStatuses, _subStatus),
+      // The chosen status's own reasons when the list has them (Eve, 2026-12-03).
+      options: _words(
+        (_labels?.subStatusesFor(_status) ?? const []).isNotEmpty
+            ? _labels!.subStatusesFor(_status)
+            : _labels?.subStatuses,
+        _subStatus,
+      ),
       create: (typed) => typed,
       onChanged: editable
           ? (v) {
@@ -541,6 +553,10 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
     final response = await widget.api.patch('/jobs/${widget.id}', {
       'title': _title.text.trim(),
       'status': _status,
+      // Canceled carries its reason in the same save (Eve, 2026-12-03).
+      if (_cancelReasonMissing == false &&
+          (_labels?.subStatusesFor(_status) ?? const []).isNotEmpty)
+        'sub_status': _subStatus,
       'description': _description.text.trim().isEmpty
           ? null
           : _description.text.trim(),
@@ -750,10 +766,16 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
             child: const Text('Cancel'),
           ),
           Refused(
-            reason: _editRefusal,
+            reason:
+                _editRefusal ??
+                (_cancelReasonMissing
+                    ? 'Pick why it was cancelled in Sub-status.'
+                    : null),
             child: FilledButton(
               // Lit once something changed (design 196).
-              onPressed: editable && _typed != _loaded ? _save : null,
+              onPressed: editable && _typed != _loaded && !_cancelReasonMissing
+                  ? _save
+                  : null,
               child: const Text('Save'),
             ),
           ),

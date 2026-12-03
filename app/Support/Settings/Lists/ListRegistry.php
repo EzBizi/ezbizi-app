@@ -86,6 +86,15 @@ final class ListRegistry
                     ['key' => 'required', 'label' => 'Required', 'type' => 'bool']],
                 help: 'Asked on a new job of the listed types. A required one must be filled before the job is created.',
             ),
+            // Job sub-statuses as Workiz keeps them (Eve, 2026-12-03): each under
+            // its status, with a colour, in display order. A job set to Canceled
+            // must pick one of Canceled's. Seeded from Workiz.
+            new ListDefinition(
+                key: \App\Support\Jobs\JobSubStatuses::LIST, label: 'Job sub-statuses', module: 'jobs',
+                columns: [['key' => 'name', 'label' => 'Sub-status'], ['key' => 'status', 'label' => 'Under status'],
+                    ['key' => 'colour', 'label' => 'Colour (#RRGGBB)']],
+                help: 'The reasons a job can carry under its status. A job set to Canceled must pick one of the Canceled ones.',
+            ),
             // A business's own lead statuses (Eve 12-03, EzAI 01a23c59: Workiz's Lead Status list).
             new ListDefinition(
                 key: \App\Support\Leads\LeadStatuses::LIST, label: 'Lead statuses', module: 'leads',

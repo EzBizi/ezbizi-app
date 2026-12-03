@@ -567,6 +567,12 @@ class JobsController extends Controller
         // onto `completed`, which is the way out of the state.
         if (isset($input['status']) && $input['status'] !== $job->status) {
             $this->assertStatusAllowed($input['status'], $job->franchise);
+            // Canceled says why (Eve, 2026-12-03): one of its sub-statuses.
+            if (\App\Support\Jobs\JobSubStatuses::reasonMissing($input['status'], array_key_exists('sub_status', $input) ? $input['sub_status'] : $job->sub_status)) {
+                throw ValidationException::withMessages([
+                    'sub_status' => 'Pick why it was cancelled: '.implode(', ', \App\Support\Jobs\JobSubStatuses::for($input['status'])).'.',
+                ]);
+            }
             // Done only when every step is met (Jose with Shoval, 2026-11-23): a
             // Project job's Parts and Labor costs; a board job's parts in and the
             // PM's quality and financials sign-off.
@@ -824,7 +830,13 @@ class JobsController extends Controller
             [$this->tenant->idOrFail(), ...$reach],
         ), 'tag');
 
-        return ['job_types' => $distinct('job_type'), 'sub_statuses' => $distinct('sub_status'), 'tags' => $tags];
+        // Settings › Lists › Job sub-statuses, when the business has them (Eve, 2026-12-03).
+        $listed = \App\Support\Jobs\JobSubStatuses::all();
+
+        return ['job_types' => $distinct('job_type'), 'tags' => $tags,
+            'sub_statuses' => $listed === [] ? $distinct('sub_status') : array_values(array_unique(array_column($listed, 'name'))),
+            'sub_status_by_status' => (object) collect($listed)->groupBy('status')->map(fn ($g) => $g->pluck('name')->values())->all(),
+            'sub_status_colours' => (object) collect($listed)->filter(fn ($s) => $s['colour'] !== '')->mapWithKeys(fn ($s) => [$s['name'] => $s['colour']])->all()];
     }
 
     /** @return array{total: int, due: int, state: string, due_on: ?string, currency: string}|null */
