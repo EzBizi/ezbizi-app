@@ -165,9 +165,7 @@ class _ServiceListState extends State<ServiceList> {
             ? 'What this company sells as work.'
             : _services.length < _total
             ? 'Showing ${_services.length} of $_total.'
-            : _total == 1
-            ? '1 service in the catalogue.'
-            : '$_total in the catalogue.',
+            : _priceBookNote(),
         action: canCreate
             ? ModuleAction(
                 child: Refused(
@@ -182,7 +180,7 @@ class _ServiceListState extends State<ServiceList> {
                           })
                         : null,
                     icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add service'),
+                    label: const Text('Add item'),
                   ),
                 ),
               )
@@ -193,10 +191,33 @@ class _ServiceListState extends State<ServiceList> {
     );
   }
 
+  /// "11 items · 8 services, 3 products."
+  String _priceBookNote() {
+    final products = _services
+        .where((s) => priceBookType(s) == 'product')
+        .length;
+    final services = _services.length - products;
+    String n(int c, String one) => '$c $one${c == 1 ? '' : 's'}';
+    return '${n(_total, 'item')} · ${n(services, 'service')}, ${n(products, 'product')}.';
+  }
+
   /// Grid or List, remembered per person (UI queue 148).
   static const viewPreference = 'services.catalogue_view';
 
-  bool get _grid => widget.session.me?.preferences[viewPreference] != 'list';
+  /// Table, Grid or List. Table (the price book, Eve 01a23c93) is the
+  /// default on a wide screen; a phone has no room for its columns, so it
+  /// opens on the list, which says type, booking and stock under the name.
+  String _view(bool wide) {
+    final v = widget.session.me?.preferences[viewPreference] as String?;
+    if (v == 'table' && !wide) return 'list';
+    return v ?? (wide ? 'table' : 'list');
+  }
+
+  bool get _grid => _viewNow == 'grid';
+  String _viewNow = 'grid';
+
+  /// The price book's Type filter: null for all.
+  String? _type;
 
   void _openService(Map<String, dynamic> service) => setState(() {
     _adding = false;
@@ -236,9 +257,10 @@ class _ServiceListState extends State<ServiceList> {
       });
     final kind = kinds.containsKey(_kind) ? _kind : null;
     final shown = _sorted(
-      kind == null
-          ? _services
-          : _services.where((s) => serviceKind(s) == kind).toList(),
+      _services
+          .where((s) => kind == null || serviceKind(s) == kind)
+          .where((s) => _type == null || priceBookType(s) == _type)
+          .toList(),
     );
     final groups = <String, List<Map<String, dynamic>>>{
       for (final k in kindNames)
@@ -247,6 +269,35 @@ class _ServiceListState extends State<ServiceList> {
     };
     final more = _page < _lastPage;
 
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 900;
+        _viewNow = _view(wide);
+        return _listBody(
+          context,
+          wide,
+          kindNames,
+          kinds,
+          kind,
+          shown,
+          groups,
+          more,
+        );
+      },
+    );
+  }
+
+  Widget _listBody(
+    BuildContext context,
+    bool wide,
+    List<String> kindNames,
+    Map<String, int> kinds,
+    String? kind,
+    List<Map<String, dynamic>> shown,
+    Map<String, List<Map<String, dynamic>>> groups,
+    bool more,
+  ) {
+    final types = {for (final s in _services) priceBookType(s)};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -287,22 +338,41 @@ class _ServiceListState extends State<ServiceList> {
                   _load();
                 },
               ),
+              if (types.length > 1)
+                SegmentedButton<String>(
+                  key: const ValueKey('services-type'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'all', label: Text('All')),
+                    ButtonSegment(value: 'service', label: Text('Services')),
+                    ButtonSegment(value: 'product', label: Text('Products')),
+                  ],
+                  selected: {_type ?? 'all'},
+                  onSelectionChanged: (v) =>
+                      setState(() => _type = v.first == 'all' ? null : v.first),
+                ),
               SegmentedButton<String>(
                 key: const ValueKey('services-view'),
                 showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(
+                segments: [
+                  if (wide)
+                    const ButtonSegment(
+                      value: 'table',
+                      icon: Icon(Icons.table_rows_outlined, size: 18),
+                      label: Text('Table'),
+                    ),
+                  const ButtonSegment(
                     value: 'grid',
                     icon: Icon(Icons.grid_view, size: 18),
                     label: Text('Grid'),
                   ),
-                  ButtonSegment(
+                  const ButtonSegment(
                     value: 'list',
                     icon: Icon(Icons.view_list, size: 18),
                     label: Text('List'),
                   ),
                 ],
-                selected: {_grid ? 'grid' : 'list'},
+                selected: {_viewNow},
                 onSelectionChanged: (v) {
                   // The setter repaints the session; this screen repaints too.
                   widget.session.setPreference(viewPreference, v.first);
@@ -342,6 +412,14 @@ class _ServiceListState extends State<ServiceList> {
                         ? 'There are no services.'
                         : 'Nothing matches that search.',
                   ),
+                )
+              : _viewNow == 'table'
+              ? PriceBookTable(
+                  api: widget.api,
+                  rows: shown,
+                  showCost: widget.session.me!.can('financials.view'),
+                  selectedId: _selectedId,
+                  onOpen: _openService,
                 )
               : LayoutBuilder(
                   builder: (context, constraints) {
@@ -456,8 +534,10 @@ class _ServiceListState extends State<ServiceList> {
         ),
         subtitle: Text(
           [
+            priceBookType(service) == 'product' ? 'Product' : 'Service',
+            if (service['bookable'] == true) 'Online booking',
+            if (service['stock'] is num) '${service['stock']} in stock',
             service['number'],
-            serviceOwnerLabel(service, widget.session.me!.organization.name),
           ].where((p) => p != null && '$p'.isNotEmpty).join(' · '),
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall,
@@ -775,6 +855,166 @@ class _ServicePhotoBoxState extends State<ServicePhotoBox> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Service or product (the price book's Type). A service has no type today.
+String priceBookType(Map<String, dynamic> row) =>
+    row['type'] == 'product' ? 'product' : 'service';
+
+/// The price book as a table on a wide screen (Eve 01a23c93, after Workiz's):
+/// one row per item, the columns an office prices from.
+class PriceBookTable extends StatelessWidget {
+  const PriceBookTable({
+    super.key,
+    required this.api,
+    required this.rows,
+    required this.showCost,
+    required this.selectedId,
+    required this.onOpen,
+  });
+
+  final ApiClient api;
+  final List<Map<String, dynamic>> rows;
+  final bool showCost;
+  final String? selectedId;
+  final ValueChanged<Map<String, dynamic>> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final head = t.labelMedium?.copyWith(color: scheme.onSurfaceVariant);
+    Widget yes(Object? v) => Align(
+      alignment: Alignment.centerLeft,
+      child: v == true
+          ? Icon(Icons.check, size: 18, color: scheme.primary)
+          : Text('—', style: t.bodySmall),
+    );
+    Widget cells(List<(int, Widget)> c) => Row(
+      children: [
+        for (final (flex, w) in c)
+          Expanded(
+            flex: flex,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: w,
+            ),
+          ),
+      ],
+    );
+    List<(int, Widget)> columns(Map<String, dynamic>? r) {
+      Widget h(String s) =>
+          Text(s, style: head, overflow: TextOverflow.ellipsis);
+      Widget v(Object? s, {TextStyle? style}) => Text(
+        s == null || '$s'.isEmpty ? '—' : '$s',
+        style: style ?? t.bodyMedium,
+        overflow: TextOverflow.ellipsis,
+      );
+      final brand = r == null
+          ? null
+          : [
+              r['brand'],
+              r['model'],
+            ].where((p) => p != null && '$p'.isNotEmpty).join(' · ');
+      return [
+        (
+          9,
+          r == null
+              ? h('Item')
+              : Row(
+                  children: [
+                    SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: ServicePhotoBox(
+                          api: api,
+                          photo: inventoryMap(r['photo']),
+                          iconSize: 20,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            r['name'] as String? ?? 'Item',
+                            style: t.titleSmall,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            r['description'] as String? ?? '',
+                            style: t.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        (
+          2,
+          r == null
+              ? h('Type')
+              : v(priceBookType(r) == 'product' ? 'Product' : 'Service'),
+        ),
+        (3, r == null ? h('Group') : v(serviceKind(r))),
+        (3, r == null ? h('Brand · model') : v(brand)),
+        (
+          2,
+          r == null
+              ? h('Price')
+              : v(inventoryCents(r['price_minor']), style: t.titleSmall),
+        ),
+        if (showCost)
+          (2, r == null ? h('Cost') : v(inventoryCents(r['cost_minor']))),
+        (2, r == null ? h('Booking') : yes(r['bookable'])),
+        (2, r == null ? h('Taxable') : yes(r['taxable'])),
+        (
+          2,
+          r == null
+              ? h('In stock')
+              : v(r['stock'] is num ? '${r['stock']}' : null),
+        ),
+      ];
+    }
+
+    return ListView.builder(
+      key: const ValueKey('price-book-table'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      itemCount: rows.length + 1,
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+            ),
+            child: cells(columns(null)),
+          );
+        }
+        final r = rows[i - 1];
+        return InkWell(
+          key: ValueKey('price-book-row-${r['id']}'),
+          onTap: () => onOpen(r),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            decoration: BoxDecoration(
+              color: r['id'] == selectedId ? scheme.secondaryContainer : null,
+              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+            ),
+            child: cells(columns(r)),
+          ),
+        );
+      },
     );
   }
 }
