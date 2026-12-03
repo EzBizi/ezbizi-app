@@ -34,15 +34,10 @@ final class TimeClock
     use ScopesToPlaces;
 
     /**
-     * Out and back in in LESS than this is one shift (2 until 2026-10-13, when
-     * Jose asked for 5: "if the difference between a clock out and a clock in
-     * is less than 5 mins they should merge").
-     */
-    /**
-     * Back within this many minutes continues the shift (Jose, 2026-12-03:
-     * "Jonathan's time didn't merge properly"). 5 missed a 4:05 punch after a
-     * 4:00 schedule close, measured from the stamped end, and the 5-14 minute
-     * re-punches after a clock-out.
+     * Out and back in in LESS than this is one shift, and an edit that leaves
+     * a smaller gap joins two (2 until 2026-10-13, then 5; 15 since Jose,
+     * 2026-12-03: "Jonathan's time didn't merge properly", a 4:05 punch after
+     * a 4:00 schedule close and 5-14 minute re-punches had split his days).
      */
     public const MERGE_MINUTES = 15;
 
@@ -552,7 +547,7 @@ final class TimeClock
     }
 
     /**
-     * Join `$shift` with a neighbour less than MERGE_MINUTES away (2026-10-13).
+     * Join `$shift` with a neighbour less than MERGE_MINUTES away (2026-10-13; 15 min since 2026-12-03).
      *
      * Clock-in already continues a shift that just closed; this is the same
      * rule after an edit or an added shift, which is how Jose's own week kept
