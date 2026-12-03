@@ -14,6 +14,7 @@ class VersionHistory {
 
   static const List<VersionRelease> releases = [
     VersionRelease(version: '0.0.0704', date: '3 Dec 2026', items: [
+      'EzAI is simpler: one screen where you pick Assistant, Build or Suggestions, each shown only if your role allows it; your suggestions live there with their status; AI Knowledge is now under Settings',
       'Settings > EzPay: your card and bank payments in one place (balance, payouts, every payment with its fee, refunds, and disputes you answer with the invoice attached); customers see Pay with EzPay',
       'Settings > Jobs: choose when a job counts as a sale, like Workiz; reports and texts follow it',
       'With several EzBizi apps on one phone: a call rings in one app only, location is shared by one app, reading a chat quiets it everywhere, and each badge counts only its own items',
