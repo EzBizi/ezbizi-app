@@ -276,7 +276,7 @@ class _AskTabState extends State<AskTab> {
         'turn': turn,
       },
     );
-    _stepPoll?.cancel();
+    if (!mounted || !r.ok || r.data is! Map) _stepPoll?.cancel();
     if (!mounted) return;
     if (!r.ok || r.data is! Map) ezAiMood.value = EzAiMood.idle;
     if (!r.ok || r.data is! Map) {
@@ -290,7 +290,40 @@ class _AskTabState extends State<AskTab> {
       });
       return;
     }
-    final thread = Map<String, dynamic>.from(r.data as Map);
+    var thread = Map<String, dynamic>.from(r.data as Map);
+    // EzAI's own worker (12-03): the answer lands on the thread a little
+    // later; the live steps keep showing while it is written.
+    bool unanswered() =>
+        thread['mode'] != 'build' &&
+        _list(thread['messages']).lastOrNull?['role'] == 'user';
+    // 150 s: the worker gives up at 115 and says so in the thread.
+    for (var i = 0; unanswered() && i < 100; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      if (!mounted) {
+        _stepPoll?.cancel();
+        return;
+      }
+      final g = await widget.api.get('/ask/threads/${thread['id']}');
+      if (g.ok && g.data is Map) {
+        thread = Map<String, dynamic>.from(g.data as Map);
+      }
+    }
+    _stepPoll?.cancel();
+    if (!mounted) return;
+    if (unanswered()) {
+      ezAiMood.value = EzAiMood.idle;
+      _composer.clear();
+      setState(() {
+        _busy = false;
+        _waitingOn = null;
+        _files.clear();
+        _thread = thread;
+        _selected = '${thread['id']}';
+        _error = 'EzAI could not finish that one. Send it again.';
+      });
+      await _loadList();
+      return;
+    }
     final newest = _list(thread['messages']).lastOrNull;
     if (newest?['open'] case final Map open) {
       await _go(open);
@@ -1254,165 +1287,166 @@ class _AskTabState extends State<AskTab> {
 
     return LayoutBuilder(
       builder: (context, box) => Column(
-      key: const ValueKey('ask-chat'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Row(
-            children: [
-              if (phone) ...[
-                IconButton(
-                  key: const ValueKey('ask-back'),
-                  tooltip: 'Back to your conversations',
-                  onPressed: () => setState(() => _open = false),
-                  icon: const Icon(Icons.arrow_back),
-                ),
-                const SizedBox(width: 4),
-              ] else ...[
-                IconButton(
-                  key: const ValueKey('ask-list-toggle'),
-                  tooltip: _listHidden
-                      ? 'Show your conversations'
-                      : 'Hide your conversations',
-                  onPressed: () => setState(() => _listHidden = !_listHidden),
-                  icon: Icon(_listHidden ? Icons.menu : Icons.menu_open),
-                ),
-                const SizedBox(width: 4),
-              ],
-              Expanded(
-                child: thread != null && _renaming == '${thread['id']}'
-                    ? _renameBox()
-                    : Text(
-                        '${thread?['title'] ?? 'New question'}',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-              ),
-              if (thread != null)
-                PopupMenuButton<String>(
-                  key: const ValueKey('ask-more'),
-                  tooltip: 'More',
-                  icon: const Icon(Icons.more_horiz),
-                  onSelected: (v) {
-                    if (v == 'rename') _startRename(thread);
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  ],
-                ),
-              // A phone's header fits one chip: the status; the list says Build.
-              if (thread != null && !phone) ...[
-                Chip(
-                  key: const ValueKey('ask-mode'),
-                  avatar: Icon(
-                    thread['mode'] == 'build'
-                        ? Icons.construction
-                        : Icons.auto_awesome,
-                    size: 16,
-                  ),
-                  label: Text(
-                    thread['mode'] == 'build' ? 'Build' : 'Assistant',
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-              if (thread?['mode'] == 'build')
-                IconButton(
-                  key: const ValueKey('ask-panel-toggle'),
-                  tooltip: 'About and outputs',
-                  isSelected: _panelOpen,
-                  onPressed: () => setState(() {
-                    _panelOpen = !_panelOpen || !_panelOnly;
-                    _panelOnly = true;
-                    if (MediaQuery.sizeOf(context).width >= 1100) {
-                      _panelOnly = false;
-                    }
-                  }),
-                  icon: const Icon(Icons.view_sidebar_outlined),
-                  selectedIcon: const Icon(Icons.view_sidebar),
-                ),
-              if (thread?['status'] != null)
-                Chip(
-                  key: const ValueKey('ask-stage'),
-                  avatar: const Icon(Icons.groups_outlined, size: 16),
-                  label: Text(_statusLabel(thread)),
-                ),
-              if (thread != null && thread['status'] == null)
-                IconButton(
-                  key: const ValueKey('ask-delete'),
-                  tooltip: 'Delete this conversation',
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _confirmDelete = !_confirmDelete),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-            ],
-          ),
-        ),
-        if (_confirmDelete)
+        key: const ValueKey('ask-chat'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Row(
               children: [
-                const Expanded(child: Text('Delete this conversation?')),
-                TextButton(
-                  onPressed: () => setState(() => _confirmDelete = false),
-                  child: const Text('Keep it'),
-                ),
-                FilledButton(
-                  key: const ValueKey('ask-delete-confirm'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: scheme.error,
-                    foregroundColor: scheme.onError,
+                if (phone) ...[
+                  IconButton(
+                    key: const ValueKey('ask-back'),
+                    tooltip: 'Back to your conversations',
+                    onPressed: () => setState(() => _open = false),
+                    icon: const Icon(Icons.arrow_back),
                   ),
-                  onPressed: _busy ? null : _delete,
-                  child: const Text('Delete'),
+                  const SizedBox(width: 4),
+                ] else ...[
+                  IconButton(
+                    key: const ValueKey('ask-list-toggle'),
+                    tooltip: _listHidden
+                        ? 'Show your conversations'
+                        : 'Hide your conversations',
+                    onPressed: () => setState(() => _listHidden = !_listHidden),
+                    icon: Icon(_listHidden ? Icons.menu : Icons.menu_open),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: thread != null && _renaming == '${thread['id']}'
+                      ? _renameBox()
+                      : Text(
+                          '${thread?['title'] ?? 'New question'}',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                 ),
+                if (thread != null)
+                  PopupMenuButton<String>(
+                    key: const ValueKey('ask-more'),
+                    tooltip: 'More',
+                    icon: const Icon(Icons.more_horiz),
+                    onSelected: (v) {
+                      if (v == 'rename') _startRename(thread);
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'rename', child: Text('Rename')),
+                    ],
+                  ),
+                // A phone's header fits one chip: the status; the list says Build.
+                if (thread != null && !phone) ...[
+                  Chip(
+                    key: const ValueKey('ask-mode'),
+                    avatar: Icon(
+                      thread['mode'] == 'build'
+                          ? Icons.construction
+                          : Icons.auto_awesome,
+                      size: 16,
+                    ),
+                    label: Text(
+                      thread['mode'] == 'build' ? 'Build' : 'Assistant',
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if (thread?['mode'] == 'build')
+                  IconButton(
+                    key: const ValueKey('ask-panel-toggle'),
+                    tooltip: 'About and outputs',
+                    isSelected: _panelOpen,
+                    onPressed: () => setState(() {
+                      _panelOpen = !_panelOpen || !_panelOnly;
+                      _panelOnly = true;
+                      if (MediaQuery.sizeOf(context).width >= 1100) {
+                        _panelOnly = false;
+                      }
+                    }),
+                    icon: const Icon(Icons.view_sidebar_outlined),
+                    selectedIcon: const Icon(Icons.view_sidebar),
+                  ),
+                if (thread?['status'] != null)
+                  Chip(
+                    key: const ValueKey('ask-stage'),
+                    avatar: const Icon(Icons.groups_outlined, size: 16),
+                    label: Text(_statusLabel(thread)),
+                  ),
+                if (thread != null && thread['status'] == null)
+                  IconButton(
+                    key: const ValueKey('ask-delete'),
+                    tooltip: 'Delete this conversation',
+                    onPressed: _busy
+                        ? null
+                        : () =>
+                              setState(() => _confirmDelete = !_confirmDelete),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
               ],
             ),
           ),
-        const Divider(height: 1),
-        Expanded(
-          child: loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (messages.isEmpty && _waitingOn == null) ...[
-                      const SizedBox(height: 24),
-                      const Center(child: EzAiPresence(size: 96)),
-                      Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'Ask anything about EzBizi. Answers point to the '
-                          'screen they are about.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyLarge,
+          if (_confirmDelete)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Delete this conversation?')),
+                  TextButton(
+                    onPressed: () => setState(() => _confirmDelete = false),
+                    child: const Text('Keep it'),
+                  ),
+                  FilledButton(
+                    key: const ValueKey('ask-delete-confirm'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.error,
+                      foregroundColor: scheme.onError,
+                    ),
+                    onPressed: _busy ? null : _delete,
+                    child: const Text('Delete'),
+                  ),
+                ],
+              ),
+            ),
+          const Divider(height: 1),
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (messages.isEmpty && _waitingOn == null) ...[
+                        const SizedBox(height: 24),
+                        const Center(child: EzAiPresence(size: 96)),
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            'Ask anything about EzBizi. Answers point to the '
+                            'screen they are about.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyLarge,
+                          ),
                         ),
-                      ),
+                      ],
+                      for (final m in messages) _bubble(context, m),
+                      if (_waitingOn != null) ...[
+                        _bubble(context, {'role': 'user', 'body': _waitingOn}),
+                        _typing(context),
+                      ],
                     ],
-                    for (final m in messages) _bubble(context, m),
-                    if (_waitingOn != null) ...[
-                      _bubble(context, {'role': 'user', 'body': _waitingOn}),
-                      _typing(context),
-                    ],
-                  ],
-                ),
-        ),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: ErrorNote(_error!),
+                  ),
           ),
-        const Divider(height: 1),
-        // Never pushed off a short screen by its own attachments (Bar
-        // 01a23c43, an iPhone Duo's cover).
-        ComposerRoom(height: box.maxHeight, child: _composerRow(context)),
-      ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: ErrorNote(_error!),
+            ),
+          const Divider(height: 1),
+          // Never pushed off a short screen by its own attachments (Bar
+          // 01a23c43, an iPhone Duo's cover).
+          ComposerRoom(height: box.maxHeight, child: _composerRow(context)),
+        ],
       ),
     );
   }

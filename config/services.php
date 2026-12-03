@@ -627,6 +627,9 @@ return [
         // Staff questions' queue. 'staff' once deploy/ezbizi-worker-staff.service is
         // installed (a worker of its own); until then 'default', so nothing waits on a queue nobody serves.
         'staff_queue' => env('QUEUE_STAFF', 'default'),
+        // EzAI answers (Jose 12-03, its own worker): 'database-ezai' once deploy/ezbizi-worker-ezai@.service
+        // runs; until then 'sync', answered inside the request as before.
+        'ezai_connection' => env('EZAI_QUEUE_CONNECTION', 'sync'),
         'claude' => [
             'key' => env('AI_CLAUDE_KEY', env('ANTHROPIC_API_KEY')),
             'model' => env('AI_CLAUDE_MODEL', 'claude-opus-5-5'),

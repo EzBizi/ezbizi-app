@@ -163,6 +163,74 @@ void main() {
     expect(find.text('Hi?'), findsOneWidget);
   });
 
+  testWidgets('EzAI answers from its own worker: the reply lands on a later '
+      'read of the thread, and a turn that never lands says so', (
+    tester,
+  ) async {
+    var reads = 0;
+    Map<String, Object?> t(bool answered) => {
+      'id': 't-w',
+      'title': 'Q',
+      'mode': 'assistant',
+      'messages': [
+        {
+          'id': 'u',
+          'role': 'user',
+          'body': 'How many jobs?',
+          'cites': <Object>[],
+          'files': <Object>[],
+          'created_at': '2026-12-03T15:00:00Z',
+        },
+        if (answered)
+          {
+            'id': 'a',
+            'role': 'assistant',
+            'body': 'Six jobs.',
+            'cites': <Object>[],
+            'files': <Object>[],
+            'created_at': '2026-12-03T15:00:05Z',
+          },
+      ],
+    };
+    var answerAt = 2;
+    await pump(tester, (r) async {
+      if (r.method == 'POST') return json({'data': t(false)}, 201);
+      if (r.url.path.endsWith('/ask/threads/t-w')) {
+        reads++;
+        return json({'data': t(reads >= answerAt)});
+      }
+      return json({'data': const []});
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('ask-composer')),
+      'How many jobs?',
+    );
+    await tester.tap(find.byKey(const ValueKey('ask-send')));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Six jobs.'), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Six jobs.'), findsOneWidget);
+
+    // Never answered: after 150 s it says so, and stops waiting.
+    answerAt = 1 << 30;
+    await tester.enterText(
+      find.byKey(const ValueKey('ask-composer')),
+      'Again?',
+    );
+    await tester.tap(find.byKey(const ValueKey('ask-send')));
+    for (var i = 0; i < 110; i++) {
+      await tester.pump(const Duration(milliseconds: 1500));
+    }
+    await tester.pumpAndSettle();
+    expect(
+      find.text('EzAI could not finish that one. Send it again.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('the EzBizi team replies in the thread with its status; '
       'there is no suggestion button', (tester) async {
     await pump(tester, (r) async {

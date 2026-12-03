@@ -65,6 +65,17 @@ return [
             'after_commit' => false,
         ],
 
+        // EzAI answers (Jose 12-03): own queue `ezai`, retry_after above the
+        // job's 115 s timeout. Worker: deploy/ezbizi-worker-ezai@.service.
+        'database-ezai' => [
+            'driver' => 'database',
+            'connection' => env('DB_QUEUE_CONNECTION'),
+            'table' => env('DB_QUEUE_TABLE', 'queue_jobs'),
+            'queue' => 'ezai',
+            'retry_after' => 150,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

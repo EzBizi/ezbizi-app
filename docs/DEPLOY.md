@@ -469,6 +469,7 @@ systemd units, all versioned in `deploy/` and installed on the app box (installe
 | `ezbizi-worker.service` | `artisan queue:work`, restarted on deploy |
 | `ezbizi-worker-long.service` | `queue:work database-long --queue=long` (jobs over 90 s) |
 | `ezbizi-worker-staff.service` | `queue:work --queue=staff` (staff questions) |
+| `ezbizi-worker-ezai@.service` (`@1..3`) | `queue:work database-ezai --queue=ezai` (EzAI answers; live once `EZAI_QUEUE_CONNECTION=database-ezai`) |
 | `ezbizi-transcribe.timer`, `ezbizi-label.timer` | call transcription; call labels and speaker split |
 | `ezbizi-backup.timer` | nightly `ezbizi-backup.sh` then `ezbizi-restore-check.sh` |
 
@@ -478,7 +479,7 @@ an error, because nothing was broken. They simply never executed. If automation
 ever looks inert again, check these first:
 
 ```bash
-ssh app 'systemctl is-active ezbizi-scheduler-0.timer ezbizi-scheduler-1.timer ezbizi-scheduler-2.timer ezbizi-scheduler-slow.timer ezbizi-worker ezbizi-worker-long ezbizi-worker-staff'
+ssh app 'systemctl is-active ezbizi-scheduler-0.timer ezbizi-scheduler-1.timer ezbizi-scheduler-2.timer ezbizi-scheduler-slow.timer ezbizi-worker ezbizi-worker-long ezbizi-worker-staff ezbizi-worker-ezai@1 ezbizi-worker-ezai@2 ezbizi-worker-ezai@3'
 ```
 
 ## Rules
