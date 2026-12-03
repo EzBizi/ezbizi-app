@@ -268,9 +268,9 @@ class SettingRegistryTest extends TestCase
                 'sunday'    => null,   // closed — distinct from open-for-zero-minutes
             ];
 
-            $resolver->set('ops.business_hours', $franchise, $hours);
+            $resolver->set('leads.office_hours', $franchise, $hours);
 
-            $read = $resolver->get('ops.business_hours', $franchise);
+            $read = $resolver->get('leads.office_hours', $franchise);
             $this->assertSame('07:00', $read['monday']['open']);
             $this->assertNull($read['sunday']);
         });
@@ -278,7 +278,7 @@ class SettingRegistryTest extends TestCase
 
     public function test_invalid_json_is_rejected(): void
     {
-        $definition = $this->registry->getOrFail('ops.business_hours');
+        $definition = $this->registry->getOrFail('leads.office_hours');
 
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageMatches('/valid JSON/');

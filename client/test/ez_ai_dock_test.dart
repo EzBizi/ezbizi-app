@@ -84,6 +84,13 @@ void main() {
     final panel = tester.getRect(find.byKey(const ValueKey('ez-ai-panel')));
     expect(panel.width, 390);
     expect(panel.top, greaterThan(200));
+    // Bar 12-03: bigger takes the whole screen, and back.
+    await tester.tap(find.byKey(const ValueKey('ez-ai-expand')));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(const ValueKey('ez-ai-panel'))).top, 0);
+    await tester.tap(find.byKey(const ValueKey('ez-ai-expand')));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byKey(const ValueKey('ez-ai-panel'))).top, panel.top);
     await tester.tap(find.byKey(const ValueKey('ez-ai-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ez-ai-bubble')), findsOneWidget);
@@ -102,6 +109,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ez-ai-bubble')), findsOneWidget);
   });
+
+  testWidgets(
+    'the bubble never covers a composer at the bottom (Mobile 12-03)',
+    (tester) async {
+      for (final phone in [true, false]) {
+        // A chat composer as screens draw it: a 56 px field with mic and Send.
+        await pump(
+          tester,
+          phone: phone,
+          app: Column(
+            children: [
+              const Expanded(child: SizedBox()),
+              Padding(
+                key: const ValueKey('composer'),
+                padding: const EdgeInsets.all(8),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: SizedBox(height: 56, child: TextField()),
+                    ),
+                    IconButton(onPressed: () {}, icon: const Icon(Icons.mic)),
+                    IconButton(onPressed: () {}, icon: const Icon(Icons.send)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+        final bubble = tester.getRect(
+          find.byKey(const ValueKey('ez-ai-bubble')),
+        );
+        final composer = tester.getRect(find.byKey(const ValueKey('composer')));
+        expect(
+          bubble.overlaps(composer),
+          isFalse,
+          reason: phone ? 'phone' : 'computer',
+        );
+      }
+    },
+  );
 
   testWidgets('no bubble where it is not shown', (tester) async {
     await pump(tester, phone: false, app: const SizedBox.expand(), show: false);

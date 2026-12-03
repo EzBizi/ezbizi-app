@@ -259,7 +259,7 @@ class AskEzBiziTest extends TestCase
         // Without customers.create: EzBizi's own 403, nothing made.
         $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/actions/".$res->json('data.messages.1.id'), ['decision' => 'confirm'])
             ->assertOk()->assertJsonPath('data.messages.1.action.state', 'failed')
-            ->assertJsonPath('data.messages.2.body', 'EzBizi refused: you do not have permission for that. Nothing was changed.');
+            ->assertJsonPath('data.messages.2.body', 'EzBizi refused: You do not have permission to add a customer. That is part of a role rather than of an account, so somebody who can edit roles can add it to yours. Nothing was changed.');
         $this->assertSame(0, \App\Models\Customer::query()->withoutGlobalScopes()->where('name', 'Ann Lee')->count());
 
         // With it: made, as them, audited with the thread.
@@ -288,6 +288,47 @@ class AskEzBiziTest extends TestCase
 
         // Someone else's thread does not exist for you.
         $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])->assertNotFound();
+    }
+
+    /** Jose 12-03 (Eve, Natalie's start date): HR changes go through EzAI as the asker, after Confirm, with EzBizi's own refusal. */
+    public function test_a_start_date_changes_after_confirm_only_with_the_hr_grant(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $natalie = $this->userWithRole($t, 'Customer Relations Specialist', ['ask_ezbizi.view']);
+        $this->inTenant($t['org'], fn () => \App\Support\Hr\StartDate::record($natalie, '2026-08-10'));
+        $this->assertStringContainsString('started_on', \App\Support\Ai\AppAsk::writeCatalogue());
+
+        $plan = ['reads' => [], 'act' => ['method' => 'PATCH', 'path' => "hr/people/{$natalie->id}", 'rows' => 1,
+            'summary' => "Change Natalie Escobar's start date from Aug 10, 2026 to Oct 16, 2025.", 'body' => json_encode(['started_on' => '2025-10-16'])]];
+        $started = fn () => $this->inTenant($t['org'], fn () => \App\Models\EmploymentEvent::query()->where('user_id', $natalie->id)
+            ->where('kind', \App\Models\EmploymentEvent::STARTED)->value('occurred_on')?->toDateString());
+
+        foreach (['refused' => ['ask_ezbizi.view'], 'allowed' => ['ask_ezbizi.view', 'hr.view', 'hr.edit']] as $case => $grants) {
+            $eve = $this->userWithRole($t, 'HR '.$case, $grants);
+            $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $eve->id, 'title' => 'x', 'messages' => []]));
+            // The CLI's "max turns reached" once: retried, not a 503.
+            $this->grok([['kind' => 'act'], new \RuntimeException('The Grok CLI failed (exit 1): Error: max turns reached'), $plan]);
+            $card = $this->signedInAs($eve)->postJson("/api/v1/ask/threads/{$thread->id}/messages", ['body' => "Change Natalie Escobar's start date to Oct 16 2025"])
+                ->assertOk()->assertJsonPath('data.messages.1.action.state', 'pending')
+                ->assertJsonPath('data.messages.1.body', "Change Natalie Escobar's start date from Aug 10, 2026 to Oct 16, 2025. Tap Confirm to do it, or Cancel.")
+                ->json('data.messages.1.id');
+            $this->assertSame('2026-08-10', $started());
+
+            $res = $this->signedInAs($eve)->postJson("/api/v1/ask/threads/{$thread->id}/actions/{$card}", ['decision' => 'confirm'])->assertOk();
+            if ($case === 'refused') {
+                $res->assertJsonPath('data.messages.1.action.state', 'failed');
+                $this->assertStringStartsWith('EzBizi refused: ', $res->json('data.messages.2.body'));
+                $this->assertStringNotContainsString('This action is unauthorized', $res->json('data.messages.2.body'));
+                $this->assertSame('2026-08-10', $started());
+            } else {
+                $res->assertJsonPath('data.messages.1.action.state', 'done');
+                $this->assertSame('2025-10-16', $started());
+                $change = \App\Models\AuditEvent::query()->withoutGlobalScopes()->where('action', 'user.start_date_changed')->sole();
+                $this->assertSame((string) $eve->id, (string) $change->actor_id);
+                $this->assertSame((string) $eve->id, (string) \App\Models\AuditEvent::query()->withoutGlobalScopes()
+                    ->where('action', 'ask_ezbizi.action')->where('metadata->thread', $thread->id)->sole()->actor_id);
+            }
+        }
     }
 
     /** Bar 12-02: "Everdoors jobs last week" answered from a name search; a company reads through its view, sub-companies included. */

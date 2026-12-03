@@ -94,7 +94,7 @@ class OwnershipController extends Controller
 
         $devices = $this->newestDeviceFor($people->modelKeys());
         $seats = $this->seatsFor($actor);
-        $fallbackHours = $this->settings->get('ops.business_hours', $actor->organization);
+        $fallbackHours = app(\App\Support\Leads\LeadOfficeHours::class)->weekAt($actor->organization);
 
         $cutoff = now()->subMinutes(self::ONLINE_WITHIN_MINUTES);
 

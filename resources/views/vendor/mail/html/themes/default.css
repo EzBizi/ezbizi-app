@@ -107,14 +107,13 @@ img {
     -premailer-cellspacing: 0;
     -premailer-width: 570px;
     background-color: #0A2233;
-    background-image: linear-gradient(135deg, #071018, #0A2233 55%, #06384E);
     border-radius: 12px 12px 0 0;
     margin: 0 auto;
     width: 570px;
 }
 
 .band-cell {
-    padding: 16px 22px;
+    padding: 12px 18px;
     text-align: left;
 }
 
@@ -123,12 +122,6 @@ img {
     font-weight: 800;
     letter-spacing: -0.5px;
     text-decoration: none;
-}
-
-.band-icon {
-    border-radius: 7px;
-    margin-right: 8px;
-    vertical-align: middle;
 }
 
 /* Body */

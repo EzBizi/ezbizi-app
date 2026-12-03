@@ -4,6 +4,8 @@ import '../core/app_window.dart';
 import '../core/api_client.dart';
 import '../core/deep_links.dart';
 import '../core/session.dart';
+import '../core/timestamps.dart';
+import '../widgets/leads_office_hours.dart';
 import '../widgets/tab_bar_like.dart';
 import 'scheduling/area_map_pane.dart';
 import 'scheduling/availability_pane.dart';
@@ -366,6 +368,16 @@ class _SchedulingSettingsState extends State<SchedulingSettings> {
             visible: visible,
           ),
         ),
+      // Eve, EzAI 01a23c58 (2026-12-03): Workiz's Business hours, the one
+      // store the closed-office replies, Automations and Clock In read.
+      (
+        'Business hours',
+        Icons.schedule_outlined,
+        (visible) => LeadsOfficeHours(
+          api: widget.api,
+          formats: widget.session.me?.display ?? DisplayFormats.fallback,
+        ),
+      ),
       // Nelly Escobar, suggestion 01a20e5c (Jose 11-24): reported wrong ZIPs.
       (
         'Wrong ZIPs',

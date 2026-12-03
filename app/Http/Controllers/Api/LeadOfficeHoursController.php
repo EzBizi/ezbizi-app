@@ -29,6 +29,10 @@ class LeadOfficeHoursController extends Controller
 
     private const ZONE = 'timezone';
 
+    private const ALWAYS = 'leads.office_always_open';
+
+    private const HOLIDAYS = 'leads.office_open_on_holidays';
+
     /** The fields an auto-reply reads these hours through (Lead's accessors). */
     private const READERS = ['office_open', 'closed_reply_due', 'office_note', 'office_opens'];
 
@@ -91,10 +95,12 @@ class LeadOfficeHoursController extends Controller
         $input = $request->validate([
             'hours' => ['sometimes', 'nullable', 'array'],
             'timezone' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'always_open' => ['sometimes', 'nullable', 'boolean'],
+            'open_on_holidays' => ['sometimes', 'nullable', 'boolean'],
         ]);
 
         try {
-            foreach ([self::HOURS => 'hours', self::ZONE => 'timezone'] as $key => $field) {
+            foreach ([self::HOURS => 'hours', self::ZONE => 'timezone', self::ALWAYS => 'always_open', self::HOLIDAYS => 'open_on_holidays'] as $key => $field) {
                 if (! array_key_exists($field, $input)) {
                     continue;
                 }
@@ -140,6 +146,8 @@ class LeadOfficeHoursController extends Controller
             'timezone' => $this->settings->get(self::ZONE, $place),
             'timezone_own' => $from(self::ZONE)?->is($place) ?? false,
             'timezone_from' => $from(self::ZONE)?->name,
+            'always_open' => (bool) $this->settings->get(self::ALWAYS, $place),
+            'open_on_holidays' => (bool) $this->settings->get(self::HOLIDAYS, $place),
         ];
     }
 

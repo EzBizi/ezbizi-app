@@ -97,10 +97,45 @@ class LeadOfficeHours
     /** @return array{open: string, close: string}|null */
     private function hoursOn(Model $place, CarbonImmutable $day): ?array
     {
+        // Workiz's two switches (Eve, EzAI 01a23c58, 2026-12-03).
+        if ($this->settings->get('leads.office_always_open', $place)) {
+            return ['open' => '00:00', 'close' => '24:00'];
+        }
+        if (! $this->settings->get('leads.office_open_on_holidays', $place) && $this->isHoliday($place, $day)) {
+            return null;
+        }
         $week = (array) $this->settings->get('leads.office_hours', $place);
         $hours = $week[self::DAYS[$day->dayOfWeek]] ?? null;
 
         return is_array($hours) && isset($hours['open'], $hours['close']) ? $hours : null;
+    }
+
+    /** A holiday: every service area of the place is closed all that day (Scheduling's closed dates). */
+    private function isHoliday(Model $place, CarbonImmutable $day): bool
+    {
+        $branches = match (true) {
+            $place instanceof \App\Models\Franchise => [$place->getKey()],
+            $place instanceof \App\Models\Company => \App\Models\Franchise::query()->where('company_id', $place->getKey())->pluck('id')->all(),
+            default => \App\Models\Franchise::query()->pluck('id')->all(),
+        };
+        $areas = \App\Models\ServiceArea::query()->whereIn('franchise_id', $branches)->pluck('id');
+        if ($areas->isEmpty()) {
+            return false;
+        }
+        $closed = \App\Models\ServiceAreaDateOverride::query()->whereIn('service_area_id', $areas)
+            ->whereDate('date', $day->toDateString())->whereNull('start_time')->distinct()->count('service_area_id');
+
+        return $closed === $areas->count();
+    }
+
+    /** The week as one place keeps it, for Clock In and monitoring (ops.business_hours merged in, 2026-12-03). */
+    public function weekAt(Model $place): array
+    {
+        if ($this->settings->get('leads.office_always_open', $place)) {
+            return array_fill_keys(self::DAYS, ['open' => '00:00', 'close' => '24:00']);
+        }
+
+        return (array) $this->settings->get('leads.office_hours', $place);
     }
 
     private function local(Model $place, ?\DateTimeInterface $now): CarbonImmutable

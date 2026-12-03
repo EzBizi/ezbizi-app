@@ -220,6 +220,31 @@ void main() {
     expect(find.byKey(const ValueKey('ask-threads')), findsOneWidget);
   });
 
+  // Bar, 01a23c43 (12-03): on an iPhone Duo's cover the conversation keeps
+  // about 200 under the module's header, and an attachment pushed the box
+  // off the bottom ("bottom overflowed by 50 pixels"). The composer keeps
+  // its box in view.
+  testWidgets('a short screen keeps the box in view after attaching', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      (r) async => json({'data': const []}),
+      size: const Size(375, 200),
+      pick: ({String accept = ''}) async =>
+          const PickedBytes('photo-from-the-library.jpg', [1, 2, 3]),
+    );
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byKey(const ValueKey('ask-attach')));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('ask-composer')).hitTestable(), findsOne);
+    expect(find.byKey(const ValueKey('ask-send')).hitTestable(), findsOne);
+  });
+
   testWidgets('right-click opens the conversation menu: pin, archive, and a '
       'delete that asks first; Build rows carry the hammer', (tester) async {
     var pinned = false;

@@ -1116,7 +1116,8 @@ class _ChatThreadState extends State<ChatThread> {
     final subtitle = presenceLine(chat, typing, _time);
     _infoData ?? (chat?['type'] == 'group' ? unawaited(_loadInfo()) : null);
 
-    final body = Column(
+    final body = LayoutBuilder(
+      builder: (_, box) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Material(
@@ -1351,9 +1352,19 @@ class _ChatThreadState extends State<ChatThread> {
         if (_searching) _searchBar(theme),
         const Divider(height: 1),
         Expanded(child: _messagesArea(theme)),
-        if (_replyTo != null || _editing != null) _replyPreview(theme),
-        _mentionPicker(theme),
-        _composer(theme),
+        // Never pushed off a short screen by a reply preview, mentions or
+        // an attachment (Bar 01a23c43).
+        ComposerRoom(
+          height: box.maxHeight,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_replyTo != null || _editing != null) _replyPreview(theme),
+              _mentionPicker(theme),
+              _composer(theme),
+            ],
+          ),
+        ),
         if (_emoji)
           SizedBox(
             height: 240,
@@ -1370,6 +1381,7 @@ class _ChatThreadState extends State<ChatThread> {
             ),
           ),
       ],
+      ),
     );
 
     if (widget.phone) return body;

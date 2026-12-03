@@ -147,10 +147,12 @@ class AutomationMessage extends Mailable
             'business' => $this->businessName,
             'kind' => $this->kind,
             'automation' => $this->automationName,
-            // The monogram (12-02 rebrand): white arrow for the navy header,
-            // black arrow for the white "via EzBizi" band.
-            'icon' => rtrim((string) config('ezbizi.hosts.customer'), '/').'/icons/ezbizi-monogram-dark-128.png',
-            'iconLight' => rtrim((string) config('ezbizi.hosts.customer'), '/').'/icons/ezbizi-monogram-light-128.png',
+            // The 12-02 wordmark as hosted 2x PNGs that carry their own
+            // background, so a dark mode cannot recolour it (Jose 12-03, Gmail
+            // on iPhone): white "Bizi" on a navy tile for the navy header,
+            // black "Bizi" on a white chip for the white "via EzBizi" band.
+            'icon' => rtrim((string) config('ezbizi.hosts.customer'), '/').'/brand/ezbizi-email-tile-dark@2x.png',
+            'iconLight' => rtrim((string) config('ezbizi.hosts.customer'), '/').'/brand/ezbizi-email-chip-light@2x.png',
             'open' => (string) config('ezbizi.hosts.customer'),
         ])->render();
 
