@@ -231,6 +231,73 @@ void main() {
     );
   });
 
+  testWidgets('Stop while EzAI works, then Try again', (tester) async {
+    var state = 'waiting';
+    Map<String, Object?> msg(
+      String id,
+      String role,
+      String body, {
+      bool failed = false,
+    }) => {
+      'id': id,
+      'role': role,
+      'body': body,
+      'cites': <Object>[],
+      'files': <Object>[],
+      'failed': failed,
+      'created_at': '2026-12-03T15:00:00Z',
+    };
+    Map<String, Object?> t() => {
+      'id': 't-s',
+      'title': 'Q',
+      'mode': 'assistant',
+      'messages': [
+        msg('u', 'user', 'How many jobs?'),
+        if (state == 'stopped')
+          msg('x', 'assistant', 'Stopped. Nothing was changed.', failed: true),
+        if (state == 'answered') msg('a', 'assistant', 'Six jobs.'),
+      ],
+    };
+    await pump(tester, (r) async {
+      if (r.url.path.endsWith('/cancel')) {
+        state = 'stopped';
+        return json({'data': t()});
+      }
+      if (r.url.path.endsWith('/retry')) {
+        state = 'retrying';
+        return json({'data': t()});
+      }
+      if (r.method == 'POST') return json({'data': t()}, 201);
+      if (r.url.path.endsWith('/ask/threads/t-s')) {
+        if (state == 'retrying') state = 'answered';
+        return json({'data': t()});
+      }
+      return json({'data': const []});
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('ask-composer')),
+      'How many jobs?',
+    );
+    await tester.tap(find.byKey(const ValueKey('ask-send')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.byKey(const ValueKey('ask-stop')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Stopped. Nothing was changed.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('ask-stop')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('ask-retry')));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Six jobs.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-retry')), findsNothing);
+  });
+
   testWidgets('the EzBizi team replies in the thread with its status; '
       'there is no suggestion button', (tester) async {
     await pump(tester, (r) async {

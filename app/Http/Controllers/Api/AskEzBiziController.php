@@ -207,13 +207,45 @@ class AskEzBiziController extends Controller
         return $thread->refresh();
     }
 
+    /**
+     * Stop (Jose 12-03): the answer being written is dropped when it lands
+     * (answer() checks), and the thread says so at once. Nothing had run: a
+     * write waits for its Confirm.
+     */
+    public function cancel(Request $request, string $id): JsonResponse
+    {
+        $thread = $this->mine($request, $id);
+        self::failTurn($thread, 'Stopped. Nothing was changed.');
+
+        return response()->json(['data' => $this->present($thread->refresh())]);
+    }
+
+    /** Try again: the last answer that did not come (failed or stopped) is asked once more. */
+    public function retry(Request $request, string $id): JsonResponse
+    {
+        $thread = $this->mine($request, $id);
+        $messages = $thread->messages;
+        $last = $messages[array_key_last($messages) ?? 0] ?? null;
+        abort_unless($thread->mode !== AskThread::BUILD && ($last['failed'] ?? false), 422, 'There is nothing to try again.');
+        abort_unless(GrokCli::configured(), 503, 'The AI is not available right now. Try again in a minute.');
+        array_pop($messages);
+        $thread->update(['messages' => $messages]);
+        $asked = collect($messages)->where('role', 'user')->last();
+        abort_if($asked === null, 422, 'There is nothing to try again.');
+        $turn = (string) $request->input('turn', '');
+        AnswerEzAiTurn::dispatch($thread->id, (string) $request->user()->getKey(), (string) $asked['body'], $asked['files'] ?? [],
+            Str::isUuid($turn) ? $turn : (string) Str::uuid(), $this->view($request));
+
+        return response()->json(['data' => $this->present($thread->refresh())]);
+    }
+
     /** "Couldn't finish": the asker sees why, in the thread, and can ask again. */
     public const COULD_NOT_FINISH = 'I could not finish that one. Please try again.';
 
     /** An answer that will not come, written so the app stops waiting. */
     public static function failTurn(AskThread $thread, string $why): void
     {
-        $messages = $thread->messages;
+        $messages = $thread->refresh()->messages;
         if (($messages[array_key_last($messages) ?? 0]['role'] ?? null) !== 'user') {
             return;
         }
@@ -242,6 +274,12 @@ class AskEzBiziController extends Controller
         $request->setUserResolver(fn () => $user);
         $this->deadline = microtime(true) + 105;
         $messages = $thread->messages;
+        // The message being answered is their newest; once it is not the last (Stop, or answered), nothing more.
+        $asked = $messages[array_key_last($messages) ?? 0] ?? null;
+        if (($asked['role'] ?? null) !== 'user') {
+            return;
+        }
+        $asked = $asked['id'];
 
         $this->stepsKey = Str::isUuid($turn) ? 'ask-turn:'.$user->getKey().':'.$turn : null;
         $started = microtime(true);
@@ -289,6 +327,10 @@ class AskEzBiziController extends Controller
             $extra = $request->user()->hasPermission('ask_ezbizi.build') ? ['offer_build' => true] : [];
         }
 
+        $messages = $thread->fresh()?->messages ?? [];
+        if (($messages[array_key_last($messages) ?? 0]['id'] ?? null) !== $asked) {
+            return;   // stopped while it was being written
+        }
         $messages[] = [
             'id' => (string) Str::uuid(),
             'role' => 'assistant',
@@ -769,6 +811,7 @@ READS (GET path [query]):
             'steps' => $m['steps'] ?? [],
             'thought_ms' => $m['thought_ms'] ?? null,
             'moved_to' => $m['moved_to'] ?? null,
+            'failed' => (bool) ($m['failed'] ?? false),
             'action' => isset($m['action']) ? collect($m['action'])->only(['method', 'path', 'summary', 'rows', 'twice', 'state', 'status'])->all() : null,
             'files' => array_map(fn ($f, $i) => ['index' => $i, 'name' => $f['name'], 'mime' => $f['mime'], 'size' => $f['size']],
                 $m['files'] ?? [], array_keys($m['files'] ?? [])),
