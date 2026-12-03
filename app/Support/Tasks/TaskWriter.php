@@ -224,6 +224,18 @@ class TaskWriter
 
             $ownersChanged = $owners !== null && $owners !== $this->ownerIds($task);
             if ($ownersChanged) {
+                // Desk 12-03: missed-call tasks' rule owners are put back to an old trio at :27 by a
+                // writer not yet named. A rule-made task's owners changed off a request leave a trace.
+                // ponytail: diagnostic; remove once the writer is found.
+                if ($task->created_by_automation_id !== null && app()->runningInConsole()) {
+                    \Illuminate\Support\Facades\Log::warning('Rule task owners changed off a request', [
+                        'task' => $task->id, 'owners' => $owners, 'actor' => $actor?->id,
+                        'argv' => implode(' ', (array) ($_SERVER['argv'] ?? [])),
+                        'trace' => collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 25))
+                            ->filter(fn ($f) => str_contains((string) ($f['file'] ?? ''), DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR))
+                            ->map(fn ($f) => basename((string) $f['file']).':'.$f['line'])->values()->all(),
+                    ]);
+                }
                 $this->syncOwners($task, $owners, $actor);
                 if (! $task->isDirty()) {
                     $this->audit->log('task.owners_changed', $task, metadata: ['assignee_user_ids' => $owners], actor: $actor);
