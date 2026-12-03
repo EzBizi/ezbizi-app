@@ -1573,11 +1573,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   // and no switcher row below says it.
                   return Row(
                     children: [
-                      AppSwitcherMark(
-                        session: widget.session,
-                        size: 18,
-                        // Under ~120 the word does not fit beside the icons.
-                        compact: constraints.maxWidth < 120,
+                      // Never overflows: in the tightest bars (staff, clock
+                      // and a security notice at 390) it gives a pixel or two.
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: AppSwitcherMark(
+                            session: widget.session,
+                            size: 18,
+                            // Under ~120 the word does not fit beside the icons.
+                            compact: constraints.maxWidth < 120,
+                          ),
+                        ),
                       ),
                       if (!ScopeSwitcher.hasChoices(me)) ...[
                         const SizedBox(width: 10),
@@ -1628,25 +1636,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
               // somewhere roomier, by Jose's pick (layout 4) — which means it
               // is the way back as well as the way in, and the way back must
               // not be somewhere a phone does not draw.
-              // On a phone the two staff-only switches share one ⋯ menu, so
-              // the EzBizi mark keeps its room (Jose 12-03).
-              if (!wide && (me.development != null || me.viewAsAvailable || me.viewingAs != null))
+              // On a phone View as sits in a ⋯ menu, so the EzBizi mark keeps
+              // its room (Jose 12-03).
+              if (!wide && (me.viewAsAvailable || me.viewingAs != null))
                 PopupMenuButton<String>(
                   key: const Key('shell-more'),
                   tooltip: 'More',
                   icon: const Icon(Icons.more_vert),
-                  onSelected: (v) => v == 'mobile' ? _toggleMobileView() : _viewAs(),
+                  onSelected: (_) => _viewAs(),
                   itemBuilder: (_) => [
-                    if (me.development != null)
-                      PopupMenuItem(
-                        value: 'mobile',
-                        child: Text(
-                          _mobileView
-                              ? UiStrings.t('shell.exit_mobile_view')
-                              : UiStrings.t('shell.mobile_view'),
-                        ),
-                      ),
-                    if (me.viewAsAvailable || me.viewingAs != null)
                       PopupMenuItem(
                         key: const Key('shell-more-view-as'),
                         value: 'view-as',
@@ -1658,7 +1656,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                       ),
                   ],
                 ),
-              if (wide && me.development != null)
+              // A desktop window only: it resizes the window, which a phone
+              // cannot do (it showed on Jose's iPhone, 12-03, doing nothing).
+              if (me.development != null && !hasSoftKeyboard())
                 IconButton(
                   icon: Icon(
                     _mobileView

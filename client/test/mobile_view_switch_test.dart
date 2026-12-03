@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/session.dart';
+import 'package:ezbizi_client/core/soft_keyboard.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/main.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,15 @@ import 'package:http/testing.dart';
 /// one that goes red if this is ever "simplified" into a flag, and it is the
 /// only one here that says anything about the eight readers outside this file.
 void main() {
+  // A desktop window: the switch resizes the window, so a touch phone never
+  // shows it (Jose 12-03).
+  late bool Function() was;
+  setUp(() {
+    was = hasSoftKeyboard;
+    hasSoftKeyboard = () => false;
+  });
+  tearDown(() => hasSoftKeyboard = was);
+
   testWidgets('the app is TOLD it is on a phone, not just drawn narrow', (
     tester,
   ) async {
