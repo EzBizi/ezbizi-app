@@ -1,3 +1,4 @@
+import 'masking_pane.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
@@ -71,6 +72,7 @@ Widget? phoneSettingsPane(
   'voicemail' => VoicemailPane(api: api, session: session),
   'blocked' => BlockedNumbersPane(api: api, session: session),
   'trust' => TrustPane(api: api, session: session),
+  'masking' => CallMaskingPane(api: api, session: session),
   'tags' => TagsPane(api: api, session: session),
   'extensions' => ExtensionsPane(api: api, session: session),
   _ => null,
@@ -218,6 +220,13 @@ class _PhoneSettingsTabState extends State<PhoneSettingsTab> {
       id: 'trust',
       label: 'Trust & caller identity',
       icon: Icons.verified_outlined,
+      group: 'Identity',
+    ),
+    // Eve 01a23ca9: which number a client sees when a tech calls.
+    (
+      id: 'masking',
+      label: 'Call masking',
+      icon: Icons.phone_locked_outlined,
       group: 'Identity',
     ),
 

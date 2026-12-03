@@ -1,3 +1,4 @@
+import '../phone/masking_pane.dart';
 import '../../widgets/formatted_notes.dart';
 import 'package:flutter/material.dart';
 
@@ -909,6 +910,13 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
                 copy: true,
               ),
             ]),
+          ),
+        if (row?['masking'] is Map)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: CallClientButton(
+              masking: Map<String, dynamic>.from(row!['masking'] as Map),
+            ),
           ),
         if (_notes.isNotEmpty) _latestNote(context, _notes.first),
         // What Workiz says the job IS, before anything to edit
