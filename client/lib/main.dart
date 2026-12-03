@@ -58,6 +58,7 @@ import 'screens/signup_screen.dart';
 import 'screens/settings_shell.dart';
 import 'screens/staff/staff_login_screen.dart';
 import 'screens/staff/staff_shell.dart';
+import 'screens/ez_ai_screen.dart';
 import 'screens/suggestions_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'core/camera_bridge/bridge_boot.dart';
@@ -871,9 +872,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       return;
     }
 
-    if (id == 'suggestions') {
+    // EzAI is pinned beside Settings (Bar 01a23ccf, 12-03), with Suggestions
+    // and AI Knowledge as its tabs: their old links land on those tabs.
+    if (id == 'ask_ezbizi' || id == 'suggestions' || id == 'ai_assistance') {
       _rail = _Rail.pinned;
-      _selected = id;
+      if (id != 'ask_ezbizi') DeepLinks.childTab.value = id;
+      _selected = 'ask_ezbizi';
       return;
     }
 
@@ -1260,7 +1264,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           id: 'my-onboarding',
         ),
       for (final module in me.modules ?? const <ModuleAccess>[])
-        if (_hasDestination(me, module))
+        // EzAI is pinned at the bottom instead (Bar 01a23ccf).
+        if (module.key != 'ask_ezbizi' && _hasDestination(me, module))
           if (moduleScreens[module.key] case final screen?)
             Destination(
               module.label,
@@ -1297,26 +1302,29 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         SettingsShell(api: widget.api, session: widget.session),
         id: 'settings',
       ),
-      // Suggestions is pinned rather than a rail destination because it is not
-      // in `me.modules` and never varies. The business rail is assembled per
-      // person and can change length while somebody is looking at it; this
-      // cannot. It is deliberately not gated on anything — there is no module
-      // key, no permission and no availability flag behind it, which is what
-      // makes it unremovable. See App\Models\Suggestion.
+      // EzAI, pinned beside Settings so it is always there and cannot be
+      // hidden in Rearrange (Bar 01a23ccf, 12-03). Suggestions folds into it
+      // as a tab; Suggestions was pinned and ungated, and stays so: someone
+      // without EzAI still has EzAI › Suggestions. See App\Models\Suggestion.
       Destination(
-        'Suggestions',
-        Icons.lightbulb_outline,
-        SuggestionsScreen(
+        'EzAI',
+        Icons.smart_toy_outlined,
+        EzAiScreen(
           api: widget.api,
-          formats: me.display,
-          // "Which tab is it about?" offers exactly the sidebar they see.
-          tabs: [
-            for (final d in destinations)
-              if (d.id != 'my-onboarding') (key: d.id, label: d.label),
-            (key: 'settings', label: UiStrings.t('shell.settings')),
-          ],
+          session: widget.session,
+          suggestions: SuggestionsScreen(
+            api: widget.api,
+            formats: me.display,
+            // "Which tab is it about?" offers exactly the sidebar they see.
+            tabs: [
+              for (final d in destinations)
+                if (d.id != 'my-onboarding') (key: d.id, label: d.label),
+              (key: 'ask_ezbizi', label: 'EzAI'),
+              (key: 'settings', label: UiStrings.t('shell.settings')),
+            ],
+          ),
         ),
-        id: 'suggestions',
+        id: 'ask_ezbizi',
       ),
     ];
 
@@ -1671,11 +1679,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 // only needs to name one.
                 // Suggestions is the one pinned destination a notification
                 // points at; everything else is a module.
-                onOpenModule: (key, filter, record) => _show(
-                  key == 'suggestions' ? _Rail.pinned : _Rail.modules,
-                  key,
-                  openLead: record,
-                ),
+                onOpenModule: (key, filter, record) => key == 'suggestions'
+                    ? _open(key)
+                    : _show(_Rail.modules, key, openLead: record),
                 // Each notification wears its module's sidebar glyph.
                 iconOf: (key) => moduleScreens[key]?.icon,
                 formats: widget.session.me?.display,
