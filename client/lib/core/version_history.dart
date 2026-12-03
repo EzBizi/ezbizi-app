@@ -22,6 +22,10 @@ class VersionHistory {
       'Phones: customer calls keep ringing while you are in EzChat or EzTech; desktop notification clicks work after visiting EzChat',
       'Signing out of an app stops that phone from ringing; EzCall and EzTech notifications open the right screen',
       'Stripe setup uses the business email, not your own',
+      'EzPay > My account: tips, a card fee where the law allows, bank transfer and pay-over-time choices for your customers; instant payouts',
+      'EzAI: stop an answer midway, or try again when one did not come through',
+      'Settings > Lists > Job sub-statuses, filled from Workiz; a job set to Canceled must say why',
+      'Work Hours: clocking back in within 15 minutes continues the same shift, and a day with several shifts can be merged',
     ]),
     VersionRelease(version: '0.0.0703', date: '3 Dec 2026', deployed: '2026-12-03 14:45', items: [
       'Notifications arrive once, in the app they belong to: chat in EzChat, jobs in EzTech, calls, voicemails and texts in EzCall, everything else in EzBizi; each app counts only its own unread',
