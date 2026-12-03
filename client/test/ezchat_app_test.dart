@@ -293,6 +293,60 @@ void main() {
     expect((body as Map?)?['app'], 'ezchat');
   });
 
+  testWidgets('EzTech and EzCall name themselves at sign-in, remembered', (
+    tester,
+  ) async {
+    // Jose 12-03: a companion's remembered session never ends on its own; the
+    // server knows the app by this field.
+    addTearDown(() {
+      EzBiziTheme.isEzTech = false;
+      EzBiziTheme.isEzCall = false;
+    });
+    for (final app in ['eztech', 'ezcall']) {
+      EzBiziTheme.isEzTech = app == 'eztech';
+      EzBiziTheme.isEzCall = app == 'ezcall';
+      Object? body;
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = ApiClient(
+        client: MockClient((r) async {
+          if (r.url.path.endsWith('/auth/login')) {
+            body = jsonDecode(r.body);
+            return _json({'message': 'no'}, 401);
+          }
+          return _json({'message': 'no'}, 404);
+        }),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            api: api,
+            session: Session(api),
+            onCreateAccount: () {},
+          ),
+        ),
+      );
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'bar@example.com',
+      );
+      await tester.enterText(find.byType(TextFormField).at(1), 'pw-123456');
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      expect((body as Map?)?['app'], app);
+      expect(
+        (body as Map?)?['remember'],
+        isTrue,
+        reason: 'Keep me signed in is on by default',
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   /// The Android pass of EzChat (2026-11-25): "a reset link is on its way"
   /// showed in the red error box. It is good news and reads as a note.
   testWidgets('a sent reset link is a note, not an error', (tester) async {

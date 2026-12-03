@@ -29,6 +29,17 @@ class LoginScreen extends StatefulWidget {
   /// back (Jose, 2026-11-27). main_ezchat.dart sets it.
   static bool chatOnly = false;
 
+  /// The companion app signing in, so its session is named for it and, with
+  /// Keep me signed in, never ends on its own (Jose 12-03). EzChat as before;
+  /// EzTech and EzCall by their theme flags, which EzBizi resets on sign-out.
+  static String? get app => chatOnly
+      ? 'ezchat'
+      : EzBiziTheme.isEzTech
+      ? 'eztech'
+      : EzBiziTheme.isEzCall
+      ? 'ezcall'
+      : null;
+
   const LoginScreen({
     super.key,
     required this.api,
@@ -127,7 +138,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_code.text.trim().isNotEmpty) 'code': _code.text.trim(),
       'device_name': 'web',
       'remember': _stayed,
-      if (LoginScreen.chatOnly) 'app': 'ezchat',
+      if (LoginScreen.app != null) 'app': LoginScreen.app,
     });
 
     if (!mounted) return;
@@ -221,7 +232,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_code.text.trim().isNotEmpty) 'code': _code.text.trim(),
       'device_name': 'web',
       'remember': _stayed,
-      if (LoginScreen.chatOnly) 'app': 'ezchat',
+      if (LoginScreen.app != null) 'app': LoginScreen.app,
     });
 
     if (!mounted) return;
