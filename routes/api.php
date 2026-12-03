@@ -1088,6 +1088,8 @@ Route::prefix('v1')
         Route::post('jobs/{job}/book/workiz', [JobBookingController::class, 'retryWorkiz']);
         Route::get('jobs/photos', JobPhotosController::class)->middleware('throttle:120,1,jobs-photos');
         Route::get('jobs/{job}/performers', [JobsController::class, 'performers']);
+        // Workiz's job Timeline (Eve, 2026-12-03).
+        Route::get('jobs/{job}/timeline', \App\Http\Controllers\Api\JobTimelineController::class);
         // Field › Text templates (Eve, 2026-12-03, 01a23ca6).
         Route::get('jobs/{job}/tech-text', [\App\Http\Controllers\Api\JobTextController::class, 'preview']);
         Route::post('jobs/{job}/tech-text', [\App\Http\Controllers\Api\JobTextController::class, 'send']);

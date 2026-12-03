@@ -25,8 +25,8 @@ void main() {
     final server = _Server(own: [_photo, _pdf]);
     await _pumpPanel(tester, server, permissions: ['jobs.view', 'jobs.edit']);
 
-    expect(find.text('Photos & files · 3'), findsOneWidget);
-    await tester.tap(find.textContaining('Photos & files'));
+    expect(find.text('Attachments · 3'), findsOneWidget);
+    await tester.tap(find.textContaining('Attachments'));
     await tester.pumpAndSettle();
 
     final own = find.byKey(const Key('job-own-files'));
@@ -223,7 +223,7 @@ void main() {
   ) async {
     final server = _Server(own: [{..._photo}]);
     await _pumpPanel(tester, server, permissions: ['jobs.view']);
-    await tester.tap(find.textContaining('Photos & files'));
+    await tester.tap(find.textContaining('Attachments'));
     await tester.pumpAndSettle();
 
     final add = tester.widget<FilledButton>(

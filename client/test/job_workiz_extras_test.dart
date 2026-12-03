@@ -55,7 +55,7 @@ void main() {
     final tabs = tester.widget<TabBarLike>(find.byKey(const Key('job-tabs')));
     expect(
       [for (final l in tabs.labels) l.$1],
-      ['Job', r'Money · $412.00', 'Photos & files · 3', 'Notes'],
+      ['Details', 'Items', r'Payments · $412.00', 'Attachments · 3', 'Notes', 'Timeline'],
     );
   });
 
@@ -63,7 +63,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, workiz: _workiz, money: _money);
-    await tester.tap(find.textContaining('Money · '));
+    await tester.tap(find.textContaining('Payments · '));
     await tester.pumpAndSettle();
 
     expect(
@@ -127,7 +127,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, workiz: _workiz, money: _money);
-    await tester.tap(find.textContaining('Money · '));
+    await tester.tap(find.textContaining('Payments · '));
     await tester.pumpAndSettle();
 
     StatusPill pill(String number) => tester.widget<StatusPill>(
@@ -144,7 +144,7 @@ void main() {
 
   testWidgets('time on site says who and for how long', (tester) async {
     await _pump(tester, workiz: _workiz, money: _money);
-    await tester.tap(find.textContaining('Money · '));
+    await tester.tap(find.textContaining('Payments · '));
     await tester.pumpAndSettle();
 
     final row = find.byKey(
@@ -168,7 +168,7 @@ void main() {
     'photos are a grid the browser draws itself, files open as rows',
     (tester) async {
       await _pump(tester, workiz: _workiz, money: _money);
-      await tester.tap(find.textContaining('Photos & files'));
+      await tester.tap(find.textContaining('Attachments'));
       await tester.pumpAndSettle();
 
       final pictures = tester.widgetList<Image>(find.byType(Image)).toList();
@@ -222,9 +222,9 @@ void main() {
     final tabs = tester.widget<TabBarLike>(find.byKey(const Key('job-tabs')));
     expect(
       [for (final l in tabs.labels) l.$1],
-      ['Job', 'Photos & files · 3', 'Notes'],
+      ['Details', 'Items', 'Attachments · 3', 'Notes', 'Timeline'],
     );
-    expect(find.textContaining('Money'), findsNothing);
+    expect(find.textContaining('Payments'), findsNothing);
   });
 
   testWidgets(
@@ -236,7 +236,7 @@ void main() {
       final tabs = tester.widget<TabBarLike>(find.byKey(const Key('job-tabs')));
       expect(
         [for (final l in tabs.labels) l.$1],
-        ['Job', 'Photos & files', 'Notes'],
+        ['Details', 'Items', 'Attachments', 'Notes', 'Timeline'],
       );
       expect(find.byKey(const Key('job-workiz-facts')), findsNothing);
       expect(

@@ -1,3 +1,4 @@
+import 'job_timeline.dart';
 import '../../widgets/formatted_notes.dart';
 import 'package:flutter/material.dart';
 
@@ -44,11 +45,16 @@ class JobDetailPanel extends StatefulWidget {
     this.dirty,
     this.labels,
     this.initialTab = 'job',
+    this.fullPage = false,
   });
 
   /// The tab it opens on: job, money, files or notes (Jose, 2026-11-10: the
   /// Attachments count in Project Management opens Photos & files).
   final String initialTab;
+
+  /// The job as a page of its own (Eve, 2026-12-03, Workiz's job page): two
+  /// columns of blocks and the Timeline as a rail on the right.
+  final bool fullPage;
 
   final ApiClient api;
   final Session session;
@@ -744,8 +750,27 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
       title: row == null ? 'Job' : row['title'] as String,
       // Design 196: the rest of what this line held is the facts grid.
       subtitle: row?['number'] as String?,
-      width: 520,
+      width: widget.fullPage ? MediaQuery.sizeOf(context).width : 520,
       headerActions: [
+        if (row != null && !widget.fullPage)
+          IconButton(
+            key: const Key('job-open-full'),
+            tooltip: 'Open full page',
+            icon: const Icon(Icons.open_in_full, size: 18),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  body: JobDetailPanel(
+                    api: widget.api,
+                    session: widget.session,
+                    id: widget.id,
+                    labels: widget.labels,
+                    fullPage: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (row != null && _editRefusal == null)
           TextButton.icon(
             key: const Key('job-send-to-tech'),
@@ -786,6 +811,23 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
               padding: EdgeInsets.all(32),
               child: Center(child: CircularProgressIndicator()),
             )
+          : widget.fullPage
+          // Workiz's Timeline rail beside the record (Eve, 2026-12-03).
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _tabbed(context, row, editable)),
+                const SizedBox(width: 24),
+                SizedBox(
+                  width: 380,
+                  child: JobTimeline(
+                    api: widget.api,
+                    jobId: widget.id,
+                    onAddNote: () => setState(() => _tab = 'notes'),
+                  ),
+                ),
+              ],
+            )
           : _tabbed(context, row, editable),
     );
   }
@@ -802,19 +844,27 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
     final extras = WorkizExtras.of(row?['workiz']);
     final files = extras?.files ?? const [];
     final fileCount = _files.items.length + files.length;
+    // Workiz's record tabs, each with its count (Eve, 2026-12-03).
+    final type = '${row?['job_type'] ?? ''}'.trim();
+    final lineCount = ((row?['lines'] as List?) ?? const []).length;
     final tabs = <(String, String, IconData)>[
-      ('job', 'Job', Icons.work_outline),
+      ('job', type.isEmpty ? 'Details' : 'Details · $type', Icons.work_outline),
+      (
+        'items',
+        lineCount == 0 ? 'Items' : 'Items · $lineCount',
+        Icons.list_alt,
+      ),
       if (money != null || (extras?.hasMoney ?? false))
         (
           'money',
           money == null
-              ? 'Money'
-              : 'Money · ${formatMoney(money.total, currency: money.currency)}',
+              ? 'Payments'
+              : 'Payments · ${formatMoney(money.total, currency: money.currency)}',
           Icons.payments_outlined,
         ),
       (
         'files',
-        fileCount == 0 ? 'Photos & files' : 'Photos & files · $fileCount',
+        fileCount == 0 ? 'Attachments' : 'Attachments · $fileCount',
         Icons.photo_library_outlined,
       ),
       (
@@ -822,6 +872,8 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
         _notes.isEmpty ? 'Notes' : 'Notes · ${_notes.length}',
         Icons.sticky_note_2_outlined,
       ),
+      // On the full page it is the rail beside the tabs instead.
+      if (!widget.fullPage) ('timeline', 'Timeline', Icons.history),
     ];
     final current = tabs.any((t) => t.$1 == _tab) ? _tab : 'job';
 
@@ -841,7 +893,24 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
               onSelected: (i) => setState(() => _tab = tabs[i].$1),
             ),
           ),
-        if (current == 'money') ...[
+        if (current == 'items' && row != null)
+          JobLinesTab(
+            key: const ValueKey('tour-jobs-job-work'),
+            api: widget.api,
+            jobId: widget.id,
+            job: row,
+            editable: editable,
+            refusalReason: _editRefusal,
+            onChanged: (fresh) => setState(() => _row = fresh),
+            money: _me.can('jobs.financials'),
+          )
+        else if (current == 'timeline')
+          JobTimeline(
+            api: widget.api,
+            jobId: widget.id,
+            onAddNote: () => setState(() => _tab = 'notes'),
+          )
+        else if (current == 'money') ...[
           if (money != null) _MoneyCard(money, formats: _me.display),
           if (extras != null && extras.hasMoney)
             WorkizMoneyDetail(extras: extras, formats: _me.display),
@@ -923,6 +992,32 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
     );
   }
 
+  /// One of the job page's blocks: a titled card, as Workiz draws them.
+  Widget _block(BuildContext context, String title, List<Widget> children) =>
+      Container(
+        key: ValueKey('job-block-$title'),
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          border: Border.all(color: EzBiziTheme.edge(context)),
+          borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const Divider(height: 20),
+            ...children,
+          ],
+        ),
+      );
+
   Widget _jobPage(
     BuildContext context,
     Map<String, dynamic>? row,
@@ -980,89 +1075,149 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
             ]),
           ),
         if (_notes.isNotEmpty) _latestNote(context, _notes.first),
-        // What Workiz says the job IS, before anything to edit
-        // (queue 58). Its money moved to the Money tab.
-        if (fields.isNotEmpty) WorkizFacts(fields: fields),
-        TextField(
-          controller: _title,
-          decoration: const InputDecoration(labelText: 'What is the job'),
-          enabled: editable,
-        ),
-        if (row != null) ...[const SizedBox(height: 10), _tagsLine(editable)],
-        const SizedBox(height: 12),
-        _statusLine(editable),
-        // Only when the franchise has areas to offer: a franchise with
-        // none has no question to ask.
-        if (_areaChoices.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          SearchPickerField<String?>(
-            key: const Key('job-service-area'),
-            value: _areaId,
-            label: 'Service area',
-            hint: 'Not placed',
-            helperText: _areaId == null
-                ? 'Which of ${franchise?['name'] ?? 'the franchise'}\'s '
-                      '${_areaChoices.length} areas is this job in?'
-                : null,
-            options: [
-              const SearchOption<String?>(
-                value: null,
-                label: 'Not placed',
-                detail: 'Leave it for somebody to place',
+        // Workiz's job page (Eve, 2026-12-03): Client and Job on the left,
+        // Schedule and Team on the right; stacked when narrow.
+        LayoutBuilder(
+          builder: (context, box) {
+            final client = _block(context, 'Client', [
+              Text(
+                '${customer?['name'] ?? ''}',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              for (final a in _areaChoices)
-                SearchOption<String?>(value: a.id, label: a.name),
-            ],
-            onChanged: editable
-                ? (v) {
-                    setState(() => _areaId = v);
-                    _markDirty();
-                  }
-                : null,
-          ),
-        ],
-        const SizedBox(height: 12),
-        CalendarDayField(
-          controller: _scheduled,
-          label: 'Scheduled for',
-          helper: 'Empty means not dated yet.',
-          formats: _me.display,
-          withTime: true,
-          enabled: editable,
+              if (customer?['phone'] != null)
+                Text(
+                  '${customer!['phone']}',
+                  key: const Key('job-client-phone'),
+                ),
+              if (row?['address'] != null) Text('${row!['address']}'),
+              if (_areaChoices.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SearchPickerField<String?>(
+                  key: const Key('job-service-area'),
+                  value: _areaId,
+                  label: 'Service area',
+                  hint: 'Not placed',
+                  helperText: _areaId == null
+                      ? 'Which of ${franchise?['name'] ?? 'the franchise'}\'s '
+                            '${_areaChoices.length} areas is this job in?'
+                      : null,
+                  options: [
+                    const SearchOption<String?>(
+                      value: null,
+                      label: 'Not placed',
+                      detail: 'Leave it for somebody to place',
+                    ),
+                    for (final a in _areaChoices)
+                      SearchOption<String?>(value: a.id, label: a.name),
+                  ],
+                  onChanged: editable
+                      ? (v) {
+                          setState(() => _areaId = v);
+                          _markDirty();
+                        }
+                      : null,
+                ),
+              ],
+            ]);
+            final job = _block(context, 'Job', [
+              // What Workiz says the job IS, before anything to edit
+              // (queue 58). Its money moved to the Payments tab.
+              if (fields.isNotEmpty) WorkizFacts(fields: fields),
+              TextField(
+                controller: _title,
+                decoration: const InputDecoration(labelText: 'What is the job'),
+                enabled: editable,
+              ),
+              if (row != null) ...[
+                const SizedBox(height: 10),
+                _tagsLine(editable),
+              ],
+              const SizedBox(height: 12),
+              _statusLine(editable),
+              if ('${row?['external_company'] ?? ''}'.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('External company: ${row!['external_company']}'),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _description,
+                decoration: const InputDecoration(labelText: 'Description'),
+                minLines: 2,
+                maxLines: 6,
+                enabled: editable,
+              ),
+            ]);
+            final schedule = _block(context, 'Schedule', [
+              CalendarDayField(
+                controller: _scheduled,
+                label: 'Scheduled for',
+                helper: 'Empty means not dated yet.',
+                formats: _me.display,
+                withTime: true,
+                enabled: editable,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _duration,
+                decoration: const InputDecoration(
+                  labelText: 'Duration',
+                  helperText: 'Minutes. Optional.',
+                ),
+                keyboardType: TextInputType.number,
+                enabled: editable,
+              ),
+            ]);
+            final performer = (row?['performed_by'] as Map?)?['name'];
+            final team = _block(context, 'Team', [
+              Text(
+                performer == null ? 'No technician yet.' : '$performer',
+                key: const Key('job-team-tech'),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    key: const Key('job-team-assign'),
+                    onPressed: () => setState(() => _tab = 'items'),
+                    child: const Text('Assign a tech'),
+                  ),
+                  if (_editRefusal == null)
+                    OutlinedButton.icon(
+                      key: const Key('job-team-send'),
+                      onPressed: _busy ? null : _sendToTech,
+                      icon: const Icon(Icons.send_outlined, size: 18),
+                      label: const Text('Send'),
+                    ),
+                ],
+              ),
+            ]);
+            if (box.maxWidth < 760) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [client, schedule, job, team],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [client, job],
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [schedule, team],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _duration,
-          decoration: const InputDecoration(
-            labelText: 'Duration',
-            helperText: 'Minutes. Optional.',
-          ),
-          keyboardType: TextInputType.number,
-          enabled: editable,
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _description,
-          decoration: const InputDecoration(labelText: 'Description'),
-          minLines: 2,
-          maxLines: 6,
-          enabled: editable,
-        ),
-        if (row != null) ...[
-          const SizedBox(height: 20),
-          const Divider(),
-          const SizedBox(height: 16),
-          JobLinesTab(
-            key: const ValueKey('tour-jobs-job-work'),
-            api: widget.api,
-            jobId: widget.id,
-            job: row,
-            editable: editable,
-            refusalReason: _editRefusal,
-            onChanged: (fresh) => setState(() => _row = fresh),
-            money: _me.can('jobs.financials'),
-          ),
-        ],
         if (row != null && row['materials'] is List) ...[
           const SizedBox(height: 20),
           const Divider(),
