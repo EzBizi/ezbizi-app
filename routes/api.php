@@ -848,7 +848,7 @@ Route::get('v1/invoices/shared/{invoice}', [InvoicesController::class, 'shared']
 // Invoices paid online (Payments, Jose 2026-11-06). The Pay link is signed;
 // the webhook's Stripe signature is its authentication; the pages mark
 // nothing. Under /api because nginx gives every other path to Flutter.
-Route::get('v1/invoices/pay/{invoice}', [InvoicePaymentsController::class, 'pay'])
+Route::match(['get', 'post'], 'v1/invoices/pay/{invoice}', [InvoicePaymentsController::class, 'pay'])
     ->middleware(['signed', 'throttle:30,1'])
     ->whereUuid('invoice')
     ->name('invoice.pay');
@@ -1460,6 +1460,7 @@ Route::prefix('v1')
             Route::get('summary', 'summary');
             Route::get('transactions', 'transactions');
             Route::get('payouts', 'payouts');
+            Route::post('payouts/instant', 'instant');
             Route::get('disputes', 'disputes');
             Route::post('disputes/{dispute}/respond', 'respond');
             Route::post('disputes/{dispute}/accept', 'accept');

@@ -50,6 +50,79 @@ class InvoicePaymentsTest extends TestCase
         });
     }
 
+    public function test_the_ezpay_page_offers_a_tip_and_a_card_fee_and_checkout_carries_both(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $invoice = $this->sentInvoice($t);
+        $this->ezpay($t, ['ezpay.tips' => true, 'ezpay.card_fee_percent' => 3]);
+        $link = URL::temporarySignedRoute('invoice.pay', now()->addDay(), ['invoice' => $invoice->id]);
+
+        $this->get($link)->assertOk()->assertSee('Add a tip for your technician')->assertSee('3% card fee ($3.75)')->assertSee('Bank transfer');
+        $this->assertSame([], $this->stripe->sessions, 'the page asks before Checkout');
+
+        $this->post($link, ['method' => 'card', 'tip' => '12.50'])->assertRedirect('https://checkout.stripe.test/cs_test_1');
+        $params = $this->stripe->sessions[0]['params'];
+        $this->assertSame([['Invoice INV-00007', 12500], ['Tip', 1250], ['Card fee (3%)', 375]],
+            array_map(fn ($l) => [$l['price_data']['product_data']['name'], $l['price_data']['unit_amount']], $params['line_items']));
+        $this->assertSame(['card'], $params['allowed_payment_method_types']);
+        $this->assertSame([1250, 375], [$params['metadata']['tip_cents'], $params['metadata']['card_fee_cents']]);
+
+        // By bank: no fee.
+        $this->post($link, ['method' => 'bank', 'tip' => '0'])->assertRedirect();
+        $bank = $this->stripe->sessions[1]['params'];
+        $this->assertSame(['us_bank_account'], $bank['allowed_payment_method_types']);
+        $this->assertSame([12500], array_map(fn ($l) => $l['price_data']['unit_amount'], $bank['line_items']));
+    }
+
+    public function test_no_card_fee_for_a_branch_in_connecticut(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $invoice = $this->sentInvoice($t);
+        $this->inTenant($t['org'], function () use ($t, $invoice) {
+            $t['franchise']->forceFill(['name' => 'Connecticut'])->save();
+            $invoice->forceFill(['franchise_id' => $t['franchise']->id])->save();
+        });
+        $this->ezpay($t, ['ezpay.card_fee_percent' => 3]);
+
+        // Nothing left to ask, so straight to Checkout, without a fee line.
+        $this->get(URL::temporarySignedRoute('invoice.pay', now()->addDay(), ['invoice' => $invoice->id]))->assertRedirect();
+        $this->assertCount(1, $this->stripe->sessions[0]['params']['line_items']);
+    }
+
+    public function test_a_debit_card_gets_the_card_fee_back_and_that_is_not_recorded_as_a_refund(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $invoice = $this->sentInvoice($t);
+        $this->stripe->details = ['method' => 'card', 'fee_cents' => 430, 'funding' => 'debit'];
+        $session = $this->paidSession($invoice);
+        $session['data']['object']['amount_total'] = 12500 + 1250 + 375;
+        $session['data']['object']['metadata'] += ['tip_cents' => 1250, 'card_fee_cents' => 375];
+
+        $this->deliver($session)->assertOk();
+
+        $paid = $this->payments($t)[0];
+        $this->assertSame([12500, 1250, 375, 375], [$paid->amount_cents, $paid->tip_cents, $paid->card_fee_cents, $paid->card_fee_refunded_cents]);
+        $this->assertSame(['pi_alpha_1' => 375], $this->stripe->refunded, 'the fee went straight back');
+        $this->assertSame('paid', $this->inTenant($t['org'], fn () => $invoice->fresh()->status));
+
+        // The charge.refunded that follows is the fee, not the customer's refund.
+        $this->deliver(['type' => 'charge.refunded', 'account' => 'acct_alpha', 'data' => ['object' => [
+            'id' => 'ch_pi_alpha_1', 'payment_intent' => 'pi_alpha_1', 'amount_refunded' => 375,
+        ]]])->assertOk();
+        $this->assertCount(1, $this->payments($t));
+        $this->assertSame('paid', $this->inTenant($t['org'], fn () => $invoice->fresh()->status));
+    }
+
+    /** EzPay settings at the tenant's company. */
+    private function ezpay(array $t, array $values): void
+    {
+        $this->inTenant($t['org'], function () use ($t, $values) {
+            foreach ($values as $key => $value) {
+                app(\App\Support\Settings\SettingsResolver::class)->set($key, $t['company'], $value);
+            }
+        });
+    }
+
     private function deliver(array $event): TestResponse
     {
         $payload = json_encode($event);

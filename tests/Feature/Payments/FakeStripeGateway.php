@@ -19,7 +19,7 @@ class FakeStripeGateway extends StripeGateway
 
     public array $flags = ['charges_enabled' => false, 'payouts_enabled' => false, 'details_submitted' => false];
 
-    public array $details = ['method' => 'card', 'fee_cents' => 393];
+    public array $details = ['method' => 'card', 'fee_cents' => 393, 'funding' => 'credit'];
 
     public function configured(): bool
     {
@@ -125,6 +125,16 @@ class FakeStripeGateway extends StripeGateway
     public function submitEvidence(string $accountId, string $disputeId, array $evidence): void
     {
         $this->evidence[$disputeId] = $evidence;
+    }
+
+    /** @var list<array{account: string, cents: int}> */
+    public array $instant = [];
+
+    public function instantPayout(string $accountId, int $cents, string $idempotencyKey): array
+    {
+        $this->instant[] = ['account' => $accountId, 'cents' => $cents];
+
+        return ['id' => 'po_instant_'.count($this->instant), 'amount' => $cents, 'arrival_date' => time(), 'status' => 'pending', 'method' => 'instant', 'destination' => null];
     }
 
     public function closeDispute(string $accountId, string $disputeId): void

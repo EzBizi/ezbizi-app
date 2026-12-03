@@ -959,6 +959,43 @@ class SettingRegistry
                 allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
                 help: 'A new job cannot be created without it. The job address is always required.',
             ), array_keys(\App\Support\Jobs\JobRequirements::FIELDS)),
+            // EzPay › My account (Jose, 2026-12-03, Workiz Pay's account settings). Per
+            // company or branch: each pays into its own Stripe account.
+            new SettingDefinition(
+                key: 'ezpay.ach', section: 'EzPay', label: 'Customers can pay by bank transfer (ACH)',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                help: 'The Pay link offers a bank transfer: 0.8%, at most $5, and it clears in about 4 business days.',
+            ),
+            new SettingDefinition(
+                key: 'ezpay.pay_over_time', section: 'EzPay', label: 'Customers can pay over time (Affirm, Klarna)',
+                type: SettingDefinition::TYPE_BOOL, default: false,
+                help: 'The customer pays in instalments; you are paid in full. Turn Affirm and Klarna on in your Stripe Dashboard too.',
+            ),
+            new SettingDefinition(
+                key: 'ezpay.card_fee_percent', section: 'EzPay', label: 'Card fee to the customer (%)',
+                type: SettingDefinition::TYPE_DECIMAL, default: 0, min: 0, max: 3,
+                help: 'Added when the customer pays by card. The law: at most 3%, credit cards only, never in Connecticut, Massachusetts or Puerto Rico. EzPay skips it for branches there and gives it back at once when the card is debit or prepaid.',
+            ),
+            new SettingDefinition(
+                key: 'ezpay.tips', section: 'EzPay', label: 'Customers can leave a tip',
+                type: SettingDefinition::TYPE_BOOL, default: false,
+                help: 'The Pay link offers a tip for the technician. It is recorded as the payment\'s tip.',
+            ),
+            new SettingDefinition(
+                key: 'ezpay.tip_choices', section: 'EzPay', label: 'Suggested tips (%)',
+                type: SettingDefinition::TYPE_STRING, default: '10,15,20',
+                help: 'Comma-separated percentages, for example 10,15,20. The customer can also type an amount.',
+            ),
+            new SettingDefinition(
+                key: 'ezpay.statement_suffix', section: 'EzPay', label: 'Shown on the customer\'s statement after the business name',
+                type: SettingDefinition::TYPE_STRING, default: '',
+                help: 'Up to 10 letters, for example a branch: "NY". Card payments only.',
+            ),
+            new SettingDefinition(
+                key: 'ezpay.receipts', section: 'EzPay', label: 'Email the customer a receipt',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                help: 'Stripe emails a receipt to the invoice\'s first email address, with your business name.',
+            ),
             // Estimates (Eve, 2026-12-03, Workiz › Estimates settings); A-1's values as defaults.
             new SettingDefinition(
                 key: 'estimates.client_view_after_done', section: 'Estimates', label: 'Clients can see estimates on done jobs',
