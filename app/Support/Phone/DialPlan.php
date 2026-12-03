@@ -127,6 +127,8 @@ final class DialPlan
 
         $users = User::query()
             ->whereIn('id', $userIds)
+            // A deactivated person is never rung (12-03 review #3).
+            ->where('is_active', true)
             ->get()
             ->keyBy(fn (User $user) => (string) $user->id);
 

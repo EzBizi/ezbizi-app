@@ -137,12 +137,35 @@ class _EzCallHomeState extends State<EzCallHome> {
     super.initState();
     if (!ClientPlatform.isWeb) unawaited(PushRegistration.start(widget.api));
     if (!ClientPlatform.isWeb) unawaited(OsNotifications.enable());
+    // A tapped push opens its tab (12-03 review): voicemail, text or call.
+    OsNotifications.onClick = _tapped;
+    unawaited(OsNotifications.listenForPushTaps());
     // The desk: this handset rings for its lines, as EzBizi's does.
     if (_mayPhone) unawaited(PhoneCallService.current.start(widget.api));
   }
 
+  /// The push carries the bell row's id; its kind picks the tab.
+  Future<void> _tapped(String? id) async {
+    if (id == null || id.isEmpty) return;
+    final response = await widget.api.get('/notifications', {'per_page': '50'});
+    if (!mounted || !response.ok) return;
+    final row = (response.data as List? ?? const [])
+        .whereType<Map>()
+        .firstWhere((r) => r['id'] == id, orElse: () => const {});
+    final kind = '${row['kind'] ?? ''} ${row['source'] ?? ''} ${row['title'] ?? ''}'.toLowerCase();
+    setState(() {
+      _tab = kind.contains('voicemail')
+          ? 2
+          : (kind.contains('sms') || kind.contains('text') || kind.contains('message'))
+          ? 1
+          : 0;
+      _visits++;
+    });
+  }
+
   @override
   void dispose() {
+    if (OsNotifications.onClick == _tapped) OsNotifications.onClick = null;
     // Inside EzBizi, a switch back to EzBizi keeps the desk (app_mode.dart).
     if (!AppModes.keepDesk(widget.session)) PhoneCallService.current.stop();
     super.dispose();

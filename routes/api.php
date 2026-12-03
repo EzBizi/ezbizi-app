@@ -3172,6 +3172,7 @@ Route::prefix('v1')
         // that connection; no grant → fixed 403 sentence.
         Route::post('phone/tokens', [PhoneTokensController::class, 'store']);
         Route::get('phone/registrations', [PhoneTokensController::class, 'index']);
+        Route::delete('phone/registrations/{device}', [PhoneTokensController::class, 'forget']);
         Route::get('phone/presence', [PhonePresenceController::class, 'index']);
         // Call masking (Eve 12-03): "Call client" without the customer's number.
         Route::get('jobs/{job}/masked-call', \App\Http\Controllers\Api\Phone\MaskedCallController::class);
