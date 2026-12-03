@@ -296,37 +296,6 @@ class SettingRegistry
                 help: 'A vehicle this many miles from its next service counts as due soon.',
             ),
             new SettingDefinition(
-                key: 'ops.business_hours', label: 'Business hours',
-                type: SettingDefinition::TYPE_HOURS,
-                // Per weekday. `null` means closed — distinct from 00:00–00:00,
-                // which would otherwise read as "open, for zero minutes".
-                default: [
-                    'monday' => ['open' => '08:00', 'close' => '17:00'],
-                    'tuesday' => ['open' => '08:00', 'close' => '17:00'],
-                    'wednesday' => ['open' => '08:00', 'close' => '17:00'],
-                    'thursday' => ['open' => '08:00', 'close' => '17:00'],
-                    'friday' => ['open' => '08:00', 'close' => '17:00'],
-                    'saturday' => null,
-                    'sunday' => null,
-                ],
-                // The "not yet in effect" banner is gone because it stopped
-                // being true. It said "nothing books anything yet", and that
-                // is still so for scheduling — but Clock In began reading this
-                // on 2026-09-08 (TimeClock.php:327) to decide whether somebody
-                // is clocking in outside hours, so the setting now has a real
-                // consequence and the banner told administrators otherwise.
-                //
-                // Removed by the Phone-system session on 2026-09-09 because
-                // SettingReadershipTest went red across the whole suite and
-                // names this remedy. The wording of what it DOES is Clock In's
-                // to sharpen; the claim that it does nothing was simply false.
-                help: 'Franchises usually differ — set it at the level that varies. '
-                    .'Clock in treats these as the working day for anyone without a personal work '
-                    .'schedule: the lock screen, the end-of-shift reminder and the automatic clock-out '
-                    .'all follow them, and a shift started before them is marked outside schedule. '
-                    .'A personal schedule set on Human Resources › Records always wins.',
-            ),
-            new SettingDefinition(
                 key: 'ops.fiscal_year_starts_month', label: 'Fiscal year starts',
                 type: SettingDefinition::TYPE_ENUM, default: 1,
                 options: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
@@ -982,6 +951,43 @@ class SettingRegistry
     private function jobs(): array
     {
         return [
+            // Estimates (Eve, 2026-12-03, Workiz › Estimates settings); A-1's values as defaults.
+            new SettingDefinition(
+                key: 'estimates.client_view_after_done', section: 'Estimates', label: 'Clients can see estimates on done jobs',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'Approved or won estimates stay in the client\'s portal after the job is Done.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.attach_pdf', section: 'Estimates', label: 'Attach a PDF to sent estimates',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'A PDF copy of the estimate goes with it when it is sent to the client.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.lock_approved', section: 'Estimates', label: 'Lock approved estimates',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'Once approved, an estimate cannot be edited. Off: its title, note and lines can still change.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.auto_decline_siblings', section: 'Estimates', label: 'Approving one estimate declines the others on the job',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'When one estimate on a job is approved, the job\'s other open estimates are declined.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.deposit_card_on_file', section: 'Estimates', label: 'Save the card when a deposit is taken',
+                type: SettingDefinition::TYPE_BOOL, default: true,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'The client\'s card is kept on file when they pay an estimate\'s deposit.',
+            ),
+            new SettingDefinition(
+                key: 'estimates.deposit_pay_later', section: 'Estimates', label: 'Clients can approve now and pay the deposit later',
+                type: SettingDefinition::TYPE_BOOL, default: false,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'The client can approve without paying the deposit then, and pay it offline or later.',
+            ),
             /*
              * Project Management's six sub-tabs (Jose, 2026-11-06): each one's
              * job statuses, in any case, and for a split by date, scheduled
@@ -1776,6 +1782,23 @@ class SettingRegistry
                 editPermission: 'leads.edit',
                 help: 'When the office answers leads. Outside these hours the closed-office auto '
                     .'replies say when you open again ({{office_opens}}).',
+            ),
+            // Workiz's Business hours switches (Eve, EzAI 01a23c58, 2026-12-03). Read by LeadOfficeHours.
+            new SettingDefinition(
+                key: 'leads.office_always_open',
+                label: 'Always open',
+                type: SettingDefinition::TYPE_BOOL,
+                default: false,
+                editPermission: 'leads.edit',
+                help: 'Open 24 hours, every day; the week in Office hours is ignored.',
+            ),
+            new SettingDefinition(
+                key: 'leads.office_open_on_holidays',
+                label: 'Open on holidays',
+                type: SettingDefinition::TYPE_BOOL,
+                default: true,
+                editPermission: 'leads.edit',
+                help: 'Off: a date every service area has closed (Scheduling) counts as a closed day.',
             ),
             new SettingDefinition(
                 key: 'leads.photos_email',

@@ -56,6 +56,7 @@ class PhoneConnection extends Model implements HoldsSensitiveValues, StatesReten
         'organization_id', 'scope_type', 'scope_id',
         'kind', 'account_sid', 'api_key_sid', 'twiml_app_sid',
         'push_credential_ios_sid', 'push_credential_android_sid', 'push_credentials',
+        'masking_number_id', 'masking_user_ids', 'masking_leads', 'masking_record', 'masking_client_sees', 'masking_disclaimer',
         'status', 'status_reason',
 
         // A company-wide rule: must the person who took a call say what it
@@ -90,6 +91,9 @@ class PhoneConnection extends Model implements HoldsSensitiveValues, StatesReten
             'default_transcribe' => 'boolean',
             'default_voicemail_transcribe' => 'boolean',
             'push_credentials' => 'array',
+            'masking_user_ids' => 'array',
+            'masking_leads' => 'boolean',
+            'masking_record' => 'boolean',
         ];
     }
 

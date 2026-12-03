@@ -511,6 +511,13 @@ class ConnectionsController extends Controller
             'default_voicemail_transcribe' => ['sometimes', 'boolean'],
             'default_after_hours' => ['sometimes', 'nullable', 'in:voicemail,forward,closed'],
             'default_after_hours_number' => ['sometimes', 'nullable', 'string', 'max:32'],
+            // Call masking (Eve 12-03): one of THIS account's lines, and the
+            // people whose jobs hide the customer's number.
+            'masking_number_id' => ['sometimes', 'nullable', 'uuid', Rule::exists((new \App\Models\PhoneNumber)->getTable(), 'id')->where('connection_id', $connection->id)],
+            'masking_user_ids' => ['sometimes', 'nullable', 'array'],
+            'masking_user_ids.*' => ['uuid', Rule::exists('users', 'id')->where('organization_id', $this->tenant->idOrFail())],
+            'masking_leads' => ['sometimes', 'boolean'],
+            'masking_record' => ['sometimes', 'boolean'],
         ]);
 
         $connection->forceFill($input)->save();
@@ -561,6 +568,10 @@ class ConnectionsController extends Controller
             'default_voicemail_transcribe' => (bool) $connection->default_voicemail_transcribe,
             'default_after_hours' => $connection->default_after_hours ?? 'voicemail',
             'default_after_hours_number' => $connection->default_after_hours_number,
+            'masking_number_id' => $connection->masking_number_id,
+            'masking_user_ids' => array_values((array) $connection->masking_user_ids),
+            'masking_leads' => (bool) $connection->masking_leads,
+            'masking_record' => (bool) $connection->masking_record,
         ];
     }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/search_picker.dart';
 
 /// Settings › Lists (design 181, approved 2026-11-04): a business's own lists,
 /// edited a row at a time.
@@ -235,9 +236,59 @@ class _ListPaneState extends State<_ListPane> {
     return r.ok;
   }
 
-  Future<void> _remove(Map<String, dynamic> row) async {
+  /// A lead status's leads must go somewhere (Eve 12-03): the row being
+  /// removed shows "Move its leads to" in place, and only then goes.
+  String? _removing;
+  String? _moveTo;
+
+  Widget _moveRow(BuildContext context, Map<String, dynamic> row) {
+    final others = _rows.where((r) => r['key'] != row['key']).toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(36, 0, 8, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: SearchPickerField<String>(
+              key: const ValueKey('list-move-to'),
+              value: _moveTo,
+              label: 'Move its leads to',
+              isDense: true,
+              options: [
+                for (final r in others)
+                  SearchOption(value: r['key'] as String, label: _rowTitle(r)),
+              ],
+              onChanged: (v) => setState(() => _moveTo = v),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => setState(() => _removing = null),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('list-move-confirm'),
+            onPressed: _moveTo == null ? null : () => _remove(row, moveTo: _moveTo),
+            child: const Text('Remove and move'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _remove(Map<String, dynamic> row, {String? moveTo}) async {
     final key = row['key'] as String;
-    final r = await widget.api.delete(_item(key));
+    if (moveTo == null && widget.list['key'] == 'leads.statuses') {
+      setState(() {
+        _removing = key;
+        _moveTo = null;
+      });
+      return;
+    }
+    if (_removing == key) _removing = null;
+    final r = await widget.api.delete(
+      _item(key),
+      moveTo == null ? null : {'move_to': moveTo},
+    );
     if (!mounted) return;
     if (!r.ok) {
       setState(() => _errors[key] = r.reason);
@@ -250,7 +301,8 @@ class _ListPaneState extends State<_ListPane> {
         content: Text('Removed ${_rowTitle(row)}'),
         // An action makes a SnackBar persist by default (Flutter 3.35+); ours time out.
         persist: false,
-        action: SnackBarAction(
+        // Moved leads do not move back, so no Undo once they did.
+        action: moveTo != null ? null : SnackBarAction(
           label: 'Undo',
           onPressed: () async {
             final back = await widget.api.post('$_path/items', {
@@ -327,7 +379,10 @@ class _ListPaneState extends State<_ListPane> {
 
   String get _singular {
     final label = '${widget.list['label']}';
-    final s = label.endsWith('s')
+    // "statuses" is "status", not "statuse" (Eve 12-03 render).
+    final s = label.endsWith('uses')
+        ? label.substring(0, label.length - 2)
+        : label.endsWith('s')
         ? label.substring(0, label.length - 1)
         : label;
     return s.toLowerCase();
@@ -466,6 +521,7 @@ class _ListPaneState extends State<_ListPane> {
             ],
           ),
         ),
+        if (_removing == rowKey) _moveRow(context, row),
         if (error != null) _errorLine(context, error),
         const Divider(height: 1),
       ],
@@ -620,6 +676,29 @@ class _ListPaneState extends State<_ListPane> {
     bool autofocus = false,
   }) {
     final type = column['type'] ?? 'text';
+
+    if (type == 'choice') {
+      final options = Map<String, dynamic>.from(column['options'] as Map? ?? {});
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: IgnorePointer(
+          ignoring: !_mayEdit,
+          child: SearchPickerField<String>(
+            key: ValueKey(fieldKey),
+            value: options.containsKey('$value') ? '$value' : null,
+            label: '${column['label']}',
+            isDense: true,
+            options: [
+              for (final e in options.entries)
+                SearchOption(value: e.key, label: '${e.value}'),
+            ],
+            onChanged: (v) {
+              if (v != null) onSave(v);
+            },
+          ),
+        ),
+      );
+    }
 
     if (type == 'bool') {
       return CheckboxListTile(

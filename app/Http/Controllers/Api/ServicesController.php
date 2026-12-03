@@ -35,6 +35,14 @@ class ServicesController extends Controller
     private const UPDATED_FIELDS = [
         'name', 'description', 'price_minor', 'group_id', 'label_id',
         'company_id', 'franchise_id',
+        'type', 'cost_minor', 'brand', 'model', 'taxable', 'bookable', 'active',
+        'inventory_item_id',
+    ];
+
+    /** Price book fields a create or edit may carry beside name/description/price. */
+    private const BOOK_FIELDS = [
+        'type', 'cost_minor', 'brand', 'model', 'taxable', 'bookable', 'active',
+        'inventory_item_id',
     ];
 
     public function __construct(
@@ -59,6 +67,16 @@ class ServicesController extends Controller
 
         $query = InventoryVisibility::constrain(Service::query(), $user, $scope)
             ->with(['group:id,name', 'label:id,name', 'company:id,name', 'franchise:id,name', 'attachments']);
+
+        // Retired price-book rows stay out of every picker (Jobs' line picker,
+        // estimates) unless a caller asks for them: the catalogue screen does.
+        if (! $request->boolean('include_inactive')) {
+            $query->where('active', true);
+        }
+
+        if (in_array($request->query('type'), ['service', 'product'], true)) {
+            $query->where('type', $request->query('type'));
+        }
 
         if (filled($request->query('search'))) {
             $term = trim((string) $request->query('search'));
@@ -126,7 +144,9 @@ class ServicesController extends Controller
             'label_id',
         );
 
-        $service = DB::transaction(function () use ($request, $input, $company, $franchise, $group, $label) {
+        $book = $this->bookFields($request, $input);
+
+        $service = DB::transaction(function () use ($request, $input, $company, $franchise, $group, $label, $book) {
             $number = $this->numbers->next(
                 RecordNumberGenerator::SERVICES,
                 $franchise ?? $company ?? $request->user()->organization,
@@ -141,6 +161,7 @@ class ServicesController extends Controller
                 'price_minor' => $input['price_minor'] ?? null,
                 'group_id' => $group?->getKey(),
                 'label_id' => $label?->getKey(),
+                ...$book,
             ]);
 
             $this->events->emit('service.created', $service, [
@@ -223,6 +244,7 @@ class ServicesController extends Controller
 
         $service->fill([
             ...collect($input)->only(['name', 'description', 'price_minor'])->all(),
+            ...$this->bookFields($request, $input, $service),
             'company_id' => $company?->getKey(),
             'franchise_id' => $franchise?->getKey(),
             'group_id' => $group?->getKey(),
@@ -278,6 +300,14 @@ class ServicesController extends Controller
             'label_id' => ['nullable', 'uuid', $this->existsInTenant('service_labels')],
             'company_id' => ['nullable', 'uuid', $this->existsInTenant('companies')],
             'franchise_id' => ['nullable', 'uuid', $this->existsInTenant('franchises')],
+            'type' => ['sometimes', Rule::in(['service', 'product'])],
+            'cost_minor' => ['nullable', 'integer', 'min:0'],
+            'brand' => ['nullable', 'string', 'max:191'],
+            'model' => ['nullable', 'string', 'max:191'],
+            'taxable' => ['sometimes', 'boolean'],
+            'bookable' => ['sometimes', 'boolean'],
+            'active' => ['sometimes', 'boolean'],
+            'inventory_item_id' => ['nullable', 'uuid', $this->existsInTenant('inventory_items')],
         ];
     }
 
@@ -392,6 +422,53 @@ class ServicesController extends Controller
                 'id' => $photo->id,
                 'mime' => $photo->mime,
             ],
+            'type' => $service->type,
+            // Cost is stripped, not hidden: without services.financials the key
+            // is absent, so no client can show what it was never sent.
+            ...(auth()->user()?->hasPermission('services.financials') ? ['cost_minor' => $service->cost_minor] : []),
+            'brand' => $service->brand,
+            'model' => $service->model,
+            'taxable' => (bool) $service->taxable,
+            'bookable' => (bool) $service->bookable,
+            'active' => (bool) $service->active,
+            'inventory_item_id' => $service->inventory_item_id,
+            // On hand for a product linked to a stocked item (Inventory's read).
+            // Null without inventory.stock.view or without a link, never 0.
+            'stock' => $service->inventory_item_id !== null
+                && auth()->user()?->hasPermission('inventory.stock.view')
+                ? (float) \App\Models\InventoryItem::query()->find($service->inventory_item_id)?->balances()->sum('qty_on_hand')
+                : null,
         ];
+    }
+
+    /**
+     * The price-book fields this request may write.
+     *
+     * Cost needs services.financials: sending it without is refused, not
+     * dropped, so nobody believes they saved a cost they cannot see. A stock
+     * link is only for a product.
+     *
+     * @return array<string, mixed>
+     */
+    private function bookFields(Request $request, array $input, ?Service $service = null): array
+    {
+        $book = collect($input)->only(self::BOOK_FIELDS)->all();
+
+        if (array_key_exists('cost_minor', $book) && ! $request->user()->hasPermission('services.financials')) {
+            abort(Response::HTTP_FORBIDDEN, 'Only people who can see costs can change one.');
+        }
+
+        $type = $book['type'] ?? $service?->type ?? 'service';
+        $linked = array_key_exists('inventory_item_id', $book)
+            ? $book['inventory_item_id']
+            : $service?->inventory_item_id;
+
+        if ($linked !== null && $type !== 'product') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'inventory_item_id' => 'Only a product can be linked to a stocked item.',
+            ]);
+        }
+
+        return $book;
     }
 }

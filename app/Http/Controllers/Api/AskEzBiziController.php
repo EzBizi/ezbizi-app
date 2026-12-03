@@ -336,14 +336,22 @@ class AskEzBiziController extends Controller
             'reads' => ['type' => 'array', 'items' => [...$o, 'required' => ['path', 'query'],
                 'properties' => ['path' => ['type' => 'string'], 'query' => ['type' => 'string']]]],
         ]];
-        $plan = fn (string $data) => GrokCli::ask(
+        // One retry: the one-turn CLI now and then stops on "max turns reached" (prod 12-03, Natalie's start date).
+        $ask = function (string $prompt, array $schema, int $timeout) {
+            try {
+                return GrokCli::ask($prompt, $schema, $timeout);
+            } catch (\RuntimeException) {
+                return GrokCli::ask($prompt, $schema, $timeout);
+            }
+        };
+        $plan = fn (string $data) => $ask(
             'Work out the ONE call that does what the staff member asks, in their EzBizi data.'
             ."\n\n".AppAsk::business($request->user(), true)
             ."WRITES (METHOD path [fields]):\n".AppAsk::writeCatalogue().$talk
             .($data === '' ? '' : "DATA YOU READ:\n{$data}\n\n")
             .'Fill act: ONE method and path from WRITES with its {placeholders} filled, body = a JSON object string with '
             .'the fields, rows = records touched, summary = one plain sentence of exactly what will be done, with the '
-            .'values. Nothing runs until they confirm, so when several records fit (which board, which customer) pick '
+            .'values; a change to a value says from what to what when you read the current one. Nothing runs until they confirm, so when several records fit (which board, which customer) pick '
             .'the most likely one and name it in the summary. Only paths in WRITES; if none fits, leave act.path empty.'
             .($data === '' ? ' If you need ids you do not have (which board, which customer), leave act empty and put '
                 .'up to 3 GET paths from READS that list them in reads (e.g. task-boards, customers?search=Smith).'
@@ -490,7 +498,9 @@ READS (GET path [query]):
             $said = is_array($json) && is_string($json['message'] ?? null) ? $json['message'] : '';
             $made = is_array($json) ? ($json['data']['id'] ?? $json['id'] ?? null) : null;
             $result = match (true) {
-                $status === 403 => 'EzBizi refused: you do not have permission for that. Nothing was changed.',
+                // EzBizi's own words when it gives them (Refusal: what is missing and who can give it).
+                $status === 403 => 'EzBizi refused: '.($said !== '' && $said !== 'This action is unauthorized.'
+                    ? rtrim($said, '.').'.' : 'you do not have permission for that.').' Nothing was changed.',
                 $status >= 400 => "EzBizi refused it (HTTP {$status})".($said !== '' ? ": {$said}" : '.').' Nothing was changed.',
                 default => "Done. EzBizi answered HTTP {$status}".(is_scalar($made) ? ", record {$made}" : '').($said !== '' ? ": {$said}" : '.'),
             };

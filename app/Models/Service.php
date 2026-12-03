@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'company_id', 'franchise_id', 'number', 'name', 'description',
     'price_minor', 'group_id', 'label_id',
+    'type', 'cost_minor', 'brand', 'model', 'taxable', 'bookable', 'active',
+    'inventory_item_id', 'workiz_connection_id', 'workiz_id',
 ])]
 class Service extends Model implements StatesRetention
 {
@@ -43,6 +45,10 @@ class Service extends Model implements StatesRetention
     {
         return [
             'price_minor' => 'integer',
+            'cost_minor' => 'integer',
+            'taxable' => 'boolean',
+            'bookable' => 'boolean',
+            'active' => 'boolean',
         ];
     }
 
@@ -59,6 +65,12 @@ class Service extends Model implements StatesRetention
     public function group(): BelongsTo
     {
         return $this->belongsTo(ServiceGroup::class, 'group_id');
+    }
+
+    /** A product that is also stocked: Inventory shows its on-hand beside it. */
+    public function inventoryItem(): BelongsTo
+    {
+        return $this->belongsTo(InventoryItem::class);
     }
 
     public function label(): BelongsTo

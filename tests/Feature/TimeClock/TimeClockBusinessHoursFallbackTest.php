@@ -63,7 +63,7 @@ class TimeClockBusinessHoursFallbackTest extends TestCase
         $this->set($alpha['org'], 'time_clock.enabled', true);
         $this->set($alpha['org'], 'time_clock.lock_screen', true);
         $franchise = $alpha['franchise'];
-        $this->set($alpha['org'], 'ops.business_hours', [
+        $this->set($alpha['org'], 'leads.office_hours', [
             'monday' => ['open' => '09:00', 'close' => '18:00'], 'tuesday' => ['open' => '09:00', 'close' => '18:00'],
             'wednesday' => ['open' => '09:00', 'close' => '18:00'], 'thursday' => ['open' => '09:00', 'close' => '18:00'],
             'friday' => ['open' => '09:00', 'close' => '18:00'], 'saturday' => null, 'sunday' => null,

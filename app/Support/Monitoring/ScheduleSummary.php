@@ -18,7 +18,7 @@ use App\Support\Settings\SettingDefinition;
  *
  * ── The two shapes, measured rather than assumed ─────────────────
  *
- * `ops.business_hours` (SettingRegistry) is flat, keyed by weekday, with
+ * Business hours (`leads.office_hours`, SettingRegistry) is flat, keyed by weekday, with
  * `open`/`close` and `null` for a closed day.
  *
  * `users.work_schedule` (HrPeopleController::updateSchedule, via WorkSchedule)
@@ -140,7 +140,7 @@ final class ScheduleSummary
         }
 
         // `users.work_schedule` nests its week under `days` and carries the
-        // zone beside it; `ops.business_hours` is the week itself.
+        // zone beside it; Business hours is the week itself.
         $source = is_array($schedule['days'] ?? null) ? $schedule['days'] : $schedule;
 
         $days = [];

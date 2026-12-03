@@ -92,6 +92,24 @@ class VoiceWebhookController extends Controller
                 return $this->twiml((string) $reject);
             }
 
+
+            // CALL MASKING (Eve 12-03): the masking line talks to masked techs
+            // and their customers before any flow does.
+            if ($number !== null) {
+                $masked = \App\Support\Phone\CallMasking::inbound(
+                    $number,
+                    $from,
+                    is_string($request->input('Digits')) ? $request->input('Digits') : null,
+                    $request->query('mask') === '1',
+                    $request->url().'?mask=1',
+                    $context['recording_status_callback'] ?? null,
+                );
+                if ($masked !== null) {
+                    $this->recordStart($request, $connection, $number, outbound: false);
+
+                    return $this->twiml($masked);
+                }
+            }
         }
 
         $xml = $number === null

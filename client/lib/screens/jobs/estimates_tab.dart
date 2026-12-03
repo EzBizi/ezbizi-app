@@ -812,7 +812,11 @@ class _EstimatePanelState extends State<EstimatePanel> {
   String get _status => '${_row?['status'] ?? 'draft'}';
 
   /// Lines change while the customer has not decided.
-  bool get _linesOpen => _isNew || _status == 'draft' || _status == 'sent';
+  // The server says, by Settings › Jobs › Estimates (an approved one is
+  // editable when its lock is off).
+  bool get _linesOpen =>
+      _isNew ||
+      (_row?['editable'] as bool? ?? (_status == 'draft' || _status == 'sent'));
 
   bool get _canWrite =>
       _isNew ? _me.can('estimates.create') : _me.can('estimates.edit');
@@ -1167,7 +1171,12 @@ class _EstimatePanelState extends State<EstimatePanel> {
 
   Widget _body(BuildContext context) {
     final theme = Theme.of(context);
-    final settled = _canWrite && !_busy && _status != 'archived';
+    final settled =
+        _canWrite &&
+        !_busy &&
+        _status != 'archived' &&
+        // A locked approved estimate (Settings › Jobs › Estimates) is read-only.
+        !(_status == 'accepted' && !_linesOpen);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -186,6 +186,26 @@ void main() {
     expect(fake.sent.single['reply_to_id'], 'm-1');
   });
 
+  // Jose 12-03: the doodle wallpaper stays inside the thread pane; it painted
+  // past its left edge into the list's divider on a wide layout.
+  for (final phone in [false, true]) {
+    testWidgets('the wallpaper is clipped to the thread pane (phone: $phone)', (
+      tester,
+    ) async {
+      final fake = _Fake();
+      await _pump(
+        tester,
+        fake,
+        size: phone ? const Size(390, 800) : const Size(1280, 900),
+      );
+      await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+      await tester.pumpAndSettle();
+      final paper = find.byKey(const ValueKey('chat-wallpaper'));
+      final size = tester.getSize(paper);
+      expect(paper, paints..clipRect(rect: Offset.zero & size));
+    });
+  }
+
   // UI-UX 12-02: inside EzChat the empty conversation pane says EzChat.
   testWidgets('the empty pane is named for the app it is in', (tester) async {
     EzBiziTheme.isEzChat = true;

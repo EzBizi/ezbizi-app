@@ -20,7 +20,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(ServicesScreen),
-        matching: find.text('Catalogue'),
+        matching: find.text('Price book'),
       ),
       findsWidgets,
     );
@@ -39,7 +39,7 @@ void main() {
     await _pumpScreen(tester, services: [_service]);
 
     expect(find.text('Chimney sweep'), findsOneWidget);
-    expect(find.text('Add service'), findsOneWidget);
+    expect(find.text('Add item'), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
   });
 
@@ -64,7 +64,7 @@ void main() {
       },
     );
 
-    await tester.tap(find.text('Add service'));
+    await tester.tap(find.text('Add item'));
     await tester.pumpAndSettle();
 
     expect(find.text('New service'), findsOneWidget);
@@ -144,7 +144,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.text('Add service'));
+      await tester.tap(find.text('Add item'));
       await tester.pumpAndSettle();
 
       expect(find.text('Everdoors'), findsNothing);
@@ -161,7 +161,7 @@ void main() {
     // Positive control in the same test: if the chip bar were simply broken,
     // or the fixture were wrong, Catalogue would be missing too and the
     // findsNothing below would pass while proving nothing.
-    expect(find.text('Catalogue'), findsOneWidget);
+    expect(find.text('Price book'), findsOneWidget);
     expect(find.text('Settings'), findsNothing);
   });
 
@@ -170,7 +170,7 @@ void main() {
   ) async {
     await _pumpScreen(tester, permissions: const ['services.view']);
 
-    expect(find.text('Catalogue'), findsNothing);
+    expect(find.text('Price book'), findsNothing);
     expect(find.text('Settings'), findsNothing);
     expect(
       find.text('No Services tabs have been granted to your role.'),

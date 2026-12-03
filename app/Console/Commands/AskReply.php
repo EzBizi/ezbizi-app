@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 /** The EzBizi team answers inside an EzAI thread (Jose 12-02): a "team" message, a status, a notification. */
 class AskReply extends Command
 {
-    protected $signature = 'ask:reply {thread} {status : received|building|merged|live|needs_jose} {message} {--release= : 0.0.NNNN, for merged/live} {--file=* : html, png, jpg, gif or webp: a preview shown in the thread}';
+    protected $signature = 'ask:reply {thread} {status : received|building|merged|live|needs_jose} {message} {--release= : 0.0.NNNN, for merged/live} {--file=* : html, png, jpg, gif, webp or pdf: shown in the thread and its Outputs panel}';
 
     protected $description = 'Post the EzBizi team\'s reply and status to an EzAI thread and notify the asker';
 
@@ -32,11 +32,11 @@ class AskReply extends Command
         }
         // A preview for the asker (Jose 12-02: "html previews in the chat for how stuff will look").
         $kinds = ['html' => 'text/html', 'htm' => 'text/html', 'png' => 'image/png', 'jpg' => 'image/jpeg',
-            'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'];
+            'jpeg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp', 'pdf' => 'application/pdf'];
         foreach ((array) $this->option('file') as $f) {
             $ext = strtolower(pathinfo((string) $f, PATHINFO_EXTENSION));
             if (! is_file((string) $f) || ! isset($kinds[$ext]) || filesize((string) $f) > 10 * 1024 * 1024) {
-                $this->error("{$f}: an existing html, png, jpg, gif or webp file of at most 10 MB.");
+                $this->error("{$f}: an existing html, png, jpg, gif, webp or pdf file of at most 10 MB.");
 
                 return self::INVALID;
             }
