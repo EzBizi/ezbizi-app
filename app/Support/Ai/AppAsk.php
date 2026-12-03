@@ -242,7 +242,8 @@ final class AppAsk
                 && in_array('tenant', $r->gatherMiddleware(), true)
                 && self::allowed(substr($r->uri(), 7)) && ! str_starts_with($r->uri(), 'api/v1/ask/'))
             ->flatMap(fn (RouteObject $r) => collect(array_diff($r->methods(), ['GET', 'HEAD', 'OPTIONS']))
-                ->map(fn ($m) => $m.' '.substr($r->uri(), 7).self::params($r)))
+                // Every field a write takes: cut at 12, PATCH hr/people lost started_on (Jose 12-03, Natalie's start date).
+                ->map(fn ($m) => $m.' '.substr($r->uri(), 7).self::params($r, 60)))
             ->unique()->implode("
 ");
     }
@@ -253,7 +254,7 @@ final class AppAsk
      * ponytail: a regex over source, not a schema; a route that reads its
      * query some other way shows none, and Grok guesses.
      */
-    private static function params(RouteObject $route): string
+    private static function params(RouteObject $route, int $max = 12): string
     {
         $action = $route->getActionName();
         if (! str_contains($action, '@')) {
@@ -286,7 +287,7 @@ final class AppAsk
             return $values === [] ? $name : $name.'='.implode('|', array_slice($values, 0, 10));
         }, $names);
 
-        return $names === [] ? '' : ' ['.implode(', ', array_slice($names, 0, 12)).']';
+        return $names === [] ? '' : ' ['.implode(', ', array_slice($names, 0, $max)).']';
     }
 
     /**
