@@ -1027,14 +1027,12 @@ class SettingRegistry
                 key: 'estimates.deposit_card_on_file', section: 'Estimates', label: 'Save the card when a deposit is taken',
                 type: SettingDefinition::TYPE_BOOL, default: true,
                 allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
-                notYetInEffect: 'Read when the client portal, estimate PDF or deposits ship.',
                 help: 'The client\'s card is kept on file when they pay an estimate\'s deposit.',
             ),
             new SettingDefinition(
                 key: 'estimates.deposit_pay_later', section: 'Estimates', label: 'Clients can approve now and pay the deposit later',
                 type: SettingDefinition::TYPE_BOOL, default: false,
                 allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
-                notYetInEffect: 'Read when the client portal, estimate PDF or deposits ship.',
                 help: 'The client can approve without paying the deposit then, and pay it offline or later.',
             ),
             /*

@@ -307,6 +307,33 @@ class JobAssignmentTest extends TestCase
         return $this->userWithRole($tenant, $roleName, $permissionKeys);
     }
 
+    /** Eve, 2026-12-03: a job set to Canceled says why, from Settings › Lists › Job sub-statuses. */
+    public function test_cancelling_a_job_needs_one_of_the_canceled_sub_statuses(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $jobId = $this->aJob($alpha);
+        $cancel = $this->inTenant($alpha['org'], function () use ($alpha) {
+            foreach ([['Client Requested Cancellation', 'Canceled'], ['Duplicate Job', 'Canceled'], ['Waiting on parts', 'On Hold']] as $i => [$name, $status]) {
+                \App\Models\BusinessListItem::create(['organization_id' => $alpha['org']->id, 'list_key' => 'jobs.sub_statuses', 'item_key' => $name,
+                    'value' => ['name' => $name, 'status' => $status, 'colour' => '#1F4E8C'], 'sort' => $i, 'active' => true]);
+            }
+            $statuses = Job::allowedStatuses($alpha['org']);
+            app(\App\Support\Settings\SettingsResolver::class)->set('jobs.statuses', $alpha['org'], [...$statuses, 'Canceled']);
+
+            return 'Canceled';
+        });
+        $api = $this->signedInAs($alpha['admin']);
+
+        $api->patchJson("/api/v1/jobs/{$jobId}", ['status' => $cancel])->assertUnprocessable()
+            ->assertJsonValidationErrors(['sub_status' => 'Client Requested Cancellation, Duplicate Job']);
+        $api->patchJson("/api/v1/jobs/{$jobId}", ['status' => $cancel, 'sub_status' => 'Waiting on parts'])->assertUnprocessable();
+        $api->patchJson("/api/v1/jobs/{$jobId}", ['status' => $cancel, 'sub_status' => 'Duplicate Job'])->assertOk();
+
+        $labels = $api->getJson('/api/v1/jobs')->assertOk()->json('meta.labels');
+        $this->assertSame(['Client Requested Cancellation', 'Duplicate Job'], $labels['sub_status_by_status']['Canceled']);
+        $this->assertSame('#1F4E8C', $labels['sub_status_colours']['Duplicate Job']);
+    }
+
     private function aJob(array $tenant): string
     {
         $this->tenant = $tenant;
