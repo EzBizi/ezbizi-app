@@ -343,6 +343,17 @@ class _WorkHoursTabState extends State<WorkHoursTab> {
       await _load(on: _on);
     },
     day: (context, personId, date, record, action) async {
+      if (action == 'merge') {
+        await _apply(
+          context,
+          widget.api.post(
+            '/hr/time-clock/people/$personId/days/$date/merge$_onSuffix',
+            const {},
+          ),
+        );
+
+        return;
+      }
       if (action == 'add') {
         final times = await _editTimes(
           context,
@@ -1153,6 +1164,15 @@ class _DayCard extends StatelessWidget {
                           Icons.sticky_note_2_outlined,
                           false,
                         ),
+                        // Several shifts on one day become one, first in
+                        // to last out (Jose, 2026-12-03).
+                        if (shifts.length > 1)
+                          (
+                            'merge',
+                            UiStrings.t('time_clock.action.merge'),
+                            Icons.merge_type,
+                            false,
+                          ),
                       ],
                     ],
                     onChosen: (action) =>

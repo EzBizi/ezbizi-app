@@ -62,14 +62,14 @@ class TimeClockMergeTest extends TestCase
         $this->assertSame('2026-09-08 22:30:12', $shifts[0]->scheduled_end_at->toDateTimeString(), 'one extension, still an end');
     }
 
-    /** The controls: five minutes is not less than five, and HR's close stays closed. */
-    public function test_five_minutes_later_or_after_hr_closed_it_is_a_new_shift(): void
+    /** The controls: fifteen minutes is not less than fifteen, and HR's close stays closed. */
+    public function test_fifteen_minutes_later_or_after_hr_closed_it_is_a_new_shift(): void
     {
         [$alpha, $person] = $this->person();
 
         $this->at('2026-09-08 13:00:00')->punch($person, 'clock-in');
         $this->at('2026-09-08 15:00:00')->punch($person, 'clock-out');
-        $this->at('2026-09-08 15:05:00')->punch($person, 'clock-in');
+        $this->at('2026-09-08 15:15:00')->punch($person, 'clock-in');
         $this->assertCount(2, $this->shifts($alpha, $person));
 
         $this->inTenant($alpha['org'], fn () => TimeClockShift::query()->whereNull('clocked_out_at')->update([
@@ -133,6 +133,44 @@ class TimeClockMergeTest extends TestCase
         $shift = $this->shifts($alpha, $person)->sole();
         $this->assertSame('2026-09-08 21:42:51', $shift->clocked_out_at->toDateTimeString());
         $this->assertSame(6, $shift->extensions);
+    }
+
+    /**
+     * Jonathan Torres, 2026-12-02 (Jose 12-03: "didn't merge properly"): the
+     * schedule closed him at 4:00:00 PM, he was back at 4:05 PM. Under the old
+     * 5 minutes that was a second shift; it continues now, and so does a
+     * clock-out and back 9 minutes later.
+     */
+    public function test_back_within_fifteen_minutes_of_a_schedule_close_or_a_clock_out_continues_the_shift(): void
+    {
+        [$alpha, $person] = $this->person();
+        $this->shift($alpha, $person, '2026-09-08 13:21:48', '2026-09-08 21:00:00', TimeClockShift::ENDED_BY_SCHEDULE, 0);
+
+        $this->at('2026-09-08 21:05:10')->punch($person, 'clock-in');
+        $this->at('2026-09-08 21:47:00')->punch($person, 'clock-out');
+        $this->at('2026-09-08 21:56:00')->punch($person, 'clock-in');
+
+        $this->assertCount(1, $this->shifts($alpha, $person));
+    }
+
+    /** "Merge these shifts" on a day folds every shift that started that day into one, first in to last out. */
+    public function test_merge_these_shifts_makes_a_day_one_shift(): void
+    {
+        [$alpha, $person] = $this->person();
+        $hr = $this->userWithRole($alpha, 'Hr', ['work_hours.general.view', 'work_hours.all', 'work_hours.manage'], 'hr@alpha.test');
+        $this->shift($alpha, $person, '2026-09-08 13:12:54', '2026-09-08 21:42:52', TimeClockShift::ENDED_BY_PERSON, 1);
+        $this->shift($alpha, $person, '2026-09-08 21:47:00', '2026-09-08 21:48:00', TimeClockShift::ENDED_BY_PERSON, 0);
+        $this->shift($alpha, $person, '2026-09-08 21:56:00', '2026-09-08 21:57:59', TimeClockShift::ENDED_BY_PERSON, 0);
+        $this->at('2026-09-09 14:00:00');
+
+        $this->signedInAs($hr)->postJson("/api/v1/hr/time-clock/people/{$person->id}/days/2026-09-08/merge")->assertOk();
+
+        $shift = $this->shifts($alpha, $person)->sole();
+        $this->assertSame(['2026-09-08 13:12:54', '2026-09-08 21:57:59'], [$shift->clocked_in_at->toDateTimeString(), $shift->clocked_out_at->toDateTimeString()]);
+        $this->assertSame(2, AuditEvent::query()->withoutGlobalScopes()->where('action', 'time_clock.merged')->count());
+
+        // One shift left: nothing to merge.
+        $this->signedInAs($hr)->postJson("/api/v1/hr/time-clock/people/{$person->id}/days/2026-09-08/merge")->assertStatus(422);
     }
 
     private function shift(array $tenant, User $person, string $in, ?string $out, ?string $endedBy, int $extensions): TimeClockShift
