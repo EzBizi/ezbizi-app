@@ -140,6 +140,9 @@ DEVICE=""; SET=macos; SHOT_TARGET=""; SHOT_EXTRA=""
 if [ "${1:-}" = "--eztech" ]; then
   # EzTech, the technicians' companion: its own harness and app flag.
   SHOT_TARGET=integration_test/eztech_screenshots_test.dart; SHOT_EXTRA=--dart-define=EZBIZI_APP=eztech; shift
+elif [ "${1:-}" = "--ezcall" ]; then
+  # EzCall, the calls-and-texts companion (12-03): its own harness and app flag.
+  SHOT_TARGET=integration_test/ezcall_screenshots_test.dart; SHOT_EXTRA=--dart-define=EZBIZI_APP=ezcall; shift
 elif [ "${1:-}" = "--ezchat" ]; then
   # EzChat, the chat sister app: its own harness and app flag.
   SHOT_TARGET=integration_test/ezchat_screenshots_test.dart; SHOT_EXTRA=--dart-define=EZBIZI_APP=ezchat; shift
