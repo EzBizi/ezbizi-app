@@ -304,6 +304,13 @@ typedef _Exemption = ({String why, String owner, String? host});
 /// draws the search; the stale check holds it to having one. Seeded
 /// 2026-10-22 from the tree after the three search-bar pins.
 const Map<String, _Exemption> _exempt = {
+  // EzAI's answer table (phase 3): a few rows inside one chat answer, content
+  // rather than records; the conversations list has its ListSearch.
+  'lib/screens/ai_assistance/ask_tab.dart': (
+    why: 'the DataTable is a small table inside an EzAI answer',
+    owner: 'Grok AI',
+    host: null,
+  ),
   // The list widgets themselves. Each caller draws the search.
   'lib/widgets/grouped_rows.dart': (
     why: 'defines GroupedTable; the screen that uses it holds the search',

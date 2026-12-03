@@ -471,6 +471,122 @@ class _AskTabState extends State<AskTab> {
     await _loadList();
   }
 
+  /// The answer's table, the records it is about (open on a tap), where it
+  /// read from, and next questions (Jose 12-03, phase 3).
+  List<Widget> _rich(BuildContext context, Map m) {
+    final theme = Theme.of(context);
+    final table = m['table'];
+    final records = _list(m['records']);
+    final follow = [
+      for (final f in (m['follow_ups'] as List?) ?? const [])
+        if (f is String) f,
+    ];
+    final read = [
+      for (final s in _list(m['steps']))
+        if ('${s['label']}'.startsWith('Reading '))
+          '${s['label']}'.substring(8),
+    ];
+    final last = m['id'] == _list(_thread?['messages']).lastOrNull?['id'];
+    return [
+      if (table is Map && table['columns'] is List && table['rows'] is List)
+        Container(
+          key: ValueKey('ask-table-${m['id']}'),
+          margin: const EdgeInsets.only(top: 10),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingRowHeight: 36,
+              dataRowMinHeight: 32,
+              dataRowMaxHeight: 44,
+              columns: [
+                for (final c in table['columns'] as List)
+                  DataColumn(
+                    label: Text(
+                      '$c',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+              ],
+              rows: [
+                for (final r in table['rows'] as List)
+                  if (r is List &&
+                      r.length == (table['columns'] as List).length)
+                    DataRow(cells: [for (final c in r) DataCell(Text('$c'))]),
+              ],
+            ),
+          ),
+        ),
+      if (records.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final r in records)
+                ActionChip(
+                  key: ValueKey('ask-record-${r['id']}'),
+                  avatar: Icon(switch (r['type']) {
+                    'job' => Icons.build_outlined,
+                    'lead' => Icons.person_add_alt_outlined,
+                    'customer' => Icons.person_outline,
+                    _ => Icons.task_alt,
+                  }, size: 16),
+                  label: Text('${r['label']}'),
+                  onPressed: () => _go({
+                    'path': '/${_recordPaths[r['type']] ?? 'tasks'}/${r['id']}',
+                    'label': '${r['label']}',
+                  }),
+                ),
+            ],
+          ),
+        ),
+      if (read.isNotEmpty)
+        Padding(
+          key: ValueKey('ask-sources-${m['id']}'),
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'Read from: ${read.join(', ')}',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      if (follow.isNotEmpty && last && !_busy)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in follow)
+                ActionChip(
+                  key: ValueKey('ask-follow-$f'),
+                  avatar: const Icon(Icons.subdirectory_arrow_right, size: 16),
+                  label: Text(f),
+                  onPressed: () {
+                    _composer.text = f;
+                    _send();
+                  },
+                ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  static const _recordPaths = {
+    'job': 'jobs',
+    'lead': 'leads',
+    'customer': 'customers',
+    'task': 'tasks',
+  };
+
   /// Stop (12-03): the answer being written is dropped; the thread says so,
   /// and the wait ends on its next read.
   Future<void> _stop() async {
@@ -1808,6 +1924,7 @@ class _AskTabState extends State<AskTab> {
                 )
               else
                 SelectableText.rich(emphasis('${m['body'] ?? ''}')),
+              if (!mine) ..._rich(context, m),
               for (final url in [
                 for (final u in (m['media'] as List?) ?? const [])
                   if (u is String && !u.toLowerCase().endsWith('.mp4')) u,

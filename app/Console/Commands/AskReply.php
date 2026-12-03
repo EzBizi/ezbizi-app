@@ -41,7 +41,8 @@ class AskReply extends Command
                 return self::INVALID;
             }
         }
-        $t = AskThread::query()->withoutGlobalScopes()->find($this->argument('thread'));
+        $t = AskThread::relayed()
+            ->find($this->argument('thread'));   // only EzBizi's own organization (Jose 12-03, security)
         if ($t === null) {
             $this->error('No such thread.');
 
