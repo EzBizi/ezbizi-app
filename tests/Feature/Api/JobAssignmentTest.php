@@ -334,6 +334,37 @@ class JobAssignmentTest extends TestCase
         $this->assertSame('#1F4E8C', $labels['sub_status_colours']['Duplicate Job']);
     }
 
+    /** Eve, 2026-12-03: Workiz's job Timeline: notes, texts with the client, status changes, newest first. */
+    public function test_the_job_timeline_gathers_notes_texts_and_status_changes_newest_first(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $jobId = $this->aJob($alpha);
+        $this->inTenant($alpha['org'], function () use ($alpha, $jobId) {
+            $job = Job::query()->find($jobId);
+            $job->customer->forceFill(['phone' => '+15555550139'])->save();
+            $c = \App\Models\PhoneConnection::factory()->create(['scope_type' => \App\Models\PhoneConnection::SCOPE_ORGANIZATION,
+                'scope_id' => $alpha['org']->id, 'status' => \App\Models\PhoneConnection::STATUS_CONNECTED]);
+            $n = \App\Models\PhoneNumber::factory()->create(['connection_id' => $c->id, 'scope_type' => \App\Models\PhoneNumber::SCOPE_ORGANIZATION,
+                'scope_id' => $alpha['org']->id]);
+            \App\Models\PhoneMessage::create(['number_id' => $n->id, 'connection_id' => $c->id, 'direction' => 'inbound', 'twilio_sid' => 'SM1',
+                'from_e164' => '+15555550139', 'to_e164' => '+15555550100', 'body' => 'YES'])->forceFill(['created_at' => now()->subHours(2)])->save();
+            \App\Models\PhoneMessage::create(['number_id' => $n->id, 'connection_id' => $c->id, 'direction' => 'inbound', 'twilio_sid' => 'SM2',
+                'from_e164' => '+15555550777', 'to_e164' => '+15555550100', 'body' => 'someone else']);
+            \App\Models\JobNote::create(['job_id' => $jobId, 'user_id' => $alpha['admin']->id, 'body' => '<b>Bring</b> the ladder'])
+                ->forceFill(['created_at' => now()->subHour()])->save();
+        });
+        $api = $this->signedInAs($alpha['admin']);
+        $status = $this->inTenant($alpha['org'], fn () => collect(Job::allowedStatuses($alpha['org']))->reject(fn ($s) => str_contains(strtolower($s), 'cancel'))->last());
+        $api->patchJson("/api/v1/jobs/{$jobId}", ['status' => $status])->assertOk();
+
+        $rows = $api->getJson("/api/v1/jobs/{$jobId}/timeline")->assertOk()->json('data');
+
+        $this->assertSame(['change', 'note', 'text'], array_column($rows, 'kind'), 'newest first; another number\'s text is not here');
+        $this->assertStringStartsWith('Status: ', $rows[0]['text']);
+        $this->assertSame('Bring the ladder', $rows[1]['text']);
+        $this->assertSame(['YES', 'inbound'], [$rows[2]['text'], $rows[2]['direction']]);
+    }
+
     private function aJob(array $tenant): string
     {
         $this->tenant = $tenant;

@@ -32,6 +32,9 @@ void main() {
 
       await tester.tap(find.text('Chimney sweep call'));
       await tester.pumpAndSettle();
+      // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+      await tester.tap(find.textContaining('Items'));
+      await tester.pumpAndSettle();
 
       expect(find.text('Chimney sweep'), findsOneWidget);
       expect(find.text('Level 1 inspection'), findsOneWidget);
@@ -64,6 +67,9 @@ void main() {
 
       await tester.tap(find.text('Chimney sweep call'));
       await tester.pumpAndSettle();
+      // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+      await tester.tap(find.textContaining('Items'));
+      await tester.pumpAndSettle();
 
       expect(find.text(r'$314.00'), findsOneWidget);
       expect(
@@ -93,6 +99,9 @@ void main() {
     );
 
     await tester.tap(find.text('Chimney sweep call'));
+    await tester.pumpAndSettle();
+    // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+    await tester.tap(find.textContaining('Items'));
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('job-add-line')));
@@ -137,11 +146,18 @@ void main() {
 
       await tester.tap(find.text('Chimney sweep call'));
       await tester.pumpAndSettle();
+      // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+      await tester.tap(find.textContaining('Items'));
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.byKey(const Key('job-add-line')));
       await tester.tap(find.byKey(const Key('job-add-line')));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(
+        find.byKey(const Key('job-line-service-picker')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('job-line-service-picker')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Flue liner replacement').last);
@@ -187,6 +203,9 @@ void main() {
 
     await tester.tap(find.text('Chimney sweep call'));
     await tester.pumpAndSettle();
+    // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+    await tester.tap(find.textContaining('Items'));
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('job-line-l1-inc')));
     await tester.tap(find.byKey(const Key('job-line-l1-inc')));
@@ -222,6 +241,9 @@ void main() {
 
     await tester.tap(find.text('Chimney sweep call'));
     await tester.pumpAndSettle();
+    // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+    await tester.tap(find.textContaining('Items'));
+    await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('job-line-l1-remove')));
     await tester.tap(find.byKey(const Key('job-line-l1-remove')));
@@ -247,6 +269,9 @@ void main() {
       );
 
       await tester.tap(find.text('Chimney sweep call'));
+      await tester.pumpAndSettle();
+      // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+      await tester.tap(find.textContaining('Items'));
       await tester.pumpAndSettle();
 
       // Scoped to the Work section: the row underneath, still mounted behind
@@ -290,6 +315,9 @@ void main() {
     );
 
     await tester.tap(find.text('Chimney sweep call'));
+    await tester.pumpAndSettle();
+    // The lines are on the Items tab (Workiz's layout, Eve 2026-12-03).
+    await tester.tap(find.textContaining('Items'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 

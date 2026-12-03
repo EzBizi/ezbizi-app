@@ -217,7 +217,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('job-money')), findsNothing);
-    await tester.tap(find.textContaining('Money · '));
+    await tester.tap(find.textContaining('Payments · '));
     await tester.pumpAndSettle();
 
     final card = find.byKey(const Key('job-money'));
@@ -266,7 +266,7 @@ void main() {
     );
     await tester.tap(find.text('Chimney Sweep'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Money · '));
+    await tester.tap(find.textContaining('Payments · '));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('job-money-credit')), findsOneWidget);
@@ -283,6 +283,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('job-money')), findsNothing);
+    await tester.tap(find.textContaining('Items'));
+    await tester.pumpAndSettle();
     expect(find.text('Work'), findsOneWidget, reason: 'the control');
   });
 
@@ -293,6 +295,8 @@ void main() {
     await tester.tap(find.text('Chimney Sweep'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.textContaining('Items'));
+    await tester.pumpAndSettle();
     // The role and the performer are not money, so they stay.
     expect(find.text('Work'), findsOneWidget);
     expect(find.textContaining('Performed by'), findsOneWidget);
