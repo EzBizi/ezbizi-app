@@ -894,7 +894,10 @@ class PlatformMailTest extends TestCase
         $business = (string) $this->renderedAutomation('Your sweep is booked.')->getHtmlBody();
 
         $this->assertStringContainsString('A-1 Chimney', $business);
-        $this->assertStringContainsString('via EzBizi', $business);
+        // "via" and the wordmark for a white band: black "Bizi" (12-02).
+        $this->assertStringContainsString('via <img src="http', $business);
+        $this->assertStringContainsString('/brand/ezbizi-email-chip-light@2x.png', $business);
+        $this->assertStringNotContainsString('tile-dark', $business);
         $this->assertStringNotContainsString('Overbooking found', $business);
 
         $composed = new AutomationMessage('A subject', '## OVERBOOKED', 'A-1 Chimney', kind: 'Overbooking found');
@@ -905,8 +908,21 @@ class PlatformMailTest extends TestCase
             ->getOriginalMessage()->getHtmlBody();
 
         $this->assertStringContainsString('Overbooking found', $html);
-        $this->assertStringNotContainsString('via EzBizi', $html);
+        // The navy band takes the white-"Bizi" wordmark, and no "via".
+        $this->assertStringContainsString('/brand/ezbizi-email-tile-dark@2x.png', $html);
+        $this->assertStringNotContainsString('chip-light', $html);
+        $this->assertStringNotContainsString('via <img', $html);
         $this->assertStringContainsString('Sent by A-1 Chimney through EzBizi', $html);
+    }
+
+    /** Every notification's navy header: the white-"Bizi" wordmark (12-02), alt text the word. */
+    public function test_the_notification_header_wears_the_dark_background_wordmark(): void
+    {
+        $html = (string) (new \Illuminate\Notifications\Messages\MailMessage)->line('Hello')->render();
+
+        $this->assertStringContainsString('/brand/ezbizi-email-tile-dark@2x.png', $html);
+        $this->assertStringContainsString('alt="EzBizi"', $html);
+        $this->assertStringNotContainsString('monogram', $html);
     }
 
     /** The message as Symfony built it, composed locally and sent nowhere. */
