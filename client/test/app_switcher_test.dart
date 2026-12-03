@@ -84,7 +84,7 @@ void main() {
     expect(CentredPage.centreOnPhone, isFalse);
   });
 
-  testWidgets('inside an app the header mark is the flat wordmark, sign-in keeps the lockup', (tester) async {
+  testWidgets('inside an app and at sign-in the mark is the flat wordmark (Jose 12-03)', (tester) async {
     await AppModes.set(AppMode.eztech);
     await tester.pumpWidget(MaterialApp(
       theme: EzBiziTheme.light(),
@@ -95,7 +95,7 @@ void main() {
     ));
     final marks = tester.widgetList<SvgPicture>(find.byKey(EzBiziTheme.wordmarkKey)).toList();
     expect((marks[0].bytesLoader as SvgAssetLoader).assetName, 'assets/logo/eztech-wordmark-h-light.svg');
-    expect((marks[1].bytesLoader as SvgAssetLoader).assetName, 'assets/logo/eztech-wordmark-light.svg');
+    expect((marks[1].bytesLoader as SvgAssetLoader).assetName, 'assets/logo/eztech-wordmark-h-light.svg');
     await AppModes.set(AppMode.ezbizi);
   });
 

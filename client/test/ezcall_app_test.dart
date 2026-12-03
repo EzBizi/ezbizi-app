@@ -45,7 +45,7 @@ void main() {
     final mark = tester.widget<SvgPicture>(find.byKey(EzBiziTheme.wordmarkKey));
     expect(
       (mark.bytesLoader as SvgAssetLoader).assetName,
-      'assets/logo/ezcall-wordmark-light.svg',
+      'assets/logo/ezcall-wordmark-h-light.svg',
     );
     await tester.pumpWidget(const SizedBox());
   });
