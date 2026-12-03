@@ -76,7 +76,9 @@ class JobBookingController extends Controller
         return response()->json(['data' => [
             'statuses' => Job::allowedStatuses($franchise),
             'workiz' => $workiz !== null,
-            'job_types' => $workiz['job_types'] ?? [] ?: $used('JobType', 'job_type'),
+            // In Settings › Lists › Job types order, without the inactive (Eve, 2026-12-03).
+            'job_types' => \App\Support\Jobs\JobTypes::arrange($workiz['job_types'] ?? [] ?: (\App\Support\Jobs\JobTypes::all() !== [] ? null : $used('JobType', 'job_type'))),
+            'job_type_minutes' => (object) \App\Support\Jobs\JobTypes::minutes(),
             'job_sources' => $workiz['job_sources'] ?? [] ?: $used('JobSource', null),
             'service_areas' => $areas->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'matches_zip' => in_array($a->id, $zipAreas, true)])->all(),
             'external_companies' => Job::query()->where('franchise_id', $franchise->id)->whereNotNull('external_company')

@@ -65,6 +65,16 @@ final class ListRegistry
     private function definitions(): array
     {
         return [
+            // Job types as Workiz keeps them (Eve, 2026-12-03): name, default
+            // length, Active; the row order is the display order. Seeded from
+            // the branches' Workiz lists (2026_12_03_150000).
+            new ListDefinition(
+                key: \App\Support\Jobs\JobTypes::LIST, label: 'Job types', module: 'jobs',
+                columns: [['key' => 'name', 'label' => 'Type name'], ['key' => 'minutes', 'label' => 'Duration (minutes)', 'type' => 'number'],
+                    ['key' => 'active', 'label' => 'Active', 'type' => 'bool']],
+                help: 'The types a new job can take, in this order. Duration sets a new job\'s length; an inactive type is not offered. '
+                    .'A Workiz branch still offers only the types its Workiz account has.',
+            ),
             // Module owners append theirs here (inventory:
             // docs/reviews/2026-11-04/hardcoded-business-data.md).
             ...self::placeholders('customers.placeholder_emails', 'Placeholder emails', Customer::PLACEHOLDER_EMAILS,
