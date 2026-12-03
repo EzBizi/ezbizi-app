@@ -600,8 +600,9 @@ class SocialAuthController extends Controller
                border: 1px solid var(--line); border-radius: 14px;
                padding: 2rem; text-align: center; }
         /* EzBizi ——— network. The two things being joined, and the joining.
-           No wordmark above it: the cyan Ez tile already carries the brand, and
-           two of them on one card is a logo competing with itself. */
+           No wordmark above it: the Ez tile (the app icon, 12-02 rebrand)
+           already carries the brand, and two of them on one card is a logo
+           competing with itself. */
         .link { display: flex; align-items: center; justify-content: center;
                 margin: .25rem 0 1.5rem; }
         .node { position: relative; width: 58px; height: 58px; flex: none;
@@ -610,8 +611,9 @@ class SocialAuthController extends Controller
                 box-shadow: 0 1px 3px rgba(6, 8, 8, .07);
                 animation: pop .4s both; }
         .node svg { width: 31px; height: 31px; }
-        .node.ez { background: var(--cyan); border-color: var(--cyan); color: #fff;
-                   font-weight: 800; font-size: 21px; letter-spacing: -.5px; }
+        .node.ez { background: #0D151D linear-gradient(45deg, #0D151D, #0C1721 8%, #07344A);
+                   border-color: #0D151D; }
+        .node.ez svg { width: 40px; height: auto; }
         .node.far { animation-delay: .55s; }
         /* Direct child only: the badge is an svg too, and greying the whole
            node took the red out of the cross that says it failed. */
@@ -704,7 +706,7 @@ class SocialAuthController extends Controller
 
         return <<<HTML
         <div class="link" role="img" aria-label="EzBizi and {$this->escape($provider->label())}">
-        <span class="node ez">Ez</span>
+        <span class="node ez"><svg xmlns="http://www.w3.org/2000/svg" viewBox="253.28 681.28 666.61 508.25" aria-hidden="true"><path fill="#00AEEF" d="M348.99,892.14c9.14-23.9,23.06-43.32,41.78-58.26,18.71-14.94,40.38-22.41,64.99-22.41h178.75c4.56,0,6.18,1.76,4.84,5.27l-22.17,58c-1.34,3.52-3.78,5.27-7.29,5.27h-174.53c-3.52,0-6.01,1.94-7.49,5.8l-27.41,71.71c-1.34,3.52-.26,5.27,3.26,5.27h161.88c3.51,0,4.6,1.76,3.26,5.27l-23.18,60.64c-1.34,3.52-3.78,5.27-7.29,5.27h-161.88c-3.52,0-5.95,1.76-7.29,5.27l-29.22,76.46c-1.34,3.52-.26,5.27,3.26,5.27h174.53c3.51,0,4.6,1.76,3.26,5.27l-22.17,58c-1.34,3.52-3.78,5.27-7.29,5.27h-204.06c-6.33,0-12.02-1.66-17.07-5.01-5.05-3.34-9.03-7.65-11.94-12.92-2.91-5.27-4.62-11.15-5.11-17.66-.51-6.5.52-13.09,3.08-19.77l92.51-242.03ZM597.04,1189.53c-22.15,0-36.02-3.95-41.6-11.86-5.59-7.91-5.76-18.72-.52-32.43,2.55-6.67,6.43-12.92,11.64-18.72,5.2-5.8,11.45-11.34,18.74-16.61l168.16-121.28c1.94-1.4,3.25-2.98,3.92-4.75,1.21-3.16-1.18-4.75-7.15-4.75h-120.22c-3.52,0-4.6-1.75-3.26-5.27l20.56-53.78c1.34-3.51,3.77-5.27,7.29-5.27h172.95c20.74,0,33.46,3.95,38.18,11.86,4.7,7.91,3.97,19.95-2.21,36.12-2.82,7.38-6.29,13.71-10.42,18.98s-8.86,9.85-14.2,13.71l-163.99,118.64c-3.41,2.46-5.5,4.75-6.31,6.85-1.08,2.82.32,4.22,4.19,4.22h121.28c3.51,0,4.6,1.76,3.26,5.27l-20.56,53.78c-1.34,3.52-3.78,5.27-7.29,5.27h-172.42Z"/><path fill="#FFFFFF" d="M386.59,762.57L778.68,752.32L778.68,772.82ZM919.89,762.57L720.9,843.88L768.12,762.57L720.9,681.28L919.89,762.57Z"/></svg></span>
         <span class="wire"><i></i>{$pulse}</span>
         <span class="node far{$cold}">{$mark}<span class="badge">{$this->dotGlyph($ok)}</span></span>
         </div>
