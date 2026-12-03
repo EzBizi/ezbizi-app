@@ -24,6 +24,8 @@ class VersionHistory {
       'Stripe setup uses the business email, not your own',
       'EzPay > My account: tips, a card fee where the law allows, bank transfer and pay-over-time choices for your customers; instant payouts',
       'EzAI: stop an answer midway, or try again when one did not come through',
+      'EzAI knows what you are looking at: ask about this job or this lead, or tap one of its quick actions',
+      'EzPay > Cards: customers can save a card when they pay; EzPay > Readers: add Stripe card readers to a company or branch',
       'Settings > Lists > Job sub-statuses, filled from Workiz; a job set to Canceled must say why',
       'Work Hours: clocking back in within 15 minutes continues the same shift, and a day with several shifts can be merged',
     ]),
