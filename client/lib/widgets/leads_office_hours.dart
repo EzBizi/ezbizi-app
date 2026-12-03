@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import '../core/api_client.dart';
 import '../core/deep_links.dart';
 import '../core/theme.dart';
+import '../core/timestamps.dart';
 import 'open_destination.dart';
 import 'search_picker.dart';
 import 'status_pill.dart';
@@ -55,7 +56,9 @@ String _clock(String hhmm) =>
 /// closed days are left out, and a week with no open day says "Closed".
 ///
 /// "Mon–Fri 8:00–17:00 · Sat 9:00–13:00".
-String officeHoursSummary(Object? hours) {
+String officeHoursSummary(Object? hours, [DisplayFormats? formats]) {
+  String clock(String hhmm) =>
+      formats?.timeFormat == '12h' ? formats!.formatWallClock(hhmm) : _clock(hhmm);
   final week = hours is Map ? hours : const {};
   final parts = <String>[];
   var i = 0;
@@ -76,7 +79,7 @@ String officeHoursSummary(Object? hours) {
     final days = i == j
         ? officeDays[i].$2
         : '${officeDays[i].$2}–${officeDays[j].$2}';
-    parts.add('$days ${_clock('${day['open']}')}–${_clock('${day['close']}')}');
+    parts.add('$days ${clock('${day['open']}')}–${clock('${day['close']}')}');
     i = j + 1;
   }
 
@@ -88,11 +91,22 @@ bool officeHoursNotSetUp(Map<String, dynamic> place) =>
     place['hours_own'] != true && place['hours_from'] == null;
 
 /// `HH:MM`, padded, or null when it is not a time of day.
+/// `8:00 PM`, `8 pm` and `20:00` all read (each user's time format, Eve
+/// 2026-12-03).
 String? _wireTime(String typed) {
-  final match = RegExp(r'^\s*(\d{1,2}):(\d{2})\s*$').firstMatch(typed);
+  final match = RegExp(
+    r'^\s*(\d{1,2})(?::(\d{2}))?\s*(?:([ap])\.?\s*m?\.?)?\s*$',
+    caseSensitive: false,
+  ).firstMatch(typed);
   if (match == null) return null;
-  final hour = int.parse(match.group(1)!);
-  final minute = int.parse(match.group(2)!);
+  var hour = int.parse(match.group(1)!);
+  final minute = int.parse(match.group(2) ?? '00');
+  final half = match.group(3)?.toLowerCase();
+  if (half == null && match.group(2) == null) return null;
+  if (half != null) {
+    if (hour < 1 || hour > 12) return null;
+    hour = hour % 12 + (half == 'p' ? 12 : 0);
+  }
   if (hour > 23 || minute > 59) return null;
   return '${'$hour'.padLeft(2, '0')}:${'$minute'.padLeft(2, '0')}';
 }
@@ -128,25 +142,36 @@ bool _sameWeek(Map<String, dynamic> a, Map<String, dynamic> b) {
 /// The digits and the colon, five at most. Not the phone hours' mask: that
 /// one forces two-digit hours, so `8:00` typed as written became `80:0`.
 final _timeInput = <TextInputFormatter>[
-  FilteringTextInputFormatter.allow(RegExp(r'[0-9:]')),
-  LengthLimitingTextInputFormatter(5),
+  FilteringTextInputFormatter.allow(RegExp(r'[0-9: apmAPM.]')),
+  LengthLimitingTextInputFormatter(8),
 ];
 
 /// One place's week being edited.
 class _Draft {
-  _Draft(Map<String, dynamic> place)
+  _Draft(Map<String, dynamic> place, DisplayFormats formats)
     : zone = '${place['timezone'] ?? ''}',
-      original = _normalWeek(place['hours']) {
+      original = _normalWeek(place['hours']),
+      alwaysOpen = place['always_open'] == true,
+      openOnHolidays = place['open_on_holidays'] == true {
     for (final (key, _) in officeDays) {
       final day = original[key] as Map?;
       closed[key] = day == null;
-      open[key] = TextEditingController(text: '${day?['open'] ?? '08:00'}');
-      close[key] = TextEditingController(text: '${day?['close'] ?? '17:00'}');
+      open[key] = TextEditingController(
+        text: formats.formatWallClock('${day?['open'] ?? '08:00'}'),
+      );
+      close[key] = TextEditingController(
+        text: formats.formatWallClock('${day?['close'] ?? '17:00'}'),
+      );
     }
   }
 
   final Map<String, dynamic> original;
   String zone;
+
+  /// Workiz's two switches (Eve, EzAI 01a23c58): open every hour of every
+  /// day, and whether a holiday closes the office.
+  bool alwaysOpen;
+  bool openOnHolidays;
   final closed = <String, bool>{};
   final open = <String, TextEditingController>{};
   final close = <String, TextEditingController>{};
@@ -192,9 +217,17 @@ class _Draft {
 }
 
 class LeadsOfficeHours extends StatefulWidget {
-  const LeadsOfficeHours({super.key, required this.api, this.onDeeper});
+  const LeadsOfficeHours({
+    super.key,
+    required this.api,
+    this.onDeeper,
+    this.formats = DisplayFormats.fallback,
+  });
 
   final ApiClient api;
+
+  /// The person's time format: the week is typed and read in it.
+  final DisplayFormats formats;
 
   /// True while a phone's editor takes the page, so Manage hides its header
   /// and tabs; false when it gives the page back.
@@ -352,7 +385,9 @@ class _LeadsOfficeHoursState extends State<LeadsOfficeHours> {
 
   ({String text, bool inherited}) _hoursCell(Map<String, dynamic> place) =>
       _cell(
-        officeHoursSummary(place['hours']),
+        place['always_open'] == true
+            ? 'Always open'
+            : officeHoursSummary(place['hours'], widget.formats),
         place['hours_own'] == true,
         place['hours_from'],
       );
@@ -389,7 +424,7 @@ class _LeadsOfficeHoursState extends State<LeadsOfficeHours> {
         _draft = null;
       } else {
         _openKey = key;
-        _draft = _Draft(place);
+        _draft = _Draft(place, widget.formats);
       }
       _formError = null;
     });
@@ -447,8 +482,8 @@ class _LeadsOfficeHoursState extends State<LeadsOfficeHours> {
       setState(() {
         draft.checked = true;
         _formError =
-            '${_dayNames[bad]}\'s times need to be written as hours and '
-            'minutes, like 08:00 or 17:30.';
+            '${_dayNames[bad]}\'s times need to be written as a time of '
+            'day, like 8:00 AM or 17:30.';
       });
       return;
     }
@@ -458,6 +493,12 @@ class _LeadsOfficeHoursState extends State<LeadsOfficeHours> {
     if (!_sameWeek(week, draft.original)) body['hours'] = week;
     if (draft.zone != '${place['timezone'] ?? ''}') {
       body['timezone'] = draft.zone;
+    }
+    if (draft.alwaysOpen != (place['always_open'] == true)) {
+      body['always_open'] = draft.alwaysOpen;
+    }
+    if (draft.openOnHolidays != (place['open_on_holidays'] == true)) {
+      body['open_on_holidays'] = draft.openOnHolidays;
     }
 
     if (body.isEmpty) {
@@ -711,7 +752,7 @@ class _LeadsOfficeHoursState extends State<LeadsOfficeHours> {
           const SizedBox(width: 8),
           Expanded(flex: 2, child: _chipRow(place)),
           SizedBox(
-            width: 76,
+            width: 96,
             child: Align(
               alignment: Alignment.centerRight,
               child: OutlinedButton(
@@ -728,103 +769,128 @@ class _LeadsOfficeHoursState extends State<LeadsOfficeHours> {
 
   // ── the editor, under its row or full screen ─────────────────────
 
-  Widget _dayBox(BuildContext context, _Draft draft, String key, String short) {
-    final theme = Theme.of(context);
-    final closed = draft.closed[key]!;
-
-    Widget field(
-      TextEditingController c,
-      String which,
-      bool valid,
-      String hint,
-    ) => TextField(
-      key: ValueKey('$which-$key'),
-      controller: c,
-      keyboardType: TextInputType.datetime,
-      inputFormatters: _timeInput,
-      textAlign: TextAlign.center,
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: hint,
-        border: const OutlineInputBorder(),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-        errorText: draft.checked && !valid ? 'HH:MM' : null,
-      ),
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: closed
-            ? theme.colorScheme.surfaceContainerHighest
-            : theme.colorScheme.surface,
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Tooltip(
-            message: closed
-                ? 'Open on ${_dayNames[key]}'
-                : 'Closed on ${_dayNames[key]}',
-            child: TextButton(
-              key: ValueKey('day-$key'),
-              onPressed: () =>
-                  setState(() => draft.closed[key] = !draft.closed[key]!),
-              child: Text(
-                short,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-          if (closed)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'Closed',
-                key: ValueKey('closed-$key'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-            )
-          else ...[
-            field(draft.open[key]!, 'open', draft.validOpen(key), '08:00'),
-            const SizedBox(height: 6),
-            field(draft.close[key]!, 'close', draft.validClose(key), '17:00'),
-          ],
-        ],
-      ),
-    );
-  }
-
+  /// One row per day, as Workiz lays it out (Eve, 2026-12-03): the day,
+  /// Working?, Start at, End at.
   Widget _week(BuildContext context, _Draft draft, {required bool phone}) {
-    Widget row(List<(String, String)> days, int slots) => IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < slots; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
-            Expanded(
-              child: i < days.length
-                  ? _dayBox(context, draft, days[i].$1, days[i].$2)
-                  : const SizedBox.shrink(),
+    final theme = Theme.of(context);
+    Widget field(String key, String which, TextEditingController c, bool valid,
+            String label) =>
+        TextField(
+          key: ValueKey('$which-$key'),
+          controller: c,
+          keyboardType: TextInputType.datetime,
+          inputFormatters: _timeInput,
+          decoration: InputDecoration(
+            isDense: true,
+            labelText: label,
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.schedule, size: 18),
+            errorText: draft.checked && !valid ? 'HH:MM' : null,
+          ),
+        );
+    Widget row(String key) {
+      final working = !draft.closed[key]!;
+      final times = working
+          ? [
+              Expanded(
+                child: field(key, 'open', draft.open[key]!,
+                    draft.validOpen(key), 'Start at'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: field(key, 'close', draft.close[key]!,
+                    draft.validClose(key), 'End at'),
+              ),
+            ]
+          : [
+              Expanded(
+                child: Text('Closed',
+                    key: ValueKey('closed-$key'),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant)),
+              ),
+            ];
+      if (phone) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CheckboxListTile(
+                key: ValueKey('day-$key'),
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.trailing,
+                title: Text(_dayNames[key]!,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: working ? null : const Text('Closed'),
+                value: working,
+                onChanged: (v) =>
+                    setState(() => draft.closed[key] = v != true),
+              ),
+              if (working) Row(children: times),
+            ],
+          ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            SizedBox(
+              width: phone ? 92 : 120,
+              child: Text(_dayNames[key]!,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
+            SizedBox(
+              width: phone ? 44 : 120,
+              child: phone
+                  ? Checkbox(
+                      key: ValueKey('day-$key'),
+                      value: working,
+                      onChanged: (v) =>
+                          setState(() => draft.closed[key] = v != true),
+                    )
+                  : CheckboxListTile(
+                      key: ValueKey('day-$key'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Working?'),
+                      value: working,
+                      onChanged: (v) =>
+                          setState(() => draft.closed[key] = v != true),
+                    ),
+            ),
+            const SizedBox(width: 8),
+            ...times,
           ],
-        ],
-      ),
-    );
-
-    if (!phone) return row(officeDays, 7);
+        ),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < officeDays.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: 6),
-          row(officeDays.sublist(i, (i + 2).clamp(0, officeDays.length)), 2),
-        ],
+        SwitchListTile(
+          key: const ValueKey('always-open'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Always open'),
+          subtitle: const Text('24 hours, every day. The week below is ignored.'),
+          value: draft.alwaysOpen,
+          onChanged: (v) => setState(() => draft.alwaysOpen = v),
+        ),
+        SwitchListTile(
+          key: const ValueKey('open-on-holidays'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Open on holidays'),
+          subtitle: const Text('Off: a holiday counts as a closed day.'),
+          value: draft.openOnHolidays,
+          onChanged: (v) => setState(() => draft.openOnHolidays = v),
+        ),
+        const Divider(),
+        if (!draft.alwaysOpen)
+          for (final (key, _) in officeDays) row(key),
       ],
     );
   }

@@ -79,11 +79,14 @@ final class RingCentralStatus
         }
     }
 
-    /** Whether now and $hours ago both fall inside the business's hours (ops.business_hours, its time zone). */
+    /** Whether now and $hours ago both fall inside the business's hours (Business hours, leads.office_hours, its time zone). */
     private static function businessHoursFor(string $organizationId, int $hours): bool
     {
         $zone = (string) (SettingsResolver::forOrganization('timezone', $organizationId) ?: config('app.timezone'));
-        $week = (array) SettingsResolver::forOrganization('ops.business_hours', $organizationId);
+        if (SettingsResolver::forOrganization('leads.office_always_open', $organizationId)) {
+            return true;
+        }
+        $week = (array) SettingsResolver::forOrganization('leads.office_hours', $organizationId);
         $open = function (CarbonImmutable $at) use ($week): bool {
             $day = $week[strtolower($at->englishDayOfWeek)] ?? null;
 

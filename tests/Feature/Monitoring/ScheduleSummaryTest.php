@@ -8,7 +8,7 @@ use Tests\TestCase;
 /**
  * "Mon – Fri" and "8:00 AM – 5:00 PM" out of a week of hours.
  *
- * The two shapes are the point. `ops.business_hours` is flat with open/close;
+ * The two shapes are the point. Business hours (`leads.office_hours`) is flat with open/close;
  * `users.work_schedule` nests its week under `days` with start/end and carries
  * a timezone beside it. The chart printed both raw and got two different
  * paragraphs in one column, which is what this replaces — so every test here
