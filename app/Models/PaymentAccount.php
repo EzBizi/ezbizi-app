@@ -24,7 +24,7 @@ class PaymentAccount extends Model implements StatesRetention
     }
 
     protected $fillable = [
-        'organization_id', 'company_id', 'franchise_id', 'stripe_account_id',
+        'organization_id', 'company_id', 'franchise_id', 'stripe_account_id', 'terminal_location_id',
         'charges_enabled', 'payouts_enabled', 'details_submitted',
     ];
 

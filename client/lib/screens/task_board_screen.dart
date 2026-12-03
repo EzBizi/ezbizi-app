@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/ez_ai_here.dart';
 import '../core/api_client.dart';
 import '../widgets/priority_row.dart';
 import '../widgets/user_avatar.dart';
@@ -3075,6 +3076,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     String? focusUpdate,
   }) async {
     setState(() => _openId = task['id'] as String?);
+    ezAiLookAt('task', task['id'] as String?); // EzAI: "this task" (12-03)
     // Adeline 11-24: opening a task reads its updates (the panel tells the
     // server); the row's red count clears now, not at the next reload.
     if ((task['unread_notes'] as num? ?? 0) > 0) {
@@ -3136,6 +3138,7 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
       _openId = null;
       _dockSaves = [];
     });
+    ezAiLookAt('task', null);
     // The panel saves what is still typed as it goes, in the frame that
     // removes it: wait for that frame, then for the saves.
     await WidgetsBinding.instance.endOfFrame;

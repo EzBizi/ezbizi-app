@@ -347,7 +347,8 @@ class _WorkHoursTabState extends State<WorkHoursTab> {
         await _apply(
           context,
           widget.api.post(
-            '/hr/time-clock/people/$personId/days/$date/merge$_onSuffix',
+            // ignore: prefer_interpolation_to_compose_strings — the route stays one literal so ClientCallsRealRoutesTest can check it
+            '/hr/time-clock/people/$personId/days/$date/merge' + _onSuffix,
             const {},
           ),
         );

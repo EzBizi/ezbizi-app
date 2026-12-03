@@ -388,22 +388,32 @@ class HrPersonRecordTest extends TestCase
         $this->assertArrayHasKey('date_of_birth', $event->changes['after'], 'The FACT of the change must stay on the row.');
     }
 
-    /** Email is theirs: they sign in with it. Sent anyway, it is ignored. */
-    public function test_email_cannot_be_changed_from_hr(): void
+    /** Jose 2026-12-03: HR changes a sign-in email; unique, audited, the old address told. */
+    public function test_hr_changes_a_sign_in_email(): void
     {
+        \Illuminate\Support\Facades\Notification::fake();
         $t = $this->provisionTenant('Alpha');
         $person = $this->userWithRole($t, 'Technician', ['customers.view']);
+        $other = $this->userWithRole($t, 'Other', ['customers.view'], 'other@alpha.test');
         $before = $person->email;
+        $url = "/api/v1/hr/people/{$person->id}";
 
-        $this->signedInAs($t['admin'])->patchJson("/api/v1/hr/people/{$person->id}", [
-            'email' => 'taken-over@example.test',
-            'phone' => '(203) 555-0100',
-        ])->assertOk();
-
+        $this->signedInAs($t['admin'])->patchJson($url, ['email' => 'other@alpha.test'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->signedInAs($t['admin'])->patchJson($url, ['email' => 'not an email'])->assertUnprocessable();
+        $reader = $this->userWithRole($t, 'Reader', ['hr.view', 'hr.records.view']);
+        $this->signedInAs($reader)->patchJson($url, ['email' => 'new@alpha.test'])->assertForbidden();
         $this->assertSame($before, $person->fresh()->email);
-        // The control: the rest of the same request DID save, so the email was
-        // dropped rather than the whole request refused.
-        $this->assertSame('(203) 555-0100', $person->fresh()->phone);
+
+        $this->signedInAs($t['admin'])->patchJson($url, ['email' => 'new@alpha.test'])->assertOk();
+        $fresh = $person->fresh();
+        $this->assertSame('new@alpha.test', $fresh->email);
+        $this->assertNull($fresh->email_verified_at);
+        $event = $this->inTenant($t['org'], fn () => \App\Models\AuditEvent::where('action', 'user.email_changed')->sole());
+        $this->assertSame([$before, 'new@alpha.test'], [$event->changes['before']['email'], $event->changes['after']['email']]);
+        \Illuminate\Support\Facades\Notification::assertSentOnDemand(\App\Notifications\SignInEmailChanged::class,
+            fn ($n, $channels, $notifiable) => $notifiable->routes['mail'] === $before);
+        unset($other);
     }
 
     public function test_reading_is_not_editing(): void

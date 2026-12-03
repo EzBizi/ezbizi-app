@@ -186,6 +186,15 @@ final class InvoicePaymentsController extends Controller
             $currency = strtolower((string) ($found->currency ?: 'usd'));
             $line = fn (string $name, int $cents) => ['quantity' => 1, 'price_data' => ['currency' => $currency, 'unit_amount' => $cents, 'product_data' => ['name' => $name]]];
             $email = array_values((array) $found->bill_to_emails)[0] ?? null;
+            // The customer's Stripe customer on this account: Checkout shows their saved cards and offers to save one.
+            $customer = null;
+            if ($found->bill_to_type === 'customer' && $found->bill_to_id && in_array($method, ['card', 'later'], true)) {
+                try {
+                    $customer = $this->stripe->customerFor($account->stripe_account_id, (string) $found->bill_to_id, $found->bill_to_name, $email);
+                } catch (RuntimeException $e) {
+                    report($e);
+                }
+            }
             try {
                 $session = $this->stripe->createCheckoutSession($account->stripe_account_id, [
                     'mode' => 'payment',
@@ -210,6 +219,8 @@ final class InvoicePaymentsController extends Controller
                         'receipt_email' => $offer['receipts'] && $email ? $email : null,
                         'statement_descriptor_suffix' => $method === 'card' && $offer['suffix'] !== '' ? $offer['suffix'] : null,
                     ]),
+                    // Stripe reads a null as a value: only sent when there is a customer.
+                    ...($customer ? ['customer' => $customer, 'saved_payment_method_options' => ['payment_method_save' => 'enabled']] : []),
                     'metadata' => $meta,
                     // The customer pays "with EzPay"; Stripe's terms want it named too (Jose, 2026-12-03).
                     'custom_text' => ['submit' => ['message' => 'Pay with EzPay · powered by Stripe']],
@@ -293,6 +304,8 @@ final class InvoicePaymentsController extends Controller
                 ? $this->sessionPaid($accountId, $object) : null,
             'charge.refunded' => $this->chargeRefunded($accountId, $object),
             'charge.dispute.created' => $this->disputeOpened($accountId, $object),
+            // EzTech's Tap to Pay and readers (TerminalPaymentsController); Checkout's own are recorded above.
+            'payment_intent.succeeded' => isset($object['metadata']['job_id']) ? $this->recordIntent($accountId, $object) : null,
             default => null,
         };
 
@@ -373,6 +386,26 @@ final class InvoicePaymentsController extends Controller
                     report($e);
                 }
             }
+        });
+    }
+
+    /**
+     * A succeeded in-person PaymentIntent on its invoice, once per intent:
+     * the same row, audit and invoice.paid as a Checkout payment.
+     */
+    public function recordIntent(string $accountId, array $intent): void
+    {
+        $id = (string) ($intent['id'] ?? '');
+        $invoice = $this->invoiceOn($accountId, (string) ($intent['metadata']['invoice_id'] ?? ''));
+        if ($invoice === null || $id === '') {
+            return;
+        }
+        $this->inTenantOf($invoice->organization_id, function () use ($invoice, $accountId, $id, $intent) {
+            $details = $this->stripe->paymentDetails($accountId, $id);
+            $this->once($invoice, $id, array_filter([
+                'kind' => 'charge', 'amount_cents' => (int) ($intent['amount_received'] ?? 0), 'method' => 'card',
+                'fee_cents' => $details['fee_cents'], 'collected_by_user_id' => $intent['metadata']['user_id'] ?? null,
+            ], fn ($v) => $v !== null));
         });
     }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
+import 'package:ezbizi_client/core/ez_ai_here.dart';
 import 'package:ezbizi_client/core/files.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/core/timestamps.dart';
@@ -229,6 +230,56 @@ void main() {
       find.text('EzAI could not finish that one. Send it again.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('the record open behind EzAI offers its actions and rides '
+      'with the question', (tester) async {
+    addTearDown(() => ezAiOnScreen(null));
+    ezAiOnScreen('jobs');
+    ezAiLookAt('job', 'j-1');
+    await pump(tester, (r) async {
+      if (r.method == 'POST') {
+        return json({
+          'data': {
+            'id': 't-h',
+            'title': 'Summarize this job',
+            'mode': 'assistant',
+            'messages': [
+              {
+                'id': 'u',
+                'role': 'user',
+                'body': 'Summarize this job',
+                'cites': <Object>[],
+                'files': <Object>[],
+                'created_at': '2026-12-03T15:00:00Z',
+              },
+              {
+                'id': 'a',
+                'role': 'assistant',
+                'body': 'Booked for Friday.',
+                'cites': <Object>[],
+                'files': <Object>[],
+                'created_at': '2026-12-03T15:00:04Z',
+              },
+            ],
+          },
+        }, 201);
+      }
+      return json({'data': const []});
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-here')), findsOneWidget);
+    await tester.tap(find.text('Summarize this job'));
+    await tester.pumpAndSettle();
+    final post = bodies[sent.indexWhere((r) => r.method == 'POST')];
+    expect(post, contains('jobs:job:j-1'));
+    expect(find.textContaining('Booked for Friday.'), findsOneWidget);
+
+    // Closed: no actions.
+    ezAiLookAt('job', null);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-here')), findsNothing);
   });
 
   testWidgets('Stop while EzAI works, then Try again', (tester) async {

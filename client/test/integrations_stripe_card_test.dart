@@ -171,6 +171,39 @@ void main() {
     });
   });
 
+  testWidgets('EzPay › Cards forgets a saved card; Readers lists its readers', (
+    tester,
+  ) async {
+    final posted = <Object?>[];
+    await _pump(tester, posted: posted, ezpay: true);
+    await tester.tap(find.text('Cards'));
+    await tester.pumpAndSettle();
+    expect(find.text('Visa ••4242'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ezpay-forget:pm_1')));
+    await tester.pumpAndSettle();
+    expect(posted, isEmpty, reason: 'one press only asks');
+    await tester.tap(find.byKey(const ValueKey('ezpay-forget-yes:pm_1')));
+    await tester.pumpAndSettle();
+    expect(posted.last, {
+      'path': '/api/v1/ezpay/cards/pm_1',
+      'method': 'DELETE',
+      'payee': 'co-star',
+    });
+
+    await tester.tap(find.text('Readers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Van 4'), findsOneWidget);
+    expect(
+      tester
+          .widget<ButtonStyleButton>(
+            find.byKey(const ValueKey('ezpay-reader-add')),
+          )
+          .onPressed,
+      isNull,
+      reason: 'a reader belongs to one account: pick it first',
+    );
+  });
+
   testWidgets('no card when payments are not set up on the server', (
     tester,
   ) async {
@@ -272,6 +305,46 @@ Future<void> _pump(
         });
       }
       if (path.endsWith('/ezpay/payouts')) return _json({'data': []});
+      if (path.endsWith('/ezpay/cards')) {
+        return _json({
+          'data': [
+            {
+              'id': 'pm_1',
+              'payee': 'co-star',
+              'account': 'Chimney Star',
+              'customer': 'Pat Customer',
+              'brand': 'Visa',
+              'last4': '4242',
+              'expires': '04/29',
+            },
+          ],
+        });
+      }
+      if (path.endsWith('/ezpay/readers')) {
+        return _json({
+          'data': [
+            {
+              'id': 'tmr_1',
+              'payee': 'co-star',
+              'account': 'Chimney Star',
+              'reader': 'Van 4',
+              'device': 'stripe m2',
+              'status': 'Online',
+              'last': 'Dec 2, 10:00 AM',
+            },
+          ],
+        });
+      }
+      if (request.method == 'DELETE') {
+        posted.add({
+          'path': path,
+          'method': 'DELETE',
+          ...request.url.queryParameters,
+        });
+        return _json({
+          'data': {'removed': true},
+        });
+      }
       if (path.endsWith('/ezpay/disputes')) {
         Map<String, Object> d(String id, String inv, String status) => {
           'id': id,

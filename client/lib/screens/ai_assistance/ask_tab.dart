@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/soft_keyboard.dart';
 import '../../core/api_client.dart';
 import '../../core/deep_links.dart';
+import '../../core/ez_ai_here.dart';
 import '../../core/files.dart';
 import '../../core/mic_dictation.dart';
 import '../../core/pasted_image.dart';
@@ -146,6 +147,14 @@ class _AskTabState extends State<AskTab> {
   ];
 
   bool get _suggestionOpen => _selected?.startsWith('s:') ?? false;
+
+  /// What EzAI offers on the record open behind it (12-03, phase 2).
+  static const _hereActions = {
+    'job': ['Summarize this job', "What's next on this job?"],
+    'lead': ['Summarize this lead', 'Draft a reply to this lead'],
+    'customer': ['Summarize this customer', 'Their open jobs'],
+    'task': ['Summarize this task', "What's left on this task?"],
+  };
   bool get _canBuild => widget.session?.me?.can('ask_ezbizi.build') ?? false;
 
   String? get _view {
@@ -388,6 +397,7 @@ class _AskTabState extends State<AskTab> {
         'body': body,
         if (id == null) 'mode': _mode,
         'view': ?_view,
+        'here': ?ezAiHereField(),
         'turn': turn,
       },
     );
@@ -477,7 +487,10 @@ class _AskTabState extends State<AskTab> {
     final id = _selected;
     if (id == null || _busy) return;
     final turn = _uuid();
-    final r = await widget.api.post('/ask/threads/$id/retry', {'turn': turn});
+    final r = await widget.api.post('/ask/threads/$id/retry', {
+      'turn': turn,
+      'here': ?ezAiHereField(),
+    });
     if (!mounted) return;
     if (!r.ok || r.data is! Map) {
       setState(() => _error = r.message);
@@ -1992,6 +2005,42 @@ class _AskTabState extends State<AskTab> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The record open behind EzAI (12-03, phase 2): two actions on it.
+        ValueListenableBuilder<EzAiHere>(
+          valueListenable: ezAiHere,
+          builder: (context, here, _) {
+            final actions = _hereActions[here.type];
+            if (here.id == null ||
+                actions == null ||
+                !_canAsk ||
+                _busy ||
+                _suggestionOpen ||
+                (_selected == null && _mode != 'assistant') ||
+                _thread?['mode'] == 'build') {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              key: const ValueKey('ask-here'),
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  for (final a in actions)
+                    ActionChip(
+                      avatar: const Icon(Icons.auto_awesome, size: 16),
+                      label: Text(a),
+                      onPressed: () {
+                        _composer.text = a;
+                        _send();
+                      },
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
         if (_modes.length > 1 && _selected == null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

@@ -141,4 +141,90 @@ class FakeStripeGateway extends StripeGateway
     {
         $this->closed[] = $disputeId;
     }
+
+    public array $readerLists = [];
+
+    public array $registered = [];
+
+    public array $deletedReaders = [];
+
+    /** @var array<string, string> ezbizi customer id => stripe customer id */
+    public array $customers = [];
+
+    public array $cardLists = [];
+
+    public array $removedCards = [];
+
+    public function readers(string $accountId): array
+    {
+        return $this->readerLists[$accountId] ?? [];
+    }
+
+    public function registerReader(string $accountId, string $code, string $label, string $place, array $address): array
+    {
+        $this->registered[] = compact('accountId', 'code', 'label', 'place', 'address');
+
+        return ['id' => 'tmr_'.count($this->registered), 'label' => $label, 'device' => 'stripe_m2'];
+    }
+
+    public function deleteReader(string $accountId, string $readerId): void
+    {
+        $this->deletedReaders[] = [$accountId, $readerId];
+    }
+
+    public function customerFor(string $accountId, string $ezbiziId, ?string $name, ?string $email): string
+    {
+        return $this->customers[$ezbiziId] ??= 'cus_'.count($this->customers);
+    }
+
+    public function savedCards(string $accountId): array
+    {
+        return $this->cardLists[$accountId] ?? [];
+    }
+
+    public function removeCard(string $accountId, string $paymentMethodId): void
+    {
+        $this->removedCards[] = [$accountId, $paymentMethodId];
+    }
+
+    public array $locations = [];
+
+    public array $tokens = [];
+
+    public array $intents = [];
+
+    public array $cancelled = [];
+
+    public function terminalLocation(string $accountId, string $place, ?array $address): ?string
+    {
+        return $this->locations[$accountId] ?? ($address === null ? null : $this->locations[$accountId] = 'tml_'.count($this->locations));
+    }
+
+    public function connectionToken(string $accountId, string $location): string
+    {
+        $this->tokens[] = [$accountId, $location];
+
+        return 'pst_test_'.count($this->tokens);
+    }
+
+    public function createTerminalIntent(string $accountId, array $params, string $idempotencyKey): array
+    {
+        $id = 'pi_tap_'.(count($this->intents) + 1);
+        $this->intents[$id] = ['account' => $accountId, 'status' => 'requires_payment_method', 'amount_received' => 0] + $params;
+
+        return ['id' => $id, 'client_secret' => $id.'_secret'];
+    }
+
+    public function retrieveIntent(string $accountId, string $intentId): array
+    {
+        $i = $this->intents[$intentId] ?? throw new \RuntimeException('Stripe refused: No such payment_intent');
+
+        return ['id' => $intentId, 'status' => $i['status'], 'amount' => $i['amount'], 'amount_received' => $i['amount_received'],
+            'currency' => $i['currency'], 'metadata' => $i['metadata']];
+    }
+
+    public function cancelIntent(string $accountId, string $intentId): void
+    {
+        $this->cancelled[] = $intentId;
+    }
 }
