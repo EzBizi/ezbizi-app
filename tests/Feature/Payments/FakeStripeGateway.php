@@ -12,6 +12,9 @@ class FakeStripeGateway extends StripeGateway
 {
     public array $accountsCreated = [];
 
+    /** @var array<int, ?string> the contact email each create was given */
+    public array $accountEmails = [];
+
     public array $sessions = [];
 
     public array $flags = ['charges_enabled' => false, 'payouts_enabled' => false, 'details_submitted' => false];
@@ -26,6 +29,7 @@ class FakeStripeGateway extends StripeGateway
     public function createConnectedAccount(array $metadata, ?string $email, string $displayName): string
     {
         $this->accountsCreated[] = $metadata;
+        $this->accountEmails[] = $email;
 
         return 'acct_fake'.count($this->accountsCreated);
     }
