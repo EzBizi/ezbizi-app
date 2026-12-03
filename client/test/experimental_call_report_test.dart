@@ -1338,8 +1338,10 @@ void main() {
     await tester.tap(find.byKey(const Key('date-range-apply')));
     await tester.pumpAndSettle();
 
-    expect(asked.last['from'], '2026-09-28');
-    expect(asked.last['to'], '2026-10-04');
+    // Weeks start on Sunday unless the organization says Monday (suggestion
+    // 01a23790): last week of Tue 6 Oct is Sun 27 Sep – Sat 3 Oct.
+    expect(asked.last['from'], '2026-09-27');
+    expect(asked.last['to'], '2026-10-03');
   });
 
   testWidgets('the dates are on the button in words, and asked for as dates', (

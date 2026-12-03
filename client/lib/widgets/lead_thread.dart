@@ -2227,7 +2227,9 @@ class _LeadThreadState extends State<LeadThread> {
       ),
       Expanded(child: _replyBox(narrow: true)),
       const SizedBox(width: 6),
-      SizedBox.square(
+      // Sending keeps the keyboard up (Bar 01a238ec).
+      TextFieldTapRegion(
+        child: SizedBox.square(
         dimension: _controlHeight,
         child: IconButton.filled(
           key: const ValueKey('reply-send'),
@@ -2241,6 +2243,7 @@ class _LeadThreadState extends State<LeadThread> {
                 )
               : const Icon(Icons.send, size: 20),
         ),
+      ),
       ),
     ],
   );

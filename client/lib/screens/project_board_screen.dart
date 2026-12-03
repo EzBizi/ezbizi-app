@@ -5088,11 +5088,14 @@ class _ProjectInboxState extends State<_ProjectInbox> {
               ),
             ),
             const SizedBox(width: 8),
-            IconButton.filled(
-              key: const Key('project-inbox-send'),
-              tooltip: _sending ? 'Sending…' : 'Send',
-              onPressed: _sending ? null : _reply,
-              icon: const Icon(Icons.send),
+            // Sending keeps the keyboard up (Bar 01a238ec).
+            TextFieldTapRegion(
+              child: IconButton.filled(
+                key: const Key('project-inbox-send'),
+                tooltip: _sending ? 'Sending…' : 'Send',
+                onPressed: _sending ? null : _reply,
+                icon: const Icon(Icons.send),
+              ),
             ),
           ],
         ),

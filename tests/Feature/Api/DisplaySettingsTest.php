@@ -112,7 +112,7 @@ class DisplaySettingsTest extends TestCase
         // The whole point. Before this, the key was absent and a client that
         // wanted to honour the setting had nowhere to read it from.
         $this->assertSame(
-            ['date_format' => 'M/D/YYYY', 'time_format' => '12h', 'phone.incoming_popup' => true],
+            ['date_format' => 'M/D/YYYY', 'time_format' => '12h', 'phone.incoming_popup' => true, 'week_starts_on' => 'sunday'],
             $me['display'],
         );
     }
@@ -185,11 +185,12 @@ class DisplaySettingsTest extends TestCase
 
         // /me is on the path to the first frame and is refetched on every scope
         // change. The registry holds thirty settings; this block holds the ones
-        // a screen formats from, and `week_starts_on` and `measurement_units`
-        // are absent on purpose — nothing in the client reads them yet, and a
-        // value that travels but changes nothing is the failure being fixed
-        // here, not a head start on the next feature.
-        $this->assertSame(['date_format', 'time_format', 'phone.incoming_popup'], array_keys($me['display']));
+        // a screen formats from. `week_starts_on` joined 12-02: the date-range
+        // picker reads it for its calendar and "This week" (suggestion
+        // 01a23790). `measurement_units` stays absent on purpose — nothing in
+        // the client reads it yet, and a value that travels but changes nothing
+        // is the failure being fixed here, not a head start on the next feature.
+        $this->assertSame(['date_format', 'time_format', 'phone.incoming_popup', 'week_starts_on'], array_keys($me['display']));
     }
 
     /**

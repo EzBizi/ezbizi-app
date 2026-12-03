@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/api_client.dart';
 import '../core/deep_links.dart';
 import '../core/session.dart';
+import '../core/soft_keyboard.dart';
 import '../core/timestamps.dart';
 import '../screens/ai_assistance/ask_tab.dart';
 import 'ez_ai_presence.dart';
@@ -249,7 +250,9 @@ class _EzAiDockState extends State<EzAiDock> {
                           ),
                         );
                       }),
-                      child: _bubble(context),
+                      // Not over the rows being typed for on a phone (mobile
+                      // review 12-02: it sat on PTO's search results).
+                      child: FoldWhileTyping(child: _bubble(context)),
                     ),
                   ),
               ],
