@@ -346,6 +346,14 @@ class Lead extends Model implements CarriesAutomationScope, HoldsPersonalData, S
                 $lead->hidden_at = now();
             }
         });
+
+        // Anything that moves the built-in status (booking, a customer writing
+        // back) takes the lead off the business's own status row too.
+        static::saving(function (Lead $lead) {
+            if ($lead->isDirty('status') && ! $lead->isDirty('status_key')) {
+                $lead->status_key = null;
+            }
+        });
     }
 
     public function isHidden(): bool
@@ -560,7 +568,7 @@ class Lead extends Model implements CarriesAutomationScope, HoldsPersonalData, S
         'marketing_consent_at', 'marketing_consent_text',
         'sms_consent_at', 'sms_consent_text', 'sms_consent_site', 'sms_consent_ip',
         'lead_type', 'category', 'service', 'locale', 'summary', 'site_host', 'note', 'note_by_user_id', 'note_updated_at', 'note_mentions',
-        'status', 'dispatcher', 'dispatcher_by_user_id', 'classification', 'classified_at', 'starred_at', 'source_status', 'charge_status', 'lead_cost_minor', 'lead_cost_currency', 'service_state', 'received_at', 'synced_at', 'recovery_at',
+        'status', 'status_key', 'dispatcher', 'dispatcher_by_user_id', 'classification', 'classified_at', 'starred_at', 'source_status', 'charge_status', 'lead_cost_minor', 'lead_cost_currency', 'service_state', 'received_at', 'synced_at', 'recovery_at',
         'last_contact_at', 'last_contact_channel', 'last_contact_from', 'last_contact_preview',
         'form_answers', 'form_name', 'form_submitted_at',
     ];

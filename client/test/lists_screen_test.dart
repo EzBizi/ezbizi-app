@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/screens/settings/lists_screen.dart';
+import 'package:ezbizi_client/widgets/search_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -45,6 +46,48 @@ void main() {
     expect(jsonDecode(patch.body), {
       'value': {'name': 'Bar Cohen'},
     });
+  });
+
+  // Eve 12-03: a lead status's leads go to the status picked in its place.
+  testWidgets('removing a lead status asks where its leads go, in place', (
+    tester,
+  ) async {
+    final calls = await _pump(
+      tester,
+      lists: [
+        {
+          ..._list(),
+          'key': 'leads.statuses',
+          'label': 'Lead statuses',
+          'columns': [
+            {'key': 'name', 'label': 'Status'},
+            {
+              'key': 'works_like',
+              'label': 'Works like',
+              'type': 'choice',
+              'options': {'new': 'New', 'follow_up': 'Follow Up'},
+            },
+          ],
+        },
+      ],
+    );
+
+    await tester.tap(find.byKey(const ValueKey('remove:bar')));
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty, reason: 'Nothing goes before a status is picked.');
+    expect(find.text('Add a lead status'), findsOneWidget);
+
+    final picker = tester.widget<SearchPickerField<String>>(
+      find.byKey(const ValueKey('list-move-to')),
+    );
+    picker.onChanged!('shoval');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('list-move-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(calls.single.method, 'DELETE');
+    expect(calls.single.url.queryParameters['move_to'], 'shoval');
+    expect(find.text('Undo'), findsNothing);
   });
 
   testWidgets('remove is immediate and Undo puts the row back', (tester) async {

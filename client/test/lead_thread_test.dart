@@ -2596,6 +2596,7 @@ void _autoRefreshTests() {
 /// the one it is now filled - apart from Call and Book (Jose: "we should
 /// also add Lead as well to mark if something is a lead or not").
 void _statusTests() {
+  List<Map<String, dynamic>>? statuses;
   Future<List<String>> pump(
     WidgetTester tester, {
     String status = 'new',
@@ -2632,6 +2633,7 @@ void _statusTests() {
               'phone': '+1 (312) 555-0187',
               'status': status,
             },
+            statuses: statuses,
             onStatusChanged: canChange ? (to) async => asked.add(to) : null,
           ),
         ),
@@ -2641,6 +2643,29 @@ void _statusTests() {
 
     return asked;
   }
+
+  // Eve 12-03 (Workiz's Lead Status list): the business's own statuses, by
+  // name, in its order; the key goes to the server.
+  testWidgets('a business with its own statuses picks from them by name', (
+    tester,
+  ) async {
+    statuses = [
+      {'key': 'new', 'name': 'New', 'kind': 'new'},
+      {'key': 'booked', 'name': 'Scheduled', 'kind': 'booked'},
+      {'key': 'Estimated', 'name': 'Estimated', 'kind': 'follow_up'},
+      {'key': 'lost', 'name': 'Lost', 'kind': 'lost'},
+    ];
+    addTearDown(() => statuses = null);
+    final asked = await pump(tester);
+
+    expect(find.byType(SegmentedButton<String>), findsNothing);
+    final picker = tester.widget<SearchPickerField<String>>(
+      find.byKey(const ValueKey('status-moves')),
+    );
+    expect(picker.options.map((o) => o.label), ['New', 'Estimated', 'Lost']);
+    picker.onChanged!('Estimated');
+    expect(asked, ['Estimated']);
+  });
 
   testWidgets('a New lead shows a pill, stands at Lead, and offers Archive '
       'and Not a lead', (tester) async {
