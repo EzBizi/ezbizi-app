@@ -212,3 +212,31 @@ class _KeyboardCloserState extends State<KeyboardCloser> {
     );
   }
 }
+
+/// What sits under a thread (a composer with its attachments, a reply
+/// preview) takes at most [share] of the thread's [height]; past that it
+/// scrolls inside itself with its bottom, the box being typed in, in view.
+///
+/// Bar, 01a23c43 (12-03): on an iPhone Duo's cover an attachment grew EzAI's
+/// composer until the box itself was pushed off the screen ("bottom
+/// overflowed by 50 pixels"), and the keyboard only made it worse.
+class ComposerRoom extends StatelessWidget {
+  const ComposerRoom({
+    super.key,
+    required this.height,
+    required this.child,
+    this.share = 0.6,
+  });
+
+  final double height;
+  final Widget child;
+  final double share;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: height.isFinite ? height * share : double.infinity,
+    ),
+    child: SingleChildScrollView(reverse: true, primary: false, child: child),
+  );
+}

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/soft_keyboard.dart';
 import '../../core/api_client.dart';
 import '../../core/deep_links.dart';
 import '../../core/files.dart';
@@ -1000,7 +1001,8 @@ class _AskTabState extends State<AskTab> {
       );
     }
 
-    return Column(
+    return LayoutBuilder(
+      builder: (context, box) => Column(
       key: const ValueKey('ask-chat'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1131,8 +1133,11 @@ class _AskTabState extends State<AskTab> {
             child: ErrorNote(_error!),
           ),
         const Divider(height: 1),
-        _composerRow(context),
+        // Never pushed off a short screen by its own attachments (Bar
+        // 01a23c43, an iPhone Duo's cover).
+        ComposerRoom(height: box.maxHeight, child: _composerRow(context)),
       ],
+      ),
     );
   }
 
