@@ -130,7 +130,12 @@ void main() {
   testWidgets('a person; on a phone the strip fits with Exit', (tester) async {
     await pump(tester, available: true, width: 375);
 
-    await tester.tap(find.byKey(const Key('shell-view-as')));
+    // On a phone it is in the bar's ⋯ menu, so the EzBizi mark keeps its
+    // room (Jose 12-03).
+    expect(find.byKey(const Key('shell-view-as')), findsNothing);
+    await tester.tap(find.byKey(const Key('shell-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shell-more-view-as')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Person'));
     await tester.pumpAndSettle();

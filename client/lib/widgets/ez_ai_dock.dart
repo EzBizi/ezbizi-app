@@ -249,7 +249,9 @@ class _EzAiDockState extends State<EzAiDock> {
                   Positioned(
                     // Above the phone's tab bar, which sits outside this body,
                     // and above any composer's mic and Send (Mobile 12-03).
-                    right: 20 - _offset.dx,
+                    // Inside the safe area: on an iPhone on its side the
+                    // Dynamic Island's strip is not content (Jose 12-03).
+                    right: 20 + MediaQuery.paddingOf(context).right - _offset.dx,
                     bottom: EzAiDock.lift - _offset.dy,
                     child: GestureDetector(
                       onPanUpdate: (d) => setState(() {

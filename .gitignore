@@ -152,3 +152,4 @@ docs/**/*.tsv
 # Review screenshots show real customer data: never commit (Jose 11-25 repo hygiene)
 docs/agents/mobile-review/**/*.png
 docs/agents/mobile-review/shots-*/
+docs/agents/mobile-review/**/*.jpg
