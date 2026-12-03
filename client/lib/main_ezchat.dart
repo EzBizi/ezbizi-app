@@ -138,22 +138,30 @@ class _EzChatHomeState extends State<EzChatHome> {
   void initState() {
     super.initState();
     if (!ClientPlatform.isWeb) unawaited(PushRegistration.start(widget.api));
-    // A tapped push or desktop notification opens its chat (Jose 11-27).
+    // A tapped push or desktop notification opens its chat (Jose 11-27);
+    // anything else goes to whoever had the clicks before (EzBizi's bell, on
+    // a wide window where it stays mounted: coexistence review 12-03).
+    _previous = OsNotifications.onClick;
     OsNotifications.onClick = _tapped;
     unawaited(OsNotifications.listenForPushTaps());
     if (!ClientPlatform.isWeb) unawaited(OsNotifications.enable());
   }
 
+  void Function(String?)? _previous;
+
   void _tapped(String? payload) {
     final chat = ChatTab.chatOf(payload);
-    if (chat == null || !mounted) return;
+    if (chat == null || !mounted) {
+      _previous?.call(payload);
+      return;
+    }
     setState(() => _tab = 0);
     ChatTab.openFromNotification(payload);
   }
 
   @override
   void dispose() {
-    if (OsNotifications.onClick == _tapped) OsNotifications.onClick = null;
+    if (OsNotifications.onClick == _tapped) OsNotifications.onClick = _previous;
     super.dispose();
   }
 
