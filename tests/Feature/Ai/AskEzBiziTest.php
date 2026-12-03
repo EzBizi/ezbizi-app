@@ -39,6 +39,23 @@ class AskEzBiziTest extends TestCase
         });
     }
 
+    /** Jose 12-03 ("worried about permissions"): each EzAI mode is refused by the server to whoever does not hold it. */
+    public function test_each_mode_is_refused_without_its_grant(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $plain = $this->userWithRole($t, 'Plain', []);
+        $this->signedInAs($plain)->getJson('/api/v1/ask/threads')->assertForbidden();
+        $this->signedInAs($plain)->postJson('/api/v1/ask/threads', ['body' => 'Hi'])->assertForbidden();
+        // Suggestions is everyone's.
+        $this->signedInAs($plain)->postJson('/api/v1/suggestions', ['body' => 'Dark mode, please'])->assertCreated();
+        $this->signedInAs($plain)->getJson('/api/v1/suggestions')->assertOk()->assertJsonPath('data.0.body', 'Dark mode, please');
+
+        $asker = $this->userWithRole($t, 'Asker', ['ask_ezbizi.view']);
+        $this->signedInAs($asker)->postJson('/api/v1/ask/threads', ['body' => 'Add a button', 'mode' => 'build'])->assertForbidden();
+        // AI Knowledge is not EzAI's: its own grants.
+        $this->signedInAs($asker)->getJson('/api/v1/ai-assistance/menu')->assertForbidden();
+    }
+
     public function test_without_the_tab_tick_the_chat_is_refused(): void
     {
         $t = $this->provisionTenant('Alpha');

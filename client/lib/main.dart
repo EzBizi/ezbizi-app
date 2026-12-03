@@ -59,7 +59,6 @@ import 'screens/settings_shell.dart';
 import 'screens/staff/staff_login_screen.dart';
 import 'screens/staff/staff_shell.dart';
 import 'screens/ez_ai_screen.dart';
-import 'screens/suggestions_screen.dart';
 import 'screens/update_required_screen.dart';
 import 'core/camera_bridge/bridge_boot.dart';
 import 'core/token_store.dart';
@@ -886,10 +885,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
     // EzAI is pinned beside Settings (Bar 01a23ccf, 12-03), with Suggestions
     // and AI Knowledge as its tabs: their old links land on those tabs.
-    if (id == 'ask_ezbizi' || id == 'suggestions' || id == 'ai_assistance') {
+    // EzAI is pinned beside Settings (Bar 01a23ccf); Suggestions is one of
+    // its modes, so /suggestions opens EzAI (a suggestion's own link selects
+    // its conversation there). AI Knowledge is Settings › AI Knowledge now
+    // (Jose 12-03).
+    if (id == 'ask_ezbizi' || id == 'suggestions') {
       _rail = _Rail.pinned;
-      if (id != 'ask_ezbizi') DeepLinks.childTab.value = id;
       _selected = 'ask_ezbizi';
+      return;
+    }
+    if (id == 'ai_assistance') {
+      _rail = _Rail.pinned;
+      DeepLinks.open(
+        const DeepLink(module: 'settings', type: 'tab', id: 'ai_knowledge'),
+      );
+      _selected = 'settings';
       return;
     }
 
@@ -1321,21 +1331,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       Destination(
         'EzAI',
         Icons.smart_toy_outlined,
-        EzAiScreen(
-          api: widget.api,
-          session: widget.session,
-          suggestions: SuggestionsScreen(
-            api: widget.api,
-            formats: me.display,
-            // "Which tab is it about?" offers exactly the sidebar they see.
-            tabs: [
-              for (final d in destinations)
-                if (d.id != 'my-onboarding') (key: d.id, label: d.label),
-              (key: 'ask_ezbizi', label: 'EzAI'),
-              (key: 'settings', label: UiStrings.t('shell.settings')),
-            ],
-          ),
-        ),
+        EzAiScreen(api: widget.api, session: widget.session),
         id: 'ask_ezbizi',
       ),
     ];

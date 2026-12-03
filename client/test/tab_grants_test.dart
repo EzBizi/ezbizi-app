@@ -112,7 +112,6 @@ const _dataDriven = <String, String>{
   // module (a module grant, not a tab).
   'jobs › Jobs': 'only tab; a one-chip strip is not drawn',
   // EzAI's only tab; Knowledge beside it is a child module (AI Assistance).
-  'ask_ezbizi › Chat': 'only tab; a one-chip strip is not drawn',
 };
 
 /// Grants drawn as tools beside a page rather than as a chip (Marketing ›

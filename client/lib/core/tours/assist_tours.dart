@@ -81,18 +81,6 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ask_ezbizi/Chat': Tour(
-    version: 1,
-    steps: [
-      TourStep(
-        anchor: 'ask-new',
-        title: 'Chat',
-        body:
-            'Ask a question, have something opened or done for you, or ask '
-            'for a change to EzBizi. Nothing is changed until you confirm.',
-      ),
-    ],
-  ),
   'ask_ezbizi/AI Knowledge/Library': Tour(
     version: 1,
     steps: [
