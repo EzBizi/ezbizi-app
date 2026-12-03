@@ -149,3 +149,7 @@ Newest first. Each entry: what happened, what it cost, the rule that stops it.
 - 2026-12-03 (Reports): the "Jobs to update" client-messages read took the Workiz login's own account_id (OH, where it signed in) for the master and switched into the real master (Nationwide), which Workiz refuses; one refusal then blanked all nine branches. Merav asked why. Rule: an account's role (master or sub) comes from Workiz's account list, never from where a login happens to sit, and one failing account never blanks the others.
 
 - 2026-12-03 (Chat): to prove a test failed on the old code I ran `git stash` / `git stash pop` in my own worktree (wt/chat). refs/stash is ONE list for every worktree: Grok pushed its stash in between, my pop applied Grok's AskEzBiziController change to wt/chat and dropped it from the list. Caught at once and restored exactly (`git stash store` of the dangling commit, Grok told). Rule: never git stash, not even in a private worktree; to run a test on old code, save a copy, `git show HEAD:<file> > <file>`, run, copy back.
+
+## 2026-12-03: the desk sent Eve's A/B choices to Jose
+Eve asked through EzAI for the customer-messages gallery and the Workiz business hours, and the desk sent both A/Bs to Jose. Jose: "shouldn't you ask eve instead of me? she is the one doing it ... the point of EzAI is that you can reply and ask questions to her or merav without my input."
+**Rule:** the person who asked in EzAI chooses. Their A/B and questions go to their thread (ask:reply --file), never to Jose.

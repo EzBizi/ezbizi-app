@@ -43,8 +43,9 @@ class AskEzBiziController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        // Pinned on top, then the newest (Jose 12-03); archived ones come too, the app folds them away.
         $rows = AskThread::query()->where('user_id', $request->user()->getKey())
-            ->latest('updated_at')->get()
+            ->orderByRaw('pinned_at is null')->latest('pinned_at')->latest('updated_at')->get()
             ->map(fn (AskThread $t) => [
                 'id' => $t->id,
                 'title' => $t->title,
@@ -52,6 +53,8 @@ class AskEzBiziController extends Controller
                 'mode' => $t->mode ?? AskThread::ASSISTANT,
                 'status' => $t->status,
                 'release_version' => $t->release_version,
+                'pinned' => $t->pinned_at !== null,
+                'archived' => $t->archived_at !== null,
             ]);
 
         return response()->json(['data' => $rows]);
@@ -109,8 +112,23 @@ class AskEzBiziController extends Controller
     public function rename(Request $request, string $id): JsonResponse
     {
         $thread = $this->mine($request, $id);
-        $title = trim((string) $request->validate(['title' => ['nullable', 'string', 'max:80']])['title']);
-        $thread->update(['title' => $title !== '' ? $title : self::autoTitle($thread->messages)]);
+        $in = $request->validate([
+            'title' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'pinned' => ['sometimes', 'boolean'],
+            'archived' => ['sometimes', 'boolean'],
+        ]);
+        if (array_key_exists('title', $in)) {
+            $title = trim((string) $in['title']);
+            $thread->title = $title !== '' ? $title : self::autoTitle($thread->messages);
+        }
+        foreach (['pinned' => 'pinned_at', 'archived' => 'archived_at'] as $flag => $column) {
+            if (array_key_exists($flag, $in)) {
+                $thread->{$column} = $in[$flag] ? ($thread->{$column} ?? now()) : null;
+            }
+        }
+        // Pinning or archiving is not activity: the list order by last message stays.
+        $thread->timestamps = array_key_exists('title', $in);
+        $thread->save();
 
         return response()->json(['data' => $this->present($thread)]);
     }
@@ -702,6 +720,8 @@ READS (GET path [query]):
             'mode' => $t->mode ?? AskThread::ASSISTANT,
             'status' => $t->status,
             'release_version' => $t->release_version,
+            'pinned' => $t->pinned_at !== null,
+            'archived' => $t->archived_at !== null,
             'messages' => $messages,
         ];
     }

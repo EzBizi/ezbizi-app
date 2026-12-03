@@ -6,6 +6,7 @@ import 'package:ezbizi_client/core/files.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/core/timestamps.dart';
 import 'package:ezbizi_client/screens/ai_assistance/ask_tab.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -242,6 +243,73 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('ask-composer')).hitTestable(), findsOne);
     expect(find.byKey(const ValueKey('ask-send')).hitTestable(), findsOne);
+  });
+
+  testWidgets('right-click opens the conversation menu: pin, archive, and a '
+      'delete that asks first; Build rows carry the hammer', (tester) async {
+    var pinned = false;
+    var archived = false;
+    await pump(tester, (r) async {
+      if (r.method == 'PATCH') {
+        final b = jsonDecode(r.body) as Map;
+        pinned = b['pinned'] ?? pinned;
+        archived = b['archived'] ?? archived;
+        return json({'data': thread()});
+      }
+      if (r.method == 'DELETE') return json({'data': null});
+      return json({
+        'data': [
+          {
+            'id': 't-1',
+            'title': 'Tip field',
+            'status': null,
+            'pinned': pinned,
+            'archived': archived,
+          },
+          {
+            'id': 't-2',
+            'title': 'Dark mode',
+            'mode': 'build',
+            'status': 'live',
+          },
+        ],
+      });
+    });
+    expect(find.byKey(const ValueKey('ask-row-mode-build')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('ask-row-mode-assistant')),
+      findsOneWidget,
+    );
+
+    Future<void> menu(String item) async {
+      await tester.tap(
+        find.byKey(const ValueKey('ask-thread-t-1')),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    await menu('Pin');
+    expect(bodies.where((b) => b.contains('"pinned":true')), hasLength(1));
+    expect(find.byKey(const ValueKey('ask-row-pinned')), findsOneWidget);
+
+    await menu('Archive');
+    expect(bodies.where((b) => b.contains('"archived":true')), hasLength(1));
+    expect(find.byKey(const ValueKey('ask-archived')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-thread-t-1')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('ask-archived')));
+    await tester.pumpAndSettle();
+
+    await menu('Delete');
+    expect(sent.where((r) => r.method == 'DELETE'), isEmpty);
+    await tester.tap(find.byKey(const ValueKey('ask-menu-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(
+      sent.where((r) => r.method == 'DELETE').single.url.path,
+      endsWith('/ask/threads/t-1'),
+    );
   });
 
   testWidgets('deleting asks in place first', (tester) async {
