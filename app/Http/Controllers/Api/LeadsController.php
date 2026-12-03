@@ -265,8 +265,11 @@ class LeadsController extends Controller
                 ->each(fn ($n, $name) => $unreadBySource->put(self::PROMO_TAB.$name, (int) $n));
         }
 
+        // A built-in status, or one of the business's own (Settings › Lists › Lead statuses).
         if (is_string($status = $request->query('status')) && $status !== '') {
-            $query->where('leads.status', $status);
+            isset(\App\Support\Leads\LeadStatuses::KINDS[$status])
+                ? $query->where('leads.status', $status)
+                : $query->where('leads.status_key', $status);
         }
 
         // "Who is waiting on me": the enquirer spoke last. The one filter with
@@ -492,6 +495,8 @@ class LeadsController extends Controller
                 'unread_by_source' => (object) $unreadBySource->all(),
                 // Named promotions, newest first: one Leads tab each, where their answers land.
                 'promotion_tabs' => $promotionTabs,
+                // The business's own lead statuses, in its order (Settings › Lists).
+                'statuses' => $this->statuses(),
                 // The dispatcher filter's choices: who answered this reader's leads.
                 'dispatchers' => self::scopeToReader(Lead::query(), $user)->whereNotNull('leads.dispatcher')
                     ->distinct()->orderBy('leads.dispatcher')->limit(200)->pluck('leads.dispatcher')->all(),
@@ -1768,7 +1773,9 @@ class LeadsController extends Controller
         $this->authorize('update', $lead);
 
         $input = $request->validate([
-            'status' => ['sometimes', 'string', Rule::in(Lead::STATUSES)],
+            // A built-in status, or the key of one of the business's own.
+            'status' => ['sometimes', 'string', fn ($a, $v, $fail) => isset(\App\Support\Leads\LeadStatuses::KINDS[$v])
+                || \App\Support\Leads\LeadStatuses::find($v, $this->statuses()) !== null ? null : $fail('That is not one of your lead statuses.')],
             'starred' => ['sometimes', 'boolean'],
             // 4,000 characters of words; the bold/italic/underline tags are not
             // counted (audit 11-27: the box counted words, this counted tags).
@@ -1822,8 +1829,12 @@ class LeadsController extends Controller
             }
         }
 
-        $statusChanges = array_key_exists('status', $input) && $input['status'] !== $lead->status;
         $before = $lead->status;
+        $beforeKey = $lead->status_key;
+        if (array_key_exists('status', $input)) {
+            \App\Support\Leads\LeadStatuses::apply($lead, $input['status'], $this->statuses());
+        }
+        $statusChanges = $lead->isDirty('status') || $lead->isDirty('status_key');
 
         if (! $statusChanges && ! $lead->isDirty()) {
             // The same load as the other return path. Without it, starring a
@@ -1832,9 +1843,8 @@ class LeadsController extends Controller
             return response()->json(['data' => $this->present($lead->load('noteBy:id,name'))]);
         }
 
-        DB::transaction(function () use ($lead, $input, $before, $statusChanges) {
+        DB::transaction(function () use ($lead, $before, $beforeKey, $statusChanges) {
             if ($statusChanges) {
-                $lead->status = $input['status'];
                 $this->audit->logChange('lead.status_changed', $lead);
             } else {
                 $this->audit->logChange('lead.marked', $lead);
@@ -1844,8 +1854,8 @@ class LeadsController extends Controller
 
             if ($statusChanges) {
                 $this->events->emit('lead.status_changed', $lead, [
-                    'before' => ['status' => $before],
-                    'after' => ['status' => $lead->status],
+                    'before' => ['status' => $before, 'status_key' => $beforeKey],
+                    'after' => ['status' => $lead->status, 'status_key' => $lead->status_key],
                 ]);
             }
         });
@@ -2366,6 +2376,14 @@ class LeadsController extends Controller
         return LeadReferral::clean([...$line, ...($lead->referral ?? [])]);
     }
 
+    private ?array $statuses = null;
+
+    /** The business's lead statuses, read once per request. */
+    private function statuses(): array
+    {
+        return $this->statuses ??= \App\Support\Leads\LeadStatuses::all();
+    }
+
     private function present(Lead $lead): array
     {
         return [
@@ -2399,6 +2417,8 @@ class LeadsController extends Controller
             'locale' => $lead->locale,
             'summary' => $lead->summary,
             'status' => $lead->status,
+            'status_key' => $lead->status_key,
+            'status_name' => \App\Support\Leads\LeadStatuses::nameOf($lead, $this->statuses()),
 
             // Which of these AI set and still holds (UI queue 77: the AI mark,
             // gone once a person changes the value).

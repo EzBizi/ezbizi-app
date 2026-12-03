@@ -276,7 +276,16 @@ class ImportWorkizLeads extends Command
 
             if ($existing === null) {
                 $row['status'] = Lead::STATUS_NEW;
-                Lead::create($row);
+                $lead = new Lead($row);
+                // Workiz's status, when the business has a lead status of that
+                // name (Settings › Lists › Lead statuses, Eve 12-03).
+                foreach (\App\Support\Leads\LeadStatuses::all() as $s) {
+                    if (strcasecmp($s['name'], trim((string) ($row['source_status'] ?? ''))) === 0) {
+                        \App\Support\Leads\LeadStatuses::apply($lead, $s['key']);
+                        break;
+                    }
+                }
+                $lead->save();
                 $imported++;
 
                 continue;
