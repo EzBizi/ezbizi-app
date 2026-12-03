@@ -99,13 +99,15 @@ void main() {
     await AppModes.set(AppMode.ezbizi);
   });
 
-  testWidgets('the phone desk survives only an EzBizi and EzCall switch', (tester) async {
+  // Coexistence review 12-03: a phone in EzChat or EzTech stopped taking
+  // customers' calls. Every switch while signed in keeps the desk.
+  testWidgets('the phone desk survives a switch to any app', (tester) async {
     final session = await _session(tester, ['phone.view']);
     AppModes.hosted = true;
-    AppModes.mode.value = AppMode.ezcall;
-    expect(AppModes.keepDesk(session), isTrue);
-    AppModes.mode.value = AppMode.ezchat;
-    expect(AppModes.keepDesk(session), isFalse);
+    for (final m in AppMode.values) {
+      AppModes.mode.value = m;
+      expect(AppModes.keepDesk(session), isTrue, reason: m.name);
+    }
     AppModes.hosted = false;
     AppModes.mode.value = AppMode.ezcall;
     expect(AppModes.keepDesk(session), isFalse);

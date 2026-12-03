@@ -73,11 +73,12 @@ class AppModes {
   static void signedOut() => _apply(AppMode.ezbizi);
 
   /// Whether a shell being taken down should leave the phone desk running:
-  /// only on a switch between EzBizi and EzCall while signed in, the two that
-  /// ring. The new shell is built before the old one is disposed, so a stop()
-  /// there would kill the line the new one just started.
-  static bool keepDesk(Session session) =>
-      hosted && session.signedIn && (mode.value == AppMode.ezbizi || mode.value == AppMode.ezcall);
+  /// on any switch between the apps while signed in. The new shell is built
+  /// before the old one is disposed, so a stop() there would kill the line the
+  /// new one just started; and a phone in EzChat or EzTech is still the same
+  /// person's desk, so customers' calls keep ringing it (coexistence review
+  /// 12-03: in EzChat the line aged out after 90 minutes). Signing out stops it.
+  static bool keepDesk(Session session) => hosted && session.signedIn;
 
   /// The process-wide flags each companion's own main() sets, set and cleared
   /// here instead. PushRegistration.app stays 'ezbizi': the installed app is
