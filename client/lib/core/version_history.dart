@@ -13,7 +13,16 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0700', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0701', date: '3 Dec 2026', items: [
+      'EzChat, EzTech and EzCall stay signed in when Keep me signed in is ticked, so messages keep arriving',
+      'EzChat, EzTech and EzCall show the same logo on sign-in as in the top bar, and sign-in shows the logo once at every step',
+      'On the desktop app, the mouse wheel scrolls again after Ctrl was pressed while switching windows; Ctrl and the wheel still zoom',
+      'Reports: Jobs to update lists the unanswered client messages from Workiz for every branch',
+      'Reports: Open jobs leaves out jobs that only subcontractors are on, and starts with a note to close or update them today',
+      'Fixed: EzAI dictation crashed on phones while listening',
+      'Fixed: a screenshot sent to the EzBizi team from EzAI no longer disappears if you delete the chat it came from',
+    ]),
+    VersionRelease(version: '0.0.0700', date: '3 Dec 2026', deployed: '2026-12-03 09:12', items: [
       'EzTech: the name in the top bar is joined like EzChat and EzCall',
     ]),
     VersionRelease(version: '0.0.0699', date: '3 Dec 2026', deployed: '2026-12-03 08:03', items: [
