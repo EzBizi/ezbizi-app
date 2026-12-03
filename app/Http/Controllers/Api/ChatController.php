@@ -22,6 +22,7 @@ use App\Support\Files\AttachmentUploader;
 use App\Support\Files\FileStore;
 use App\Support\Files\UploadLimits;
 use App\Support\Notifications\ApnsSender;
+use App\Support\Notifications\PushRouting;
 use App\Support\Notifications\PushSender;
 use App\Support\Settings\SettingsResolver;
 use App\Support\Tenancy\TenantContext;
@@ -1386,7 +1387,9 @@ class ChatController extends Controller
             $pulse = app(ChatPulse::class);
             $prefs = User::query()->withoutGlobalScopes()->whereIn('id', $userIds)->pluck('preferences', 'id')
                 ->map(fn ($p) => is_array($p) ? $p : (array) json_decode((string) $p, true))->all();
-            DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get()
+            // One app per person and platform: EzChat where installed, else
+            // EzBizi (PushRouting; Jose 12-03, every push came once per app).
+            PushRouting::pick(DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get(), PushRouting::CHAT)
                 // Not the handset with this very chat open.
                 ->reject(fn (DeviceToken $d) => ! $urgent && $pulse->isViewing($d->token, $chatId))
                 ->groupBy('user_id')
@@ -1395,6 +1398,9 @@ class ChatController extends Controller
                     // "Show preview" off: who wrote, never what (a call line is not private).
                     $private = $hidden !== null && (($prefs[$userId] ?? [])['chat.show_preview'] ?? true) === false;
                     $badge = ChatMessage::unreadFor($userId, $chats)->count();
+                    // EzChat's icon counts chat; EzBizi's (when it carries chat
+                    // here) counts its bell as well, so neither shows the other's.
+                    $badgeFor = fn (DeviceToken $d) => $d->app === 'ezchat' ? $badge : $badge + PushRouting::bellUnread($userId);
                     // A handset that draws Chat itself (Android, 11-27) gets the data;
                     // the rest get a ready notification.
                     [$draws, $plain] = $devices->partition(fn (DeviceToken $d) => $native !== [] && $d->drawsChat());
@@ -1411,13 +1417,13 @@ class ChatController extends Controller
                             $plain = $plain->reject(fn (DeviceToken $d) => $d->platform === 'ios' && in_array($d->app, $apps, true));
                         }
                     }
-                    if ($draws->isNotEmpty()) {
-                        $push->sendData($draws, [...$native, 'chat_id' => $chatId, 'title' => $title,
-                            'body' => $private ? $hidden : ($native['body'] ?? $line), 'badge' => $badge], $ttl);
+                    foreach ($draws->groupBy(fn (DeviceToken $d) => $badgeFor($d)) as $count => $group) {
+                        $push->sendData($group, [...$native, 'chat_id' => $chatId, 'title' => $title,
+                            'body' => $private ? $hidden : ($native['body'] ?? $line), 'badge' => (int) $count], $ttl);
                     }
-                    if ($plain->isNotEmpty()) {
-                        $push->send($plain, $title, $private ? $hidden : $line, urgent: $urgent, notificationId: 'chat:'.$chatId,
-                            thread: 'chat-'.$chatId, badge: $badge,
+                    foreach ($plain->groupBy(fn (DeviceToken $d) => $badgeFor($d)) as $count => $group) {
+                        $push->send($group, $title, $private ? $hidden : $line, urgent: $urgent, notificationId: 'chat:'.$chatId,
+                            thread: 'chat-'.$chatId, badge: (int) $count,
                             category: ($native['type'] ?? null) === 'chat_message' ? 'CHAT_MESSAGE' : null);
                     }
                 });
