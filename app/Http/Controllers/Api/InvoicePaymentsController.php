@@ -10,6 +10,7 @@ use App\Models\Organization;
 use App\Models\PaymentAccount;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use App\Support\Automations\EventEmitter;
 use App\Support\Invoices\InvoiceChannels;
 use App\Support\Invoices\Invoicing;
 use App\Support\Payments\StripeGateway;
@@ -39,8 +40,8 @@ final class InvoicePaymentsController extends Controller
         'paid' => ['Thank you', 'Your payment went through. You can close this page.'],
         'cancelled' => ['Payment not made', 'Nothing was charged. Use the same link again whenever you are ready.'],
         'nothing-due' => ['Nothing to pay', 'This invoice has nothing left to pay online.'],
-        'onboarding-return' => ['Back to EzBizi', 'Stripe has what you entered. Go back to EzBizi › Settings › Invoicing to see whether anything is still needed.'],
-        'onboarding-refresh' => ['This setup link has expired', 'Go back to EzBizi › Settings › Invoicing and press Connect Stripe again for a fresh one.'],
+        'onboarding-return' => ['Back to EzBizi', 'Stripe has what you entered. Go back to EzBizi › Settings › EzPay to see whether anything is still needed.'],
+        'onboarding-refresh' => ['This setup link has expired', 'Go back to EzBizi › Settings › EzPay and press Connect again for a fresh one.'],
     ];
 
     public function __construct(
@@ -171,6 +172,8 @@ final class InvoicePaymentsController extends Controller
                     ]]],
                     'payment_intent_data' => array_filter(['application_fee_amount' => $fee ?: null, 'metadata' => $meta]),
                     'metadata' => $meta,
+                    // The customer pays "with EzPay"; Stripe's terms want it named too (Jose, 2026-12-03).
+                    'custom_text' => ['submit' => ['message' => 'Pay with EzPay · powered by Stripe']],
                     'success_url' => $base.'paid?invoice='.$found->id,
                     'cancel_url' => $base.'cancelled',
                 ], 'invoice:'.$found->id.':'.$due.':'.now()->format('Y-m-d'));
@@ -217,10 +220,37 @@ final class InvoicePaymentsController extends Controller
             'checkout.session.completed', 'checkout.session.async_payment_succeeded' => ($object['payment_status'] ?? null) === 'paid'
                 ? $this->sessionPaid($accountId, $object) : null,
             'charge.refunded' => $this->chargeRefunded($accountId, $object),
+            'charge.dispute.created' => $this->disputeOpened($accountId, $object),
             default => null,
         };
 
         return response('', 200);
+    }
+
+    /**
+     * A customer disputed a charge: `invoice.disputed` on the invoice it paid,
+     * so an automation can tell the office (Settings › EzPay › Disputes).
+     */
+    private function disputeOpened(string $accountId, array $dispute): void
+    {
+        $intent = (string) ($dispute['payment_intent'] ?? '');
+        $paid = $intent === '' ? null : $this->tenant->runWithoutTenant(fn () => InvoicePayment::query()->with('invoice')
+            ->where('provider', 'stripe')->where('kind', 'charge')->where('provider_reference', $intent)->first());
+        if ($paid?->invoice === null) {
+            return;
+        }
+        $this->inTenantOf($paid->invoice->organization_id, function () use ($paid, $accountId, $dispute) {
+            // Only the account that took the payment speaks for it.
+            if (PaymentAccount::payeeFor($paid->invoice->company_id, $paid->invoice->franchise_id)?->stripe_account_id !== $accountId) {
+                return;
+            }
+            app(EventEmitter::class)->emit('invoice.disputed', $paid->invoice, [
+                'number' => $paid->invoice->number,
+                'amount' => round(((int) ($dispute['amount'] ?? 0)) / 100, 2),
+                'reason' => str_replace('_', ' ', (string) ($dispute['reason'] ?? '')),
+                'respond_by' => isset($dispute['evidence_details']['due_by']) ? date('Y-m-d', (int) $dispute['evidence_details']['due_by']) : null,
+            ]);
+        });
     }
 
     /** A v2 thin event names the account but carries no data: read its flags from Stripe. */
@@ -400,7 +430,8 @@ final class InvoicePaymentsController extends Controller
     {
         [$title, $message] = self::PAGES[$page];
 
-        return response()->view('payments.page', compact('title', 'message') + ['business' => null, 'amount' => null])
+        return response()->view('payments.page', compact('title', 'message') + ['business' => null, 'amount' => null,
+            'ezpay' => ! str_starts_with($page, 'onboarding')])
             ->header('Cache-Control', 'no-store')->header('X-Robots-Tag', 'noindex');
     }
 }

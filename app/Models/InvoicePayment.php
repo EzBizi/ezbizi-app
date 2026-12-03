@@ -29,6 +29,11 @@ class InvoicePayment extends Model implements StatesRetention
         return ['paid_on' => 'date:Y-m-d', 'amount_cents' => 'integer', 'tip_cents' => 'integer', 'fee_cents' => 'integer'];
     }
 
+    public function invoice(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Invoice::class);
+    }
+
     public static function retention(): RetentionPolicy
     {
         return RetentionPolicy::forever('Part of its invoice; goes when the invoice goes.');

@@ -610,7 +610,7 @@ void main() {
       await tester.tap(find.text('Springfield Gutters').last);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Connect Stripe'));
+      await tester.tap(find.text('Connect EzPay'));
       await tester.pumpAndSettle();
       expect(api.sent('POST', '/invoices/payments-account/onboarding').single, {
         'company_id': 'co-2',

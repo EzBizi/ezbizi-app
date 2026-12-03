@@ -2707,6 +2707,11 @@ class ModuleServiceProvider extends ServiceProvider
                         description: 'Payments recorded against an invoice reached its total.',
                     ),
                     new TriggerDefinition(
+                        key: 'invoice.disputed',
+                        label: 'Payment disputed',
+                        description: 'A customer disputed a card payment on an invoice with their bank (EzPay). Answer it in Settings › EzPay › Disputes before the date Stripe gives.',
+                    ),
+                    new TriggerDefinition(
                         key: 'invoice.overdue',
                         label: 'Invoice overdue',
                         description: 'A sent invoice passed its due date with money still owed. Raised once per invoice.',

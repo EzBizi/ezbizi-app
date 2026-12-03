@@ -3,67 +3,140 @@ import 'dart:convert';
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
+import 'package:ezbizi_client/screens/settings/ezpay_screen.dart';
 import 'package:ezbizi_client/screens/settings/integrations_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// Stripe on Integrations (desk for Jose, 2026-12-02: "im guessing you added
-/// it as well on Integrations tab?"): one row per brand, connecting through
-/// the same onboarding call Financials › Invoices › Settings makes.
+/// Card and bank payments moved to Settings › EzPay (Jose, 2026-12-03). The
+/// Stripe card on Integrations is a pointer to it, and each brand or branch
+/// connects from EzPay › My account through the same onboarding call.
 void main() {
-  testWidgets('a Stripe card under Payments, one row per brand', (
+  testWidgets('the Integrations card is a pointer that opens EzPay', (
     tester,
   ) async {
-    final posted = <Object?>[];
-    await _pump(tester, posted: posted);
+    var opened = 0;
+    await _pump(tester, posted: [], onOpenEzPay: () => opened++);
 
     expect(find.byKey(const ValueKey('provider:stripe')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('integrations-category:payments')),
       findsOneWidget,
     );
-
     await tester.tap(find.byKey(const ValueKey('provider:stripe')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('stripe-pane')), findsOneWidget);
-    expect(_text(tester, 'stripe-state:co-a1'), 'Not connected');
-    expect(
-      _text(tester, 'stripe-state:co-star'),
-      'Taking card and bank payments; payouts on.',
-    );
-    expect(
-      _text(tester, 'stripe-state:co-ace'),
-      'Stripe still needs details before it can take payments.',
-    );
-    expect(find.byKey(const ValueKey('stripe-connect:co-star')), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('stripe-connect:co-ace')),
-        matching: find.text('Finish setup'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('stripe-connect:co-a1')));
-    await tester.pumpAndSettle();
-    expect(posted.single, {'company_id': 'co-a1'});
-    expect(find.text('Stripe refused: test'), findsOneWidget);
-
-    // A branch connects its own account, into its own bank.
-    expect(_text(tester, 'stripe-state:fr-ct'), 'Not connected');
-    await tester.tap(find.byKey(const ValueKey('stripe-connect:fr-ct')));
-    await tester.pumpAndSettle();
-    expect(posted.last, {'company_id': 'co-a1', 'franchise_id': 'fr-ct'});
+    await tester.tap(find.byKey(const ValueKey('stripe-open-ezpay')));
+    expect(opened, 1);
   });
 
-  testWidgets('without the approve tick: states, no Connect', (tester) async {
-    await _pump(tester, posted: [], mayConnect: false);
-    await tester.tap(find.byKey(const ValueKey('provider:stripe')));
+  testWidgets(
+    'EzPay › My account: one row per brand and branch, with Connect',
+    (tester) async {
+      final posted = <Object?>[];
+      await _pump(tester, posted: posted, ezpay: true);
+      await tester.tap(find.text('My account'));
+      await tester.pumpAndSettle();
+
+      expect(_text(tester, 'ezpay-state:co-a1'), 'Not connected');
+      expect(
+        _text(tester, 'ezpay-state:co-star'),
+        'Taking payments, paying out',
+      );
+      expect(_text(tester, 'ezpay-state:co-ace'), 'Stripe still needs details');
+      expect(find.byKey(const ValueKey('ezpay-connect:co-star')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('ezpay-connect:co-ace')),
+          matching: find.text('Finish setup'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('ezpay-connect:co-a1')));
+      await tester.pumpAndSettle();
+      expect(posted.single, {'company_id': 'co-a1'});
+      expect(find.text('Stripe refused: test'), findsOneWidget);
+
+      // A branch connects its own account, into its own bank.
+      await tester.tap(find.byKey(const ValueKey('ezpay-connect:fr-ct')));
+      await tester.pumpAndSettle();
+      expect(posted.last, {'company_id': 'co-a1', 'franchise_id': 'fr-ct'});
+    },
+  );
+
+  testWidgets(
+    'EzPay › Payments refunds a payment in full through its invoice',
+    (tester) async {
+      final posted = <Object?>[];
+      await _pump(tester, posted: posted, ezpay: true);
+      expect(
+        find.text('\$125.00'),
+        findsWidgets,
+        reason: 'the payment on Overview',
+      );
+      await tester.tap(find.text('Payments'));
+      await tester.pumpAndSettle();
+      final refund = find.byKey(const ValueKey('ezpay-refund:txn_1'));
+      await tester.ensureVisible(refund);
+      await tester.pumpAndSettle();
+      await tester.tap(refund);
+      await tester.pumpAndSettle();
+      expect(posted, isEmpty, reason: 'one press only asks');
+      final yes = find.byKey(const ValueKey('ezpay-refund-yes:txn_1'));
+      await tester.ensureVisible(yes);
+      await tester.pumpAndSettle();
+      await tester.tap(yes);
+      await tester.pumpAndSettle();
+      expect(posted.last, {
+        'path': '/api/v1/invoices/inv-7/payments/pay-7/refund',
+        'amount': '125.00',
+      });
+    },
+  );
+
+  testWidgets('EzPay › Disputes: search, then answer one in place', (
+    tester,
+  ) async {
+    final posted = <Object?>[];
+    await _pump(tester, posted: posted, ezpay: true);
+    await tester.tap(find.text('Disputes · 1'));
     await tester.pumpAndSettle();
-    expect(_text(tester, 'stripe-state:co-a1'), 'Not connected');
-    expect(find.byKey(const ValueKey('stripe-connect:co-a1')), findsNothing);
+    expect(find.text('INV-00007'), findsOneWidget);
+    expect(find.text('INV-00008'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('ezpay-disputes-search')),
+      'INV-00008',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('INV-00007'), findsNothing);
+    await tester.enterText(
+      find.byKey(const ValueKey('ezpay-disputes-search')),
+      '',
+    );
+    await tester.pumpAndSettle();
+
+    final respond = find.byKey(const ValueKey('ezpay-respond:dp_1'));
+    await tester.ensureVisible(respond);
+    await tester.tap(respond);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('ezpay-answer-note')),
+      'Swept on Nov 20.',
+    );
+    final send = find.byKey(const ValueKey('ezpay-answer-send'));
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(posted.last, {
+      'path': '/api/v1/ezpay/disputes/dp_1/respond',
+      'payee': 'co-star',
+      'note': 'Swept on Nov 20.',
+    });
+    expect(find.byKey(const ValueKey('ezpay-answer')), findsNothing);
   });
 
   testWidgets('no card when payments are not set up on the server', (
@@ -82,6 +155,8 @@ Future<void> _pump(
   required List<Object?> posted,
   bool configured = true,
   bool mayConnect = true,
+  bool ezpay = false,
+  VoidCallback? onOpenEzPay,
 }) async {
   tester.view.physicalSize = const Size(1280, 2400);
   tester.view.devicePixelRatio = 1.0;
@@ -131,6 +206,73 @@ Future<void> _pump(
           },
         });
       }
+      if (path.endsWith('/ezpay/summary')) {
+        return _json({
+          'data': {
+            'available': 12500,
+            'pending': 0,
+            'week': 12500,
+            'week_count': 1,
+          },
+        });
+      }
+      if (path.endsWith('/ezpay/transactions')) {
+        return _json({
+          'data': [
+            {
+              'id': 'txn_1',
+              'type': 'Payment',
+              'date': 'Dec 2, 10:00 AM',
+              'customer': 'Pat Customer',
+              'invoice': 'INV-00007',
+              'invoice_id': 'inv-7',
+              'payment_id': 'pay-7',
+              'account': 'Chimney Star',
+              'method': 'card',
+              'method_label': 'Visa ••4242',
+              'amount': 12500,
+              'fee': 393,
+              'net': 12107,
+              'status': 'succeeded',
+              'payout': 'Dec 4',
+            },
+          ],
+        });
+      }
+      if (path.endsWith('/ezpay/payouts')) return _json({'data': []});
+      if (path.endsWith('/ezpay/disputes')) {
+        Map<String, Object> d(String id, String inv, String status) => {
+          'id': id,
+          'payee': 'co-star',
+          'account': 'Chimney Star',
+          'opened': 'Dec 1',
+          'customer': 'Pat Customer',
+          'job': inv,
+          'reason': 'Fraudulent',
+          'amount': 12500,
+          'status': status,
+          'respond_by': 'Dec 10',
+        };
+        return _json({
+          'data': [
+            d('dp_1', 'INV-00007', 'needs_response'),
+            d('dp_2', 'INV-00008', 'won'),
+          ],
+        });
+      }
+      if (path.endsWith('/respond')) {
+        posted.add({'path': path, ...(jsonDecode(request.body) as Map)});
+        return _json({
+          'data': {
+            'sent': ['uncategorized_text'],
+          },
+        });
+      }
+      if (path.endsWith('/settings')) return _json({'data': []});
+      if (path.endsWith('/refund')) {
+        posted.add({'path': path, ...(jsonDecode(request.body) as Map)});
+        return _json({'data': {}});
+      }
       if (path.endsWith('/invoices/payments-account/onboarding')) {
         posted.add(jsonDecode(request.body));
         return _json({
@@ -152,7 +294,13 @@ Future<void> _pump(
     MaterialApp(
       theme: EzBiziTheme.light(),
       home: Scaffold(
-        body: IntegrationsScreen(api: api, session: session),
+        body: ezpay
+            ? EzPayScreen(api: api, session: session)
+            : IntegrationsScreen(
+                api: api,
+                session: session,
+                onOpenEzPay: onOpenEzPay,
+              ),
       ),
     ),
   );

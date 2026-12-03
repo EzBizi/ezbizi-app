@@ -158,7 +158,7 @@ final class InvoiceChannels
         $pay = self::payLink($invoice);
 
         return "{$issuer->name}: invoice {$invoice->number} for $".number_format($invoice->total_cents / 100, 2)."{$due}. "
-            .'View it: '.$this->link($invoice).($pay ? ' Pay online: '.$pay : '');
+            .'View it: '.$this->link($invoice).($pay ? ' Pay with EzPay: '.$pay : '');
     }
 
     // ── Readiness ─────────────────────────────────────────────

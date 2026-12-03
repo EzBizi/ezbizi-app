@@ -67,6 +67,7 @@ class IntegrationsScreen extends StatefulWidget {
     required this.api,
     required this.session,
     this.openConsent = openConsentWindow,
+    this.onOpenEzPay,
   });
 
   final ApiClient api;
@@ -74,6 +75,10 @@ class IntegrationsScreen extends StatefulWidget {
 
   /// Injected so a test can hand in a sign-in window that opens nothing.
   final OpenConsentWindow openConsent;
+
+  /// Opens Settings › EzPay, where card and bank payments moved (Jose,
+  /// 2026-12-03); the Stripe card here is only a pointer to it.
+  final VoidCallback? onOpenEzPay;
 
   @override
   State<IntegrationsScreen> createState() => _IntegrationsScreenState();
@@ -128,7 +133,6 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
   /// the same onboarding call Financials › Invoices › Settings makes; there
   /// is no second path (desk, 2026-12-02).
   Map<String, dynamic>? _stripe;
-  bool _stripeBusy = false;
 
   /// Each brand, then each of its branches when it has several (Jose,
   /// 2026-12-02: "One per branch"): a branch can be paid into its own bank.
@@ -1305,7 +1309,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
         'google_workspace' => 'Google Workspace',
         'phone_numbers' => 'Phone numbers',
         'sending_server' => 'Sending server',
-        'stripe' => 'Stripe',
+        'stripe' => 'EzPay',
         _ => null,
       }) ??
       (_catalogue[provider]?['label'] as String?) ??
@@ -1357,7 +1361,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     'sending_server':
         'Mail EzBizi sends for you goes out through your own mail server.',
     'stripe':
-        'Card and bank payments on your invoices, paid into each brand\'s own bank.',
+        'Card and bank payments, powered by Stripe: set up in Settings › EzPay.',
   };
 
   /// What a card with nothing connected offers: Connect where connecting can
@@ -1398,6 +1402,13 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     // Reporting is gated by its own forms (see [_formsFor]); the rest by the
     // catalogue's permission.
     // Reporting and Email are gated by their own forms (see [_formsFor]).
+    if (provider == 'stripe') {
+      return FilledButton.tonal(
+        key: const ValueKey('open-ezpay'),
+        onPressed: widget.onOpenEzPay,
+        child: const Text('Open EzPay'),
+      );
+    }
     final may = switch (_familyOf(provider)) {
       // Each opens a page that says how, whoever looks.
       'phone' => true,
@@ -1421,12 +1432,10 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
     );
   }
 
-  /// Stripe, one row per brand: its state, and Connect or Finish setup through
-  /// Invoices' own onboarding call, which opens Stripe's form in the browser.
+  /// The Stripe card's pane: a pointer to Settings › EzPay, where payees
+  /// connect and the money is shown.
   Widget _stripePane(BuildContext context) {
     final theme = Theme.of(context);
-    final mayConnect = _stripe?['may_connect'] == true;
-    final open = OpenDestination.of(context);
     return ListView(
       key: const ValueKey('stripe-pane'),
       padding: const EdgeInsets.all(16),
@@ -1437,91 +1446,33 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
               key: const ValueKey('integration-back'),
               icon: const Icon(Icons.arrow_back),
               tooltip: 'Back to integrations',
-              onPressed: () {
-                setState(() => _open = null);
-                _load();
-              },
+              onPressed: () => setState(() => _open = null),
             ),
             const SizedBox(width: 4),
-            const SocialNetworkMark(network: 'stripe', size: 22),
-            const SizedBox(width: 10),
-            Text('Stripe', style: theme.textTheme.titleMedium),
+            Text('EzPay', style: theme.textTheme.titleMedium),
           ],
         ),
         Padding(
-          padding: const EdgeInsets.only(left: 52, top: 2, bottom: 12),
-          child: Text(_purpose['stripe']!, style: theme.textTheme.bodySmall),
+          padding: const EdgeInsets.only(left: 52, top: 4, bottom: 12),
+          child: Text(
+            'Card and bank payments moved to their own tab: Settings › EzPay. '
+            'Connect each company or branch there, and see payments, payouts and fees.',
+            style: theme.textTheme.bodyMedium,
+          ),
         ),
-        for (final c in _stripePayees)
-          Padding(
-            padding: EdgeInsets.only(
-              left: c['franchise_id'] == null ? 0 : 24,
-              top: 6,
-              bottom: 6,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${c['name'] ?? ''}'),
-                      Text(
-                        c['stripe_account_id'] == null
-                            ? 'Not connected'
-                            : _stripeProblem(c) ??
-                                  'Taking card and bank payments; payouts on.',
-                        key: ValueKey('stripe-state:${_payeeKey(c)}'),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                if (mayConnect &&
-                    (c['stripe_account_id'] == null ||
-                        _stripeProblem(c) != null))
-                  FilledButton.tonal(
-                    key: ValueKey('stripe-connect:${_payeeKey(c)}'),
-                    onPressed: _stripeBusy ? null : () => _connectStripe(c),
-                    child: Text(
-                      c['stripe_account_id'] == null
-                          ? 'Connect'
-                          : 'Finish setup',
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (open != null)
-          Align(
+        Padding(
+          padding: const EdgeInsets.only(left: 52),
+          child: Align(
             alignment: Alignment.centerLeft,
-            child: TextButton(
-              key: const ValueKey('stripe-open-invoices'),
-              onPressed: () => open('financials'),
-              child: const Text('Open Financials › Invoices › Settings'),
+            child: FilledButton(
+              key: const ValueKey('stripe-open-ezpay'),
+              onPressed: widget.onOpenEzPay,
+              child: const Text('Open EzPay'),
             ),
           ),
+        ),
       ],
     );
-  }
-
-  Future<void> _connectStripe(Map payee) async {
-    setState(() => _stripeBusy = true);
-    final r = await widget.api.post('/invoices/payments-account/onboarding', {
-      'company_id': payee['company_id'],
-      'franchise_id': ?payee['franchise_id'],
-    });
-    if (!mounted) return;
-    setState(() => _stripeBusy = false);
-    final data = r.ok ? r.body['data'] : null;
-    final url = data is Map ? data['url'] as String? : null;
-    if (url == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(r.reason)));
-      return;
-    }
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
   /// One provider, and what this view has of it.

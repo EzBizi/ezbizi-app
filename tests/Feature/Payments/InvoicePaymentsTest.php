@@ -85,6 +85,7 @@ class InvoicePaymentsTest extends TestCase
         $this->assertSame('acct_alpha', $session['accountId']);
         $this->assertSame(12500, $session['params']['line_items'][0]['price_data']['unit_amount']);
         $this->assertSame($invoice->id, $session['params']['metadata']['invoice_id']);
+        $this->assertSame('Pay with EzPay · powered by Stripe', $session['params']['custom_text']['submit']['message']);
         $this->assertStringStartsWith("invoice:{$invoice->id}:12500:", $session['idempotencyKey']);
         $this->assertArrayNotHasKey('application_fee_amount', $session['params']['payment_intent_data']);
         $this->assertSame(['card', 'us_bank_account'], $session['params']['allowed_payment_method_types']);
@@ -93,7 +94,7 @@ class InvoicePaymentsTest extends TestCase
 
         // Unsigned is refused; the text carries the link.
         $this->get('/api/v1/invoices/pay/'.$invoice->id)->assertForbidden();
-        $this->assertStringContainsString('Pay online: ', $this->inTenant($t['org'], fn () => app(InvoiceChannels::class)->shortText($t['company'], $invoice)));
+        $this->assertStringContainsString('Pay with EzPay: ', $this->inTenant($t['org'], fn () => app(InvoiceChannels::class)->shortText($t['company'], $invoice)));
     }
 
     public function test_no_pay_link_until_the_company_can_take_charges_and_nothing_due_opens_no_checkout(): void
@@ -122,7 +123,9 @@ class InvoicePaymentsTest extends TestCase
         $this->assertSame('paid', $this->inTenant($t['org'], fn () => $invoice->fresh()->status));
 
         // The paid page marks nothing and needs no invoice.
-        $this->get('/api/v1/payments/pages/paid')->assertOk()->assertSee('Thank you');
+        $this->get('/api/v1/payments/pages/paid')->assertOk()->assertSee('Thank you')->assertSee('powered by Stripe');
+        // Setting up an account is EzBizi's page, not a payment one.
+        $this->get('/api/v1/payments/pages/onboarding-return')->assertOk()->assertSee('Settings › EzPay')->assertDontSee('powered by Stripe');
         $this->get('/api/v1/payments/pages/elsewhere')->assertNotFound();
     }
 

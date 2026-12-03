@@ -635,14 +635,14 @@ class _InvoiceSettingsTabState extends State<InvoiceSettingsTab> {
         ),
         if (live && p['payouts_enabled'] != true)
           Text(
-            'Stripe still needs something before it can pay out to your bank.',
+            'EzPay (Stripe) still needs something before it can pay out to your bank.',
             style: TextStyle(color: theme.colorScheme.error),
           ),
         if (p['may_connect'] == true && (!live || p['payouts_enabled'] != true))
           FilledButton(
             key: const ValueKey('invoice-payments-connect'),
             onPressed: _busy ? null : _connectStripe,
-            child: Text(started ? 'Continue Stripe setup' : 'Connect Stripe'),
+            child: Text(started ? 'Continue EzPay setup' : 'Connect EzPay'),
           ),
       ],
     );
