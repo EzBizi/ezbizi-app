@@ -41,6 +41,7 @@ import 'grouped_rows.dart';
 import 'leads_dashboard.dart';
 import 'leads_hidden.dart';
 import 'leads_office_hours.dart';
+import '../core/timestamps.dart';
 import 'leads_phone_lines.dart';
 import 'leads_recovery.dart';
 import 'leads_sources.dart';
@@ -723,6 +724,7 @@ class _LeadsConnectionsState extends State<LeadsConnections> {
   Widget _officeHours() => _officeHoursOpened
       ? LeadsOfficeHours(
           api: widget.api,
+          formats: widget.session.me?.display ?? DisplayFormats.fallback,
           onDeeper: (deep) => setState(() => _officeHoursDeep = deep),
         )
       : const SizedBox.shrink();

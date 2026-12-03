@@ -1367,11 +1367,14 @@ Route::prefix('v1')
             Route::post('leads/{lead}/unhide', [LeadHiddenController::class, 'unhide']);
         });
         // Leads › Manage › Office hours (Jose, 2026-10-22): the closed-office replies' hours and time zone per place.
-        Route::middleware('permission:leads.manage')->group(function () {
+        // Also Scheduling › Settings › Business hours (Eve, 2026-12-03): whoever edits Scheduling.
+        Route::middleware('permission:leads.manage,scheduling.edit')->group(function () {
             Route::get('leads/office-hours', [LeadOfficeHoursController::class, 'index']);
             // No whereIn on {scope}: the controller's match() refuses any other scope, and a
             // route constraint hides the call from ClientCallsRealRoutesTest (failed the 0.0.0478 precheck).
             Route::put('leads/office-hours/{scope}/{id}', [LeadOfficeHoursController::class, 'update']);
+        });
+        Route::middleware('permission:leads.manage')->group(function () {
             // Leads › Manage › Phone lines (Jose, 2026-11-17): whose calls each RingCentral number takes.
             Route::get('leads/phone-lines', [\App\Http\Controllers\Api\LeadPhoneLinesController::class, 'index']);
             Route::put('leads/phone-lines', [\App\Http\Controllers\Api\LeadPhoneLinesController::class, 'update']);

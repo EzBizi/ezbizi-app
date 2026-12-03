@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/deep_links.dart';
 import 'package:ezbizi_client/core/theme.dart';
+import 'package:ezbizi_client/core/timestamps.dart';
 import 'package:ezbizi_client/widgets/leads_office_hours.dart';
 import 'package:ezbizi_client/widgets/open_destination.dart';
 import 'package:ezbizi_client/widgets/status_pill.dart';
@@ -331,6 +332,39 @@ void main() {
     );
   });
 
+  /// Eve, EzAI 01a23c58 (2026-12-03): Workiz's switches, and times in the
+  /// person's own format.
+  testWidgets('a 12-hour person types 8:00 PM; Always open is sent', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      formats: const DisplayFormats(dateFormat: 'M/D/YYYY', timeFormat: '12h'),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('office-edit-fr-2')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('open-monday')))
+          .controller!
+          .text,
+      '8:00 AM',
+    );
+    await tester.enterText(find.byKey(const ValueKey('close-monday')), '8:00 pm');
+    await tester.tap(find.byKey(const ValueKey('always-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('open-monday')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('office-save')));
+    await tester.pumpAndSettle();
+
+    expect(_puts.single.body['always_open'], true);
+    expect((_puts.single.body['hours'] as Map)['monday'], {
+      'open': '08:00',
+      'close': '20:00',
+    });
+  });
+
   testWidgets('Used by names each auto-reply and opens it', (tester) async {
     await _pump(tester);
 
@@ -368,7 +402,7 @@ void main() {
   });
 
   testWidgets('the week fits at the narrowest desk width', (tester) async {
-    await _pump(tester, size: const Size(600, 900));
+    await _pump(tester, size: const Size(600, 1800));
 
     await tester.tap(find.byKey(const ValueKey('office-edit-fr-2')));
     await tester.pumpAndSettle();
@@ -376,17 +410,19 @@ void main() {
     expect(find.byKey(const ValueKey('office-editor')), findsOneWidget);
     expect(
       tester.getTopLeft(find.byKey(const ValueKey('day-sunday'))).dy,
-      tester.getTopLeft(find.byKey(const ValueKey('day-monday'))).dy,
-      reason: 'seven boxes on one line',
+      greaterThan(
+        tester.getTopLeft(find.byKey(const ValueKey('day-monday'))).dy,
+      ),
+      reason: 'one row per day, as Workiz lays it out',
     );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a phone: nested cards, the editor full screen, two days a row', (
+  testWidgets('a phone: nested cards, the editor full screen, one day a row', (
     tester,
   ) async {
     final deeper = <bool>[];
-    await _pump(tester, size: const Size(390, 844), onDeeper: deeper.add);
+    await _pump(tester, size: const Size(390, 1800), onDeeper: deeper.add);
 
     expect(find.byKey(const ValueKey('office-card-fr-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('office-hours-banner')), findsOneWidget);
@@ -411,9 +447,8 @@ void main() {
     final wednesday = tester.getTopLeft(
       find.byKey(const ValueKey('day-wednesday')),
     );
-    expect(tuesday.dy, monday.dy);
-    expect(tuesday.dx, greaterThan(monday.dx));
-    expect(wednesday.dy, greaterThan(monday.dy));
+    expect(tuesday.dy, greaterThan(monday.dy), reason: 'one day a row');
+    expect(wednesday.dy, greaterThan(tuesday.dy));
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byTooltip('Back to office hours'));
@@ -427,9 +462,11 @@ void main() {
 
 Future<void> _pump(
   WidgetTester tester, {
-  Size size = const Size(1400, 900),
+  // Tall: the week is seven rows now (Eve, 2026-12-03), and ListView builds what shows.
+  Size size = const Size(1400, 1800),
   String? refuse,
   ValueChanged<bool>? onDeeper,
+  DisplayFormats formats = DisplayFormats.fallback,
 }) async {
   _puts.clear();
   _opened.clear();
@@ -482,7 +519,11 @@ Future<void> _pump(
       home: OpenDestination(
         open: _opened.add,
         child: Scaffold(
-          body: LeadsOfficeHours(api: api, onDeeper: onDeeper),
+          body: LeadsOfficeHours(
+            api: api,
+            onDeeper: onDeeper,
+            formats: formats,
+          ),
         ),
       ),
     ),

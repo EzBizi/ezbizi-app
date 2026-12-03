@@ -81,4 +81,30 @@ class LeadOfficeHoursTest extends TestCase
         $this->signedInAs($viewer)->putJson("/api/v1/leads/office-hours/company/{$t['company']->id}", ['hours' => self::LATE])->assertForbidden();
         $this->assertSame('17:00', $this->inTenant($t['org'], fn () => app(SettingsResolver::class)->get('leads.office_hours', $t['company'])['monday']['close']));
     }
+
+    /** Eve, EzAI 01a23c58 (2026-12-03): Workiz's Always open and Open on holidays, from Scheduling too. */
+    public function test_always_open_and_a_holiday_change_whether_the_office_is_open(): void
+    {
+        $t = $this->provisionTenant('A1-Group');
+        $scheduler = $this->userWithRole($t, 'Scheduler', ['scheduling.view', 'scheduling.edit']);
+        $branch = $t['franchise'];
+        $area = $this->inTenant($t['org'], fn () => \App\Models\ServiceArea::create(['franchise_id' => $branch->id, 'name' => 'Metro']));
+        $hours = app(\App\Support\Leads\LeadOfficeHours::class);
+        $at = fn (string $when) => $this->inTenant($t['org'], fn () => $hours->isOpenAt($branch->fresh(), CarbonImmutable::parse($when, 'America/New_York')));
+
+        // Thursday 2026-12-24, 11 PM: closed by the 8-5 default.
+        $this->assertFalse($at('2026-12-24 23:00'));
+        $this->signedInAs($scheduler)->putJson("/api/v1/leads/office-hours/franchise/{$branch->id}", ['always_open' => true])
+            ->assertOk()->assertJsonPath('data.always_open', true);
+        $this->assertTrue($at('2026-12-24 23:00'));
+
+        // Christmas closed in Scheduling: still open while Open on holidays is on (the default).
+        $this->signedInAs($scheduler)->putJson("/api/v1/leads/office-hours/franchise/{$branch->id}", ['always_open' => false])->assertOk();
+        $this->inTenant($t['org'], fn () => \App\Models\ServiceAreaDateOverride::create(['service_area_id' => $area->id, 'date' => '2026-12-25', 'start_time' => null]));
+        $this->assertTrue($at('2026-12-25 10:00'));
+        $this->signedInAs($scheduler)->putJson("/api/v1/leads/office-hours/franchise/{$branch->id}", ['open_on_holidays' => false])
+            ->assertOk()->assertJsonPath('data.open_on_holidays', false);
+        $this->assertFalse($at('2026-12-25 10:00'));
+        $this->assertTrue($at('2026-12-24 10:00'), 'the day before is no holiday');
+    }
 }

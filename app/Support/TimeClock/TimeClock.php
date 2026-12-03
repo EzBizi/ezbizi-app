@@ -1101,7 +1101,8 @@ final class TimeClock
             ];
         }
 
-        $hours = $this->settings->get('ops.business_hours', $scope);
+        // ops.business_hours merged into Business hours (Eve, 2026-12-03).
+        $hours = app(\App\Support\Leads\LeadOfficeHours::class)->weekAt($scope);
 
         if (! is_array($hours)) {
             return null;
