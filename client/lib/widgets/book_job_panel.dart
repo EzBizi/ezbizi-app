@@ -498,6 +498,66 @@ class _BookJobPanelState extends State<BookJobPanel> {
       (l) => l.price.text.trim().isNotEmpty && _price(l.price.text) == null,
     ))
       'Service price',
+    ..._requiredMissing(),
+  ];
+
+  /// Settings › Jobs › Required fields for new jobs and the job type's
+  /// required custom fields (Eve, 2026-12-03); the server checks them too.
+  List<String> _requiredMissing() {
+    final on = {
+      for (final f in (_options?['required_fields'] as List?) ?? const []) '$f',
+    };
+    final isNew = _who == _Who.newClient;
+    final words = _name.text.trim().split(RegExp(r'\s+'))
+      ..removeWhere((w) => w.isEmpty);
+    bool blank(TextEditingController c) => c.text.trim().isEmpty;
+    return [
+      if (isNew && on.contains('last_name') && words.length < 2) 'Last name',
+      if (isNew && on.contains('phone') && blank(_phone)) 'Primary phone',
+      if (isNew &&
+          on.contains('secondary_phone') &&
+          (_morePhones.isEmpty || blank(_morePhones.first)))
+        'Secondary phone',
+      if (isNew && on.contains('email') && blank(_email)) 'Email',
+      if (isNew && on.contains('company') && blank(_company)) 'Company',
+      if (on.contains('ad_group') &&
+          (_externalCompany ?? '').trim().isEmpty &&
+          (_jobSource ?? '').trim().isEmpty)
+        'External company or ad group',
+      if (on.contains('client_address') && blank(_line1)) 'Client address',
+      if (on.contains('parts') && _lineItems.isEmpty) 'Parts',
+      if (on.contains('total') &&
+          _lineItems.fold<int>(
+                0,
+                (t, l) => t + (l['price_minor'] as int) * (l['qty'] as int),
+              ) <=
+              0)
+        'Total',
+      for (final f in _fieldsForType())
+        if (f['required'] == true &&
+            f['type'] != 'files' &&
+            (_custom['${f['name']}'] ?? '').trim().isEmpty)
+          '${f['name']}',
+    ];
+  }
+
+  /// A label marked * when Settings › Jobs › Required fields switches it on
+  /// (Workiz's asterisk, Eve 2026-12-03).
+  String _star(String label, String field) =>
+      ((_options?['required_fields'] as List?) ?? const []).contains(field)
+      ? '$label *'
+      : label;
+
+  /// The custom fields this job type takes (none listed: every type).
+  List<Map<String, dynamic>> _fieldsForType() => [
+    for (final f in _maps(_options?['custom_fields']))
+      if (((f['job_types'] as List?) ?? const []).isEmpty ||
+          ((f['job_types'] as List).any(
+            (t) =>
+                '$t'.trim().toLowerCase() ==
+                (_jobType ?? '').trim().toLowerCase(),
+          )))
+        f,
   ];
 
   static int? _price(String typed) {
@@ -776,32 +836,29 @@ class _BookJobPanelState extends State<BookJobPanel> {
         // Laid out as Workiz's job page (Eve, 2026-12-02): tags on top; the
         // client with the address, then the job, on the left; the schedule
         // and team on the right.
-        final form = [
-          section(
-            'client',
-            'Client',
-            _clientDone && _locationDone,
-            [
-              _clientSummary(),
-              _locationSummary(),
-            ].where((s) => s.isNotEmpty).join(' · '),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _client(theme),
-                const SizedBox(height: 12),
-                _location(theme),
-              ],
-            ),
-          ),
-          section(
-            'details',
-            'Job',
-            _detailsDone,
-            _title.text.trim(),
-            _details(theme),
-          ),
-        ];
+        // Workiz's New Job (Eve, 2026-12-03): four cards, Client Details
+        // beside Service Location, Job Details beside Scheduled.
+        final client = section(
+          'client',
+          'Client Details',
+          _clientDone,
+          _clientSummary(),
+          _client(theme),
+        );
+        final location = section(
+          'location',
+          'Service Location',
+          _locationDone,
+          _locationSummary(),
+          _location(theme),
+        );
+        final details = section(
+          'details',
+          'Job Details',
+          _detailsDone,
+          _title.text.trim(),
+          _details(theme),
+        );
         // Workiz's slim tags row over the record, not a card.
         final tags = Padding(
           key: const ValueKey('book-tags-row'),
@@ -810,43 +867,49 @@ class _BookJobPanelState extends State<BookJobPanel> {
         );
         final when = section(
           'schedule',
-          'Schedule',
+          'Scheduled',
           _scheduled ? _scheduleDone : true,
           _scheduled ? _start.text : 'Unscheduled',
           _schedule(theme),
         );
-        // Design 197 option 1: the form on the left, the grid on the right.
         if (box.maxWidth < 960) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [...top, tags, ...form, when],
+            children: [...top, tags, client, location, details, when],
           );
         }
-        // Two even columns at Workiz's width, not stretched across a wide
-        // window.
+        // ponytail: cards in a row keep their own heights; IntrinsicHeight
+        // would refuse the pickers' LayoutBuilders.
+        Widget pair(Widget a, Widget b) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: a),
+            const SizedBox(width: 24),
+            Expanded(child: b),
+          ],
+        );
         return Align(
           alignment: Alignment.topLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1240),
+            constraints: const BoxConstraints(maxWidth: 1400),
             child: Column(
               key: const ValueKey('book-two-columns'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ...top,
-                tags,
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: form,
+                if (widget.page)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'New Job',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(width: 24),
-                    Expanded(child: when),
-                  ],
-                ),
+                  ),
+                tags,
+                pair(client, location),
+                pair(details, when),
               ],
             ),
           ),
@@ -1241,14 +1304,14 @@ class _BookJobPanelState extends State<BookJobPanel> {
           TextField(
             key: const ValueKey('book-name'),
             controller: _name,
-            decoration: const InputDecoration(labelText: 'Name'),
+            decoration: InputDecoration(labelText: _star('Name', 'first_name')),
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 8),
           TextField(
             key: const ValueKey('book-company'),
             controller: _company,
-            decoration: const InputDecoration(labelText: 'Company'),
+            decoration: InputDecoration(labelText: _star('Company', 'company')),
           ),
           _only('company'),
           const SizedBox(height: 8),
@@ -1259,7 +1322,9 @@ class _BookJobPanelState extends State<BookJobPanel> {
                 child: TextField(
                   key: const ValueKey('book-phone'),
                   controller: _phone,
-                  decoration: const InputDecoration(labelText: 'Phone'),
+                  decoration: InputDecoration(
+                    labelText: _star('Phone', 'phone'),
+                  ),
                   onChanged: (_) => setState(() {}),
                 ),
               ),
@@ -1297,7 +1362,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
           TextField(
             key: const ValueKey('book-email'),
             controller: _email,
-            decoration: const InputDecoration(labelText: 'Email'),
+            decoration: InputDecoration(labelText: _star('Email', 'email')),
           ),
         ],
       ],
@@ -1400,7 +1465,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
     List<String> words(String key) => [
       for (final w in (o[key] as List? ?? [])) '$w',
     ];
-    final fields = _maps(o['custom_fields']);
+    final fields = _fieldsForType();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1438,7 +1503,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
         SearchPickerField<String>(
           key: const ValueKey('book-job-source'),
           value: _jobSource,
-          label: 'Job source',
+          label: _star('Job source', 'ad_group'),
           allowClear: true,
           create: _workiz ? null : (typed) => typed,
           options: [
@@ -1463,7 +1528,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
         SearchPickerField<String>(
           key: const ValueKey('book-external'),
           value: _externalCompany,
-          label: 'External company',
+          label: _star('External company', 'ad_group'),
           allowClear: true,
           create: (typed) => typed,
           options: [
@@ -1677,12 +1742,13 @@ class _BookJobPanelState extends State<BookJobPanel> {
 
   Widget _customField(Map<String, dynamic> f) {
     final name = '${f['name']}';
+    final label = f['required'] == true ? '$name *' : name;
     final options = [for (final o in (f['options'] as List? ?? [])) '$o'];
     if (options.isNotEmpty) {
       return SearchPickerField<String>(
         key: ValueKey('book-custom-$name'),
         value: _custom[name],
-        label: name,
+        label: label,
         allowClear: true,
         options: [for (final o in options) SearchOption(value: o, label: o)],
         onChanged: (v) => setState(() => _custom[name] = v ?? ''),
@@ -1691,7 +1757,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
     return TextFormField(
       key: ValueKey('book-custom-$name'),
       initialValue: _custom[name],
-      decoration: InputDecoration(labelText: name),
+      decoration: InputDecoration(labelText: label),
       onChanged: (v) => _custom[name] = v,
     );
   }

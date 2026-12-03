@@ -1,0 +1,71 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Text templates A/B</title>
+<style>
+body{font-family:Inter,Segoe UI,sans-serif;background:#f4f5f7;margin:0;padding:24px;color:#1d2430}
+h1{font-size:20px;margin:0 0 4px}.sub{color:#667;margin:0 0 20px;font-size:13px}
+.opt{display:flex;gap:24px;flex-wrap:wrap}.col{flex:1;min-width:520px}
+.lab{font-weight:700;font-size:15px;margin:0 0 8px}.why{font-size:12px;color:#667;margin:0 0 10px}
+.app{background:#fff;border:1px solid #e1e4ea;border-radius:10px;overflow:hidden}
+.top{padding:14px 18px;border-bottom:1px solid #e1e4ea;font-weight:600}
+.tabs{display:flex;gap:18px;padding:0 18px;border-bottom:1px solid #e1e4ea;font-size:13px}
+.tabs span{padding:10px 0;color:#667}.tabs .on{color:#c62828;border-bottom:2px solid #c62828;font-weight:600}
+.card{margin:14px 18px;border:1px solid #e1e4ea;border-radius:8px;padding:14px}
+.card h3{margin:0;font-size:14px;display:flex;justify-content:space-between}
+.card .to{font-size:12px;color:#667;margin:2px 0 10px}
+.reset{font-size:12px;color:#c62828;font-weight:500}
+textarea{width:100%;box-sizing:border-box;border:1px solid #d4d8e0;border-radius:6px;padding:8px;font:13px/1.5 Consolas,monospace;height:120px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips span{font-size:11px;background:#eef1f6;border-radius:12px;padding:3px 9px}
+.chips .cf{background:#fdecea}
+.meta{font-size:11px;color:#889;margin-top:6px}
+.link{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.link a{color:#c62828;text-decoration:none;font-weight:500}
+.split{display:flex}.side{width:170px;border-right:1px solid #e1e4ea;font-size:13px}.side div{padding:10px 14px}.side .on{background:#fdecea;font-weight:600}
+.main{flex:1}
+</style></head><body>
+<h1>Text templates (Eve, EzAI 01a23ca6)</h1>
+<p class="sub">Editable per org, filled in with A-1's Workiz texts. "Send Job" on a job texts the assigned tech (or sends to EzTech) using the Job text. EzTech's On my way / Running late send the customer texts.</p>
+<div class="opt">
+<div class="col"><p class="lab">A: All three on one page, Field › Settings › Text templates</p>
+<p class="why">The customer texts shown here are the same records as Automations › Customer messages. Edit either place and both change: one template, never two copies.</p>
+<div class="app"><div class="top">Field settings</div>
+<div class="tabs"><span>General</span><span class="on">Text templates</span><span>Inspections</span></div>
+<div class="card"><h3>Job text message <span class="reset">Reset to default</span></h3><div class="to">To the technician when you press Send Job (by text, or in EzTech if they have it)</div>
+<textarea>A1 Chimney
+New job #{{job_id}}
+{{first_name}} {{last_name}}
+{{phone_number}}
+{{full_address}}
+{{system_type}}-{{real_wood_y/n}}
+{{pricing}}
+{{description}}
+{{time_frames}}
+{{appointment_time}}
+{{referral_company_name}}</textarea>
+<div class="chips"><span>Job Id</span><span>Full Name</span><span>First Name</span><span>Last Name</span><span>Company</span><span>Phone</span><span>Client Email</span><span>Job Type</span><span>Job Date</span><span>Appointment Time</span><span>Job End Time</span><span>Full Address</span><span>Address</span><span>City</span><span>State</span><span>Zip</span><span>Tech Assigned</span><span>Description</span><span>Confirm Link</span><span>Info Link</span><span>Ad Group</span><span class="cf">Referral Company Name</span><span class="cf">System Type</span><span class="cf">Real Wood Y/N</span><span class="cf">Inspection Report</span><span class="cf">Pricing</span><span class="cf">Time Frames</span></div>
+<div class="meta">Tap a field to insert it. Red = your custom job fields. About 2 SMS segments.</div></div>
+<div class="card"><h3>On the way <span class="reset">Reset to default</span></h3><div class="to">To the customer when the tech taps On my way in EzTech · also in Customer messages</div>
+<textarea style="height:70px">Hi {{first_name}}, This is {{tech_assigned}} from A1 Chimney. I'm on my way. Track my live ETA: {{eta_link}}</textarea>
+<div class="meta">☑ Notify me when the tech sends this message</div></div>
+<div class="card"><h3>Running late <span class="reset">Reset to default</span></h3><div class="to">To the customer when the tech taps Running late · also in Customer messages</div>
+<textarea style="height:60px">Hi {{first_name}}, {{tech_assigned}} from A1 Chimney is running about {{late_value}} minutes late. Sorry for the wait!</textarea></div>
+</div></div>
+<div class="col"><p class="lab">B: The tech text in Field; customer texts stay in Customer messages</p>
+<p class="why">Field holds only the work-order text. On the way and Running late are edited in Automations › Customer messages, and Field shows a link to them.</p>
+<div class="app"><div class="top">Field settings</div>
+<div class="split"><div class="side"><div>General</div><div class="on">Job text message</div><div>Inspections</div></div>
+<div class="main">
+<div class="card"><h3>Job text message <span class="reset">Reset to default</span></h3><div class="to">To the technician when you press Send Job</div>
+<textarea style="height:200px">A1 Chimney
+New job #{{job_id}}
+{{first_name}} {{last_name}}
+{{phone_number}}
+{{full_address}}
+{{system_type}}-{{real_wood_y/n}}
+{{pricing}}
+{{description}}
+{{time_frames}}
+{{appointment_time}}
+{{referral_company_name}}</textarea>
+<div class="chips"><span>Job Id</span><span>Full Name</span><span>Phone</span><span>Full Address</span><span>Job Date</span><span>Appointment Time</span><span>Description</span><span>Tech Assigned</span><span>…</span><span class="cf">System Type</span><span class="cf">Pricing</span></div></div>
+<div class="card link"><span>Texts the customer gets from EzTech (On the way, Running late)</span><a href="#">Open in Customer messages →</a></div>
+</div></div></div></div>
+</div></body></html>

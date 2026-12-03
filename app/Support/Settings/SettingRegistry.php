@@ -951,6 +951,14 @@ class SettingRegistry
     private function jobs(): array
     {
         return [
+            // Required fields for new jobs (Eve, 2026-12-03, Workiz's switches; A-1's values).
+            ...array_map(fn (string $f) => new SettingDefinition(
+                key: 'jobs.require.'.$f, section: 'Required fields for new jobs', label: \App\Support\Jobs\JobRequirements::FIELDS[$f][0],
+                // Off until set; Workiz organizations get A-1's values (2026_12_03_160100).
+                type: SettingDefinition::TYPE_BOOL, default: false,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                help: 'A new job cannot be created without it. The job address is always required.',
+            ), array_keys(\App\Support\Jobs\JobRequirements::FIELDS)),
             // Estimates (Eve, 2026-12-03, Workiz › Estimates settings); A-1's values as defaults.
             new SettingDefinition(
                 key: 'estimates.client_view_after_done', section: 'Estimates', label: 'Clients can see estimates on done jobs',
@@ -2116,6 +2124,16 @@ class SettingRegistry
                 ],
                 editPermission: 'field.manage',
                 help: 'How close to a job’s address counts as arrived. Leaving is one and a half times this.',
+            ),
+            // Eve, 2026-12-03 (EzAI 01a23ca6): Workiz's Job Text Message.
+            new SettingDefinition(
+                key: \App\Support\Field\JobText::SETTING,
+                label: 'Job text message',
+                type: SettingDefinition::TYPE_STRING,
+                default: \App\Support\Field\JobText::DEFAULT,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                editPermission: 'field.manage',
+                help: 'What the technician gets when the office presses Send Job on a job. Edit it in Field › Text templates.',
             ),
             new SettingDefinition(
                 key: 'field.stopped_minutes',

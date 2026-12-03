@@ -1519,6 +1519,12 @@ class ModuleServiceProvider extends ServiceProvider
                             .'and the job’s Workiz status.',
                     ),
                     new TriggerDefinition(
+                        key: 'job.running_late',
+                        label: 'Technician running late',
+                        description: 'The technician pressed Running late on the job. It carries how many '
+                            .'minutes late as late_value, for the customer’s Running late text.',
+                    ),
+                    new TriggerDefinition(
                         key: 'job.starting_soon',
                         label: 'Starting soon',
                         description: 'The appointment for a job is 24 hours away, then again at 2 hours. '
