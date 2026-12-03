@@ -75,6 +75,17 @@ final class ListRegistry
                 help: 'The types a new job can take, in this order. Duration sets a new job\'s length; an inactive type is not offered. '
                     .'A Workiz branch still offers only the types its Workiz account has.',
             ),
+            // A business's own lead statuses (Eve 12-03, EzAI 01a23c59: Workiz's Lead Status list).
+            new ListDefinition(
+                key: \App\Support\Leads\LeadStatuses::LIST, label: 'Lead statuses', module: 'leads',
+                columns: [['key' => 'name', 'label' => 'Status'],
+                    ['key' => 'works_like', 'label' => 'Works like', 'type' => 'choice', 'options' => \App\Support\Leads\LeadStatuses::KINDS]],
+                defaults: \App\Support\Leads\LeadStatuses::defaults(),
+                help: 'The statuses a lead can have, in this order. "Works like" is what EzBizi does with it: Follow Up and '
+                    .'Completed clear the red Unreplied mark, Lost, Not a lead and Archived leave the open list, Booked is a '
+                    .'booked job. Removing a status moves its leads to the status you pick.',
+                editPermission: 'leads.manage',
+            ),
             // Module owners append theirs here (inventory:
             // docs/reviews/2026-11-04/hardcoded-business-data.md).
             ...self::placeholders('customers.placeholder_emails', 'Placeholder emails', Customer::PLACEHOLDER_EMAILS,

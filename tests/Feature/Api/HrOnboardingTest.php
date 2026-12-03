@@ -285,6 +285,23 @@ class HrOnboardingTest extends TestCase
      * here — so the assertion is made against the response the screen actually
      * gets.
      */
+    /** Merav 2026-12-02 (01a23c99): SSN and EIN are nine digits, stored in their own shape. */
+    public function test_a_tax_id_takes_nine_digits_and_is_stored_formatted(): void
+    {
+        $fields = [...$this->defaultFields(),
+            ['key' => 'ssn', 'label' => 'Social Security number', 'type' => 'text', 'filled_by' => 'employee', 'required' => false, 'sensitive' => true],
+            ['key' => 'ein', 'label' => 'EIN', 'type' => 'text', 'filled_by' => 'employee', 'required' => false, 'sensitive' => true]];
+        [$alpha, $employee, $id] = $this->scenario($fields);
+        $url = "/api/v1/hr/onboardings/{$id}";
+
+        $this->as($employee)->patchJson($url, ['answers' => ['ein' => '12-34567']])->assertUnprocessable();
+        $this->as($employee)->patchJson($url, ['answers' => ['ssn' => '12345678a']])->assertUnprocessable();
+        $this->as($employee)->patchJson($url, ['answers' => ['ssn' => '123 45 6789', 'ein' => '123456789']])->assertOk();
+
+        $this->assertSame('123-45-6789', $this->as($alpha['admin'])->getJson("{$url}/answers/ssn")->json('data.value'));
+        $this->assertSame('12-3456789', $this->as($alpha['admin'])->getJson("{$url}/answers/ein")->json('data.value'));
+    }
+
     public function test_a_sensitive_answer_is_masked_in_the_form_and_revealing_it_is_audited(): void
     {
         [$alpha, $employee, $id] = $this->scenario();

@@ -34,6 +34,12 @@ class EzBiziTheme {
   static const ezAiLight = _cyan;
   static const ezAiDeep = _cyanDeep;
 
+  /// Mascot A (Jose 12-03, "as you recommend"): its top light, its face, and
+  /// the shadow it sits on.
+  static const ezAiIce = Color(0xFFB9F0FF);
+  static const ezAiFace = Colors.white;
+  static const ezAiShade = Colors.black;
+
   static const fieldGreen = Color(0xFF22C55E);
   static const fieldRed = Color(0xFFEF4444);
   static const fieldYellow = Color(0xFFFACC15);
@@ -306,6 +312,11 @@ class EzBiziTheme {
       onSecondary: Colors.white,
       tertiary: isDark ? const Color(0xFF6E8CA0) : const Color(0xFF41627A),
       onTertiary: Colors.white,
+      // Pinned with it: left to fromSeed, the container was the lavender
+      // that EzAI's team bubbles, the DRAFT pill and the call banner drew
+      // (Grok, 12-03). A slate tint of tertiary, so it stays in the family.
+      tertiaryContainer: isDark ? const Color(0xFF263845) : const Color(0xFFDCE6EE),
+      onTertiaryContainer: isDark ? const Color(0xFFD6E3EC) : const Color(0xFF17303F),
     );
 
     final control = RoundedRectangleBorder(
