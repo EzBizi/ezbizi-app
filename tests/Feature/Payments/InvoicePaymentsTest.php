@@ -5,6 +5,7 @@ namespace Tests\Feature\Payments;
 use App\Models\Franchise;
 use App\Models\Invoice;
 use App\Models\InvoicePayment;
+use App\Models\Mailbox;
 use App\Models\PaymentAccount;
 use App\Support\Invoices\InvoiceChannels;
 use App\Support\Payments\StripeGateway;
@@ -317,5 +318,27 @@ class InvoicePaymentsTest extends TestCase
 
         $tech = $this->userWithRole($t, 'technician');
         $this->signedInAs($tech)->postJson('/api/v1/invoices/payments-account/onboarding', ['company_id' => $t['company']->id])->assertForbidden();
+    }
+
+    public function test_stripe_setup_gets_the_business_email_never_the_clicking_users(): void
+    {
+        // Bar 01a23d39: Stripe's setup came prefilled with bar@ezbizi.com.
+        $t = $this->provisionTenant('Alpha');
+        $as = $this->signedInAs($t['admin']);
+        $branch = ['company_id' => $t['company']->id, 'franchise_id' => $t['franchise']->id];
+
+        // No business mailbox yet: Stripe asks the owner, it is not given the admin's address.
+        $as->postJson('/api/v1/invoices/payments-account/onboarding', ['company_id' => $t['company']->id])->assertOk();
+        $this->assertNull($this->stripe->accountEmails[0]);
+
+        // The company's connected mailbox is the business email, for its branches too.
+        $this->inTenant($t['org'], fn () => (new Mailbox)->forceFill([
+            'organization_id' => $t['org']->id, 'scope_type' => 'company', 'scope_id' => $t['company']->id,
+            'address' => 'office@alpha.test', 'display_name' => 'Office', 'provider' => 'imap', 'status' => Mailbox::STATUS_CONNECTED,
+            'mail_server' => ['imap_host' => '127.0.0.1', 'imap_port' => 993],
+        ])->save());
+        $as->postJson('/api/v1/invoices/payments-account/onboarding', $branch)->assertOk();
+        $this->assertSame('office@alpha.test', $this->stripe->accountEmails[1]);
+        $this->assertNotContains($t['admin']->email, $this->stripe->accountEmails);
     }
 }

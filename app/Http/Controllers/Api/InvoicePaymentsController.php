@@ -10,6 +10,7 @@ use App\Models\Organization;
 use App\Models\PaymentAccount;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use App\Support\Invoices\InvoiceChannels;
 use App\Support\Invoices\Invoicing;
 use App\Support\Payments\StripeGateway;
 use App\Support\Scoping\ViewScope;
@@ -122,7 +123,8 @@ final class InvoicePaymentsController extends Controller
                 $place = array_filter(['company_id' => $company->id, 'franchise_id' => $franchise?->id]);
                 $account = PaymentAccount::query()->create($place + [
                     'stripe_account_id' => $this->stripe->createConnectedAccount(
-                        ['organization_id' => $user->organization_id] + $place, $user->email,
+                        // The business's own address (its invoicing mailbox), never the clicking user's (Bar 01a23d39).
+                        ['organization_id' => $user->organization_id] + $place, app(InvoiceChannels::class)->mailbox($company)?->address,
                         trim($company->name.' '.($franchise?->name ?? ''))),
                 ]);
                 $this->audit->log('payment_account.created', $account, metadata: $place, actor: $user);

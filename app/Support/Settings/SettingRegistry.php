@@ -1265,6 +1265,29 @@ class SettingRegistry
                     .'Revenue is reported against the moment a job first reaches one of these, '
                     .'so a job booked in June and finished in September counts in September.',
             ),
+            /*
+             * Workiz › Settings › Sales definition (Eve, 2026-12-03, EzAI 01a23c65).
+             * ReportJobs::jobs() turns it into each job's sold_at: the first ticked
+             * moment the job reached. The default is today's rule, so nothing moves
+             * for a company until it is set. Organization and company, as above.
+             */
+            new SettingDefinition(
+                key: 'jobs.sales_definition', label: 'A job counts as a sale when',
+                type: SettingDefinition::TYPE_SUBSET,
+                default: ['done'],
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                options: ['estimate_approved', 'first_payment', 'done', 'invoiced', 'paid_in_full'],
+                optionLabels: [
+                    'estimate_approved' => 'An estimate is approved (marked Approved or Won)',
+                    'first_payment' => 'A deposit or payment is added (the first payment on the job)',
+                    'done' => 'The job moves to Done',
+                    'invoiced' => 'The job is invoiced',
+                    'paid_in_full' => 'The job is paid in full (balance $0)',
+                ],
+                help: 'Like Workiz › Sales definition. Every sales figure (Reports, the daily and weekly texts, '
+                    .'technician sales, close rate) counts a job at its total on the first of the ticked moments '
+                    .'it reaches, and dates it then. Canceled jobs never count. Per company; its branches follow it.',
+            ),
 
             /*
              * Which of YOUR job statuses mean what to Thumbtack.
