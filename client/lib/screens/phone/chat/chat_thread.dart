@@ -1118,269 +1118,271 @@ class _ChatThreadState extends State<ChatThread> {
 
     final body = LayoutBuilder(
       builder: (_, box) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Material(
-          color: theme.colorScheme.surfaceContainer,
-          child: SizedBox(
-            height: 60,
-            child: Row(
-              children: [
-                if (widget.phone)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6, right: 4),
-                    child: IconButton.filledTonal(
-                      tooltip: 'Back',
-                      icon: Icon(
-                        defaultTargetPlatform == TargetPlatform.iOS
-                            ? Icons.arrow_back_ios_new
-                            : Icons.arrow_back,
-                        size: 20,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Material(
+            color: theme.colorScheme.surfaceContainer,
+            child: SizedBox(
+              height: 60,
+              child: Row(
+                children: [
+                  if (widget.phone)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 6, right: 4),
+                      child: IconButton.filledTonal(
+                        tooltip: 'Back',
+                        icon: Icon(
+                          defaultTargetPlatform == TargetPlatform.iOS
+                              ? Icons.arrow_back_ios_new
+                              : Icons.arrow_back,
+                          size: 20,
+                        ),
+                        onPressed: widget.onBack,
                       ),
-                      onPressed: widget.onBack,
-                    ),
-                  )
-                else
-                  const SizedBox(width: 12),
-                Expanded(
-                  child: InkWell(
-                    key: const ValueKey('chat-header'),
-                    onTap: () => setState(() => _info = true),
-                    child: Row(
-                      children: [
-                        _avatarFor(chat, 20),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${chat?['name'] ?? ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                              if (subtitle.isNotEmpty)
+                    )
+                  else
+                    const SizedBox(width: 12),
+                  Expanded(
+                    child: InkWell(
+                      key: const ValueKey('chat-header'),
+                      onTap: () => setState(() => _info = true),
+                      child: Row(
+                        children: [
+                          _avatarFor(chat, 20),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  subtitle,
-                                  key: const ValueKey('chat-presence'),
+                                  '${chat?['name'] ?? ''}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: typing.isNotEmpty
-                                        ? theme.colorScheme.primary
-                                        : theme.colorScheme.onSurfaceVariant,
-                                  ),
+                                  style: theme.textTheme.titleMedium,
                                 ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                // A phone: one pill, video with voice in its dropdown, as
-                // WhatsApp on iOS (Jose's reference, 11-28). A desk keeps both.
-                if (widget.phone)
-                  PopupMenuButton<String>(
-                    key: const ValueKey('chat-call-menu'),
-                    tooltip: 'Call',
-                    onSelected: (v) => unawaited(_call(video: v == 'video')),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'video',
-                        child: ListTile(
-                          leading: Icon(Icons.videocam_outlined),
-                          title: Text('Video call'),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'voice',
-                        child: ListTile(
-                          leading: Icon(Icons.call_outlined),
-                          title: Text('Voice call'),
-                        ),
-                      ),
-                    ],
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.videocam_outlined,
-                            color: theme.colorScheme.onSecondaryContainer,
-                          ),
-                          Icon(
-                            Icons.keyboard_arrow_down,
-                            size: 18,
-                            color: theme.colorScheme.onSecondaryContainer,
+                                if (subtitle.isNotEmpty)
+                                  Text(
+                                    subtitle,
+                                    key: const ValueKey('chat-presence'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: typing.isNotEmpty
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  )
-                else ...[
-                  IconButton(
-                    key: const ValueKey('chat-video-call'),
-                    tooltip: 'Video call',
-                    icon: const Icon(Icons.videocam_outlined),
-                    onPressed: () => unawaited(_call(video: true)),
                   ),
-                  IconButton(
-                    key: const ValueKey('chat-call'),
-                    tooltip: 'Voice call',
-                    icon: const Icon(Icons.call_outlined),
-                    onPressed: () => unawaited(_call()),
-                  ),
-                  IconButton(
-                    tooltip: 'Search',
-                    icon: const Icon(Icons.search),
-                    onPressed: () => setState(() => _searching = !_searching),
+                  // A phone: one pill, video with voice in its dropdown, as
+                  // WhatsApp on iOS (Jose's reference, 11-28). A desk keeps both.
+                  if (widget.phone)
+                    PopupMenuButton<String>(
+                      key: const ValueKey('chat-call-menu'),
+                      tooltip: 'Call',
+                      onSelected: (v) => unawaited(_call(video: v == 'video')),
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(
+                          value: 'video',
+                          child: ListTile(
+                            leading: Icon(Icons.videocam_outlined),
+                            title: Text('Video call'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'voice',
+                          child: ListTile(
+                            leading: Icon(Icons.call_outlined),
+                            title: Text('Voice call'),
+                          ),
+                        ),
+                      ],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.secondaryContainer,
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.videocam_outlined,
+                              color: theme.colorScheme.onSecondaryContainer,
+                            ),
+                            Icon(
+                              Icons.keyboard_arrow_down,
+                              size: 18,
+                              color: theme.colorScheme.onSecondaryContainer,
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else ...[
+                    IconButton(
+                      key: const ValueKey('chat-video-call'),
+                      tooltip: 'Video call',
+                      icon: const Icon(Icons.videocam_outlined),
+                      onPressed: () => unawaited(_call(video: true)),
+                    ),
+                    IconButton(
+                      key: const ValueKey('chat-call'),
+                      tooltip: 'Voice call',
+                      icon: const Icon(Icons.call_outlined),
+                      onPressed: () => unawaited(_call()),
+                    ),
+                    IconButton(
+                      tooltip: 'Search',
+                      icon: const Icon(Icons.search),
+                      onPressed: () => setState(() => _searching = !_searching),
+                    ),
+                  ],
+                  PopupMenuButton<String>(
+                    tooltip: 'Menu',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (v) async {
+                      if (v == 'info') setState(() => _info = true);
+                      if (v == 'search') {
+                        setState(() => _searching = !_searching);
+                      }
+                      if (v == 'close') widget.onBack();
+                      if (v == 'block' || v == 'unblock') {
+                        await setChatBlock(
+                          context,
+                          store,
+                          '${chat?['user_id']}',
+                          '${chat?['name']}',
+                          v == 'block',
+                        );
+                        return;
+                      }
+                      if (v == 'clear' && await confirmClear(context)) {
+                        await store.settings(widget.chatId, {'clear': true});
+                        await _load();
+                      }
+                      if (v == 'mute' && mounted) {
+                        final h = await pickMuteHours(context);
+                        if (h != null) {
+                          await store.settings(widget.chatId, {
+                            'mute_hours': h,
+                          });
+                        }
+                      }
+                      if (v == 'unmute') {
+                        await store.settings(widget.chatId, {'mute_hours': 0});
+                      }
+                      if (v == 'job' && mounted) {
+                        await linkChatToJob(
+                          context,
+                          api: store.api,
+                          chatId: widget.chatId,
+                          current: chat?['job'] as Map?,
+                          reload: () async {
+                            await _load();
+                            await store.load();
+                          },
+                        );
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      if (widget.phone)
+                        const PopupMenuItem(
+                          value: 'search',
+                          child: Text('Search'),
+                        ),
+                      PopupMenuItem(
+                        value: 'info',
+                        child: Text(
+                          chat?['type'] == 'group'
+                              ? 'Group info'
+                              : 'Contact info',
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: chat?['muted'] == true ? 'unmute' : 'mute',
+                        child: Text(
+                          chat?['muted'] == true
+                              ? 'Unmute notifications'
+                              : 'Mute notifications',
+                        ),
+                      ),
+                      // Only someone who may see jobs links one (Chat).
+                      // EzChat's token reaches chat only, never Jobs.
+                      if (!EzBiziTheme.isEzChat &&
+                          (widget.session.me?.can('jobs.view') ?? false))
+                        PopupMenuItem(
+                          key: const ValueKey('chat-menu-job'),
+                          value: 'job',
+                          child: Text(
+                            chat?['job'] is Map ? 'Change job' : 'Link to job',
+                          ),
+                        ),
+                      const PopupMenuItem(
+                        value: 'clear',
+                        child: Text('Clear chat'),
+                      ),
+                      // WhatsApp's Block, in a 1:1 chat's menu (App Review 1.2).
+                      if (chat?['type'] == 'direct' && chat?['user_id'] != null)
+                        PopupMenuItem(
+                          key: const ValueKey('chat-menu-block'),
+                          value: chat?['blocked'] == true ? 'unblock' : 'block',
+                          child: Text(
+                            chat?['blocked'] == true ? 'Unblock' : 'Block',
+                          ),
+                        ),
+                      if (!widget.phone)
+                        const PopupMenuItem(
+                          value: 'close',
+                          child: Text('Close chat'),
+                        ),
+                    ],
                   ),
                 ],
-                PopupMenuButton<String>(
-                  tooltip: 'Menu',
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: (v) async {
-                    if (v == 'info') setState(() => _info = true);
-                    if (v == 'search') {
-                      setState(() => _searching = !_searching);
-                    }
-                    if (v == 'close') widget.onBack();
-                    if (v == 'block' || v == 'unblock') {
-                      await setChatBlock(
-                        context,
-                        store,
-                        '${chat?['user_id']}',
-                        '${chat?['name']}',
-                        v == 'block',
-                      );
-                      return;
-                    }
-                    if (v == 'clear' && await confirmClear(context)) {
-                      await store.settings(widget.chatId, {'clear': true});
-                      await _load();
-                    }
-                    if (v == 'mute' && mounted) {
-                      final h = await pickMuteHours(context);
-                      if (h != null) {
-                        await store.settings(widget.chatId, {'mute_hours': h});
-                      }
-                    }
-                    if (v == 'unmute') {
-                      await store.settings(widget.chatId, {'mute_hours': 0});
-                    }
-                    if (v == 'job' && mounted) {
-                      await linkChatToJob(
-                        context,
-                        api: store.api,
-                        chatId: widget.chatId,
-                        current: chat?['job'] as Map?,
-                        reload: () async {
-                          await _load();
-                          await store.load();
-                        },
-                      );
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    if (widget.phone)
-                      const PopupMenuItem(
-                        value: 'search',
-                        child: Text('Search'),
-                      ),
-                    PopupMenuItem(
-                      value: 'info',
-                      child: Text(
-                        chat?['type'] == 'group'
-                            ? 'Group info'
-                            : 'Contact info',
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: chat?['muted'] == true ? 'unmute' : 'mute',
-                      child: Text(
-                        chat?['muted'] == true
-                            ? 'Unmute notifications'
-                            : 'Mute notifications',
-                      ),
-                    ),
-                    // Only someone who may see jobs links one (Chat).
-                    // EzChat's token reaches chat only, never Jobs.
-                    if (!EzBiziTheme.isEzChat &&
-                        (widget.session.me?.can('jobs.view') ?? false))
-                      PopupMenuItem(
-                        key: const ValueKey('chat-menu-job'),
-                        value: 'job',
-                        child: Text(
-                          chat?['job'] is Map ? 'Change job' : 'Link to job',
-                        ),
-                      ),
-                    const PopupMenuItem(
-                      value: 'clear',
-                      child: Text('Clear chat'),
-                    ),
-                    // WhatsApp's Block, in a 1:1 chat's menu (App Review 1.2).
-                    if (chat?['type'] == 'direct' && chat?['user_id'] != null)
-                      PopupMenuItem(
-                        key: const ValueKey('chat-menu-block'),
-                        value: chat?['blocked'] == true ? 'unblock' : 'block',
-                        child: Text(
-                          chat?['blocked'] == true ? 'Unblock' : 'Block',
-                        ),
-                      ),
-                    if (!widget.phone)
-                      const PopupMenuItem(
-                        value: 'close',
-                        child: Text('Close chat'),
-                      ),
-                  ],
-                ),
+              ),
+            ),
+          ),
+          if (_searching) _searchBar(theme),
+          const Divider(height: 1),
+          Expanded(child: _messagesArea(theme)),
+          // Never pushed off a short screen by a reply preview, mentions or
+          // an attachment (Bar 01a23c43).
+          ComposerRoom(
+            height: box.maxHeight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_replyTo != null || _editing != null) _replyPreview(theme),
+                _mentionPicker(theme),
+                _composer(theme),
               ],
             ),
           ),
-        ),
-        if (_searching) _searchBar(theme),
-        const Divider(height: 1),
-        Expanded(child: _messagesArea(theme)),
-        // Never pushed off a short screen by a reply preview, mentions or
-        // an attachment (Bar 01a23c43).
-        ComposerRoom(
-          height: box.maxHeight,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_replyTo != null || _editing != null) _replyPreview(theme),
-              _mentionPicker(theme),
-              _composer(theme),
-            ],
-          ),
-        ),
-        if (_emoji)
-          SizedBox(
-            height: 240,
-            child: _EmojiGrid(
-              onPick: (e) {
-                final sel = _text.selection;
-                final at = sel.isValid ? sel.start : _text.text.length;
-                final end = sel.isValid ? sel.end : _text.text.length;
-                _text.value = TextEditingValue(
-                  text: _text.text.replaceRange(at, end, e),
-                  selection: TextSelection.collapsed(offset: at + e.length),
-                );
-              },
+          if (_emoji)
+            SizedBox(
+              height: 240,
+              child: _EmojiGrid(
+                onPick: (e) {
+                  final sel = _text.selection;
+                  final at = sel.isValid ? sel.start : _text.text.length;
+                  final end = sel.isValid ? sel.end : _text.text.length;
+                  _text.value = TextEditingValue(
+                    text: _text.text.replaceRange(at, end, e),
+                    selection: TextSelection.collapsed(offset: at + e.length),
+                  );
+                },
+              ),
             ),
-          ),
-      ],
+        ],
       ),
     );
 
@@ -2050,6 +2052,10 @@ class ChatWallpaper extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Clipped to the pane: odd rows start half a step left of it, and the
+    // tilted icons near an edge reached into the chat list's divider and
+    // beside the composer (Jose 12-03, wide layout).
+    canvas.clipRect(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
     const step = 64.0;
     var n = 0;
