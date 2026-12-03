@@ -77,7 +77,7 @@ class _EzAiPresenceState extends State<EzAiPresence>
                 t: still ? 0 : _t.value,
                 mood: mood,
                 still: still,
-                face: Theme.of(context).colorScheme.onPrimary,
+                dark: Theme.of(context).brightness == Brightness.dark,
               ),
             ),
           ),
@@ -92,11 +92,11 @@ class _BotPainter extends CustomPainter {
     required this.t,
     required this.mood,
     required this.still,
-    required this.face,
+    required this.dark,
   });
 
-  /// The eyes and smile: the theme's colour on its primary.
-  final Color face;
+  /// The shadow under it is deeper on a dark page.
+  final bool dark;
 
   /// 0..1 over 6.4 s.
   final double t;
@@ -151,62 +151,134 @@ class _BotPainter extends CustomPainter {
     canvas.scale(breathe);
     canvas.translate(-c.dx, -c.dy);
 
+    // Mascot A (Jose 12-03): the approved sparkle-bot, with depth: lit from
+    // the top left, a gloss, ear pods, cheeks, and a shadow it sits on.
     final head = RRect.fromRectAndRadius(
       Rect.fromCenter(
-        center: c.translate(0, 2 * s),
-        width: 38 * s,
-        height: 32 * s,
+        center: c.translate(0, 2.5 * s),
+        width: 36 * s,
+        height: 30 * s,
       ),
-      Radius.circular(16 * s),
+      Radius.circular(14 * s),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: c.translate(0, 20 * s),
+        width: 26 * s,
+        height: 4 * s,
+      ),
+      Paint()
+        ..color = EzBiziTheme.ezAiShade.withValues(alpha: dark ? 0.45 : 0.18)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 * s),
+    );
+    for (final x in const [-1.0, 1.0]) {
+      final ear = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: c.translate(x * 19.5 * s, 3 * s),
+          width: 5 * s,
+          height: 11 * s,
+        ),
+        Radius.circular(2.5 * s),
+      );
+      canvas.drawRRect(ear, Paint()..color = _deep);
+      canvas.drawRRect(
+        ear.deflate(1.2 * s),
+        Paint()..color = _cyan.withValues(alpha: 0.55),
+      );
+    }
+    canvas.drawRRect(
+      head.shift(Offset(0, 1.5 * s)),
+      Paint()
+        ..color = EzBiziTheme.ezAiShade.withValues(alpha: 0.25)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.5 * s),
     );
     canvas.drawRRect(
       head,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_cyan, _deep],
+        ..shader = const RadialGradient(
+          center: Alignment(-0.45, -0.6),
+          radius: 1.15,
+          colors: [EzBiziTheme.ezAiIce, _cyan, _deep],
+          stops: [0, 0.42, 1],
         ).createShader(head.outerRect),
     );
+    canvas.drawRRect(
+      head.deflate(0.6 * s),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2 * s
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            EzBiziTheme.ezAiFace.withValues(alpha: 0.55),
+            _deep.withValues(alpha: 0),
+          ],
+          stops: const [0, 0.5],
+        ).createShader(head.outerRect),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: c.translate(-7 * s, -7.5 * s),
+        width: 14 * s,
+        height: 5 * s,
+      ),
+      Paint()..color = EzBiziTheme.ezAiFace.withValues(alpha: 0.45),
+    );
 
-    // Eyes: four-point sparkles; they look about while thinking and blink
-    // every 4 s while idle.
+    // Eyes: glowing four-point sparkles with a catch-light; they look about
+    // while thinking and blink every 4 s while idle.
     final look = mood == EzAiMood.thinking && !still
         ? 1.5 * s * math.sin(secs * 2 * math.pi / 1.1)
         : 0.0;
     final blink = mood == EzAiMood.idle && !still && (secs % 4.0) > 3.85
         ? 0.15
         : 1.0;
-    final white = Paint()..color = face;
-    for (final x in const [-8.0, 8.0]) {
-      _sparkle(
-        canvas,
-        c.translate(x * s + look, 0),
-        5 * s,
-        white,
-        squash: blink,
-      );
+    final white = Paint()..color = EzBiziTheme.ezAiFace;
+    final glow = Paint()
+      ..color = EzBiziTheme.ezAiFace.withValues(alpha: 0.55)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.2 * s);
+    for (final x in const [-7.0, 7.0]) {
+      final at = c.translate(x * s + look, 1.5 * s);
+      canvas.drawCircle(at, 4 * s, glow);
+      _sparkle(canvas, at, 5 * s, white, squash: blink);
     }
-    // A small smile.
+    // A small smile, and cheeks.
     canvas.drawArc(
       Rect.fromCenter(
-        center: c.translate(0, 7 * s),
-        width: 10 * s,
-        height: 6 * s,
+        center: c.translate(0, 8.5 * s),
+        width: 9 * s,
+        height: 5 * s,
       ),
-      0.2,
-      math.pi - 0.4,
+      0.25,
+      math.pi - 0.5,
       false,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeWidth = 1.8 * s
-        ..color = face,
+        ..color = EzBiziTheme.ezAiFace,
     );
+    for (final x in const [-12.5, 12.5]) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: c.translate(x * s, 8 * s),
+          width: 4.5 * s,
+          height: 2.6 * s,
+        ),
+        Paint()..color = EzBiziTheme.ezAiIce.withValues(alpha: 0.55),
+      );
+    }
     canvas.restore();
 
-    // The cyan sparkle at the top right.
-    _sparkle(canvas, Offset(41 * s, 7 * s), 5 * s, Paint()..color = _cyan);
+    // The render's sparkle at the top right, a smaller one beside it.
+    _sparkle(canvas, Offset(41 * s, 6 * s), 5 * s, Paint()..color = _cyan);
+    _sparkle(
+      canvas,
+      Offset(45.5 * s, 13 * s),
+      2.2 * s,
+      Paint()..color = _cyan.withValues(alpha: 0.8),
+    );
   }
 
   void _sparkle(
@@ -239,7 +311,7 @@ class _BotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BotPainter old) =>
-      old.t != t || old.mood != mood || old.still != still || old.face != face;
+      old.t != t || old.mood != mood || old.still != still || old.dark != dark;
 }
 
 /// The real steps of a turn (Jose 12-02: "a thinking pattern"): live while it
