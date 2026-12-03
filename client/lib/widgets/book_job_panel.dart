@@ -1432,7 +1432,7 @@ class _BookJobPanelState extends State<BookJobPanel> {
             for (final s in words('job_types'))
               SearchOption(value: s, label: s),
           ],
-          onChanged: _busy ? null : (v) => setState(() => _jobType = v),
+          onChanged: _busy ? null : (v) => setState(() => _pickType(v)),
         ),
         const SizedBox(height: 8),
         SearchPickerField<String>(
@@ -1578,6 +1578,28 @@ class _BookJobPanelState extends State<BookJobPanel> {
   }
 
   /// Saved on the job and set in Workiz; Enter adds one.
+  /// The type's length (Settings › Lists › Job types, Eve 2026-12-03) sets
+  /// the end from the start.
+  void _pickType(String? type) {
+    _jobType = type;
+    final minutes = ((_options?['job_type_minutes'] as Map?)?[type] as num?)
+        ?.toInt();
+    final start = parseWallDateTime(_start.text);
+    if (minutes == null || minutes <= 0 || start == null) return;
+    final end = DateTime(
+      start.day.year,
+      start.day.month,
+      start.day.day,
+      start.hour,
+      start.minute,
+    ).add(Duration(minutes: minutes));
+    _end.text = formatWallDateTime(
+      DateTime(end.year, end.month, end.day),
+      end.hour,
+      end.minute,
+    );
+  }
+
   Widget _tagsField({bool inline = false}) {
     void add(String typed) {
       final t = typed.trim();
