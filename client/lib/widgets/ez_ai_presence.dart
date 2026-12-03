@@ -444,7 +444,7 @@ class EzAiLevelBars extends StatefulWidget {
 }
 
 class _EzAiLevelBarsState extends State<EzAiLevelBars> {
-  final List<double> _last = List.filled(14, 0.05);
+  final List<double> _last = List.filled(14, 0.05, growable: true);
   StreamSubscription<double>? _sub;
 
   @override
