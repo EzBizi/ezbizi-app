@@ -709,6 +709,10 @@ class HrPeopleController extends Controller
             // here — they sign in with it, and changing it from this screen can
             // lock them out with no way back that does not go through somebody
             // else.
+            // Their sign-in email (Jose 2026-12-03: "make it possible to change
+            // the emails on Human Resources"). Unique, audited, the old address
+            // told, and verification starts again below.
+            'email' => ['sometimes', 'required', 'email', 'max:191', Rule::unique('users', 'email')->ignore($user->getKey())],
             'first_name' => ['sometimes', 'required', 'string', 'max:60'],
             'middle_name' => ['sometimes', 'nullable', 'string', 'max:60'],
             'last_name' => ['sometimes', 'required', 'string', 'max:60'],
@@ -745,8 +749,7 @@ class HrPeopleController extends Controller
 
         // A key this endpoint does not know is refused, not dropped: a 200 over an
         // unchanged record reads as success to a script (desk, 2026-11-23: "name").
-        // `email` stays the one deliberate exception: theirs, ignored here, the rest saved.
-        $unknown = array_diff(array_keys($request->all()), array_keys($rules), ['email']);
+        $unknown = array_diff(array_keys($request->all()), array_keys($rules));
         if ($unknown !== []) {
             throw ValidationException::withMessages(['fields' => 'Not a field this record takes: '.implode(', ', $unknown)
                 .(in_array('name', $unknown, true) ? '. A name is first_name, middle_name and last_name.' : '.')]);
@@ -873,6 +876,11 @@ class HrPeopleController extends Controller
                 ])));
             }
 
+            $oldEmail = $user->isDirty('email') ? (string) $user->getOriginal('email') : null;
+            if ($oldEmail !== null) {
+                $user->email_verified_at = null;
+            }
+
             $changed = $user->getDirty();
 
             if ($changed === []) {
@@ -900,6 +908,15 @@ class HrPeopleController extends Controller
             ], actor: $actor);
 
             $user->save();
+
+            if ($oldEmail !== null) {
+                $this->audit->log('user.email_changed', $user, changes: ['before' => ['email' => $oldEmail],
+                    'after' => ['email' => $user->email]], actor: $actor);
+                \Illuminate\Support\Facades\Notification::route('mail', $oldEmail)
+                    ->notify(new \App\Notifications\SignInEmailChanged($user->name, $user->email));
+                // The new address confirms itself; until then they can read but not write.
+                app(\App\Services\Auth\EmailVerifications::class)->issueAndSend($user);
+            }
 
             if (array_key_exists('is_active', $changed)) {
                 EmploymentEvent::create([
