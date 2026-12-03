@@ -88,6 +88,7 @@ use App\Http\Controllers\Api\InventoryVendorsController;
 use App\Http\Controllers\Api\InvitationAcceptanceController;
 use App\Http\Controllers\Api\InviteLinkJoinController;
 use App\Http\Controllers\Api\EzPayController;
+use App\Http\Controllers\Api\TerminalPaymentsController;
 use App\Http\Controllers\Api\InvoicePaymentsController;
 use App\Http\Controllers\Api\InvoicesController;
 use App\Http\Controllers\Api\JobBookingController;
@@ -1470,6 +1471,11 @@ Route::prefix('v1')
             Route::get('cards', 'cards');
             Route::delete('cards/{card}', 'removeCard');
         });
+        // EzTech › Take payment: Tap to Pay and readers on a job (Field, 2026-12-04).
+        Route::post('ezpay/terminal/connection-token', [TerminalPaymentsController::class, 'connectionToken']);
+        Route::post('jobs/{job}/terminal-payment', [TerminalPaymentsController::class, 'create']);
+        Route::get('jobs/{job}/terminal-payment/{intent}', [TerminalPaymentsController::class, 'show']);
+        Route::post('jobs/{job}/terminal-payment/{intent}/cancel', [TerminalPaymentsController::class, 'cancel']);
         Route::middleware('permission:financials.bills.view')->group(function (): void {
             Route::get('financials/bills', [FinancialBillsController::class, 'index']);
             Route::post('financials/bills/read', [FinancialBillsController::class, 'read']);

@@ -299,14 +299,14 @@ class StripeGateway
     /**
      * The account's Terminal readers.
      *
-     * @return list<array{id: string, label: string, device: string, status: string, last_seen: ?int, location: ?string}>
+     * @return list<array{id: string, serial: string, label: string, device: string, status: string, last_seen: ?int, location: ?string}>
      */
     public function readers(string $accountId): array
     {
         return $this->call(function () use ($accountId) {
             $list = $this->client()->terminal->readers->all(['limit' => 100, 'expand' => ['data.location']], ['stripe_account' => $accountId]);
 
-            return array_map(fn ($r) => ['id' => (string) $r->id, 'label' => (string) ($r->label ?? $r->serial_number ?? $r->id),
+            return array_map(fn ($r) => ['id' => (string) $r->id, 'serial' => (string) ($r->serial_number ?? ''), 'label' => (string) ($r->label ?? $r->serial_number ?? $r->id),
                 'device' => (string) $r->device_type, 'status' => (string) ($r->status ?? 'offline'),
                 'last_seen' => $r->last_seen_at ? intdiv((int) $r->last_seen_at, 1000) : null,
                 'location' => is_object($r->location) ? (string) $r->location->display_name : null], $list->data);
@@ -384,6 +384,74 @@ class StripeGateway
     public function removeCard(string $accountId, string $paymentMethodId): void
     {
         $this->call(fn () => $this->client()->paymentMethods->detach($paymentMethodId, [], ['stripe_account' => $accountId]));
+    }
+
+    // ── EzTech Take payment: Terminal on the connected account ──
+
+    /**
+     * The account's Terminal location for EzBizi: the one named [place]
+     * (made when a reader was added), else its first, else a new one at
+     * [address] (null when there is none to make it with).
+     */
+    public function terminalLocation(string $accountId, string $place, ?array $address): ?string
+    {
+        return $this->call(function () use ($accountId, $place, $address) {
+            $on = ['stripe_account' => $accountId];
+            $all = $this->client()->terminal->locations->all(['limit' => 100], $on)->data;
+            foreach ($all as $l) {
+                if ($l->display_name === $place) {
+                    return (string) $l->id;
+                }
+            }
+            if ($all !== []) {
+                return (string) $all[0]->id;
+            }
+
+            return $address === null ? null
+                : (string) $this->client()->terminal->locations->create(['display_name' => $place, 'address' => $address + ['country' => 'US']], $on)->id;
+        });
+    }
+
+    /** A Terminal connection token for the app, scoped to [location]. */
+    public function connectionToken(string $accountId, string $location): string
+    {
+        return $this->call(fn () => (string) $this->client()->terminal->connectionTokens->create(['location' => $location],
+            ['stripe_account' => $accountId])->secret);
+    }
+
+    /**
+     * An in-person PaymentIntent (card_present, captured on success).
+     *
+     * @return array{id: string, client_secret: string}
+     */
+    public function createTerminalIntent(string $accountId, array $params, string $idempotencyKey): array
+    {
+        return $this->call(function () use ($accountId, $params, $idempotencyKey) {
+            $i = $this->client()->paymentIntents->create($params + ['payment_method_types' => ['card_present'], 'capture_method' => 'automatic'],
+                ['stripe_account' => $accountId, 'idempotency_key' => $idempotencyKey]);
+
+            return ['id' => (string) $i->id, 'client_secret' => (string) $i->client_secret];
+        });
+    }
+
+    /**
+     * A PaymentIntent as EzBizi needs it.
+     *
+     * @return array{id: string, status: string, amount: int, amount_received: int, currency: string, metadata: array<string, string>}
+     */
+    public function retrieveIntent(string $accountId, string $intentId): array
+    {
+        return $this->call(function () use ($accountId, $intentId) {
+            $i = $this->client()->paymentIntents->retrieve($intentId, [], ['stripe_account' => $accountId]);
+
+            return ['id' => (string) $i->id, 'status' => (string) $i->status, 'amount' => (int) $i->amount,
+                'amount_received' => (int) $i->amount_received, 'currency' => (string) $i->currency, 'metadata' => $i->metadata->toArray()];
+        });
+    }
+
+    public function cancelIntent(string $accountId, string $intentId): void
+    {
+        $this->call(fn () => $this->client()->paymentIntents->cancel($intentId, [], ['stripe_account' => $accountId]));
     }
 
     /**

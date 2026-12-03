@@ -304,6 +304,8 @@ final class InvoicePaymentsController extends Controller
                 ? $this->sessionPaid($accountId, $object) : null,
             'charge.refunded' => $this->chargeRefunded($accountId, $object),
             'charge.dispute.created' => $this->disputeOpened($accountId, $object),
+            // EzTech's Tap to Pay and readers (TerminalPaymentsController); Checkout's own are recorded above.
+            'payment_intent.succeeded' => isset($object['metadata']['job_id']) ? $this->recordIntent($accountId, $object) : null,
             default => null,
         };
 
@@ -384,6 +386,26 @@ final class InvoicePaymentsController extends Controller
                     report($e);
                 }
             }
+        });
+    }
+
+    /**
+     * A succeeded in-person PaymentIntent on its invoice, once per intent:
+     * the same row, audit and invoice.paid as a Checkout payment.
+     */
+    public function recordIntent(string $accountId, array $intent): void
+    {
+        $id = (string) ($intent['id'] ?? '');
+        $invoice = $this->invoiceOn($accountId, (string) ($intent['metadata']['invoice_id'] ?? ''));
+        if ($invoice === null || $id === '') {
+            return;
+        }
+        $this->inTenantOf($invoice->organization_id, function () use ($invoice, $accountId, $id, $intent) {
+            $details = $this->stripe->paymentDetails($accountId, $id);
+            $this->once($invoice, $id, array_filter([
+                'kind' => 'charge', 'amount_cents' => (int) ($intent['amount_received'] ?? 0), 'method' => 'card',
+                'fee_cents' => $details['fee_cents'], 'collected_by_user_id' => $intent['metadata']['user_id'] ?? null,
+            ], fn ($v) => $v !== null));
         });
     }
 
