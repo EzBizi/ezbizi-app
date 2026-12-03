@@ -2386,6 +2386,8 @@ Route::prefix('v1')
             Route::post('{thread}/messages', [AskEzBiziController::class, 'message']);
             Route::post('{thread}/actions/{message}', [AskEzBiziController::class, 'act']);
             Route::post('{thread}/to-build/{message}', [AskEzBiziController::class, 'toBuild']);
+            Route::post('{thread}/cancel', [AskEzBiziController::class, 'cancel']);
+            Route::post('{thread}/retry', [AskEzBiziController::class, 'retry']);
             Route::get('{thread}/files/{message}/{index}', [AskEzBiziController::class, 'attachment'])->whereNumber('index');
         });
         // Guidelines (2026-10-14): read on the Guidelines tab, written under
