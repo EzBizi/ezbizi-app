@@ -1,6 +1,8 @@
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/widgets/report_grid.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// The one Reports table (UI queue 87): the naming column stays put while the
@@ -77,6 +79,43 @@ void main() {
     expect(tester.getTopLeft(find.text(r'$9,479.00').first).dx, lessThan(cost));
   });
 
+  // Bar 12-03, desktop: "Scroll sideways" showed and a mouse could not.
+  testWidgets('narrow on desktop: a scrollbar shows and a mouse scrolls it', (
+    tester,
+  ) async {
+    await pump(tester, 640);
+
+    final bar = tester.widget<Scrollbar>(
+      find.ancestor(
+        of: find.byKey(const Key('report-grid-scroll')),
+        matching: find.byType(Scrollbar),
+      ),
+    );
+    expect(bar.thumbVisibility, isTrue);
+    final cost = tester.getTopLeft(find.text(r'$9,479.00').first).dx;
+    await tester.drag(
+      find.byKey(const Key('report-grid-scroll')),
+      const Offset(-200, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    final dragged = tester.getTopLeft(find.text(r'$9,479.00').first).dx;
+    expect(dragged, lessThan(cost));
+
+    // Shift+wheel: the wheel's turn goes sideways.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(
+      mouse.hover(
+        tester.getCenter(find.byKey(const Key('report-grid-scroll'))),
+      ),
+    );
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text(r'$9,479.00').first).dx, isNot(dragged));
+  });
+
   testWidgets('wide: every column shows and no line asks to scroll', (
     tester,
   ) async {
@@ -130,7 +169,10 @@ void main() {
     await tester.tap(find.descendant(of: card, matching: find.text('Clicks')));
     await tester.pumpAndSettle();
     expect(opened, [0]);
-    expect(find.descendant(of: card, matching: find.text('Gross')), findsNothing);
+    expect(
+      find.descendant(of: card, matching: find.text('Gross')),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const ValueKey('report-grid-more-0')));
     await tester.pumpAndSettle();
