@@ -13,6 +13,7 @@ use App\Models\TaskColumnValue;
 use App\Models\TaskGroup;
 use App\Models\TaskUpdate;
 use App\Models\User;
+use App\Support\NotesMarkup;
 use App\Support\Tasks\ColumnConverter;
 use App\Support\Tasks\SensitiveTasks;
 use App\Support\Tasks\TaskWriter;
@@ -186,6 +187,11 @@ final class MondayPush
             return $this->close($entry, MondayOutboxEntry::SUPERSEDED, 'The board no longer answers for a Monday board.');
         }
 
+        if (in_array('convert', $kinds, true) && $itemId !== null) {
+            // Converted here (item <-> subitem): the old one archived there, made anew in its place.
+            $this->writer->archiveItem($itemId);
+            $itemId = null;
+        }
         if ($itemId === null) {
             if (! in_array('create', $kinds, true)) {
                 // An update or edit to a task whose making has not reached Monday yet waits for it.
@@ -205,6 +211,13 @@ final class MondayPush
             $task->timestamps = false;
             $task->forceFill(['external_ref' => 'monday:'.$itemId])->saveQuietly();
             $task->timestamps = true;
+            if (in_array('convert', $kinds, true)) {
+                // Its updates follow it onto the new item, oldest first.
+                foreach (TaskUpdate::query()->where('task_id', $task->id)->orderBy('created_at')->get() as $u) {
+                    $u->forceFill(['external_ref' => null])->saveQuietly();
+                    app(MondayOutbox::class)->record($task, [], $u);
+                }
+            }
             $kinds = array_values(array_unique([...$kinds, 'status', 'due', 'owners',
                 ...TaskColumnValue::query()->where('task_id', $task->id)->pluck('column_id')->map(fn ($id) => 'values:'.$id)->all()]));
         } elseif ($entry->task_update_id === null) {
@@ -430,7 +443,7 @@ final class MondayPush
             'link' => ['url' => (string) $value, 'text' => (string) $value],
             'email' => ['email' => (string) $value, 'text' => (string) $value],
             'phone' => ['phone' => preg_replace('/[^\d+]/', '', (string) $value)],
-            'long_text', 'long-text' => ['text' => (string) \App\Support\NotesMarkup::plain((string) $value)],
+            'long_text', 'long-text' => ['text' => (string) NotesMarkup::plain((string) $value)],
             'text', 'name' => (string) (ColumnConverter::words($column, $v) ?? ''),
             default => false,
         };

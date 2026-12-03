@@ -267,6 +267,22 @@ void main() {
     }
   });
 
+  testWidgets('Convert to subitem picks a parent and posts the convert', (
+    tester,
+  ) async {
+    await pumpBoard(tester);
+    await tester.tap(find.text('Order a cap'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task-rc-to-item')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('task-rc-to-sub')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('convert-parent-t1')));
+    await tester.pumpAndSettle();
+    expect(log.where((e) => e.$2 == '/tasks/t2/convert').single.$3, {
+      'parent_task_id': 't1',
+    });
+  });
+
   testWidgets('shift-click picks the rows between; right-click acts on all', (
     tester,
   ) async {

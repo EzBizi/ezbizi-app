@@ -543,7 +543,8 @@ class NotificationsController extends Controller
                 ? ((clone $by)->whereJsonContains('mentions', (string) $notification->user_id)->value('id') ?? $by->value('id'))
                 : $by->where('user_id', '!=', $notification->user_id)->value('id');
 
-            return ['type' => 'task', 'id' => (string) $notification->subject_id, 'update' => $update === null ? null : (string) $update];
+            return ['type' => 'task', 'id' => (string) $notification->subject_id, 'update' => $update === null ? null : (string) $update,
+                'board' => (string) Task::query()->whereKey($notification->subject_id)->value('board_id')];
         }
 
         return [
