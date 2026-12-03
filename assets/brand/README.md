@@ -1,6 +1,6 @@
 # EzBizi brand kit
 
-Built 2026-12-02 from Jose's vector master `source/ezbizi-apple.svg`. Every EzBizi letter, the i-dots and the arrow are the master's own paths, never redrawn. PNGs are rendered from SVG by headless Chromium at exact pixel size; every size below was read back from the file.
+Built 2026-12-03 from Jose's vector master `source/ezbizi-apple.svg`. Every EzBizi letter, the i-dots and the arrow are the master's own paths, never redrawn. PNGs are rendered from SVG by headless Chromium at exact pixel size; every size below was read back from the file.
 
 ![overview](overview.png)
 
@@ -28,7 +28,19 @@ Built 2026-12-02 from Jose's vector master `source/ezbizi-apple.svg`. Every EzBi
 - **Light mode** sets (`apps/<app>/light/`): white background, black word + arrow, accent "Ez".
 - Every file that replaces an existing repo file has the same name and pixel size as that file (checked before writing).
 
-## EzChat and EzTech (approved by Jose 12-02, "U1")
+## App icons and web icons, round 12 (Jose 12-03) - current
+
+Every app icon is now built like the EzBizi icon: a near-black gradient of the app hue, the app's wordmark ("Ez" in the bright app colour - EzChat `#2BD687`, EzTech `#FF4655`, EzCall `#A78BFA`, EzClient `#FF9A3C` - and the name in white) at the EzBizi icon's scale, with the letters' ink box (no arrow, mark or glyph) centred exactly on the icon (512,512 at 1024; measured from pixels).
+
+- **App icons = D3:** a faint glyph (bubble, gear, handset, house) at 48% of the icon and 22% opacity in the app colour, centred behind the wordmark, plus a small "By EzBizi" right-aligned under it. Used for iOS (`apps/<app>/ios`), Android legacy + adaptive (`apps/<app>/android`, `client-dropin`), macOS, Windows, launch images and the Play icon.
+- **Web icons = B2:** the glyph as a small mark in the app colour where EzBizi has its arrow, and "By EzBizi" centred under the wordmark. Used for favicons, PWA Icon-192/512 + maskable and apple-touch-icon (`web/`, `apps/ezclient/web/`).
+- **64 px and under, everywhere:** the "Ez" monogram in the app colour with the small mark in WHITE at its top right (EzBizi: "Ez" with its arrow).
+- **EzBizi** follows the same centring rule (letters at 512,512, arrow kept relative to them); it has no "By EzBizi" line.
+- Installed in the app: client/android mipmaps (ic_launcher, _ezchat, _eztech, _ezcall), client/ios and client/macos AppIcon sets, client/windows app_icon.ico, client/web favicon + icons, public/favicon.ico, client/assets/logo/app-icon-120.png, and assets/logo/{ezchat,eztech,ezcall} (companion builds).
+- The `light/` folders under `apps/<app>/` are still the round-11 light-mode sets.
+- Rebuild: `node _build/install12.js` (uses `_build/r12lib.js`).
+
+## EzChat and EzTech (round 11, superseded by round 12 for the icons)
 
 - **Icon:** darker app-colour gradient (green, red); a large translucent glyph in the middle, white at 38% so the background shows through (EzChat: an upright chat bubble on a darker green; EzTech: an upright, geometric 8-tooth gear with a round centre hole); the name and "By EzBizi" sit fully inside the glyph's solid area (bubble body; inside the gear's tooth line, across the hole). "Ez" is a deep EzChat green on EzChat and a light red tint on EzTech; "Chat"/"Tech" are white (Jose 12-02); white "By" + the coloured EzBizi wordmark under it; soft drop shadows, no outlines. The same translucent look is used for the iOS 18 dark icon, Android adaptive foreground, macOS/Windows/launch tiles, logo files, avatars and Play graphics; the light-mode (white background) variants use a pale solid glyph.
 - **Small sizes:** 180 px and up shows everything; under 180 px it is the white glyph plus the name (white "Ez" there, because it sits on the colour); 64 px and below is the white glyph only.
@@ -70,7 +82,7 @@ Built 2026-12-02 from Jose's vector master `source/ezbizi-apple.svg`. Every EzBi
 
 client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-icon.png` (180) is the correct size if the desk wants to point it there.
 
-## Files (849)
+## Files (857)
 
 ### Wordmarks
 
@@ -100,6 +112,8 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | wordmark/ezcall-wordmark-dark-2048.png | 2048x2048 | 161.4 KB | EzCall logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezcall-wordmark-dark-512.png | 512x512 | 26.1 KB | EzCall logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezcall-wordmark-dark.svg | vector (764x764 units) | 12.2 KB | EzCall logo (U1 lockup) for dark backgrounds |
+| wordmark/ezcall-wordmark-h-dark.svg | vector | 3.4 KB |  |
+| wordmark/ezcall-wordmark-h-light.svg | vector | 3.4 KB |  |
 | wordmark/ezcall-wordmark-light-1024.png | 1024x1024 | 87.6 KB | EzCall logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezcall-wordmark-light-2048.png | 2048x2048 | 279.9 KB | EzCall logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezcall-wordmark-light-512.png | 512x512 | 26.2 KB | EzCall logo (U1 lockup) for light backgrounds, transparent |
@@ -116,6 +130,8 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | wordmark/ezchat-wordmark-dark-2048.png | 2048x1886 | 266.2 KB | EzChat logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezchat-wordmark-dark-512.png | 512x472 | 36.9 KB | EzChat logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezchat-wordmark-dark.svg | vector (784x722 units) | 13.0 KB | EzChat logo (U1 lockup) for dark backgrounds |
+| wordmark/ezchat-wordmark-h-dark.svg | vector | 4.3 KB |  |
+| wordmark/ezchat-wordmark-h-light.svg | vector | 4.3 KB |  |
 | wordmark/ezchat-wordmark-light-1024.png | 1024x943 | 175.1 KB | EzChat logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezchat-wordmark-light-2048.png | 2048x1886 | 612.4 KB | EzChat logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezchat-wordmark-light-512.png | 512x472 | 54.6 KB | EzChat logo (U1 lockup) for light backgrounds, transparent |
@@ -148,6 +164,8 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | wordmark/eztech-wordmark-dark-2048.png | 2048x2048 | 180.1 KB | EzTech logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/eztech-wordmark-dark-512.png | 512x512 | 29.5 KB | EzTech logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/eztech-wordmark-dark.svg | vector (764x764 units) | 14.5 KB | EzTech logo (U1 lockup) for dark backgrounds |
+| wordmark/eztech-wordmark-h-dark.svg | vector | 3.8 KB |  |
+| wordmark/eztech-wordmark-h-light.svg | vector | 3.8 KB |  |
 | wordmark/eztech-wordmark-light-1024.png | 1024x1023 | 129.0 KB | EzTech logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/eztech-wordmark-light-2048.png | 2048x2045 | 434.3 KB | EzTech logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/eztech-wordmark-light-512.png | 512x511 | 35.2 KB | EzTech logo (U1 lockup) for light backgrounds, transparent |
@@ -326,53 +344,53 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| apps/ezbizi/android/play-icon-512.png | 512x512 (no alpha) | 24.8 KB | EzBizi Google Play store icon (512, full square; Play applies the mask) |
+| apps/ezbizi/android/play-icon-512.png | 512x512 (no alpha) | 24.8 KB | EzBizi Google Play icon (round 12 D3) |
 | apps/ezbizi/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 341 B | Adaptive icon definition (background + foreground + monochrome) |
-| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.5 KB | EzBizi Android legacy launcher icon |
-| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.4 KB | EzBizi Android adaptive background |
-| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 1.8 KB | EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone) |
-| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.6 KB | EzBizi Android 13+ themed-icon monochrome layer |
-| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.7 KB | EzBizi Android legacy launcher icon |
-| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.7 KB | EzBizi Android adaptive background |
-| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.2 KB | EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone) |
-| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 1.1 KB | EzBizi Android 13+ themed-icon monochrome layer |
-| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.3 KB | EzBizi Android legacy launcher icon |
-| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.5 KB | EzBizi Android adaptive background |
-| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 2.4 KB | EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone) |
-| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 2.2 KB | EzBizi Android 13+ themed-icon monochrome layer |
-| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 5.0 KB | EzBizi Android legacy launcher icon |
-| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 5.5 KB | EzBizi Android adaptive background |
-| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 3.7 KB | EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone) |
-| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 3.4 KB | EzBizi Android 13+ themed-icon monochrome layer |
-| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 6.7 KB | EzBizi Android legacy launcher icon |
-| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 8.1 KB | EzBizi Android adaptive background |
-| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 5.2 KB | EzBizi Android adaptive foreground (108dp, mark inside 66% safe zone) |
-| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 4.8 KB | EzBizi Android 13+ themed-icon monochrome layer |
+| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.5 KB | EzBizi Android launcher (round 12 D3) |
+| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.4 KB | EzBizi adaptive background |
+| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 1.5 KB | EzBizi adaptive foreground (round 12 D3, safe zone) |
+| apps/ezbizi/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.2 KB | EzBizi themed-icon monochrome (letters) |
+| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.5 KB | EzBizi Android launcher (round 12 D3, monogram) |
+| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.7 KB | EzBizi adaptive background |
+| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.1 KB | EzBizi adaptive foreground (round 12 D3, safe zone) |
+| apps/ezbizi/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 841 B | EzBizi themed-icon monochrome (letters) |
+| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.2 KB | EzBizi Android launcher (round 12 D3) |
+| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.5 KB | EzBizi adaptive background |
+| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 2.0 KB | EzBizi adaptive foreground (round 12 D3, safe zone) |
+| apps/ezbizi/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.5 KB | EzBizi themed-icon monochrome (letters) |
+| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 4.6 KB | EzBizi Android launcher (round 12 D3) |
+| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 5.5 KB | EzBizi adaptive background |
+| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 3.2 KB | EzBizi adaptive foreground (round 12 D3, safe zone) |
+| apps/ezbizi/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.5 KB | EzBizi themed-icon monochrome (letters) |
+| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 6.4 KB | EzBizi Android launcher (round 12 D3) |
+| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 8.1 KB | EzBizi adaptive background |
+| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 4.5 KB | EzBizi adaptive foreground (round 12 D3, safe zone) |
+| apps/ezbizi/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.4 KB | EzBizi themed-icon monochrome (letters) |
 | apps/ezbizi/android/res/values/ic_launcher_background.xml |  | 125 B | Fallback flat background colour (gradient midpoint) |
-| apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 70.9 KB | EzBizi iOS 18 default appearance (no alpha) |
-| apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 17.9 KB | EzBizi iOS 18 dark appearance (transparent bg, light glyph) |
-| apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 17.9 KB | EzBizi iOS 18 tinted appearance (grayscale, transparent bg) |
+| apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 71.1 KB | EzBizi iOS 18 default (round 12 D3) |
+| apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 18.4 KB | EzBizi iOS 18 dark (transparent) |
+| apps/ezbizi/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 18.4 KB | EzBizi iOS 18 tinted (grayscale) |
 | apps/ezbizi/ios/AppIcon-ios18.appiconset/Contents.json |  | 752 B | Xcode 16+ single-size icon set with dark + tinted appearances |
 | apps/ezbizi/ios/AppIcon.appiconset/Contents.json |  | 2.6 KB | Xcode icon set manifest (same names as client/ios/Runner) |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 70.9 KB | EzBizi iOS app icon, App Store marketing, no alpha |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 652 B | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.9 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 897 B | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.9 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 2.9 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 2.6 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 4.1 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 4.1 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 5.9 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 2.6 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 5.0 KB | EzBizi iOS app icon |
-| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 5.5 KB | EzBizi iOS app icon |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 71.1 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 671 B | EzBizi iOS app icon (round 12 D3, monogram) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.3 KB | EzBizi iOS app icon (round 12 D3, monogram) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.9 KB | EzBizi iOS app icon (round 12 D3, monogram) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 886 B | EzBizi iOS app icon (round 12 D3, monogram) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.8 KB | EzBizi iOS app icon (round 12 D3, monogram) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 2.8 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.3 KB | EzBizi iOS app icon (round 12 D3, monogram) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 2.8 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 3.8 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 3.8 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 6.1 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 2.5 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 5.0 KB | EzBizi iOS app icon (round 12 D3) |
+| apps/ezbizi/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 5.6 KB | EzBizi iOS app icon (round 12 D3) |
 | apps/ezbizi/ios/LaunchImage.imageset/Contents.json |  | 414 B | Xcode image set manifest |
-| apps/ezbizi/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 4.9 KB | EzBizi iOS launch image (1x) |
-| apps/ezbizi/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 10.1 KB | EzBizi iOS launch image (2x) |
-| apps/ezbizi/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 17.0 KB | EzBizi iOS launch image (3x) |
+| apps/ezbizi/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 4.6 KB | EzBizi iOS launch image (round 12 D3) |
+| apps/ezbizi/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 9.9 KB | EzBizi iOS launch image (round 12 D3) |
+| apps/ezbizi/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 17.2 KB | EzBizi iOS launch image (round 12 D3) |
 | apps/ezbizi/light/android/play-icon-512.png | 512x512 (no alpha) | 9.9 KB | EzBizi Google Play store icon (light mode) (512, full square; Play applies the mask) |
 | apps/ezbizi/light/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 272 B | Adaptive icon definition (background + foreground) |
 | apps/ezbizi/light/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 1.3 KB | EzBizi Android legacy launcher icon (light mode) |
@@ -418,67 +436,67 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | apps/ezbizi/light/macos/AppIcon.icns | icns 16-1024 | 103.7 KB | EzBizi macOS .icns (light mode) (16-1024, for DMG/installer) |
 | apps/ezbizi/light/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 106.4 KB | EzBizi Windows app icon (light mode) (16,24,32,48,64,128,256), drop-in for client/windows/runner/resources/app_icon.ico |
 | apps/ezbizi/macos/AppIcon.appiconset/Contents.json |  | 1.3 KB | Xcode icon set manifest (same names as client/macos/Runner) |
-| apps/ezbizi/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 66.8 KB | EzBizi macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezbizi/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 4.3 KB | EzBizi macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezbizi/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 617 B | EzBizi macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezbizi/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 9.5 KB | EzBizi macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezbizi/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.2 KB | EzBizi macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezbizi/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 23.2 KB | EzBizi macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezbizi/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 1.8 KB | EzBizi macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezbizi/macos/AppIcon.icns | icns 16-1024 | 142.9 KB | EzBizi macOS .icns (16-1024, for DMG/installer) |
-| apps/ezbizi/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 110.9 KB | EzBizi Windows app icon (16,24,32,48,64,128,256), drop-in for client/windows/runner/resources/app_icon.ico |
+| apps/ezbizi/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 133.7 KB | EzBizi macOS app icon (round 12 D3, Apple template) |
+| apps/ezbizi/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 6.0 KB | EzBizi macOS app icon (round 12 D3, Apple template) |
+| apps/ezbizi/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 611 B | EzBizi macOS app icon (round 12 D3, Apple template) |
+| apps/ezbizi/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 11.1 KB | EzBizi macOS app icon (round 12 D3, Apple template) |
+| apps/ezbizi/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.3 KB | EzBizi macOS app icon (round 12 D3, Apple template) |
+| apps/ezbizi/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 27.6 KB | EzBizi macOS app icon (round 12 D3, Apple template) |
+| apps/ezbizi/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.6 KB | EzBizi macOS app icon (round 12 D3, Apple template) |
+| apps/ezbizi/macos/AppIcon.icns | icns 16-1024 | 225.4 KB | EzBizi macOS .icns (round 12) |
+| apps/ezbizi/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 111.0 KB | EzBizi Windows app icon (round 12 D3; B2 monogram to 64) |
 
 ### EzChat app icons
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| apps/ezchat/android/play-icon-512.png | 512x512 (no alpha) | 51.4 KB | EzChat Google Play store icon |
+| apps/ezchat/android/play-icon-512.png | 512x512 (no alpha) | 30.0 KB | EzChat Google Play icon (round 12 D3) |
 | apps/ezchat/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 335 B | Adaptive icon definition |
-| apps/ezchat/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.4 KB | EzChat Android legacy launcher icon |
-| apps/ezchat/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.3 KB | EzChat Android adaptive background |
-| apps/ezchat/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 3.2 KB | EzChat Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezchat/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 946 B | EzChat Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezchat/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.6 KB | EzChat Android legacy launcher icon |
-| apps/ezchat/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.6 KB | EzChat Android adaptive background |
-| apps/ezchat/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.9 KB | EzChat Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezchat/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 621 B | EzChat Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.6 KB | EzChat Android legacy launcher icon |
-| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.3 KB | EzChat Android adaptive background |
-| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 5.3 KB | EzChat Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.2 KB | EzChat Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 5.2 KB | EzChat Android legacy launcher icon |
-| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 5.2 KB | EzChat Android adaptive background |
-| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 9.6 KB | EzChat Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 1.9 KB | EzChat Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 12.6 KB | EzChat Android legacy launcher icon |
-| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 7.6 KB | EzChat Android adaptive background |
-| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 14.6 KB | EzChat Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 2.6 KB | EzChat Android 13+ themed-icon monochrome layer (glyph) |
+| apps/ezchat/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 3.0 KB | EzChat Android launcher (round 12 D3) |
+| apps/ezchat/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.1 KB | EzChat adaptive background |
+| apps/ezchat/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 2.8 KB | EzChat adaptive foreground (round 12 D3, safe zone) |
+| apps/ezchat/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.2 KB | EzChat themed-icon monochrome (letters) |
+| apps/ezchat/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.5 KB | EzChat Android launcher (round 12 D3, monogram) |
+| apps/ezchat/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.4 KB | EzChat adaptive background |
+| apps/ezchat/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.9 KB | EzChat adaptive foreground (round 12 D3, safe zone) |
+| apps/ezchat/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 857 B | EzChat themed-icon monochrome (letters) |
+| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.9 KB | EzChat Android launcher (round 12 D3) |
+| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.1 KB | EzChat adaptive background |
+| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 3.8 KB | EzChat adaptive foreground (round 12 D3, safe zone) |
+| apps/ezchat/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.6 KB | EzChat themed-icon monochrome (letters) |
+| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 6.1 KB | EzChat Android launcher (round 12 D3) |
+| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 5.0 KB | EzChat adaptive background |
+| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 5.8 KB | EzChat adaptive foreground (round 12 D3, safe zone) |
+| apps/ezchat/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.5 KB | EzChat themed-icon monochrome (letters) |
+| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 8.7 KB | EzChat Android launcher (round 12 D3) |
+| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 7.4 KB | EzChat adaptive background |
+| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 8.2 KB | EzChat adaptive foreground (round 12 D3, safe zone) |
+| apps/ezchat/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.6 KB | EzChat themed-icon monochrome (letters) |
 | apps/ezchat/android/res/values/ic_launcher_background.xml |  | 121 B | Fallback flat background colour |
-| apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 141.4 KB | EzChat iOS 18 default appearance (no alpha) |
-| apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 76.9 KB | EzChat iOS 18 dark appearance (transparent background) |
-| apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 76.1 KB | EzChat iOS 18 tinted appearance (grayscale of the dark one) |
+| apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 76.1 KB | EzChat iOS 18 default (round 12 D3) |
+| apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 32.7 KB | EzChat iOS 18 dark (transparent) |
+| apps/ezchat/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 31.0 KB | EzChat iOS 18 tinted (grayscale) |
 | apps/ezchat/ios/AppIcon-ios18.appiconset/Contents.json |  | 714 B | Xcode 16+ single-size icon set with dark + tinted |
 | apps/ezchat/ios/AppIcon.appiconset/Contents.json |  | 2.6 KB | Xcode icon set manifest (same names as client/ios/Runner) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 141.4 KB | EzChat iOS app icon, App Store marketing, no alpha |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 630 B | EzChat iOS app icon (glyph only) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzChat iOS app icon (glyph only) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.9 KB | EzChat iOS app icon (glyph only) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 1009 B | EzChat iOS app icon (glyph only) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.9 KB | EzChat iOS app icon (glyph only) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.3 KB | EzChat iOS app icon (glyph + name) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzChat iOS app icon (glyph only) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.0 KB | EzChat iOS app icon (glyph + name) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 4.5 KB | EzChat iOS app icon (glyph + name) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 4.5 KB | EzChat iOS app icon (glyph + name) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 11.3 KB | EzChat iOS app icon |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 2.9 KB | EzChat iOS app icon (glyph + name) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 5.7 KB | EzChat iOS app icon (glyph + name) |
-| apps/ezchat/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 6.2 KB | EzChat iOS app icon (glyph + name) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 76.1 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 663 B | EzChat iOS app icon (round 12 D3, monogram) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzChat iOS app icon (round 12 D3, monogram) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.8 KB | EzChat iOS app icon (round 12 D3, monogram) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 888 B | EzChat iOS app icon (round 12 D3, monogram) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.6 KB | EzChat iOS app icon (round 12 D3, monogram) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.7 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzChat iOS app icon (round 12 D3, monogram) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.4 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 4.9 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 4.9 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 8.2 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 3.1 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 6.6 KB | EzChat iOS app icon (round 12 D3) |
+| apps/ezchat/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 7.4 KB | EzChat iOS app icon (round 12 D3) |
 | apps/ezchat/ios/LaunchImage.imageset/Contents.json |  | 414 B | Xcode image set manifest |
-| apps/ezchat/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 5.3 KB | EzChat iOS launch image |
-| apps/ezchat/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 19.1 KB | EzChat iOS launch image |
-| apps/ezchat/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 31.8 KB | EzChat iOS launch image |
+| apps/ezchat/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 5.6 KB | EzChat iOS launch image (round 12 D3) |
+| apps/ezchat/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 13.0 KB | EzChat iOS launch image (round 12 D3) |
+| apps/ezchat/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 21.2 KB | EzChat iOS launch image (round 12 D3) |
 | apps/ezchat/light/android/play-icon-512.png | 512x512 (no alpha) | 38.9 KB | EzChat Google Play store icon (light mode, white background) |
 | apps/ezchat/light/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 267 B | Adaptive icon definition |
 | apps/ezchat/light/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 1.7 KB | EzChat Android legacy launcher icon (light mode, white background) |
@@ -524,67 +542,67 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | apps/ezchat/light/macos/AppIcon.icns | icns 16-1024 | 235.8 KB | EzChat macOS .icns (light mode, white background) (16-1024) |
 | apps/ezchat/light/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 116.5 KB | EzChat Windows app icon (light mode, white background) (16-256; glyph only to 64, glyph + name at 128, full at 256) |
 | apps/ezchat/macos/AppIcon.appiconset/Contents.json |  | 1.3 KB | Xcode icon set manifest (same names as client/macos/Runner) |
-| apps/ezchat/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 155.0 KB | EzChat macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezchat/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 5.3 KB | EzChat macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezchat/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 613 B | EzChat macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezchat/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 18.2 KB | EzChat macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezchat/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.1 KB | EzChat macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezchat/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 47.1 KB | EzChat macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezchat/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.1 KB | EzChat macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezchat/macos/AppIcon.icns | icns 16-1024 | 298.0 KB | EzChat macOS .icns (16-1024) |
-| apps/ezchat/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 120.5 KB | EzChat Windows app icon (16-256; glyph only to 64, glyph + name at 128, full at 256) |
+| apps/ezchat/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 124.4 KB | EzChat macOS app icon (round 12 D3, Apple template) |
+| apps/ezchat/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 6.9 KB | EzChat macOS app icon (round 12 D3, Apple template) |
+| apps/ezchat/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 569 B | EzChat macOS app icon (round 12 D3, Apple template) |
+| apps/ezchat/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 13.6 KB | EzChat macOS app icon (round 12 D3, Apple template) |
+| apps/ezchat/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.2 KB | EzChat macOS app icon (round 12 D3, Apple template) |
+| apps/ezchat/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 31.1 KB | EzChat macOS app icon (round 12 D3, Apple template) |
+| apps/ezchat/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.4 KB | EzChat macOS app icon (round 12 D3, Apple template) |
+| apps/ezchat/macos/AppIcon.icns | icns 16-1024 | 228.6 KB | EzChat macOS .icns (round 12) |
+| apps/ezchat/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 114.0 KB | EzChat Windows app icon (round 12 D3; B2 monogram to 64) |
 
 ### EzTech app icons
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| apps/eztech/android/play-icon-512.png | 512x512 (no alpha) | 48.3 KB | EzTech Google Play store icon |
+| apps/eztech/android/play-icon-512.png | 512x512 (no alpha) | 30.3 KB | EzTech Google Play icon (round 12 D3) |
 | apps/eztech/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 335 B | Adaptive icon definition |
-| apps/eztech/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.8 KB | EzTech Android legacy launcher icon |
-| apps/eztech/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.6 KB | EzTech Android adaptive background |
-| apps/eztech/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 2.9 KB | EzTech Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/eztech/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.2 KB | EzTech Android 13+ themed-icon monochrome layer (glyph) |
-| apps/eztech/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.6 KB | EzTech Android legacy launcher icon |
-| apps/eztech/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.9 KB | EzTech Android adaptive background |
-| apps/eztech/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.8 KB | EzTech Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/eztech/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 774 B | EzTech Android 13+ themed-icon monochrome layer (glyph) |
-| apps/eztech/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.9 KB | EzTech Android legacy launcher icon |
-| apps/eztech/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.8 KB | EzTech Android adaptive background |
-| apps/eztech/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 3.9 KB | EzTech Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/eztech/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.7 KB | EzTech Android 13+ themed-icon monochrome layer (glyph) |
-| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 5.6 KB | EzTech Android legacy launcher icon |
-| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 5.9 KB | EzTech Android adaptive background |
-| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 7.6 KB | EzTech Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.6 KB | EzTech Android 13+ themed-icon monochrome layer (glyph) |
-| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 12.2 KB | EzTech Android legacy launcher icon |
-| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 8.8 KB | EzTech Android adaptive background |
-| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 11.7 KB | EzTech Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.8 KB | EzTech Android 13+ themed-icon monochrome layer (glyph) |
+| apps/eztech/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 3.1 KB | EzTech Android launcher (round 12 D3) |
+| apps/eztech/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.1 KB | EzTech adaptive background |
+| apps/eztech/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 2.7 KB | EzTech adaptive foreground (round 12 D3, safe zone) |
+| apps/eztech/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.2 KB | EzTech themed-icon monochrome (letters) |
+| apps/eztech/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.4 KB | EzTech Android launcher (round 12 D3, monogram) |
+| apps/eztech/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.4 KB | EzTech adaptive background |
+| apps/eztech/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.7 KB | EzTech adaptive foreground (round 12 D3, safe zone) |
+| apps/eztech/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 831 B | EzTech themed-icon monochrome (letters) |
+| apps/eztech/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 4.1 KB | EzTech Android launcher (round 12 D3) |
+| apps/eztech/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.1 KB | EzTech adaptive background |
+| apps/eztech/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 3.5 KB | EzTech adaptive foreground (round 12 D3, safe zone) |
+| apps/eztech/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.6 KB | EzTech themed-icon monochrome (letters) |
+| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 6.4 KB | EzTech Android launcher (round 12 D3) |
+| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 4.9 KB | EzTech adaptive background |
+| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 5.7 KB | EzTech adaptive foreground (round 12 D3, safe zone) |
+| apps/eztech/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.5 KB | EzTech themed-icon monochrome (letters) |
+| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 8.9 KB | EzTech Android launcher (round 12 D3) |
+| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 7.3 KB | EzTech adaptive background |
+| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 7.8 KB | EzTech adaptive foreground (round 12 D3, safe zone) |
+| apps/eztech/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.5 KB | EzTech themed-icon monochrome (letters) |
 | apps/eztech/android/res/values/ic_launcher_background.xml |  | 121 B | Fallback flat background colour |
-| apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 128.7 KB | EzTech iOS 18 default appearance (no alpha) |
-| apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 55.9 KB | EzTech iOS 18 dark appearance (transparent background) |
-| apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 55.9 KB | EzTech iOS 18 tinted appearance (grayscale of the dark one) |
+| apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 78.3 KB | EzTech iOS 18 default (round 12 D3) |
+| apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 31.2 KB | EzTech iOS 18 dark (transparent) |
+| apps/eztech/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 30.9 KB | EzTech iOS 18 tinted (grayscale) |
 | apps/eztech/ios/AppIcon-ios18.appiconset/Contents.json |  | 714 B | Xcode 16+ single-size icon set with dark + tinted |
 | apps/eztech/ios/AppIcon.appiconset/Contents.json |  | 2.6 KB | Xcode icon set manifest (same names as client/ios/Runner) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 128.7 KB | EzTech iOS app icon, App Store marketing, no alpha |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 603 B | EzTech iOS app icon (glyph only) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.3 KB | EzTech iOS app icon (glyph only) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 2.0 KB | EzTech iOS app icon (glyph only) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 998 B | EzTech iOS app icon (glyph only) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 2.1 KB | EzTech iOS app icon (glyph only) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.4 KB | EzTech iOS app icon (glyph + name) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.3 KB | EzTech iOS app icon (glyph only) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.2 KB | EzTech iOS app icon (glyph + name) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 4.6 KB | EzTech iOS app icon (glyph + name) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 4.6 KB | EzTech iOS app icon (glyph + name) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 11.4 KB | EzTech iOS app icon |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 3.0 KB | EzTech iOS app icon (glyph + name) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 5.8 KB | EzTech iOS app icon (glyph + name) |
-| apps/eztech/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 6.3 KB | EzTech iOS app icon (glyph + name) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 78.3 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 651 B | EzTech iOS app icon (round 12 D3, monogram) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzTech iOS app icon (round 12 D3, monogram) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.8 KB | EzTech iOS app icon (round 12 D3, monogram) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 886 B | EzTech iOS app icon (round 12 D3, monogram) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.7 KB | EzTech iOS app icon (round 12 D3, monogram) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.8 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzTech iOS app icon (round 12 D3, monogram) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.5 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 5.1 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 5.1 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 8.5 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 3.2 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 6.9 KB | EzTech iOS app icon (round 12 D3) |
+| apps/eztech/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 7.6 KB | EzTech iOS app icon (round 12 D3) |
 | apps/eztech/ios/LaunchImage.imageset/Contents.json |  | 414 B | Xcode image set manifest |
-| apps/eztech/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 5.3 KB | EzTech iOS launch image |
-| apps/eztech/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 18.5 KB | EzTech iOS launch image |
-| apps/eztech/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 31.4 KB | EzTech iOS launch image |
+| apps/eztech/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 5.8 KB | EzTech iOS launch image (round 12 D3) |
+| apps/eztech/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 13.1 KB | EzTech iOS launch image (round 12 D3) |
+| apps/eztech/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 21.6 KB | EzTech iOS launch image (round 12 D3) |
 | apps/eztech/light/android/play-icon-512.png | 512x512 (no alpha) | 25.0 KB | EzTech Google Play store icon (light mode, white background) |
 | apps/eztech/light/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 267 B | Adaptive icon definition |
 | apps/eztech/light/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 1.6 KB | EzTech Android legacy launcher icon (light mode, white background) |
@@ -630,67 +648,67 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | apps/eztech/light/macos/AppIcon.icns | icns 16-1024 | 185.0 KB | EzTech macOS .icns (light mode, white background) (16-1024) |
 | apps/eztech/light/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 112.1 KB | EzTech Windows app icon (light mode, white background) (16-256; glyph only to 64, glyph + name at 128, full at 256) |
 | apps/eztech/macos/AppIcon.appiconset/Contents.json |  | 1.3 KB | Xcode icon set manifest (same names as client/macos/Runner) |
-| apps/eztech/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 125.7 KB | EzTech macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/eztech/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 5.2 KB | EzTech macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/eztech/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 622 B | EzTech macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/eztech/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 16.3 KB | EzTech macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/eztech/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.2 KB | EzTech macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/eztech/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 40.6 KB | EzTech macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/eztech/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.2 KB | EzTech macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/eztech/macos/AppIcon.icns | icns 16-1024 | 252.4 KB | EzTech macOS .icns (16-1024) |
-| apps/eztech/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 120.3 KB | EzTech Windows app icon (16-256; glyph only to 64, glyph + name at 128, full at 256) |
+| apps/eztech/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 130.7 KB | EzTech macOS app icon (round 12 D3, Apple template) |
+| apps/eztech/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 7.0 KB | EzTech macOS app icon (round 12 D3, Apple template) |
+| apps/eztech/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 575 B | EzTech macOS app icon (round 12 D3, Apple template) |
+| apps/eztech/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 13.7 KB | EzTech macOS app icon (round 12 D3, Apple template) |
+| apps/eztech/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.1 KB | EzTech macOS app icon (round 12 D3, Apple template) |
+| apps/eztech/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 31.7 KB | EzTech macOS app icon (round 12 D3, Apple template) |
+| apps/eztech/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.4 KB | EzTech macOS app icon (round 12 D3, Apple template) |
+| apps/eztech/macos/AppIcon.icns | icns 16-1024 | 236.3 KB | EzTech macOS .icns (round 12) |
+| apps/eztech/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 114.1 KB | EzTech Windows app icon (round 12 D3; B2 monogram to 64) |
 
 ### EzCall app icons
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| apps/ezcall/android/play-icon-512.png | 512x512 (no alpha) | 44.2 KB | EzCall Google Play store icon |
+| apps/ezcall/android/play-icon-512.png | 512x512 (no alpha) | 28.5 KB | EzCall Google Play icon (round 12 D3) |
 | apps/ezcall/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 335 B | Adaptive icon definition |
-| apps/ezcall/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.7 KB | EzCall Android legacy launcher icon |
-| apps/ezcall/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.8 KB | EzCall Android adaptive background |
-| apps/ezcall/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 2.5 KB | EzCall Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezcall/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.0 KB | EzCall Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezcall/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.5 KB | EzCall Android legacy launcher icon |
-| apps/ezcall/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 2.0 KB | EzCall Android adaptive background |
-| apps/ezcall/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.7 KB | EzCall Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezcall/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 708 B | EzCall Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.6 KB | EzCall Android legacy launcher icon |
-| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 4.0 KB | EzCall Android adaptive background |
-| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 3.7 KB | EzCall Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.4 KB | EzCall Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 5.3 KB | EzCall Android legacy launcher icon |
-| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 6.2 KB | EzCall Android adaptive background |
-| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 6.6 KB | EzCall Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.2 KB | EzCall Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 10.6 KB | EzCall Android legacy launcher icon |
-| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 9.0 KB | EzCall Android adaptive background |
-| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 10.1 KB | EzCall Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.1 KB | EzCall Android 13+ themed-icon monochrome layer (glyph) |
+| apps/ezcall/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.9 KB | EzCall Android launcher (round 12 D3) |
+| apps/ezcall/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.2 KB | EzCall adaptive background |
+| apps/ezcall/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 2.5 KB | EzCall adaptive foreground (round 12 D3, safe zone) |
+| apps/ezcall/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.1 KB | EzCall themed-icon monochrome (letters) |
+| apps/ezcall/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.4 KB | EzCall Android launcher (round 12 D3, monogram) |
+| apps/ezcall/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.5 KB | EzCall adaptive background |
+| apps/ezcall/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.6 KB | EzCall adaptive foreground (round 12 D3, safe zone) |
+| apps/ezcall/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 813 B | EzCall themed-icon monochrome (letters) |
+| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.7 KB | EzCall Android launcher (round 12 D3) |
+| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.2 KB | EzCall adaptive background |
+| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 3.4 KB | EzCall adaptive foreground (round 12 D3, safe zone) |
+| apps/ezcall/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.5 KB | EzCall themed-icon monochrome (letters) |
+| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 5.8 KB | EzCall Android launcher (round 12 D3) |
+| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 5.1 KB | EzCall adaptive background |
+| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 5.4 KB | EzCall adaptive foreground (round 12 D3, safe zone) |
+| apps/ezcall/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.3 KB | EzCall themed-icon monochrome (letters) |
+| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 8.1 KB | EzCall Android launcher (round 12 D3) |
+| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 7.5 KB | EzCall adaptive background |
+| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 7.6 KB | EzCall adaptive foreground (round 12 D3, safe zone) |
+| apps/ezcall/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.4 KB | EzCall themed-icon monochrome (letters) |
 | apps/ezcall/android/res/values/ic_launcher_background.xml |  | 121 B | Fallback flat background colour |
-| apps/ezcall/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 124.1 KB | EzCall iOS 18 default appearance (no alpha) |
-| apps/ezcall/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 50.4 KB | EzCall iOS 18 dark appearance (transparent background) |
-| apps/ezcall/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 50.4 KB | EzCall iOS 18 tinted appearance (grayscale of the dark one) |
+| apps/ezcall/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 74.8 KB | EzCall iOS 18 default (round 12 D3) |
+| apps/ezcall/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 29.8 KB | EzCall iOS 18 dark (transparent) |
+| apps/ezcall/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 28.8 KB | EzCall iOS 18 tinted (grayscale) |
 | apps/ezcall/ios/AppIcon-ios18.appiconset/Contents.json |  | 714 B | Xcode 16+ single-size icon set with dark + tinted |
 | apps/ezcall/ios/AppIcon.appiconset/Contents.json |  | 2.6 KB | Xcode icon set manifest (same names as client/ios/Runner) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 124.1 KB | EzCall iOS app icon, App Store marketing, no alpha |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 565 B | EzCall iOS app icon (glyph only) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzCall iOS app icon (glyph only) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.8 KB | EzCall iOS app icon (glyph only) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 906 B | EzCall iOS app icon (glyph only) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.8 KB | EzCall iOS app icon (glyph only) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.4 KB | EzCall iOS app icon (glyph + name) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzCall iOS app icon (glyph only) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.0 KB | EzCall iOS app icon (glyph + name) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 4.5 KB | EzCall iOS app icon (glyph + name) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 4.5 KB | EzCall iOS app icon (glyph + name) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 10.2 KB | EzCall iOS app icon |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 2.8 KB | EzCall iOS app icon (glyph + name) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 5.6 KB | EzCall iOS app icon (glyph + name) |
-| apps/ezcall/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 6.3 KB | EzCall iOS app icon (glyph + name) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 74.8 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 641 B | EzCall iOS app icon (round 12 D3, monogram) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzCall iOS app icon (round 12 D3, monogram) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.7 KB | EzCall iOS app icon (round 12 D3, monogram) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 914 B | EzCall iOS app icon (round 12 D3, monogram) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.6 KB | EzCall iOS app icon (round 12 D3, monogram) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.5 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzCall iOS app icon (round 12 D3, monogram) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.2 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 4.6 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 4.6 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 7.5 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 2.9 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 6.3 KB | EzCall iOS app icon (round 12 D3) |
+| apps/ezcall/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 7.1 KB | EzCall iOS app icon (round 12 D3) |
 | apps/ezcall/ios/LaunchImage.imageset/Contents.json |  | 414 B | Xcode image set manifest |
-| apps/ezcall/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 5.2 KB | EzCall iOS launch image |
-| apps/ezcall/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 16.0 KB | EzCall iOS launch image |
-| apps/ezcall/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 28.1 KB | EzCall iOS launch image |
+| apps/ezcall/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 5.4 KB | EzCall iOS launch image (round 12 D3) |
+| apps/ezcall/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 12.2 KB | EzCall iOS launch image (round 12 D3) |
+| apps/ezcall/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 20.1 KB | EzCall iOS launch image (round 12 D3) |
 | apps/ezcall/light/android/play-icon-512.png | 512x512 (no alpha) | 18.4 KB | EzCall Google Play store icon (light mode, white background) |
 | apps/ezcall/light/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 267 B | Adaptive icon definition |
 | apps/ezcall/light/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 1.5 KB | EzCall Android legacy launcher icon (light mode, white background) |
@@ -736,67 +754,67 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | apps/ezcall/light/macos/AppIcon.icns | icns 16-1024 | 151.5 KB | EzCall macOS .icns (light mode, white background) (16-1024) |
 | apps/ezcall/light/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 109.8 KB | EzCall Windows app icon (light mode, white background) (16-256; glyph only to 64, glyph + name at 128, full at 256) |
 | apps/ezcall/macos/AppIcon.appiconset/Contents.json |  | 1.3 KB | Xcode icon set manifest (same names as client/macos/Runner) |
-| apps/ezcall/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 153.0 KB | EzCall macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezcall/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 5.3 KB | EzCall macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezcall/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 611 B | EzCall macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezcall/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 15.9 KB | EzCall macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezcall/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.1 KB | EzCall macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezcall/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 41.1 KB | EzCall macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezcall/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.2 KB | EzCall macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezcall/macos/AppIcon.icns | icns 16-1024 | 279.4 KB | EzCall macOS .icns (16-1024) |
-| apps/ezcall/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 117.2 KB | EzCall Windows app icon (16-256; glyph only to 64, glyph + name at 128, full at 256) |
+| apps/ezcall/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 131.7 KB | EzCall macOS app icon (round 12 D3, Apple template) |
+| apps/ezcall/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 6.6 KB | EzCall macOS app icon (round 12 D3, Apple template) |
+| apps/ezcall/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 574 B | EzCall macOS app icon (round 12 D3, Apple template) |
+| apps/ezcall/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 13.1 KB | EzCall macOS app icon (round 12 D3, Apple template) |
+| apps/ezcall/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.2 KB | EzCall macOS app icon (round 12 D3, Apple template) |
+| apps/ezcall/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 30.3 KB | EzCall macOS app icon (round 12 D3, Apple template) |
+| apps/ezcall/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.4 KB | EzCall macOS app icon (round 12 D3, Apple template) |
+| apps/ezcall/macos/AppIcon.icns | icns 16-1024 | 233.0 KB | EzCall macOS .icns (round 12) |
+| apps/ezcall/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 113.2 KB | EzCall Windows app icon (round 12 D3; B2 monogram to 64) |
 
 ### EzClient icons (customer web app; native sets kept for a future store app)
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| apps/ezclient/android/play-icon-512.png | 512x512 (no alpha) | 44.1 KB | EzClient Google Play store icon |
+| apps/ezclient/android/play-icon-512.png | 512x512 (no alpha) | 29.9 KB | EzClient Google Play icon (round 12 D3) |
 | apps/ezclient/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 335 B | Adaptive icon definition |
-| apps/ezclient/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.7 KB | EzClient Android legacy launcher icon |
-| apps/ezclient/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.7 KB | EzClient Android adaptive background |
-| apps/ezclient/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 2.6 KB | EzClient Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezclient/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 771 B | EzClient Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezclient/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.4 KB | EzClient Android legacy launcher icon |
-| apps/ezclient/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.9 KB | EzClient Android adaptive background |
-| apps/ezclient/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.6 KB | EzClient Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezclient/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 481 B | EzClient Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.6 KB | EzClient Android legacy launcher icon |
-| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.9 KB | EzClient Android adaptive background |
-| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 3.6 KB | EzClient Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.0 KB | EzClient Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 5.4 KB | EzClient Android legacy launcher icon |
-| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 6.0 KB | EzClient Android adaptive background |
-| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 7.1 KB | EzClient Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 1.6 KB | EzClient Android 13+ themed-icon monochrome layer (glyph) |
-| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 11.5 KB | EzClient Android legacy launcher icon |
-| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 8.8 KB | EzClient Android adaptive background |
-| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 10.5 KB | EzClient Android adaptive foreground (108dp, inside the 66% safe zone) |
-| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 2.4 KB | EzClient Android 13+ themed-icon monochrome layer (glyph) |
+| apps/ezclient/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 3.2 KB | EzClient Android launcher (round 12 D3) |
+| apps/ezclient/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.1 KB | EzClient adaptive background |
+| apps/ezclient/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 2.8 KB | EzClient adaptive foreground (round 12 D3, safe zone) |
+| apps/ezclient/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.3 KB | EzClient themed-icon monochrome (letters) |
+| apps/ezclient/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.4 KB | EzClient Android launcher (round 12 D3, monogram) |
+| apps/ezclient/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.4 KB | EzClient adaptive background |
+| apps/ezclient/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 1.8 KB | EzClient adaptive foreground (round 12 D3, safe zone) |
+| apps/ezclient/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 879 B | EzClient themed-icon monochrome (letters) |
+| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 4.2 KB | EzClient Android launcher (round 12 D3) |
+| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.1 KB | EzClient adaptive background |
+| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 3.7 KB | EzClient adaptive foreground (round 12 D3, safe zone) |
+| apps/ezclient/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.8 KB | EzClient themed-icon monochrome (letters) |
+| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 6.7 KB | EzClient Android launcher (round 12 D3) |
+| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 4.9 KB | EzClient adaptive background |
+| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 5.5 KB | EzClient adaptive foreground (round 12 D3, safe zone) |
+| apps/ezclient/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.7 KB | EzClient themed-icon monochrome (letters) |
+| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 8.8 KB | EzClient Android launcher (round 12 D3) |
+| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 7.3 KB | EzClient adaptive background |
+| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 8.1 KB | EzClient adaptive foreground (round 12 D3, safe zone) |
+| apps/ezclient/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.8 KB | EzClient themed-icon monochrome (letters) |
 | apps/ezclient/android/res/values/ic_launcher_background.xml |  | 121 B | Fallback flat background colour |
-| apps/ezclient/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 126.9 KB | EzClient iOS 18 default appearance (no alpha) |
-| apps/ezclient/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 58.8 KB | EzClient iOS 18 dark appearance (transparent background) |
-| apps/ezclient/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 58.3 KB | EzClient iOS 18 tinted appearance (grayscale of the dark one) |
+| apps/ezclient/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 78.4 KB | EzClient iOS 18 default (round 12 D3) |
+| apps/ezclient/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 31.3 KB | EzClient iOS 18 dark (transparent) |
+| apps/ezclient/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 31.6 KB | EzClient iOS 18 tinted (grayscale) |
 | apps/ezclient/ios/AppIcon-ios18.appiconset/Contents.json |  | 714 B | Xcode 16+ single-size icon set with dark + tinted |
 | apps/ezclient/ios/AppIcon.appiconset/Contents.json |  | 2.6 KB | Xcode icon set manifest (same names as client/ios/Runner) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 126.9 KB | EzClient iOS app icon, App Store marketing, no alpha |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 629 B | EzClient iOS app icon (glyph only) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzClient iOS app icon (glyph only) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.9 KB | EzClient iOS app icon (glyph only) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 916 B | EzClient iOS app icon (glyph only) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.9 KB | EzClient iOS app icon (glyph only) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.2 KB | EzClient iOS app icon (glyph + name) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzClient iOS app icon (glyph only) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 2.9 KB | EzClient iOS app icon (glyph + name) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 4.4 KB | EzClient iOS app icon (glyph + name) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 4.4 KB | EzClient iOS app icon (glyph + name) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 11.1 KB | EzClient iOS app icon |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 2.9 KB | EzClient iOS app icon (glyph + name) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 5.7 KB | EzClient iOS app icon (glyph + name) |
-| apps/ezclient/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 6.3 KB | EzClient iOS app icon (glyph + name) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 78.4 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 669 B | EzClient iOS app icon (round 12 D3, monogram) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.2 KB | EzClient iOS app icon (round 12 D3, monogram) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.7 KB | EzClient iOS app icon (round 12 D3, monogram) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 837 B | EzClient iOS app icon (round 12 D3, monogram) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.6 KB | EzClient iOS app icon (round 12 D3, monogram) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 3.8 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.2 KB | EzClient iOS app icon (round 12 D3, monogram) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.5 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 5.4 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 5.4 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 8.5 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 3.3 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 7.0 KB | EzClient iOS app icon (round 12 D3) |
+| apps/ezclient/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 7.5 KB | EzClient iOS app icon (round 12 D3) |
 | apps/ezclient/ios/LaunchImage.imageset/Contents.json |  | 414 B | Xcode image set manifest |
-| apps/ezclient/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 5.1 KB | EzClient iOS launch image |
-| apps/ezclient/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 17.3 KB | EzClient iOS launch image |
-| apps/ezclient/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 28.6 KB | EzClient iOS launch image |
+| apps/ezclient/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 6.1 KB | EzClient iOS launch image (round 12 D3) |
+| apps/ezclient/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 13.2 KB | EzClient iOS launch image (round 12 D3) |
+| apps/ezclient/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 21.7 KB | EzClient iOS launch image (round 12 D3) |
 | apps/ezclient/light/android/play-icon-512.png | 512x512 (no alpha) | 28.5 KB | EzClient Google Play store icon (light mode, white background) |
 | apps/ezclient/light/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 267 B | Adaptive icon definition |
 | apps/ezclient/light/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 1.6 KB | EzClient Android legacy launcher icon (light mode, white background) |
@@ -842,64 +860,64 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | apps/ezclient/light/macos/AppIcon.icns | icns 16-1024 | 201.8 KB | EzClient macOS .icns (light mode, white background) (16-1024) |
 | apps/ezclient/light/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 113.1 KB | EzClient Windows app icon (light mode, white background) (16-256; glyph only to 64, glyph + name at 128, full at 256) |
 | apps/ezclient/macos/AppIcon.appiconset/Contents.json |  | 1.3 KB | Xcode icon set manifest (same names as client/macos/Runner) |
-| apps/ezclient/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 159.2 KB | EzClient macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezclient/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 5.2 KB | EzClient macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezclient/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 617 B | EzClient macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezclient/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 16.1 KB | EzClient macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezclient/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.1 KB | EzClient macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezclient/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 41.9 KB | EzClient macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezclient/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.1 KB | EzClient macOS app icon (Apple template: 824 body, margin, shadow) |
-| apps/ezclient/macos/AppIcon.icns | icns 16-1024 | 287.6 KB | EzClient macOS .icns (16-1024) |
-| apps/ezclient/web/apple-touch-icon.png | 180x180 (no alpha) | 11.1 KB | EzClient iOS home-screen bookmark icon (180, opaque) |
+| apps/ezclient/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 128.0 KB | EzClient macOS app icon (round 12 D3, Apple template) |
+| apps/ezclient/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 7.0 KB | EzClient macOS app icon (round 12 D3, Apple template) |
+| apps/ezclient/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 572 B | EzClient macOS app icon (round 12 D3, Apple template) |
+| apps/ezclient/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 13.9 KB | EzClient macOS app icon (round 12 D3, Apple template) |
+| apps/ezclient/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.2 KB | EzClient macOS app icon (round 12 D3, Apple template) |
+| apps/ezclient/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 32.0 KB | EzClient macOS app icon (round 12 D3, Apple template) |
+| apps/ezclient/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.5 KB | EzClient macOS app icon (round 12 D3, Apple template) |
+| apps/ezclient/macos/AppIcon.icns | icns 16-1024 | 234.9 KB | EzClient macOS .icns (round 12) |
+| apps/ezclient/web/apple-touch-icon.png | 180x180 (no alpha) | 6.8 KB | EzClient apple-touch-icon 180 (B2) |
 | apps/ezclient/web/favicon-32.png | 32x32 | 1.1 KB | EzClient PNG favicon 32 |
-| apps/ezclient/web/favicon.ico | ico 16/32/48 | 14.7 KB | EzClient browser favicon (16/32/48, glyph only) |
-| apps/ezclient/web/favicon.png | 64x64 | 2.3 KB | EzClient PNG favicon 64 |
+| apps/ezclient/web/favicon.ico | ico 16/32/48 | 14.7 KB | EzClient favicon (B2 monogram) |
+| apps/ezclient/web/favicon.png | 64x64 | 2.1 KB | EzClient favicon 64 (B2 monogram) |
 | apps/ezclient/web/favicon.svg | vector (64x64 units) | 1.4 KB | EzClient scalable SVG favicon (glyph only) |
-| apps/ezclient/web/icons/Icon-192.png | 192x192 | 13.0 KB | EzClient PWA icon "any" 192 |
-| apps/ezclient/web/icons/Icon-512.png | 512x512 | 49.3 KB | EzClient PWA icon "any" 512 |
-| apps/ezclient/web/icons/Icon-maskable-192.png | 192x192 (no alpha) | 8.8 KB | EzClient PWA maskable 192 (full bleed, content inside the 80% safe circle) |
-| apps/ezclient/web/icons/Icon-maskable-512.png | 512x512 (no alpha) | 35.9 KB | EzClient PWA maskable 512 (full bleed, content inside the 80% safe circle) |
-| apps/ezclient/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 118.1 KB | EzClient Windows app icon (16-256; glyph only to 64, glyph + name at 128, full at 256) |
+| apps/ezclient/web/icons/Icon-192.png | 192x192 | 8.4 KB | EzClient PWA icon 192 (round 12 B2) |
+| apps/ezclient/web/icons/Icon-512.png | 512x512 | 31.2 KB | EzClient PWA icon 512 (round 12 B2) |
+| apps/ezclient/web/icons/Icon-maskable-192.png | 192x192 (no alpha) | 6.3 KB | EzClient PWA maskable 192 (B2, inside the safe circle) |
+| apps/ezclient/web/icons/Icon-maskable-512.png | 512x512 (no alpha) | 23.0 KB | EzClient PWA maskable 512 (B2, inside the safe circle) |
+| apps/ezclient/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 114.2 KB | EzClient Windows app icon (round 12 D3; B2 monogram to 64) |
 
 ### Drop-ins for client/android (flavoured launcher names)
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| client-dropin/android/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.5 KB | EzBizi drop-in for client/android/app/src/main/res/mipmap-hdpi/ic_launcher.png |
-| client-dropin/android/mipmap-hdpi/ic_launcher_ezcall.png | 72x72 (no alpha) | 2.7 KB | EzCall drop-in for client/android/app/src/main/res/mipmap-hdpi/ic_launcher_ezcall.png |
-| client-dropin/android/mipmap-hdpi/ic_launcher_ezchat.png | 72x72 (no alpha) | 2.4 KB | EzChat drop-in for client/android/app/src/main/res/mipmap-hdpi/ic_launcher_ezchat.png |
-| client-dropin/android/mipmap-hdpi/ic_launcher_eztech.png | 72x72 (no alpha) | 2.8 KB | EzTech drop-in for client/android/app/src/main/res/mipmap-hdpi/ic_launcher_eztech.png |
-| client-dropin/android/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.7 KB | EzBizi drop-in for client/android/app/src/main/res/mipmap-mdpi/ic_launcher.png |
-| client-dropin/android/mipmap-mdpi/ic_launcher_ezcall.png | 48x48 (no alpha) | 1.5 KB | EzCall drop-in for client/android/app/src/main/res/mipmap-mdpi/ic_launcher_ezcall.png |
-| client-dropin/android/mipmap-mdpi/ic_launcher_ezchat.png | 48x48 (no alpha) | 1.6 KB | EzChat drop-in for client/android/app/src/main/res/mipmap-mdpi/ic_launcher_ezchat.png |
-| client-dropin/android/mipmap-mdpi/ic_launcher_eztech.png | 48x48 (no alpha) | 1.6 KB | EzTech drop-in for client/android/app/src/main/res/mipmap-mdpi/ic_launcher_eztech.png |
-| client-dropin/android/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.3 KB | EzBizi drop-in for client/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png |
-| client-dropin/android/mipmap-xhdpi/ic_launcher_ezcall.png | 96x96 (no alpha) | 3.6 KB | EzCall drop-in for client/android/app/src/main/res/mipmap-xhdpi/ic_launcher_ezcall.png |
-| client-dropin/android/mipmap-xhdpi/ic_launcher_ezchat.png | 96x96 (no alpha) | 3.6 KB | EzChat drop-in for client/android/app/src/main/res/mipmap-xhdpi/ic_launcher_ezchat.png |
-| client-dropin/android/mipmap-xhdpi/ic_launcher_eztech.png | 96x96 (no alpha) | 3.9 KB | EzTech drop-in for client/android/app/src/main/res/mipmap-xhdpi/ic_launcher_eztech.png |
-| client-dropin/android/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 5.0 KB | EzBizi drop-in for client/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png |
-| client-dropin/android/mipmap-xxhdpi/ic_launcher_ezcall.png | 144x144 (no alpha) | 5.3 KB | EzCall drop-in for client/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_ezcall.png |
-| client-dropin/android/mipmap-xxhdpi/ic_launcher_ezchat.png | 144x144 (no alpha) | 5.2 KB | EzChat drop-in for client/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_ezchat.png |
-| client-dropin/android/mipmap-xxhdpi/ic_launcher_eztech.png | 144x144 (no alpha) | 5.6 KB | EzTech drop-in for client/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_eztech.png |
-| client-dropin/android/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 6.7 KB | EzBizi drop-in for client/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png |
-| client-dropin/android/mipmap-xxxhdpi/ic_launcher_ezcall.png | 192x192 (no alpha) | 10.6 KB | EzCall drop-in for client/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_ezcall.png |
-| client-dropin/android/mipmap-xxxhdpi/ic_launcher_ezchat.png | 192x192 (no alpha) | 12.6 KB | EzChat drop-in for client/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_ezchat.png |
-| client-dropin/android/mipmap-xxxhdpi/ic_launcher_eztech.png | 192x192 (no alpha) | 12.2 KB | EzTech drop-in for client/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_eztech.png |
+| client-dropin/android/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 2.5 KB | EzBizi client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-hdpi/ic_launcher_ezcall.png | 72x72 (no alpha) | 2.9 KB | EzCall client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-hdpi/ic_launcher_ezchat.png | 72x72 (no alpha) | 3.0 KB | EzChat client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-hdpi/ic_launcher_eztech.png | 72x72 (no alpha) | 3.1 KB | EzTech client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.5 KB | EzBizi client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-mdpi/ic_launcher_ezcall.png | 48x48 (no alpha) | 1.4 KB | EzCall client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-mdpi/ic_launcher_ezchat.png | 48x48 (no alpha) | 1.5 KB | EzChat client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-mdpi/ic_launcher_eztech.png | 48x48 (no alpha) | 1.4 KB | EzTech client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 3.2 KB | EzBizi client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xhdpi/ic_launcher_ezcall.png | 96x96 (no alpha) | 3.7 KB | EzCall client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xhdpi/ic_launcher_ezchat.png | 96x96 (no alpha) | 3.9 KB | EzChat client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xhdpi/ic_launcher_eztech.png | 96x96 (no alpha) | 4.1 KB | EzTech client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 4.6 KB | EzBizi client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxhdpi/ic_launcher_ezcall.png | 144x144 (no alpha) | 5.8 KB | EzCall client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxhdpi/ic_launcher_ezchat.png | 144x144 (no alpha) | 6.1 KB | EzChat client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxhdpi/ic_launcher_eztech.png | 144x144 (no alpha) | 6.4 KB | EzTech client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 6.4 KB | EzBizi client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxxhdpi/ic_launcher_ezcall.png | 192x192 (no alpha) | 8.1 KB | EzCall client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxxhdpi/ic_launcher_ezchat.png | 192x192 (no alpha) | 8.7 KB | EzChat client drop-in (round 12 D3) |
+| client-dropin/android/mipmap-xxxhdpi/ic_launcher_eztech.png | 192x192 (no alpha) | 8.9 KB | EzTech client drop-in (round 12 D3) |
 
 ### Web
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| web/apple-touch-icon.png | 180x180 (no alpha) | 5.9 KB | iOS home-screen bookmark icon (180, opaque) |
+| web/apple-touch-icon.png | 180x180 (no alpha) | 6.1 KB | apple-touch-icon 180 (B2) |
 | web/favicon-32.png | 32x32 | 1.2 KB | PNG favicon 32 (<link rel=icon sizes=32x32>) |
-| web/favicon.ico | ico 16/32/48 | 14.7 KB | Browser favicon (16/32/48), drop-in for client/web and site root |
-| web/favicon.png | 64x64 | 2.4 KB | Drop-in for client/web/favicon.png (64) |
+| web/favicon.ico | ico 16/32/48 | 14.7 KB | EzBizi favicon (B2 monogram) |
+| web/favicon.png | 64x64 | 2.4 KB | EzBizi favicon 64 (B2 monogram) |
 | web/favicon.svg | vector (64x64 units) | 1.8 KB | Scalable SVG favicon |
-| web/icons/Icon-192.png | 192x192 | 7.7 KB | PWA icon "any" 192, drop-in for client/web/icons |
-| web/icons/Icon-512.png | 512x512 | 30.9 KB | PWA icon "any" 512, drop-in for client/web/icons |
-| web/icons/Icon-maskable-192.png | 192x192 (no alpha) | 6.2 KB | PWA maskable 192 (full bleed, mark inside 80% safe circle) |
-| web/icons/Icon-maskable-512.png | 512x512 (no alpha) | 23.8 KB | PWA maskable 512 (full bleed, mark inside 80% safe circle) |
-| web/public/favicon.ico | ico 16/32/48 | 14.7 KB | Drop-in for public/favicon.ico (currently a 0-byte file) |
+| web/icons/Icon-192.png | 192x192 | 7.7 KB | EzBizi PWA icon 192 (round 12 B2) |
+| web/icons/Icon-512.png | 512x512 | 31.0 KB | EzBizi PWA icon 512 (round 12 B2) |
+| web/icons/Icon-maskable-192.png | 192x192 (no alpha) | 5.7 KB | EzBizi PWA maskable 192 (B2, inside the safe circle) |
+| web/icons/Icon-maskable-512.png | 512x512 (no alpha) | 22.4 KB | EzBizi PWA maskable 512 (B2, inside the safe circle) |
+| web/public/favicon.ico | ico 16/32/48 | 14.7 KB | favicon.ico (B2 monogram) |
 | web/safari-pinned-tab.svg | vector (707x549 units) | 1.5 KB | Safari pinned tab / mask-icon (one colour) |
 
 ### Integrations and stores
@@ -968,7 +986,7 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 
 | File | Pixels | Bytes | Use |
 |---|---|---|---|
-| _build/apps.js |  | 15.7 KB | EzChat/EzTech (and EzCall/EzClient) U1 system: palettes, glyphs, name letters, compositions |
+| _build/apps.js |  | 15.8 KB | EzChat/EzTech (and EzCall/EzClient) U1 system: palettes, glyphs, name letters, compositions |
 | _build/brand-kit.html |  | 14.6 KB | Brand kit page (added by another session) |
 | _build/build.js |  | 22.5 KB | Generator: node _build/build.js g1 g2 g3 g4ezbizi g4ezchat g4eztech g5 g6 g7 g8 (needs node 22+ and Chromium; set CHROME=path) |
 | _build/cdp.js |  | 2.5 KB | Headless Chromium renderer over DevTools protocol |
@@ -979,10 +997,12 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | _build/ideas2.js |  | 17.2 KB | Glyph helpers used by apps.js (bubble, masks, By EzBizi block) |
 | _build/ideas3.js |  | 6.8 KB | Layout helpers used by apps.js |
 | _build/ideas5.js |  | 7.0 KB | Upright gear and drop-shadow helpers used by apps.js |
-| _build/manifest.json |  | 152.8 KB | Per-file use notes (source of this README) |
+| _build/install12.js |  | 10.6 KB | Round 12 installer: client launchers, assets/logo/<app>, brand kit sets |
+| _build/manifest.json |  | 150.5 KB | Per-file use notes (source of this README) |
 | _build/mark.js |  | 2.6 KB | Colour schemes, placement, gradient |
 | _build/path.js |  | 2.7 KB | SVG path parser/bbox |
 | _build/png.js |  | 2.7 KB | PNG decode/encode (no dependencies) |
+| _build/r12lib.js |  | 6.4 KB | Round 12 icon composition (D3 app / B2 web / white-mark monogram) |
 | _build/webset.js |  | 4.2 KB | Generator for an app web/PWA icons and email header: node _build/webset.js ezclient:A |
 
 ### Top level

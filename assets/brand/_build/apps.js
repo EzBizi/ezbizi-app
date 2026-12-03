@@ -11,7 +11,8 @@ function n(x0){const W=236,s=X.SW;return {d:X.glyph([[[x0,XH,R],[x0+W,XH,X.RL],[
 function i(x0){const dx=x0-1152.8;return {d:X.translateD(X.istem1,dx),dot:X.translateD(X.idot1,dx),w:64.3};}
 const LET={ezchat:[X.C_,X.h,X.a,X.t],eztech:[X.T,X.e,X.c,X.h],ezcall:[X.C_,X.a,l,l],ezclient:[X.C_,l,i,X.e,n,X.t]};
 const KERN={'T,e':-70};
-function nameWord(app){let x=X.WORD_X,prev=null;const ds=[],dots=[];for(const L of LET[app]){const k=prev&&KERN[prev.name+','+L.name];if(k)x+=k;const g=L(x);ds.push(g.d);if(g.dot)dots.push(g.dot);x+=g.w+X.GAP;prev=L;}return {d:ds.join(''),dots:dots.join('')};}
+const WORD_SHIFT={eztech:-60};
+function nameWord(app){let x=X.WORD_X+(WORD_SHIFT[app]||0),prev=null;const ds=[],dots=[];for(const L of LET[app]){const k=prev&&KERN[prev.name+','+L.name];if(k)x+=k;const g=L(x);ds.push(g.d);if(g.dot)dots.push(g.dot);x+=g.w+X.GAP;prev=L;}return {d:ds.join(''),dots:dots.join('')};}
 function bboxD(ds){let b=[1e9,1e9,-1e9,-1e9];for(const d of ds){if(!d)continue;const q=P.bbox(P.parse(d));b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[2]),Math.max(b[3],q[3])];}return b;}
 function nameMark(app,ezCol,nameCol,dotCol=ezCol){const w=nameWord(app);const parts=[[G.E+G.z,ezCol,''],[w.d,nameCol,' fill-rule="evenodd"'],[w.dots,dotCol,'']].filter(p=>p[0]);const b=bboxD(parts.map(p=>p[0]));
   return {inner:parts.map(([d,c,r])=>`<path fill="${c}"${r} d="${d}"/>`).join(''),bbox:b,w:b[2]-b[0],h:b[3]-b[1]};}
