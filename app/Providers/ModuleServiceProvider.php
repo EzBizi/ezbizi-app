@@ -3122,7 +3122,7 @@ class ModuleServiceProvider extends ServiceProvider
                  * own pickers read the taxonomy. Only WRITES sit behind a chip.
                  */
                 tabs: [
-                    new TabDefinition('catalogue', 'Catalogue'),
+                    new TabDefinition('catalogue', 'Price book'),
                     new TabDefinition('settings', 'Settings'),
                 ],
                 subject: new AutomationSubject(Service::class, 'Service'),
