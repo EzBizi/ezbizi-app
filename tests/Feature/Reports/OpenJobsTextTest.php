@@ -113,7 +113,9 @@ class OpenJobsTextTest extends TestCase
                     'last_message_direction' => $way, 'menu_type' => $menu, 'is_archived' => 0, 'timestamp' => '2026-12-02 09:15:00'];
 
                 return Http::response(['flag' => true, 'has_more' => false, 'data' => [$talk('Gil Ray', 'Can you call me about Job #500101?', 'incoming'),
-                    $talk('Ted Ash', 'Thanks!', 'outgoing'), $talk('Crew', 'On my way', 'incoming', 'Tech'), $talk('Sam Oak', 'STOP', 'incoming')]]);
+                    $talk('Ted Ash', 'Thanks!', 'outgoing'), $talk('Crew', 'On my way', 'incoming', 'Tech'), $talk('Sam Oak', 'STOP', 'incoming'),
+                    $talk('Di Fox', 'The cardholder disputed this charge with their bank, and the bank decided to return the payment to them.', 'incoming'),
+                    $talk('Al Bay', "We regret to inform you that the following dispute was not resolved in your business's favor: Client: Al Bay", 'incoming')]]);
             }
             if (str_contains($request->url(), 'app.workiz.com')) {
                 return Http::response(['flag' => true]);
@@ -136,13 +138,13 @@ class OpenJobsTextTest extends TestCase
             $this->assertSame("ATTENTION \u{2757}\u{FE0F}", $lines[0]);
             // Merav's header, 12-03 13:54Z.
             $this->assertSame(["ATTENTION \u{2757}\u{FE0F}", '', 'The system shows that the following Jobs are still open. Please close them or post an update today.',
-                '(if you already sent the closings, please ignore.)', 'Area managers, please make sure all jobs are closed or updated by the end of the day.', ''], array_slice($lines, 0, 6));
+                '(if you already sent the closings, please ignore.)', '', 'Area managers, please make sure all jobs are closed or updated by the end of the day.', ''], array_slice($lines, 0, 7));
             // Workiz's names, read now; the crew from EzBizi's copy, or by Workiz id for a job the copy has not got yet.
             // #500010 is a subcontractor's only (Merav 12-03): not on the list.
             $this->assertSame(['A1 Chimney - NJ', 'As of 1:00 PM', '',
                 'Ada Tech', '#500001 - Ann Lee', '#500002 - Cy Lee', '',
                 'Ada Tech, Bo Tech', '#500003 - Bea Lee', '',
-                'New Tech', '#500009 - Dan Lee'], array_slice($lines, 6));
+                'New Tech', '#500009 - Dan Lee'], array_slice($lines, 7));
             // Both pages were read, from the main account.
             Http::assertSent(fn (Request $r) => str_contains($r->url(), 'page=2&') && $r->hasHeader('React', 'true')
                 && $r['settings'] === ['jobByUUID' => false, 'showSubAccounts' => true] && $r['query'] === OpenJobs::QUERY);
@@ -253,12 +255,12 @@ class OpenJobsTextTest extends TestCase
             $this->assertStringContainsString('#600001 - Old Name', $messages[1][1]);
             $this->assertSame(['A1 Chimney - NJ', null], $messages[0][3], 'text, not the open-jobs template');
             $this->assertSame(['A1 Chimney - NJ', 'As of 1:00 PM', '',
-                "\u{1F4AC} *Client messages with no reply (1)*: answer them now.",
-                'Gil Ray (#500101): "Can you call me about Job #500101?" · Dec 2 9:15 AM', '',
-                "\u{1F4CB} *Submitted jobs scheduled up to today (2)*: move them to In Progress and assign a tech ASAP.",
+                "\u{1F4CB} *1. Submitted jobs up to today (2)*", 'Move them to In Progress and assign a tech ASAP.',
                 '#500101 - Fay Lee - Dec 1', '#500102 - Fay Lee - Dec 2', '',
-                "\u{1F3F7}\u{FE0F} *Pending jobs with no tag (1)*: add a tag immediately.",
-                '#500201 - Fay Lee'], explode("\n", $messages[0][1]));
+                "\u{1F3F7}\u{FE0F} *2. Pending jobs with no tag (1)*", 'Add a tag immediately.',
+                '#500201 - Fay Lee', '',
+                "\u{1F4AC} *3. Client messages with no reply (1)*", 'Answer them now.',
+                '#500101 - Gil Ray: "Can you call me about Job #500101?"'], explode("\n", $messages[0][1]));
         });
     }
 
