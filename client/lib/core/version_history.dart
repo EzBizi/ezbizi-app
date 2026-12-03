@@ -13,7 +13,7 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0697', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0697', date: '3 Dec 2026', deployed: '2026-12-03 00:54', items: [
       'Meet EzAI: a new look that shows what it is doing step by step, answers that type out, live mic levels, and previews from the EzBizi team of how a change will look',
       'Switch app: the EzBizi top bar stays in every mode, and EzChat, EzTech and EzCall use the full width on a computer',
       'Reports: Open jobs and Jobs to update lists, read live from Workiz at every run, a message per branch, every 3 hours',
