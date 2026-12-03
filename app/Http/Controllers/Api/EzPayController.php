@@ -160,6 +160,31 @@ final class EzPayController extends Controller
         ], $rows)]);
     }
 
+    /**
+     * POST /ezpay/payouts/instant — pay one account's instant-available
+     * balance out now (Stripe Instant Payouts). Moving money is approving.
+     */
+    public function instant(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('invoices.approve'), Response::HTTP_FORBIDDEN, 'Your role cannot pay money out.');
+        $request->validate(['payee' => ['required', 'uuid'], 'amount' => ['nullable', 'numeric', 'gt:0', 'decimal:0,2']]);
+        $account = $this->live($request)->first()[0] ?? null;
+        abort_if($account === null, Response::HTTP_NOT_FOUND);
+        try {
+            $available = $this->stripe->balance($account->stripe_account_id)['instant_available'];
+            $cents = $request->filled('amount') ? (int) round((float) $request->input('amount') * 100) : $available;
+            if ($cents <= 0 || $cents > $available) {
+                throw ValidationException::withMessages(['amount' => 'At most $'.number_format($available / 100, 2).' can be paid out instantly now.']);
+            }
+            $payout = $this->stripe->instantPayout($account->stripe_account_id, $cents, 'instant:'.$account->id.':'.$cents.':'.now()->format('Y-m-d-H-i'));
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+        app(AuditLogger::class)->log('ezpay.instant_payout', $account, metadata: ['payout' => $payout['id'], 'cents' => $cents], actor: $request->user());
+
+        return response()->json(['data' => $payout]);
+    }
+
     /** GET /ezpay/disputes — every account's disputes, newest first, with the invoice each is about. */
     public function disputes(Request $request): JsonResponse
     {

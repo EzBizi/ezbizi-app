@@ -68,6 +68,8 @@ class _EzPayScreenState extends State<EzPayScreen> {
     'payments',
     'disputes',
     'account',
+    'settings',
+    'instant',
   };
 
   /// Workiz Pay's tab order; [_built] says which are drawn.
@@ -120,7 +122,6 @@ class _EzPayScreenState extends State<EzPayScreen> {
   }
 
   Future<void> _load() async {
-    final me = widget.session.me!;
     final only = {'payee': ?_payee};
     final r = await Future.wait([
       widget.api.get('/invoices/payments-accounts'),
@@ -128,10 +129,7 @@ class _EzPayScreenState extends State<EzPayScreen> {
       widget.api.get('/ezpay/transactions', {...only, 'from': ?_from}),
       widget.api.get('/ezpay/payouts', only),
       widget.api.get('/ezpay/disputes', only),
-      widget.api.get('/settings', {
-        'scope_type': me.scope.type,
-        'scope_id': me.scope.id ?? me.organization.id,
-      }),
+      widget.api.get('/settings', _settingsScope),
     ]);
     if (!mounted) return;
     Map<String, dynamic> data(int i) => r[i].ok && r[i].body['data'] is Map
@@ -147,11 +145,13 @@ class _EzPayScreenState extends State<EzPayScreen> {
       _transactions = rows(2);
       _payouts = rows(3);
       _disputes = rows(4);
+      for (final c in _typedFields.values) {
+        c.dispose();
+      }
+      _typedFields.clear();
       _settings = {
         for (final row in rows(5))
-          if ('${row['key']}'.startsWith('ezpay.') ||
-              '${row['key']}'.startsWith('estimates.deposit_'))
-            '${row['key']}': row,
+          if ('${row['key']}'.startsWith('ezpay.')) '${row['key']}': row,
       };
     });
   }
@@ -173,6 +173,60 @@ class _EzPayScreenState extends State<EzPayScreen> {
       return;
     }
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  /// Where My account's settings are read and written: the picked account's
+  /// branch or company, else this view's own scope (the defaults).
+  Map<String, String> get _settingsScope {
+    final me = widget.session.me!;
+    final p = _payee == null
+        ? null
+        : _payees.where((x) => _key(x) == _payee).firstOrNull;
+    if (p == null) {
+      return {
+        'scope_type': me.scope.type,
+        'scope_id': me.scope.id ?? me.organization.id,
+      };
+    }
+    return p['franchise_id'] != null
+        ? {'scope_type': 'franchise', 'scope_id': '${p['franchise_id']}'}
+        : {'scope_type': 'company', 'scope_id': '${p['company_id']}'};
+  }
+
+  final Map<String, TextEditingController> _typedFields = {};
+
+  TextEditingController _typed(String key) => _typedFields.putIfAbsent(
+    key,
+    () => TextEditingController(text: '${_settings[key]?['value'] ?? ''}'),
+  );
+
+  void _saveTyped(String key) {
+    final typed = _typedFields[key]?.text.trim() ?? '';
+    if (typed == '${_settings[key]?['value'] ?? ''}') return;
+    _setSetting(
+      key,
+      key == 'ezpay.card_fee_percent' ? (num.tryParse(typed) ?? 0) : typed,
+    );
+  }
+
+  Future<void> _setSetting(String key, Object value) async {
+    final r = await widget.api.patch('/settings/$key', {
+      'value': value,
+    }, _settingsScope);
+    if (!mounted) return;
+    if (!r.ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(r.reason)));
+      _typedFields[key]?.text = '${_settings[key]?['value'] ?? ''}';
+      return;
+    }
+    setState(
+      () => _settings = {
+        ..._settings,
+        key: {...?_settings[key] as Map?, 'value': value},
+      },
+    );
   }
 
   @override
@@ -872,13 +926,44 @@ class _EzPayScreenState extends State<EzPayScreen> {
                       ),
                       if (_built.contains('instant')) ...[
                         const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: () {},
-                          icon: const Icon(Icons.bolt),
-                          label: Text(
-                            'Pay out ${_money(s['instant_available'])} now',
+                        if (_payee == null)
+                          Text(
+                            'Pick an account at the top to pay its balance out now.',
+                            style: t.textTheme.bodySmall,
+                          )
+                        else if (!_confirmInstant)
+                          FilledButton.icon(
+                            key: const ValueKey('ezpay-instant'),
+                            onPressed:
+                                ((s['instant_available'] as num?) ?? 0) > 0 &&
+                                    !_busy
+                                ? () => setState(() => _confirmInstant = true)
+                                : null,
+                            icon: const Icon(Icons.bolt),
+                            label: Text(
+                              'Pay out ${_money(s['instant_available'])} now',
+                            ),
+                          )
+                        else
+                          Wrap(
+                            spacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Send ${_money(s['instant_available'])}, less ${_rates['instant']}?',
+                              ),
+                              FilledButton(
+                                key: const ValueKey('ezpay-instant-yes'),
+                                onPressed: _busy ? null : _instantPayout,
+                                child: const Text('Yes, pay out'),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    setState(() => _confirmInstant = false),
+                                child: const Text('No'),
+                              ),
+                            ],
                           ),
-                        ),
                         const SizedBox(height: 4),
                         Text(
                           'Within 30 minutes to a debit card · ${_rates['instant']}',
@@ -985,6 +1070,9 @@ class _EzPayScreenState extends State<EzPayScreen> {
   @override
   void dispose() {
     _note.dispose();
+    for (final c in _typedFields.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -1194,6 +1282,19 @@ class _EzPayScreenState extends State<EzPayScreen> {
     );
   }
 
+  bool _confirmInstant = false;
+
+  Future<void> _instantPayout() async {
+    setState(() {
+      _busy = true;
+      _confirmInstant = false;
+    });
+    final r = await widget.api.post('/ezpay/payouts/instant', {
+      'payee': _payee,
+    });
+    _done(r, 'On its way: usually within 30 minutes.');
+  }
+
   Future<void> _sendAnswer(Map d) async {
     setState(() => _busy = true);
     final path = '/ezpay/disputes/${d['id']}/respond';
@@ -1272,7 +1373,30 @@ class _EzPayScreenState extends State<EzPayScreen> {
       title: Text('${row(key)?['label'] ?? fallback}'),
       subtitle: sub == null ? null : Text(sub),
       value: row(key)?['value'] == true,
-      onChanged: (_) {},
+      onChanged: (v) => _setSetting(key, v),
+    );
+    // A typed value, saved on Enter or when the field loses focus.
+    Widget text(String key, String label, String hint) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SizedBox(
+        width: 360,
+        child: Focus(
+          onFocusChange: (has) {
+            if (!has) _saveTyped(key);
+          },
+          child: TextField(
+            key: ValueKey('ezpay-set:$key'),
+            controller: _typed(key),
+            decoration: InputDecoration(
+              labelText: label,
+              helperText: hint,
+              isDense: true,
+              border: const OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => _saveTyped(key),
+          ),
+        ),
+      ),
     );
     Widget method(
       IconData icon,
@@ -1307,8 +1431,9 @@ class _EzPayScreenState extends State<EzPayScreen> {
       ),
     );
     Widget onSwitch(String key, {bool fallback = true}) => Switch(
+      key: ValueKey('ezpay-set:$key'),
       value: row(key)?['value'] as bool? ?? fallback,
-      onChanged: (_) {},
+      onChanged: (v) => _setSetting(key, v),
     );
     Widget coming() => Text(
       'Coming',
@@ -1368,23 +1493,18 @@ class _EzPayScreenState extends State<EzPayScreen> {
           ],
         ),
         if (_built.contains('settings')) ...[
-          section(
-            'Statement descriptor',
-            'How the business shows on the customer\'s card or bank statement.',
-            [
-              value(
-                'Shown as',
-                '${row('ezpay.statement_descriptor')?['value'] ?? '—'}',
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _payee == null
+                  ? 'Settings below are the defaults for every company and branch. Pick an account at the top to change one alone.'
+                  : 'Settings below are this account\'s own.',
+              key: const ValueKey('ezpay-settings-scope'),
+              style: t.textTheme.labelMedium?.copyWith(
+                color: t.colorScheme.tertiary,
               ),
-            ],
-          ),
-          section('Notifications', 'Emails about customers\' payments.', [
-            toggle('ezpay.notify', 'Email me about each payment'),
-            value(
-              'Notification email',
-              '${row('ezpay.notify_email')?['value'] ?? '—'}',
             ),
-          ]),
+          ),
           section(
             'Payment settings',
             'What customers can pay with on the Pay link, and Stripe\'s rate for each.',
@@ -1392,9 +1512,9 @@ class _EzPayScreenState extends State<EzPayScreen> {
               method(
                 Icons.credit_card,
                 'Cards',
-                'Visa, Mastercard, Amex, Discover, debit',
+                'Visa, Mastercard, Amex, Discover; Apple Pay and Google Pay come with them',
                 _rates['card']!,
-                onSwitch('ezpay.cards'),
+                Text('Always on', style: t.textTheme.labelMedium),
               ),
               method(
                 Icons.account_balance,
@@ -1404,18 +1524,70 @@ class _EzPayScreenState extends State<EzPayScreen> {
                 onSwitch('ezpay.ach'),
               ),
               method(
-                Icons.phone_iphone,
-                'Apple Pay and Google Pay',
-                'Shown on phones that have them',
-                _rates['wallets']!,
-                onSwitch('ezpay.wallets'),
-              ),
-              method(
                 Icons.calendar_month_outlined,
                 'Pay over time',
-                'Affirm and Klarna: the customer pays in instalments, you are paid in full',
+                'Affirm and Klarna: the customer pays in instalments, you are paid in full. Turn them on in Stripe too.',
                 _rates['bnpl']!,
                 onSwitch('ezpay.pay_over_time', fallback: false),
+              ),
+            ],
+          ),
+          section(
+            'Card fee to the customer',
+            'Covers the card processing fee. Bank transfers never carry it.',
+            [
+              text(
+                'ezpay.card_fee_percent',
+                'Card fee (%)',
+                '0 is off; at most 3',
+              ),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: t.colorScheme.tertiaryContainer.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'The law: at most 3%, credit cards only (never debit or prepaid), shown to the customer before '
+                  'they pay, and not allowed in Connecticut, Massachusetts or Puerto Rico. EzPay skips it for '
+                  'branches in those states and gives it straight back when the card turns out to be debit or prepaid.',
+                ),
+              ),
+            ],
+          ),
+          section('Tips', 'The Pay link offers a tip for the technician.', [
+            toggle('ezpay.tips', 'Customers can leave a tip'),
+            text(
+              'ezpay.tip_choices',
+              'Suggested tips (%)',
+              'For example 10,15,20',
+            ),
+          ]),
+          section(
+            'On the customer\'s statement and receipt',
+            'Card statements show the business name, then this.',
+            [
+              text(
+                'ezpay.statement_suffix',
+                'After the business name',
+                'Up to 10 letters, for example NY',
+              ),
+              toggle('ezpay.receipts', 'Email the customer a receipt'),
+            ],
+          ),
+          section(
+            'Notifications',
+            'An email, text or task for each payment is an automation.',
+            [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('ezpay-notify-automation'),
+                  onPressed: () =>
+                      OpenDestination.of(context)?.call('automations'),
+                  icon: const Icon(Icons.bolt_outlined, size: 18),
+                  label: const Text('Automations › Invoice paid'),
+                ),
               ),
             ],
           ),
@@ -1439,54 +1611,6 @@ class _EzPayScreenState extends State<EzPayScreen> {
               ),
             ],
           ),
-          section('Service fee', 'Add a fee to card payments to cover processing.', [
-            toggle('ezpay.surcharge', 'Apply a fee on card payments'),
-            value(
-              'Service fee amount',
-              '${row('ezpay.surcharge_percent')?['value'] ?? 3}%',
-            ),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: t.colorScheme.tertiaryContainer.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                'The law: at most 3%, credit cards only (never debit or prepaid), shown to the customer before '
-                'they pay and on the receipt, and not allowed in Connecticut, Massachusetts or Puerto Rico. '
-                'EzPay never adds it on debit cards or for branches in those states.',
-              ),
-            ),
-          ]),
-          section(
-            'Payment policy',
-            'Deposits on estimates (Estimates\' settings).',
-            [
-              toggle(
-                'estimates.deposit_card_on_file',
-                'Save the card when a deposit is taken',
-              ),
-              toggle(
-                'estimates.deposit_pay_later',
-                'Clients can approve now and pay the deposit later',
-              ),
-            ],
-          ),
-          section('Tips', 'The Pay link offers a tip for the technician.', [
-            toggle('ezpay.tips', 'Allow clients to leave a tip'),
-            value(
-              'Default tip amounts',
-              '${row('ezpay.tip_choices')?['value'] ?? '10% · 15% · 20%'}',
-            ),
-          ]),
-          section('Receipts', 'Sent after every payment, by email and text.', [
-            value('Header', 'The company\'s or branch\'s letterhead'),
-            value(
-              'Button and footer',
-              'Pay with EzPay · powered by Stripe',
-              edit: false,
-            ),
-          ]),
         ],
         if (_built.contains('instant'))
           section(

@@ -108,7 +108,7 @@ class StripeGateway
      * application fee, from the charge's balance transaction (0 until one
      * exists).
      *
-     * @return array{method: string, fee_cents: int}
+     * @return array{method: string, fee_cents: int, funding: ?string}
      */
     public function paymentDetails(string $accountId, string $paymentIntentId): array
     {
@@ -120,6 +120,8 @@ class StripeGateway
             return [
                 'method' => ($charge->payment_method_details->type ?? 'card') === 'us_bank_account' ? 'transfer' : 'card',
                 'fee_cents' => (int) ($charge->balance_transaction->fee ?? 0),
+                // credit, debit or prepaid: the card fee is allowed on credit only.
+                'funding' => isset($charge->payment_method_details->card) ? (string) $charge->payment_method_details->card->funding : null,
             ];
         });
     }
@@ -243,6 +245,21 @@ class StripeGateway
             return array_map(fn ($d) => ['id' => (string) $d->id, 'amount' => (int) $d->amount, 'status' => (string) $d->status,
                 'reason' => (string) $d->reason, 'created' => (int) $d->created, 'due_by' => $d->evidence_details?->due_by ? (int) $d->evidence_details->due_by : null,
                 'payment_intent' => $d->payment_intent ? (string) $d->payment_intent : null], $list->data);
+        });
+    }
+
+    /**
+     * An instant payout of [cents] to the account's debit card or eligible
+     * bank, within about 30 minutes; returns the payout as payouts() lists it.
+     */
+    public function instantPayout(string $accountId, int $cents, string $idempotencyKey): array
+    {
+        return $this->call(function () use ($accountId, $cents, $idempotencyKey) {
+            $p = $this->client()->payouts->create(['amount' => $cents, 'currency' => 'usd', 'method' => 'instant'],
+                ['stripe_account' => $accountId, 'idempotency_key' => $idempotencyKey]);
+
+            return ['id' => (string) $p->id, 'amount' => (int) $p->amount, 'arrival_date' => (int) $p->arrival_date,
+                'status' => (string) $p->status, 'method' => 'instant', 'destination' => null];
         });
     }
 

@@ -15,6 +15,7 @@ use App\Support\Invoices\InvoiceChannels;
 use App\Support\Invoices\Invoicing;
 use App\Support\Payments\StripeGateway;
 use App\Support\Scoping\ViewScope;
+use App\Support\Settings\SettingsResolver;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -140,43 +141,81 @@ final class InvoicePaymentsController extends Controller
 
     // ── Public: the customer ──────────────────────────────────
 
-    /** The invoice's Pay link (signed): a Checkout Session for what is due, then Stripe. */
-    public function pay(string $invoice)
+    /**
+     * The invoice's Pay link (signed). With nothing to choose it goes straight
+     * to Stripe Checkout for what is due; when the business offers a tip, a
+     * bank transfer or pay-over-time, or charges a card fee, EzPay's own page
+     * asks first and its form posts back here (Jose, 2026-12-03).
+     */
+    public function pay(Request $request, string $invoice)
     {
-        $found = $this->tenant->runWithoutTenant(fn () => Invoice::query()->with('payments')->find($invoice));
+        $found = $this->tenant->runWithoutTenant(fn () => Invoice::query()->with('payments', 'company', 'franchise')->find($invoice));
         abort_if($found === null, Response::HTTP_NOT_FOUND);
         $organization = $this->tenant->runWithoutTenant(fn () => Organization::query()->find($found->organization_id));
 
-        return $this->tenant->run($organization, function () use ($found) {
+        return $this->tenant->run($organization, function () use ($found, $request) {
             $account = PaymentAccount::payeeFor($found->company_id, $found->franchise_id);
             $due = $found->dueCents();
             if (! in_array($found->status, ['approved', 'sent'], true) || $due <= 0 || ! $account?->charges_enabled) {
                 return $this->page('nothing-due');
             }
+            $offer = $this->offer($found);
+            // Card and bank alone need no page: Checkout offers both. A tip, a card fee or pay-over-time do.
+            $asks = $offer['tips'] !== [] || $offer['later'] || $offer['card_fee_percent'] > 0;
+            if ($asks && ! $request->isMethod('post')) {
+                return response()->view('payments.pay', [
+                    'business' => $found->franchise?->name ? $found->company?->name.' · '.$found->franchise->name : $found->company?->name,
+                    'number' => $found->number, 'due' => $due, 'offer' => $offer, 'action' => $request->fullUrl(),
+                ]);
+            }
+            $choice = $request->validate([
+                'method' => ['nullable', 'in:card,bank,later'],
+                'tip' => ['nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,2'],
+            ]);
+            $method = $choice['method'] ?? 'card';
+            if (($method === 'bank' && ! $offer['ach']) || ($method === 'later' && ! $offer['later'])) {
+                $method = 'card';
+            }
+            $tip = $offer['tips'] !== [] ? (int) round(((float) ($choice['tip'] ?? 0)) * 100) : 0;
+            // The fee is on the card payment, never the bank one, and never on a tip.
+            $cardFee = $method === 'card' ? (int) round($due * $offer['card_fee_percent'] / 100) : 0;
 
             $base = rtrim((string) config('app.url'), '/').'/api/v1/payments/pages/';
             $fee = (int) round($due * (float) config('services.stripe.application_fee_percent') / 100);
-            $meta = ['invoice_id' => $found->id, 'organization_id' => $found->organization_id];
+            $meta = ['invoice_id' => $found->id, 'organization_id' => $found->organization_id, 'tip_cents' => $tip, 'card_fee_cents' => $cardFee];
+            $currency = strtolower((string) ($found->currency ?: 'usd'));
+            $line = fn (string $name, int $cents) => ['quantity' => 1, 'price_data' => ['currency' => $currency, 'unit_amount' => $cents, 'product_data' => ['name' => $name]]];
+            $email = array_values((array) $found->bill_to_emails)[0] ?? null;
             try {
                 $session = $this->stripe->createCheckoutSession($account->stripe_account_id, [
                     'mode' => 'payment',
                     // API 2026-09-30.endive refuses `payment_method_types`, and
                     // Managed Payments (Stripe as seller, needs tax codes) is on
                     // by default; both measured in the sandbox 2026-12-01.
-                    'allowed_payment_method_types' => ['card', 'us_bank_account'],
+                    'allowed_payment_method_types' => match ($method) {
+                        'bank' => ['us_bank_account'],
+                        'later' => ['affirm', 'klarna'],
+                        // Asked on EzPay's page: the card it chose. Not asked: card, and bank when offered.
+                        default => $asks ? ['card'] : array_values(array_filter(['card', $offer['ach'] ? 'us_bank_account' : null])),
+                    },
                     'managed_payments' => ['enabled' => false],
-                    'line_items' => [['quantity' => 1, 'price_data' => [
-                        'currency' => strtolower((string) ($found->currency ?: 'usd')),
-                        'unit_amount' => $due,
-                        'product_data' => ['name' => 'Invoice '.$found->number],
-                    ]]],
-                    'payment_intent_data' => array_filter(['application_fee_amount' => $fee ?: null, 'metadata' => $meta]),
+                    'line_items' => array_values(array_filter([
+                        $line('Invoice '.$found->number, $due),
+                        $tip > 0 ? $line('Tip', $tip) : null,
+                        $cardFee > 0 ? $line('Card fee ('.rtrim(rtrim(number_format($offer['card_fee_percent'], 2), '0'), '.').'%)', $cardFee) : null,
+                    ])),
+                    'payment_intent_data' => array_filter([
+                        'application_fee_amount' => $fee ?: null,
+                        'metadata' => $meta,
+                        'receipt_email' => $offer['receipts'] && $email ? $email : null,
+                        'statement_descriptor_suffix' => $method === 'card' && $offer['suffix'] !== '' ? $offer['suffix'] : null,
+                    ]),
                     'metadata' => $meta,
                     // The customer pays "with EzPay"; Stripe's terms want it named too (Jose, 2026-12-03).
                     'custom_text' => ['submit' => ['message' => 'Pay with EzPay · powered by Stripe']],
                     'success_url' => $base.'paid?invoice='.$found->id,
                     'cancel_url' => $base.'cancelled',
-                ], 'invoice:'.$found->id.':'.$due.':'.now()->format('Y-m-d'));
+                ], 'invoice:'.$found->id.':'.$due.':'.$method.':'.$tip.':'.now()->format('Y-m-d'));
             } catch (RuntimeException $e) {
                 report($e);
 
@@ -185,6 +224,39 @@ final class InvoicePaymentsController extends Controller
 
             return redirect()->away($session['url']);
         });
+    }
+
+    /**
+     * What this invoice's business offers on the Pay link: its EzPay settings
+     * at the branch, else the company, else the organization.
+     *
+     * @return array{tips: list<int>, ach: bool, later: bool, card_fee_percent: float, suffix: string, receipts: bool}
+     */
+    private function offer(Invoice $invoice): array
+    {
+        $settings = app(SettingsResolver::class);
+        $scope = $invoice->franchise ?? $invoice->company;
+        $get = fn (string $key) => $settings->get($key, $scope);
+        $tips = $get('ezpay.tips') ? array_values(array_filter(array_map('intval', explode(',', (string) $get('ezpay.tip_choices'))),
+            fn (int $p) => $p > 0 && $p <= 50)) : [];
+
+        return [
+            'tips' => $tips,
+            'ach' => (bool) $get('ezpay.ach'),
+            'later' => (bool) $get('ezpay.pay_over_time'),
+            // The law forbids a card fee where the branch is (CT, MA, PR).
+            'card_fee_percent' => self::feeBanned($invoice) ? 0.0 : min(3.0, max(0.0, (float) $get('ezpay.card_fee_percent'))),
+            'suffix' => mb_substr(trim(preg_replace('/[^A-Za-z0-9 .\-]/', '', (string) $get('ezpay.statement_suffix'))), 0, 10),
+            'receipts' => (bool) $get('ezpay.receipts'),
+        ];
+    }
+
+    /** Connecticut, Massachusetts and Puerto Rico forbid a card fee: read from the branch's (or company's) name and address. */
+    public static function feeBanned(Invoice $invoice): bool
+    {
+        $where = implode(' ', array_filter([$invoice->franchise?->name, $invoice->franchise?->address, $invoice->company?->name]));
+
+        return (bool) preg_match('/\b(Connecticut|Massachusetts|Puerto Rico)\b|\b(CT|MA|PR),?\s+\d{5}\b/i', $where);
     }
 
     /** Where Stripe sends a browser back to. It marks nothing. */
@@ -283,10 +355,24 @@ final class InvoicePaymentsController extends Controller
 
         $this->inTenantOf($invoice->organization_id, function () use ($invoice, $accountId, $intent, $session) {
             $details = $this->stripe->paymentDetails($accountId, $intent);
+            $tip = (int) ($session['metadata']['tip_cents'] ?? 0);
+            $cardFee = (int) ($session['metadata']['card_fee_cents'] ?? 0);
+            // The law allows the card fee on credit cards only: a debit or prepaid card gets it back.
+            $giveBack = $cardFee > 0 && in_array($details['funding'] ?? null, ['debit', 'prepaid'], true) ? $cardFee : 0;
             $this->once($invoice, $intent, [
-                'kind' => 'charge', 'amount_cents' => (int) ($session['amount_total'] ?? 0),
+                'kind' => 'charge', 'amount_cents' => max(0, (int) ($session['amount_total'] ?? 0) - $tip - $cardFee), 'tip_cents' => $tip,
                 'method' => $details['method'], 'fee_cents' => $details['fee_cents'],
+                'card_fee_cents' => $cardFee, 'card_fee_refunded_cents' => $giveBack,
             ]);
+            if ($giveBack > 0) {
+                // Recorded before it is sent, so the charge.refunded it causes is not read as the customer's refund.
+                try {
+                    $this->stripe->refund($accountId, $intent, $giveBack, 'card-fee-back:'.$intent);
+                    $this->audit->log('ezpay.card_fee_returned', $invoice, metadata: ['cents' => $giveBack, 'funding' => $details['funding']]);
+                } catch (RuntimeException $e) {
+                    report($e);
+                }
+            }
         });
     }
 
@@ -344,7 +430,8 @@ final class InvoicePaymentsController extends Controller
     /** Stripe reports the charge's running total refunded; record the part not yet recorded. */
     private function recordRefunds(Invoice $invoice, InvoicePayment $paid, array $charge, ?User $user): void
     {
-        $total = (int) ($charge['amount_refunded'] ?? 0);
+        // A card fee given back to a debit card is not the customer's refund of the invoice.
+        $total = (int) ($charge['amount_refunded'] ?? 0) - (int) $paid->card_fee_refunded_cents;
         $recorded = (int) InvoicePayment::query()->where('provider', 'stripe')->where('kind', 'refund')
             ->where('reference', $paid->provider_reference)->sum('amount_cents');
         if ($total > $recorded) {

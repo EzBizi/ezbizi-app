@@ -186,6 +186,20 @@ class EzPayTest extends TestCase
         $this->assertSame(['INV-00042', 125, 'fraudulent', '2026-12-10'], [$p['number'], $p['amount'], $p['reason'], $p['respond_by']]);
     }
 
+    public function test_an_instant_payout_sends_what_is_available_and_no_more(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        [$co] = $this->accounts($t);
+        $this->stripe->balances = ['acct_co' => ['available' => 9000, 'pending' => 0, 'instant_available' => 8000]];
+        $as = $this->signedInAs($t['admin']);
+
+        $as->postJson('/api/v1/ezpay/payouts/instant', ['payee' => $co->company_id, 'amount' => 90])->assertStatus(422);
+        $as->postJson('/api/v1/ezpay/payouts/instant', ['payee' => $co->company_id])->assertOk()->assertJsonPath('data.amount', 8000);
+        $this->assertSame([['account' => 'acct_co', 'cents' => 8000]], $this->stripe->instant);
+
+        $this->signedInAs($this->userWithRole($t, 'technician'))->postJson('/api/v1/ezpay/payouts/instant', ['payee' => $co->company_id])->assertForbidden();
+    }
+
     /** INV-00042 for $125, paid online through PaymentIntent [$intent]. */
     private function paidInvoice(array $t, string $intent, ?string $disk = null, ?string $path = null): void
     {

@@ -139,6 +139,38 @@ void main() {
     expect(find.byKey(const ValueKey('ezpay-answer')), findsNothing);
   });
 
+  testWidgets('EzPay › My account writes its settings at the view scope', (
+    tester,
+  ) async {
+    final posted = <Object?>[];
+    await _pump(tester, posted: posted, ezpay: true);
+    await tester.tap(find.text('My account'));
+    await tester.pumpAndSettle();
+
+    final ach = find.byKey(const ValueKey('ezpay-set:ezpay.ach'));
+    await tester.ensureVisible(ach);
+    await tester.tap(ach);
+    await tester.pumpAndSettle();
+    expect(posted.last, {
+      'path': '/api/v1/settings/ezpay.ach',
+      'scope_type': 'organization',
+      'scope_id': 'org-1',
+      'value': false,
+    });
+
+    final fee = find.byKey(const ValueKey('ezpay-set:ezpay.card_fee_percent'));
+    await tester.ensureVisible(fee);
+    await tester.enterText(fee, '3');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(posted.last, {
+      'path': '/api/v1/settings/ezpay.card_fee_percent',
+      'scope_type': 'organization',
+      'scope_id': 'org-1',
+      'value': 3,
+    });
+  });
+
   testWidgets('no card when payments are not set up on the server', (
     tester,
   ) async {
@@ -268,7 +300,23 @@ Future<void> _pump(
           },
         });
       }
-      if (path.endsWith('/settings')) return _json({'data': []});
+      if (path.endsWith('/settings')) {
+        return _json({
+          'data': [
+            {'key': 'ezpay.ach', 'value': true},
+            {'key': 'ezpay.card_fee_percent', 'value': 0},
+            {'key': 'ezpay.tips', 'value': false},
+          ],
+        });
+      }
+      if (path.contains('/settings/') && request.method == 'PATCH') {
+        posted.add({
+          'path': path,
+          ...request.url.queryParameters,
+          ...(jsonDecode(request.body) as Map),
+        });
+        return _json({'data': {}});
+      }
       if (path.endsWith('/refund')) {
         posted.add({'path': path, ...(jsonDecode(request.body) as Map)});
         return _json({'data': {}});
