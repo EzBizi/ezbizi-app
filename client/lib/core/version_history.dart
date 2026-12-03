@@ -13,7 +13,10 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0699', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0700', date: '3 Dec 2026', items: [
+      'EzTech: the name in the top bar is joined like EzChat and EzCall',
+    ]),
+    VersionRelease(version: '0.0.0699', date: '3 Dec 2026', deployed: '2026-12-03 08:03', items: [
       'Reports: every branch gets its Jobs to update list again (only the first branch was sent at 7 AM)',
     ]),
     VersionRelease(version: '0.0.0698', date: '3 Dec 2026', deployed: '2026-12-03 00:22', items: [
