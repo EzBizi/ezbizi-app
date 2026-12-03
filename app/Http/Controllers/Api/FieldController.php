@@ -49,7 +49,17 @@ class FieldController extends Controller
         $user = $request->user();
         $job = FieldPresence::query()->where('user_id', $user->getKey())->first()?->atJob()->with('customer:id,state')->first();
 
-        return response()->json(['data' => $this->tracking->status($user) + [
+        $status = $this->tracking->status($user);
+        // One app per phone shares the location (coexistence review 12-03):
+        // EzBizi stands down where the same person has EzTech on that platform.
+        if ($request->query('app') === 'ezbizi' && $status['should_track']
+            && \App\Models\DeviceToken::query()->where('user_id', $user->getKey())->where('app', 'eztech')
+                ->where('platform', (string) $request->query('platform'))->exists()) {
+            $status['should_track'] = false;
+            $status['reason'] = 'EzTech shares your location on this phone.';
+        }
+
+        return response()->json(['data' => $status + [
             // The record card: whether recording is allowed here and now, and
             // whether the technician must confirm they told the customer.
             'recording' => $this->tracking->recordingRule($user, $job?->customer?->state),
