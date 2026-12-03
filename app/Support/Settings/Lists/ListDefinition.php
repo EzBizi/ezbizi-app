@@ -15,7 +15,7 @@ use InvalidArgumentException;
 final class ListDefinition
 {
     /**
-     * @param  list<array{key: string, label: string, type?: string}>  $columns  `type` is text (default), number or bool
+     * @param  list<array{key: string, label: string, type?: string}>  $columns  `type` is text (default), number, bool or choice (one of `options`, value => label)
      * @param  list<array{key: string, value: array<string, mixed>}>  $defaults
      */
     public function __construct(
@@ -52,6 +52,8 @@ final class ListDefinition
             $out[$column] = match ($declared['type'] ?? 'text') {
                 'number' => is_numeric($cell) ? $cell + 0 : throw new InvalidArgumentException("'{$declared['label']}' must be a number."),
                 'bool'   => (bool) $cell,
+                'choice' => array_key_exists((string) $cell, $declared['options'] ?? []) ? (string) $cell
+                    : throw new InvalidArgumentException("'{$declared['label']}' must be one of: ".implode(', ', $declared['options'] ?? []).'.'),
                 default  => $cell === null ? null : trim((string) $cell),
             };
         }

@@ -45,4 +45,26 @@ class JobBookingOptionsTest extends TestCase
         $this->assertSame([['name' => 'Real Wood Y/N', 'type' => 'text', 'options' => ['N', 'Y']]], $d['custom_fields']);
         $this->assertNotEmpty($d['statuses']);
     }
+
+    /** Eve, 2026-12-03: Settings › Lists › Job types orders, hides and times what a new job offers. */
+    public function test_the_job_types_list_sets_the_order_hides_the_inactive_and_gives_each_its_length(): void
+    {
+        $alpha = $this->provisionTenant('Alpha');
+        $f = $alpha['franchise'];
+        $this->inTenant($alpha['org'], function () use ($alpha, $f) {
+            WorkizJob::create(['franchise_id' => $f->id, 'remote_id' => 'J1', 'status' => 'Done', 'synced_at' => now(), 'payload' => ['JobType' => 'Sweep']]);
+            foreach ([['Chimney Inspection', 120, true], ['Old Type', 60, false], ['Masonry Work', 180, true], ['Free Estimate', 0, true]] as $i => [$name, $minutes, $active]) {
+                \App\Models\BusinessListItem::create(['organization_id' => $alpha['org']->id, 'list_key' => 'jobs.types', 'item_key' => $name,
+                    'value' => ['name' => $name, 'minutes' => $minutes, 'active' => $active], 'sort' => $i, 'active' => true]);
+            }
+        });
+
+        $d = $this->signedInAs($alpha['admin'])->getJson("/api/v1/jobs/book/options?franchise_id={$f->id}")->assertOk()->json('data');
+
+        $this->assertSame(['Chimney Inspection', 'Masonry Work', 'Free Estimate'], $d['job_types'], 'the list, in its order, without the inactive');
+        $this->assertSame(['Chimney Inspection' => 120, 'Old Type' => 60, 'Masonry Work' => 180], $d['job_type_minutes']);
+        $this->assertSame(['Chimney Inspection', 'Masonry Work', 'Unknown'],
+            $this->inTenant($alpha['org'], fn () => \App\Support\Jobs\JobTypes::arrange(['Unknown', 'Old Type', 'Masonry Work', 'Chimney Inspection'])),
+            'a branch own types: list order, inactive dropped, unknown last');
+    }
 }

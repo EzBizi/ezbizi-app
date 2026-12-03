@@ -65,6 +65,38 @@ final class ListRegistry
     private function definitions(): array
     {
         return [
+            // Job types as Workiz keeps them (Eve, 2026-12-03): name, default
+            // length, Active; the row order is the display order. Seeded from
+            // the branches' Workiz lists (2026_12_03_150000).
+            new ListDefinition(
+                key: \App\Support\Jobs\JobTypes::LIST, label: 'Job types', module: 'jobs',
+                columns: [['key' => 'name', 'label' => 'Type name'], ['key' => 'minutes', 'label' => 'Duration (minutes)', 'type' => 'number'],
+                    ['key' => 'active', 'label' => 'Active', 'type' => 'bool']],
+                help: 'The types a new job can take, in this order. Duration sets a new job\'s length; an inactive type is not offered. '
+                    .'A Workiz branch still offers only the types its Workiz account has.',
+            ),
+            // Job custom fields as Workiz keeps them (Eve, 2026-12-03): the job
+            // types each applies to ("|"-separated; none = every type), dropdown
+            // options ("|"-separated) and Required. Seeded from Workiz.
+            new ListDefinition(
+                key: \App\Support\Jobs\JobRequirements::CUSTOM_FIELDS, label: 'Job custom fields', module: 'jobs',
+                columns: [['key' => 'name', 'label' => 'Name'],
+                    ['key' => 'type', 'label' => 'Type', 'type' => 'choice', 'options' => ['text', 'dropdown', 'files']],
+                    ['key' => 'options', 'label' => 'Choices (a | b | c)'], ['key' => 'job_types', 'label' => 'Job types (a | b; empty = all)'],
+                    ['key' => 'required', 'label' => 'Required', 'type' => 'bool']],
+                help: 'Asked on a new job of the listed types. A required one must be filled before the job is created.',
+            ),
+            // A business's own lead statuses (Eve 12-03, EzAI 01a23c59: Workiz's Lead Status list).
+            new ListDefinition(
+                key: \App\Support\Leads\LeadStatuses::LIST, label: 'Lead statuses', module: 'leads',
+                columns: [['key' => 'name', 'label' => 'Status'],
+                    ['key' => 'works_like', 'label' => 'Works like', 'type' => 'choice', 'options' => \App\Support\Leads\LeadStatuses::KINDS]],
+                defaults: \App\Support\Leads\LeadStatuses::defaults(),
+                help: 'The statuses a lead can have, in this order. "Works like" is what EzBizi does with it: Follow Up and '
+                    .'Completed clear the red Unreplied mark, Lost, Not a lead and Archived leave the open list, Booked is a '
+                    .'booked job. Removing a status moves its leads to the status you pick.',
+                editPermission: 'leads.manage',
+            ),
             // Module owners append theirs here (inventory:
             // docs/reviews/2026-11-04/hardcoded-business-data.md).
             ...self::placeholders('customers.placeholder_emails', 'Placeholder emails', Customer::PLACEHOLDER_EMAILS,

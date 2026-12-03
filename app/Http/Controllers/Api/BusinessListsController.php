@@ -123,11 +123,16 @@ class BusinessListsController
     public function destroy(Request $request, string $list, string $item): JsonResponse
     {
         $definition = $this->writable($request, $list);
+        // A lead status's leads go to the status picked in its place (Eve 12-03).
+        $moveTo = $request->validate(['move_to' => ['sometimes', 'nullable', 'string', 'different:item']])['move_to'] ?? null;
 
-        DB::transaction(function () use ($definition, $item, $request) {
+        DB::transaction(function () use ($definition, $item, $request, $moveTo) {
             $this->materialise($definition, $request);
             $row = $this->activeRow($definition, $item);
             $row->forceFill(['active' => false])->save();
+            if ($definition->key === \App\Support\Leads\LeadStatuses::LIST) {
+                \App\Support\Leads\LeadStatuses::moveLeads($item, $moveTo === $item ? null : $moveTo);
+            }
 
             $this->audited('settings.list_item_removed', $request, $definition, $item, $row->value, null);
         });

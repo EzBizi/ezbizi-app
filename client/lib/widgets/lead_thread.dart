@@ -74,6 +74,7 @@ class LeadThread extends StatefulWidget {
     required this.lead,
     this.player,
     this.onStatusChanged,
+    this.statuses,
     this.onRead,
     this.onReplied,
     this.onStar,
@@ -95,6 +96,10 @@ class LeadThread extends StatefulWidget {
 
   /// Null hides the status control (somebody who may only read).
   final Future<void> Function(String status)? onStatusChanged;
+
+  /// The business's own lead statuses (`meta.statuses`: key, name, kind),
+  /// in its order; null or no custom ones keeps the built-in moves.
+  final List<Map<String, dynamic>>? statuses;
 
   /// Called once when the thread opens: this person has now seen the lead.
   final Future<void> Function()? onRead;
@@ -570,6 +575,34 @@ class _LeadThreadState extends State<LeadThread> {
   /// It replaced two verbs on a New lead and a Back to New on any other, which
   /// left no way to say a lead IS one. A booked lead is a lead.
   Widget _moves(Map<String, dynamic> lead, {bool fill = false}) {
+    // A business with its own statuses (Eve 12-03, Workiz's Lead Status
+    // list) picks from them: too many for segments. Booked and Job applicant
+    // stay set by what happens (a booking, the applicant tab), not by hand.
+    final own = (widget.statuses ?? const <Map<String, dynamic>>[])
+        .where((s) => s['key'] != 'booked' && s['key'] != 'job_applicant')
+        .toList();
+    if (own.any((s) => !_builtinMoves.contains(s['key']))) {
+      final mine = '${lead['status_key'] ?? lead['status'] ?? 'new'}';
+      return SizedBox(
+        width: fill ? double.infinity : 240,
+        child: SearchPickerField<String>(
+          key: const ValueKey('status-moves'),
+          value: own.any((s) => s['key'] == mine) ? mine : null,
+          label: 'Status',
+          isDense: true,
+          options: [
+            for (final s in own)
+              SearchOption(value: '${s['key']}', label: '${s['name']}'),
+          ],
+          onChanged: (picked) {
+            if (picked != null && picked != mine) {
+              widget.onStatusChanged!(picked);
+            }
+          },
+        ),
+      );
+    }
+
     final current = switch ('${lead['status'] ?? 'new'}') {
       'archived' => 'archived',
       'not_a_lead' => 'not_a_lead',
@@ -663,6 +696,17 @@ class _LeadThreadState extends State<LeadThread> {
 
     return fill ? SizedBox(width: double.infinity, child: control) : control;
   }
+
+  static const _builtinMoves = {
+    'new',
+    'booked',
+    'archived',
+    'not_a_lead',
+    'completed',
+    'lost',
+    'job_applicant',
+    'follow_up',
+  };
 
   /// From this width of header the six moves are one segmented control on
   /// their own row; narrower, the same moves as a picker (design 161).
@@ -780,7 +824,11 @@ class _LeadThreadState extends State<LeadThread> {
           CompanyTag(company, key: const ValueKey('thread-company')),
         // The source's chip is the Source fact's, so it is said once
         // (design lead-header A, Jose 2026-11-16).
-        leadStatusPill(lead['status'], key: const ValueKey('thread-status')),
+        leadStatusPill(
+          lead['status'],
+          label: lead['status_name'] as String?,
+          key: const ValueKey('thread-status'),
+        ),
         if (leadAiHolds(lead, 'status'))
           AiMark(
             key: const ValueKey('thread-ai-status'),
@@ -4105,8 +4153,11 @@ StatusPill leadStatusPill(
   Object? status, {
   Key? key,
   bool dense = false,
+  // The business's own name for it (`status_name`), when it has one.
+  String? label,
 }) => StatusPill(
-  switch (status) {
+  label ??
+      switch (status) {
     'booked' => 'Booked',
     'archived' => 'Archived',
     'not_a_lead' => 'Not a lead',

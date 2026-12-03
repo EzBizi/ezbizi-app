@@ -5,6 +5,7 @@ namespace Tests\Feature\Tasks;
 use App\Models\Task;
 use App\Models\TaskBoard;
 use App\Models\TaskGroup;
+use App\Models\TaskUpdate;
 use App\Support\Tasks\TaskWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsTenants;
@@ -131,5 +132,23 @@ class TaskMoveCopyBulkTest extends TestCase
         $this->signedInAs($tenant['admin'])->postJson("/api/v1/tasks/{$task->id}/restore")->assertOk();
         $this->inTenant($tenant['org'], fn () => $this->assertSame(2, Task::query()->whereIn('id', [$task->id, $child->id])->count()));
         $this->signedInAs($tenant['admin'])->postJson("/api/v1/tasks/{$task->id}/restore")->assertNotFound();
+    }
+
+    /** Adeline 12-03: Monday's "Convert to subitem" and "Convert to item": the same task, so its updates stay. */
+    public function test_convert_between_item_and_subitem_keeps_the_task(): void
+    {
+        $tenant = $this->provisionTenant('Alpha');
+        $board = $this->board($tenant, 'franchise', $tenant['franchise']->id);
+        $parent = $this->task($tenant, $board, 'Parent');
+        $task = $this->task($tenant, $board, 'Child');
+        $this->inTenant($tenant['org'], fn () => app(TaskWriter::class)->comment($task, $tenant['admin'], 'Keep me'));
+
+        $this->signedInAs($tenant['admin'])->postJson("/api/v1/tasks/{$task->id}/convert", ['parent_task_id' => $parent->id])
+            ->assertOk()->assertJsonPath('data.parent_task_id', $parent->id);
+        $this->signedInAs($tenant['admin'])->postJson("/api/v1/tasks/{$parent->id}/convert", ['parent_task_id' => $task->id])
+            ->assertStatus(422);
+        $this->signedInAs($tenant['admin'])->postJson("/api/v1/tasks/{$task->id}/convert")
+            ->assertOk()->assertJsonPath('data.parent_task_id', null);
+        $this->assertSame(1, $this->inTenant($tenant['org'], fn () => TaskUpdate::query()->where('task_id', $task->id)->count()));
     }
 }

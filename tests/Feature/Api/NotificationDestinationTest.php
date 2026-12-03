@@ -172,7 +172,28 @@ class NotificationDestinationTest extends TestCase
         });
 
         $meta = $this->metaFor($tenant, ['source' => 'mention', 'kind' => 'task.mentioned', 'subject_type' => Task::class, 'subject_id' => $taskId]);
-        $this->assertSame(['type' => 'task', 'id' => $taskId, 'update' => $named], $meta['record']);
+        $this->assertSame(['type' => 'task', 'id' => $taskId, 'update' => $named], array_diff_key($meta['record'], ['board' => 1]));
+    }
+
+    /** Analorena 12-03: a tag in a task's notes (a rule's missed-call update) is a Mentioned bell naming the board, task and update. */
+    public function test_a_note_mention_on_a_task_carries_board_task_and_update(): void
+    {
+        $tenant = $this->provisionTenant('Theta');
+        $tagged = $this->userWithRole($tenant, 'Tech', ['tasks.view']);
+        [$board, $task, $update] = $this->inTenant($tenant['org'], function () use ($tenant, $tagged) {
+            $board = app(TaskBoards::class)->ensureFor($tenant['company']);
+            $task = app(\App\Support\Tasks\TaskWriter::class)->create($board, ['title' => 'Missed call'], null);
+            $update = app(\App\Support\Tasks\TaskWriter::class)->comment($task, $tenant['admin'], '@Tech call back', [(string) $tagged->id]);
+            app(\App\Support\Notes\NoteActivity::class)->mention($task, [(string) $tagged->id], $tenant['admin'], '@Tech call back');
+
+            return [(string) $board->id, (string) $task->id, (string) $update->id];
+        });
+        $row = $this->inTenant($tenant['org'], fn () => \App\Models\Notification::query()->where('user_id', $tagged->id)->where('source', 'mention')->latest('created_at')->firstOrFail());
+        $this->assertSame('task.mentioned', $row->kind);
+
+        $item = collect($this->signedInAs($tagged)->getJson('/api/v1/notifications')->assertOk()->json('data'))->firstWhere('id', $row->id);
+        $this->assertSame('mentioned', $item['kind']);
+        $this->assertSame(['type' => 'task', 'id' => $task, 'update' => $update, 'board' => $board], $item['meta']['record']);
     }
 
     public function test_every_subject_module_is_a_real_module(): void

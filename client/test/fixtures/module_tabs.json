@@ -1040,11 +1040,11 @@
             "label": "Services",
             "parent": null,
             "tabs": [
-                "Catalogue",
+                "Price book",
                 "Settings"
             ],
             "grants": {
-                "Catalogue": [
+                "Price book": [
                     "services.catalogue.view",
                     "services.view"
                 ],
@@ -1444,6 +1444,7 @@
         "services.create",
         "services.delete",
         "services.edit",
+        "services.financials",
         "services.settings.view",
         "services.view",
         "tasks.create_boards",

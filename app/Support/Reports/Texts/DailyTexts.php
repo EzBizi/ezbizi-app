@@ -912,24 +912,28 @@ final class DailyTexts
      */
     private function jobsToUpdate(string $account, Collection $rows, CarbonImmutable $at, ?string $note): string
     {
+        // Merav 12-03: submitted, then pending, then the unread messages; a heading each, row under row.
         $lines = [$account, 'As of '.$at->format('g:i A'), ...($note === null ? [] : [$note])];
-        $waiting = $rows->where('section', 'unanswered')->sortBy('date');
-        $lines[] = '';
-        $lines[] = "\u{1F4AC} *Client messages with no reply ({$waiting->count()})*: answer them now.";
-        foreach ($waiting as $m) {
-            $lines[] = $m['client'].($m['serial'] === '' ? '' : ' (#'.$m['serial'].')').': "'.$m['text'].'"'.($m['date'] === '' ? '' : ' · '.CarbonImmutable::parse($m['date'])->format('M j g:i A'));
-        }
         $submitted = $rows->where('section', 'submitted')->sortBy(fn ($j) => [$j['date'], (int) $j['serial']]);
         $untagged = $rows->where('section', 'untagged')->sortBy(fn ($j) => (int) $j['serial']);
         $lines[] = '';
-        $lines[] = "\u{1F4CB} *Submitted jobs scheduled up to today ({$submitted->count()})*: move them to In Progress and assign a tech ASAP.";
+        $lines[] = "\u{1F4CB} *1. Submitted jobs up to today ({$submitted->count()})*";
+        $lines[] = 'Move them to In Progress and assign a tech ASAP.';
         foreach ($submitted as $job) {
             $lines[] = '#'.$job['serial'].' - '.$job['client'].' - '.CarbonImmutable::parse($job['date'])->setTimezone($at->getTimezone())->format('M j');
         }
         $lines[] = '';
-        $lines[] = "\u{1F3F7}\u{FE0F} *Pending jobs with no tag ({$untagged->count()})*: add a tag immediately.";
+        $lines[] = "\u{1F3F7}\u{FE0F} *2. Pending jobs with no tag ({$untagged->count()})*";
+        $lines[] = 'Add a tag immediately.';
         foreach ($untagged as $job) {
             $lines[] = '#'.$job['serial'].' - '.$job['client'];
+        }
+        $waiting = $rows->where('section', 'unanswered')->sortBy('date');
+        $lines[] = '';
+        $lines[] = "\u{1F4AC} *3. Client messages with no reply ({$waiting->count()})*";
+        $lines[] = 'Answer them now.';
+        foreach ($waiting as $m) {
+            $lines[] = ($m['serial'] === '' ? '' : '#'.$m['serial'].' - ').$m['client'].': "'.mb_strimwidth($m['text'], 0, 90, '…').'"';
         }
 
         return implode("\n", $lines);
@@ -947,7 +951,7 @@ final class DailyTexts
         // Merav's words, 12-03 13:54Z, as she wrote them (her parenthesis closed).
         $lines = ["ATTENTION \u{2757}\u{FE0F}", '',
             'The system shows that the following Jobs are still open. Please close them or post an update today.',
-            '(if you already sent the closings, please ignore.)',
+            '(if you already sent the closings, please ignore.)', '',
             'Area managers, please make sure all jobs are closed or updated by the end of the day.', '',
             $account, 'As of '.$at->format('g:i A'), ...($note === null ? [] : [$note])];
         foreach (self::crews($rows) as $who => $jobs) {

@@ -13,7 +13,19 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0702', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0703', date: '3 Dec 2026', items: [
+      'Services is now the Price book: a table on desktop and a list on phones, with service or product, cost (admins), brand, model, taxable, online booking and stock',
+      'Leads: your own lead statuses (Settings > Lists > Lead statuses): add, rename, reorder and restore defaults',
+      'Settings > Lists > Job types: name, order, duration and active, filled from Workiz; new jobs offer them in that order and set the job length',
+      'Settings > Jobs > Estimates: lock approved estimates, and approving one estimate declines the other estimates on the job',
+      'EzAI sits at the bottom of the sidebar beside Settings, and Suggestions lives inside it',
+      'EzAI Build requests have a side panel with the status and everything the team sent; the conversation list can be hidden; a fresh mascot',
+      'Reports: Jobs to update lists Submitted, then Pending, then client messages, one per line, without payment dispute notices',
+      'EzChat: the chat background no longer spills past the conversation',
+      'SSN and EIN boxes format as you type and accept only 9 digits',
+      'Fixed a purple tint on EzAI team messages and a few highlights',
+    ]),
+    VersionRelease(version: '0.0.0702', date: '3 Dec 2026', deployed: '2026-12-03 12:02', items: [
       'New app icons for EzBizi, EzChat, EzTech and EzCall, and new web icons',
       'EzBizi emails carry the new logo and stay readable in dark mode',
       'Automations > Customer messages: six ready-made texts and emails for customers (booking confirmation, appointment reminder, technician on the way, job completed, review request, invoice reminder); switch one on and edit the wording',

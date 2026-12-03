@@ -76,12 +76,17 @@ class JobBookingController extends Controller
         return response()->json(['data' => [
             'statuses' => Job::allowedStatuses($franchise),
             'workiz' => $workiz !== null,
-            'job_types' => $workiz['job_types'] ?? [] ?: $used('JobType', 'job_type'),
+            // In Settings › Lists › Job types order, without the inactive (Eve, 2026-12-03).
+            'job_types' => \App\Support\Jobs\JobTypes::arrange($workiz['job_types'] ?? [] ?: (\App\Support\Jobs\JobTypes::all() !== [] ? null : $used('JobType', 'job_type'))),
+            'job_type_minutes' => (object) \App\Support\Jobs\JobTypes::minutes(),
             'job_sources' => $workiz['job_sources'] ?? [] ?: $used('JobSource', null),
             'service_areas' => $areas->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'matches_zip' => in_array($a->id, $zipAreas, true)])->all(),
             'external_companies' => Job::query()->where('franchise_id', $franchise->id)->whereNotNull('external_company')
                 ->distinct()->orderBy('external_company')->pluck('external_company')->all(),
-            'custom_fields' => $fields,
+            // Settings › Lists › Job custom fields, when the business has them (Eve, 2026-12-03).
+            'custom_fields' => app(\App\Support\Settings\Lists\BusinessLists::class)->rows(\App\Support\Jobs\JobRequirements::CUSTOM_FIELDS) !== []
+                ? $this->customFieldsByType() : $fields,
+            'required_fields' => \App\Support\Jobs\JobRequirements::required($franchise),
             // The branch's field techs on EzBizi's roster (Jose, 2026-10-27:
             // EzBizi is the master); covers_area when they work the chosen area.
             'technicians' => SchedulingTechnician::query()->with('areas:id')->where('franchise_id', $franchise->id)
@@ -97,6 +102,19 @@ class JobBookingController extends Controller
      * address, times, type and source; assign a technician). They are kept in
      * EzBizi and the panel tags them "EzBizi only" (UI/UX, 2026-10-27).
      */
+    /** Every custom field with the job types it applies to, for the client to show by the picked type. */
+    private function customFieldsByType(): array
+    {
+        return collect(app(\App\Support\Settings\Lists\BusinessLists::class)->rows(\App\Support\Jobs\JobRequirements::CUSTOM_FIELDS))
+            ->sortBy('sort')->map(function (array $r) {
+                $split = fn ($v) => array_values(array_filter(array_map('trim', explode('|', (string) $v)), fn ($s) => $s !== ''));
+
+                return ['name' => trim((string) ($r['value']['name'] ?? $r['key'])), 'type' => (string) ($r['value']['type'] ?? 'text'),
+                    'options' => $split($r['value']['options'] ?? ''), 'job_types' => $split($r['value']['job_types'] ?? ''),
+                    'required' => (bool) ($r['value']['required'] ?? false)];
+            })->values()->all();
+    }
+
     public const EZBIZI_ONLY = ['company', 'phone_ext', 'more_phones', 'country', 'external_company', 'custom_fields', 'all_day', 'recurrence'];
 
     /**
@@ -160,6 +178,10 @@ class JobBookingController extends Controller
         $this->authorize('create', [Job::class, $franchise]);
         if (! isset($input['customer_id'])) {
             \App\Support\Jobs\JobAddress::assertBookable($input['location']['address_line1'] ?? null, 'location.address_line1');
+        }
+        // Settings › Jobs › Required fields and the job type's required custom fields (Eve, 2026-12-03).
+        if (($missing = \App\Support\Jobs\JobRequirements::missing($franchise, $input)) !== []) {
+            throw \Illuminate\Validation\ValidationException::withMessages($missing);
         }
         $area = ServiceArea::query()->where('franchise_id', $franchise->id)->findOrFail($input['service_area_id']);
         if (isset($input['status']) && ! in_array($input['status'], Job::allowedStatuses($franchise), true)) {
