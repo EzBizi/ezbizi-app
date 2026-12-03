@@ -185,6 +185,93 @@ final class EzPayController extends Controller
         return response()->json(['data' => $payout]);
     }
 
+    // ── Readers (Stripe Terminal) ─────────────────────────────
+
+    /** GET /ezpay/readers — every account's card readers. */
+    public function readers(Request $request): JsonResponse
+    {
+        $tz = ViewTimezone::forUser($request->user());
+
+        return response()->json(['data' => $this->eachLive($request, fn (PaymentAccount $a, string $name) => array_map(fn (array $r) => [
+            'id' => $r['id'], 'payee' => $a->franchise_id ?? $a->company_id, 'account' => $name, 'reader' => $r['label'],
+            'device' => str_replace('_', ' ', $r['device']), 'status' => $r['status'] === 'online' ? 'Online' : 'Offline',
+            'last' => $r['last_seen'] ? Carbon::createFromTimestamp($r['last_seen'], $tz)->format('M j, g:i A') : '—',
+        ], $this->stripe->readers($a->stripe_account_id)))]);
+    }
+
+    /** POST /ezpay/readers — register a reader by the code on its screen, at the account's address. */
+    public function registerReader(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('invoices.approve'), Response::HTTP_FORBIDDEN, 'Your role cannot add card readers.');
+        $input = $request->validate([
+            'payee' => ['required', 'uuid'], 'code' => ['required', 'string', 'max:60'], 'label' => ['required', 'string', 'max:60'],
+            'line1' => ['required', 'string', 'max:120'], 'city' => ['required', 'string', 'max:60'],
+            'state' => ['required', 'string', 'size:2'], 'postal_code' => ['required', 'string', 'max:10'],
+        ]);
+        [$account, $name] = $this->live($request)->first() ?? [null, null];
+        abort_if($account === null, Response::HTTP_NOT_FOUND);
+        try {
+            $reader = $this->stripe->registerReader($account->stripe_account_id, $input['code'], $input['label'], $name,
+                ['line1' => $input['line1'], 'city' => $input['city'], 'state' => strtoupper($input['state']), 'postal_code' => $input['postal_code']]);
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages(['code' => $e->getMessage()]);
+        }
+        app(AuditLogger::class)->log('ezpay.reader_added', $account, metadata: ['reader' => $reader['id'], 'label' => $input['label']], actor: $request->user());
+
+        return response()->json(['data' => $reader], Response::HTTP_CREATED);
+    }
+
+    /** DELETE /ezpay/readers/{reader}?payee= — take a reader off the account. */
+    public function removeReader(Request $request, string $reader): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('invoices.approve'), Response::HTTP_FORBIDDEN, 'Your role cannot remove card readers.');
+        $request->validate(['payee' => ['required', 'uuid']]);
+        $account = $this->live($request)->first()[0] ?? null;
+        abort_if($account === null || ! collect($this->stripe->readers($account->stripe_account_id))->contains('id', $reader), Response::HTTP_NOT_FOUND);
+        $this->stripe->deleteReader($account->stripe_account_id, $reader);
+        app(AuditLogger::class)->log('ezpay.reader_removed', $account, metadata: ['reader' => $reader], actor: $request->user());
+
+        return response()->json(['data' => ['removed' => true]]);
+    }
+
+    // ── Cards: customers' saved cards ─────────────────────────
+
+    /** GET /ezpay/cards — cards customers saved when paying, per account. */
+    public function cards(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->eachLive($request, fn (PaymentAccount $a, string $name) => array_map(fn (array $c) => $c + [
+            'payee' => $a->franchise_id ?? $a->company_id, 'account' => $name,
+        ], $this->stripe->savedCards($a->stripe_account_id)))]);
+    }
+
+    /** DELETE /ezpay/cards/{card}?payee= — forget a saved card (the customer asked). */
+    public function removeCard(Request $request, string $card): JsonResponse
+    {
+        abort_unless($request->user()->hasPermission('invoices.edit'), Response::HTTP_FORBIDDEN, 'Your role cannot remove saved cards.');
+        $request->validate(['payee' => ['required', 'uuid']]);
+        $account = $this->live($request)->first()[0] ?? null;
+        abort_if($account === null || ! collect($this->stripe->savedCards($account->stripe_account_id))->contains('id', $card), Response::HTTP_NOT_FOUND);
+        $this->stripe->removeCard($account->stripe_account_id, $card);
+        app(AuditLogger::class)->log('ezpay.card_removed', $account, metadata: ['card' => $card], actor: $request->user());
+
+        return response()->json(['data' => ['removed' => true]]);
+    }
+
+    /** One Stripe read per live account, flattened; an account Stripe does not answer for is skipped. */
+    private function eachLive(Request $request, callable $read): array
+    {
+        $rows = [];
+        foreach ($this->live($request) as [$account, $name]) {
+            try {
+                array_push($rows, ...$read($account, $name));
+            } catch (RuntimeException) {
+                continue;
+            }
+        }
+
+        return $rows;
+    }
+
     /** GET /ezpay/disputes — every account's disputes, newest first, with the invoice each is about. */
     public function disputes(Request $request): JsonResponse
     {
