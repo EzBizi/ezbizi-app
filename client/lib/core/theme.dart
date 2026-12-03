@@ -34,6 +34,12 @@ class EzBiziTheme {
   static const ezAiLight = _cyan;
   static const ezAiDeep = _cyanDeep;
 
+  /// Mascot A (Jose 12-03, "as you recommend"): its top light, its face, and
+  /// the shadow it sits on.
+  static const ezAiIce = Color(0xFFB9F0FF);
+  static const ezAiFace = Colors.white;
+  static const ezAiShade = Colors.black;
+
   static const fieldGreen = Color(0xFF22C55E);
   static const fieldRed = Color(0xFFEF4444);
   static const fieldYellow = Color(0xFFFACC15);

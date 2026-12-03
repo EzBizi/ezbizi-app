@@ -17,6 +17,7 @@ import '../../core/pasted_image.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../email/message_html.dart';
+import '../../widgets/pdf_view.dart';
 import '../../widgets/ez_ai_presence.dart';
 import '../../core/timestamps.dart';
 import '../../widgets/error_note.dart';
@@ -77,6 +78,18 @@ class _AskTabState extends State<AskTab> {
   String? _selected;
   Map<String, dynamic>? _thread;
   bool _open = false;
+
+  /// Bar 12-03, "the conversation view is too small": the list folds away.
+  bool _listHidden = false;
+
+  /// Build's side panel (Jose 12-03): what it is about and what the team sent.
+  bool _panelOpen = true;
+
+  /// On a narrow screen the panel takes the chat's place.
+  bool _panelOnly = false;
+
+  /// The output open in the viewer: (message, file).
+  (Map, Map)? _viewing;
 
   final _composer = TextEditingController();
   final List<PickedBytes> _files = [];
@@ -191,6 +204,8 @@ class _AskTabState extends State<AskTab> {
   void _resetThreadState() {
     _error = null;
     _confirmDelete = false;
+    _viewing = null;
+    _panelOnly = false;
     _files.clear();
   }
 
@@ -581,15 +596,34 @@ class _AskTabState extends State<AskTab> {
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth;
+        final build = _thread?['mode'] == 'build' && _open;
         if (width < 760) {
-          return _open ? _chat(context, phone: true) : _threadList(context);
+          if (!_open) return _threadList(context);
+          return build && _panelOnly
+              ? _sidePanel(context, narrow: true)
+              : _chat(context, phone: true);
         }
+        final roomy = width >= 1100;
+        if (build && !roomy && _panelOnly) {
+          return _sidePanel(context, narrow: true);
+        }
+        final panel = build && roomy && _panelOpen;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: 300, child: _threadList(context)),
-            const VerticalDivider(width: 1),
+            if (!_listHidden) ...[
+              SizedBox(width: 260, child: _threadList(context)),
+              const VerticalDivider(width: 1),
+            ],
             Expanded(child: _chat(context)),
+            if (panel) ...[
+              const VerticalDivider(width: 1),
+              SizedBox(
+                // An open output gets the room to be read (Jose 12-03, A).
+                width: _viewing == null ? 300 : 440,
+                child: _sidePanel(context),
+              ),
+            ],
           ],
         );
       },
@@ -697,14 +731,13 @@ class _AskTabState extends State<AskTab> {
                 // The open thread renames in its header; one box at a time.
                 title: _renaming == '${t['id']}' && _selected != '${t['id']}'
                     ? _renameBox()
-                    : GestureDetector(
-                        onDoubleTap: () => _startRename(t),
-                        child: Text(
-                          '${t['title'] ?? 'Question'}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                    // Rename is in the menu; a double-tap here held every
+                    // single tap 300 ms.
+                    : Text(
+                        '${t['title'] ?? 'Question'}',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                 subtitle: Text(
                   [
@@ -720,7 +753,7 @@ class _AskTabState extends State<AskTab> {
                         key: const ValueKey('ask-row-pinned'),
                         color: scheme.primary,
                       )
-                    : const Icon(Icons.chevron_right),
+                    : null,
               ),
               if (_rowDelete == '${t['id']}')
                 Padding(
@@ -822,7 +855,7 @@ class _AskTabState extends State<AskTab> {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: scheme.tertiaryContainer,
+                    color: scheme.secondaryContainer,
                     borderRadius: BorderRadius.circular(99),
                   ),
                   child: Text(
@@ -830,7 +863,7 @@ class _AskTabState extends State<AskTab> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
-                      color: scheme.onTertiaryContainer,
+                      color: scheme.onSecondaryContainer,
                     ),
                   ),
                 ),
@@ -886,6 +919,224 @@ class _AskTabState extends State<AskTab> {
             ),
           ),
           SizedBox(height: 300, child: page()),
+        ],
+      ),
+    );
+  }
+
+  /// Everything the EzBizi team sent in this thread, newest first.
+  List<(Map, Map)> _outputs(Map? t) => [
+    for (final m in _list(t?['messages']).reversed)
+      if (m['role'] == 'team')
+        for (final f in _list(m['files'])) (m, f),
+  ];
+
+  static IconData _kindIcon(Map f) {
+    final mime = '${f['mime']}';
+    if (mime.startsWith('image/')) return Icons.image_outlined;
+    if (mime == 'text/html') return Icons.web_outlined;
+    if (mime == 'application/pdf') return Icons.picture_as_pdf_outlined;
+    return Icons.description_outlined;
+  }
+
+  /// Build's side panel (Jose 12-03, like Claude's context panel): what this
+  /// request is, its status and release, and the outputs, which open beside
+  /// the chat. On a narrow screen it takes the chat's place.
+  Widget _sidePanel(BuildContext context, {bool narrow = false}) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final t = _thread!;
+    final outs = _outputs(t);
+    final asked = _list(
+      t['messages'],
+    ).firstWhere((m) => m['role'] == 'user', orElse: () => const {});
+    void close() => setState(() {
+      _panelOnly = false;
+      if (!narrow) _panelOpen = false;
+    });
+    final viewing = _viewing;
+    if (viewing != null) return _viewer(context, viewing.$1, viewing.$2);
+    return Material(
+      key: const ValueKey('ask-panel'),
+      color: scheme.surfaceContainerLow,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 8, 16),
+        children: [
+          Row(
+            children: [
+              if (narrow)
+                IconButton(
+                  tooltip: 'Back to the conversation',
+                  onPressed: close,
+                  icon: const Icon(Icons.arrow_back),
+                ),
+              Expanded(
+                child: Text(
+                  'About this request',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (!narrow)
+                IconButton(
+                  tooltip: 'Close the panel',
+                  onPressed: close,
+                  icon: const Icon(Icons.close),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${t['title'] ?? ''}',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Chip(
+                avatar: const Icon(Icons.groups_outlined, size: 16),
+                label: Text(_statusLabel(t)),
+              ),
+              if (t['release_version'] != null)
+                Chip(
+                  avatar: const Icon(Icons.rocket_launch_outlined, size: 16),
+                  label: Text('Release ${t['release_version']}'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (asked['body'] != null) ...[
+            Text(
+              'Asked ${_when(asked['created_at'])}',
+              style: theme.textTheme.labelMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${asked['body']}',
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          const SizedBox(height: 18),
+          Text(
+            'Outputs (${outs.length})',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (outs.isEmpty)
+            Text(
+              'Previews, pictures and files the EzBizi team sends show here.',
+              style: theme.textTheme.bodyMedium,
+            ),
+          for (final (m, f) in outs)
+            Card(
+              key: ValueKey('ask-output-${m['id']}-${f['index']}'),
+              margin: const EdgeInsets.only(bottom: 8, right: 8),
+              child: ListTile(
+                leading: Icon(_kindIcon(f), color: scheme.primary),
+                title: Text(
+                  '${f['name']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text('EzBizi team · ${_when(m['created_at'])}'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => setState(() => _viewing = (m, f)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// One output, full size: a picture to zoom, the HTML in the sandboxed
+  /// frame, a PDF's pages; anything else downloads.
+  Widget _viewer(BuildContext context, Map m, Map f) {
+    final theme = Theme.of(context);
+    final url = _fileUrl(m, f);
+    final bytes = _pictures[url] ??= widget.api.getBytes(url);
+    final mime = '${f['mime']}';
+    return Material(
+      key: const ValueKey('ask-viewer'),
+      color: theme.colorScheme.surfaceContainerLow,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+            child: Row(
+              children: [
+                IconButton(
+                  key: const ValueKey('ask-viewer-back'),
+                  tooltip: 'Back to the outputs',
+                  onPressed: () => setState(() => _viewing = null),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                Icon(_kindIcon(f), size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${f['name']}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Download',
+                  onPressed: () async {
+                    final b = await bytes;
+                    if (b != null) Files.download('${f['name']}', b);
+                  },
+                  icon: const Icon(Icons.download_outlined),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: FutureBuilder<List<int>?>(
+              future: bytes,
+              builder: (context, snap) {
+                final b = snap.data;
+                if (b == null) {
+                  return Center(
+                    child: snap.connectionState == ConnectionState.done
+                        ? const Text('It could not be loaded.')
+                        : const CircularProgressIndicator(),
+                  );
+                }
+                if (mime.startsWith('image/')) {
+                  return InteractiveViewer(
+                    maxScale: 5,
+                    child: Center(child: Image.memory(Uint8List.fromList(b))),
+                  );
+                }
+                if (mime == 'text/html') {
+                  return MessageHtmlView(
+                    html: utf8.decode(b, allowMalformed: true),
+                    ownHtml: true,
+                  );
+                }
+                if (mime == 'application/pdf') {
+                  return PdfView(bytes: Uint8List.fromList(b));
+                }
+                return Center(
+                  child: FilledButton.icon(
+                    onPressed: () => Files.download('${f['name']}', b),
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('Download'),
+                  ),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -1018,6 +1269,16 @@ class _AskTabState extends State<AskTab> {
                   icon: const Icon(Icons.arrow_back),
                 ),
                 const SizedBox(width: 4),
+              ] else ...[
+                IconButton(
+                  key: const ValueKey('ask-list-toggle'),
+                  tooltip: _listHidden
+                      ? 'Show your conversations'
+                      : 'Hide your conversations',
+                  onPressed: () => setState(() => _listHidden = !_listHidden),
+                  icon: Icon(_listHidden ? Icons.menu : Icons.menu_open),
+                ),
+                const SizedBox(width: 4),
               ],
               Expanded(
                 child: thread != null && _renaming == '${thread['id']}'
@@ -1058,6 +1319,21 @@ class _AskTabState extends State<AskTab> {
                 ),
                 const SizedBox(width: 6),
               ],
+              if (thread?['mode'] == 'build')
+                IconButton(
+                  key: const ValueKey('ask-panel-toggle'),
+                  tooltip: 'About and outputs',
+                  isSelected: _panelOpen,
+                  onPressed: () => setState(() {
+                    _panelOpen = !_panelOpen || !_panelOnly;
+                    _panelOnly = true;
+                    if (MediaQuery.sizeOf(context).width >= 1100) {
+                      _panelOnly = false;
+                    }
+                  }),
+                  icon: const Icon(Icons.view_sidebar_outlined),
+                  selectedIcon: const Icon(Icons.view_sidebar),
+                ),
               if (thread?['status'] != null)
                 Chip(
                   key: const ValueKey('ask-stage'),
@@ -1178,7 +1454,7 @@ class _AskTabState extends State<AskTab> {
             color: mine
                 ? scheme.primaryContainer
                 : team
-                ? scheme.tertiaryContainer
+                ? scheme.secondaryContainer
                 : scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(16),
           ),
