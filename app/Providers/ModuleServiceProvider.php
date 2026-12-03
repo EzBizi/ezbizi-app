@@ -1519,6 +1519,14 @@ class ModuleServiceProvider extends ServiceProvider
                             .'and the job’s Workiz status.',
                     ),
                     new TriggerDefinition(
+                        key: 'job.starting_soon',
+                        label: 'Starting soon',
+                        description: 'The appointment for a job is 24 hours away, then again at 2 hours. '
+                            .'It says which (hours_before is 24 or 2), so a reminder rule picks one. '
+                            .'A rescheduled job is reminded again for its new time; a done or '
+                            .'cancelled one is not.',
+                    ),
+                    new TriggerDefinition(
                         key: 'job.estimate_aging',
                         label: 'Estimate waiting',
                         description: 'Once a day, for each job in a status your organization says '

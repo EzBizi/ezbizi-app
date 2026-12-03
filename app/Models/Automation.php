@@ -46,7 +46,7 @@ class Automation extends Model implements CarriesAutomationScope
     protected $fillable = [
         'organization_id', 'scope_type', 'scope_id', 'name', 'description',
         'trigger_key', 'is_active', 'active_version_id', 'created_by',
-        'schedule', 'next_run_at', 'delay_minutes',
+        'schedule', 'next_run_at', 'delay_minutes', 'preset',
     ];
 
     protected function casts(): array

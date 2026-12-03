@@ -1,3 +1,4 @@
+import 'customer_messages_screen.dart';
 import '../widgets/module_page_header.dart';
 import '../widgets/list_search.dart';
 import 'package:flutter/material.dart';
@@ -502,6 +503,25 @@ class _AutomationsScreenState extends State<AutomationsScreen> {
                   chip('on', 'On', count(_runs)),
                   chip('off', 'Off', count((a) => !_runs(a))),
                   chip('attention', 'Needs attention', count(_needsAttention)),
+                  if (_mayOpen('build'))
+                    TextButton.icon(
+                      key: const ValueKey('automations-customer-messages'),
+                      icon: const Icon(Icons.sms_outlined, size: 18),
+                      label: const Text('Customer messages'),
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => Scaffold(
+                              appBar: AppBar(
+                                title: const Text('Customer messages'),
+                              ),
+                              body: CustomerMessagesScreen(api: widget.api),
+                            ),
+                          ),
+                        );
+                        if (mounted) _load(quiet: true);
+                      },
+                    ),
                   TextButton(
                     key: const ValueKey('automations-expand-all'),
                     onPressed: _collapsed.isEmpty

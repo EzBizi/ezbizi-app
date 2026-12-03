@@ -339,6 +339,7 @@ Schedule::command('scheduling:warn-overbooking')->hourlyAt(0);
 Schedule::command('scheduling:warn-underfilled')->hourlyAt(2);
 // job.estimate_aging, once a day (Jose, 2026-10-21).
 Schedule::command('jobs:emit-estimate-aging')->dailyAt('08:10')->timezone('America/New_York')->withoutOverlapping(60);
+Schedule::command('jobs:emit-starting-soon')->everyFifteenMinutes()->withoutOverlapping(30);
 // Mirrored jobs keep Workiz's type, sub-status and tags where nobody set them (review 2026-11-02: 2,174 jobs had none).
 
 // A month before a membership year ends (Customers › Memberships).
