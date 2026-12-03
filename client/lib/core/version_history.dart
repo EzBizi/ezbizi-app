@@ -13,7 +13,17 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0701', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0702', date: '3 Dec 2026', items: [
+      'New app icons for EzBizi, EzChat, EzTech and EzCall, and new web icons',
+      'EzBizi emails carry the new logo and stay readable in dark mode',
+      'Automations > Customer messages: six ready-made texts and emails for customers (booking confirmation, appointment reminder, technician on the way, job completed, review request, invoice reminder); switch one on and edit the wording',
+      'Scheduling > Settings > Business hours: one row per day with Working?, Start at and End at, plus Always open and Open on holidays; auto replies, Clock In and monitoring all follow them',
+      'EzAI can make changes for people allowed to, such as an HR start date: it shows the change for your Confirm, then makes it as you',
+      'EzAI: right-click (or long-press) a conversation to rename, pin, archive or delete it; Build conversations show a hammer',
+      'The EzAI bubble no longer covers the message box, and the EzAI panel has a Bigger button',
+      'Phones: the message box stays on screen after you attach a file, and list headers no longer show rows through them',
+    ]),
+    VersionRelease(version: '0.0.0701', date: '3 Dec 2026', deployed: '2026-12-03 10:38', items: [
       'EzChat, EzTech and EzCall stay signed in when Keep me signed in is ticked, so messages keep arriving',
       'EzChat, EzTech and EzCall show the same logo on sign-in as in the top bar, and sign-in shows the logo once at every step',
       'On the desktop app, the mouse wheel scrolls again after Ctrl was pressed while switching windows; Ctrl and the wheel still zoom',
