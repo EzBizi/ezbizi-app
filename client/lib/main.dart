@@ -1933,6 +1933,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 ) ??
                 false),
         phone: !wide,
+        here: _selected,
         child: SafeArea(
           top: false,
           child: Column(

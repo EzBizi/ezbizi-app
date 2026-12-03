@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/api_client.dart';
 import '../core/deep_links.dart';
+import '../core/ez_ai_here.dart';
 import '../core/session.dart';
 import '../core/soft_keyboard.dart';
 import '../core/timestamps.dart';
@@ -23,7 +24,12 @@ class EzAiDock extends StatefulWidget {
     required this.show,
     required this.phone,
     required this.child,
+    this.here,
   });
+
+  /// The screen the person is on (the shell's selection), for EzAI's
+  /// "this job" context (12-03).
+  final String? here;
 
   final ApiClient api;
   final Session session;
@@ -70,7 +76,14 @@ class _EzAiDockState extends State<EzAiDock> {
   @override
   void initState() {
     super.initState();
+    ezAiOnScreen(widget.here);
     DeepLinks.module.addListener(_navigated);
+  }
+
+  @override
+  void didUpdateWidget(EzAiDock old) {
+    super.didUpdateWidget(old);
+    if (old.here != widget.here) ezAiOnScreen(widget.here);
   }
 
   @override
@@ -251,7 +264,8 @@ class _EzAiDockState extends State<EzAiDock> {
                     // and above any composer's mic and Send (Mobile 12-03).
                     // Inside the safe area: on an iPhone on its side the
                     // Dynamic Island's strip is not content (Jose 12-03).
-                    right: 20 + MediaQuery.paddingOf(context).right - _offset.dx,
+                    right:
+                        20 + MediaQuery.paddingOf(context).right - _offset.dx,
                     bottom: EzAiDock.lift - _offset.dy,
                     child: GestureDetector(
                       onPanUpdate: (d) => setState(() {

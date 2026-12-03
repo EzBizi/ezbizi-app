@@ -1,3 +1,4 @@
+import '../core/ez_ai_here.dart';
 import '../core/theme.dart';
 import '../core/deep_links.dart';
 import '../core/live_changes.dart';
@@ -1236,11 +1237,13 @@ class _CustomersScreenState extends State<CustomersScreen> {
     }
 
     setState(() => _openId = id);
+    ezAiLookAt('customer', id); // EzAI: "this customer" (12-03)
   }
 
   void _undock(bool changed) {
     _openDirty.value = false;
     setState(() => _openId = null);
+    ezAiLookAt('customer', null);
     if (changed) _load();
   }
 

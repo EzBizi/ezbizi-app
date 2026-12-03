@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/ez_ai_here.dart';
 import '../core/phone_numbers.dart';
 import 'dart:async';
 
@@ -450,6 +451,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
     final lead = widget.initialLeadId;
     if (lead == null || lead != _opened || lead == _movedFor) {
       _selectedId = lead;
+      ezAiLookAt('lead', lead);
       _toOpen = lead;
     }
     _opened = lead;
@@ -710,6 +712,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
     if (await _viewLeadsPlace(lead) || !mounted) return;
 
     setState(() => _selectedId = id);
+    ezAiLookAt('lead', id); // EzAI: "this lead" (12-03)
 
     if (mounted && MediaQuery.sizeOf(context).width < 600) {
       _openThread(lead);
