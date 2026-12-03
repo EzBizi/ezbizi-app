@@ -140,6 +140,30 @@ class AutomationScheduleTest extends TestCase
         new AutomationSchedule(['kind' => AutomationSchedule::DAILY, 'time' => '10:00', 'repeat_until' => '09:00', 'timezone' => 'America/New_York']);
     }
 
+    /** Merav, 2026-12-02: the open jobs "every 3 hours between 7am to 8pm": 7, 10, 13, 16 and 19, then tomorrow at 7. */
+    public function test_repeat_every_three_hours_until_seven_pm(): void
+    {
+        $schedule = new AutomationSchedule(['kind' => AutomationSchedule::DAILY, 'time' => '07:00', 'repeat_until' => '19:00',
+            'repeat_every' => 3, 'timezone' => 'America/New_York']);
+        $next = fn (string $local) => $schedule->nextAfter(Carbon::parse($local, 'America/New_York'))->setTimezone('America/New_York')->format('Y-m-d H:i');
+
+        $this->assertSame('2027-01-13 07:00', $next('2027-01-13 06:59:00'));
+        $this->assertSame('2027-01-13 10:00', $next('2027-01-13 07:00:00'));
+        $this->assertSame('2027-01-13 13:00', $next('2027-01-13 10:30:00'));
+        $this->assertSame('2027-01-13 19:00', $next('2027-01-13 16:00:00'));
+        $this->assertSame('2027-01-14 07:00', $next('2027-01-13 19:00:00'));
+
+        foreach ([0, 13, '3'] as $bad) {
+            try {
+                new AutomationSchedule(['kind' => AutomationSchedule::DAILY, 'time' => '07:00', 'repeat_until' => '19:00', 'repeat_every' => $bad, 'timezone' => 'UTC']);
+                $this->fail("repeat_every {$bad} was taken");
+            } catch (InvalidArgumentException) {
+            }
+        }
+        $this->expectException(InvalidArgumentException::class);
+        new AutomationSchedule(['kind' => AutomationSchedule::DAILY, 'time' => '07:00', 'repeat_every' => 3, 'timezone' => 'UTC']);
+    }
+
     /**
      * The 31st of a month with 30 days runs on the 30th, not never.
      *

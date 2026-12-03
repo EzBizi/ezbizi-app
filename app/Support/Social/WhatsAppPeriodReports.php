@@ -200,6 +200,11 @@ final class WhatsAppPeriodReports
             default => $word,
         };
 
+        // The open-jobs template's "Send list" button, or the words typed (Meta, 2026-12-02).
+        if ($word === 'SEND LIST') {
+            return $this->sendLists($number, $from);
+        }
+
         if (! in_array($word, ['APPROVE', 'REFRESH', 'HOLD', 'SEPARATELY'], true)) {
             return false;
         }
@@ -258,6 +263,37 @@ final class WhatsAppPeriodReports
     {
         return (bool) WhatsAppGroup::query()->where('purpose', self::APPROVAL)->first()
             ?->members()->where('users.id', $user->getKey())->where('is_active', true)->exists();
+    }
+
+    /**
+     * Merav's open jobs, every account's, read from Workiz now and sent as text to whoever asked
+     * on the Reports number (the tap opened the 24-hour window). Somebody who may not see reports
+     * gets nothing; another number's "send list" is not this.
+     */
+    private function sendLists(WhatsAppNumber $number, string $from): bool
+    {
+        $org = Organization::query()->withoutGlobalScopes()->find($number->organization_id);
+        if ($org === null) {
+            return false;
+        }
+
+        return app(\App\Support\Tenancy\TenantContext::class)->run($org, function () use ($number, $from, $org) {
+            if (WhatsAppNumber::forPurpose('reports')?->getKey() !== $number->getKey()) {
+                return false;
+            }
+            $asker = User::query()->where('is_active', true)->whereNotNull('phone')->get()
+                ->first(fn (User $u) => ltrim((string) ThumbtackAssociatePhoneNumbers::e164((string) $u->phone), '+') === $from);
+            if ($asker === null || ! \App\Support\Automations\ActionRunner::mayReceiveReportText($asker, null, null)) {
+                return false;
+            }
+            $now = \Carbon\CarbonImmutable::now(OrgTimezone::of());
+            $lists = app(\App\Support\Reports\Texts\DailyTexts::class)->messages('open_jobs', $org->name, $org, $now);
+            foreach ($lists ?: [["\u{2757} Open jobs", 'No open jobs in Workiz as of '.$now->format('g:i A').'.']] as [$title, $text]) {
+                $this->groups->sendText($number, '+'.$from, $title, $text);
+            }
+
+            return true;
+        });
     }
 
     private function approver(string $from): ?User

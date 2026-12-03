@@ -141,3 +141,5 @@ Newest first. Each entry: what happened, what it cost, the rule that stops it.
 - 2026-12-02: told Bar in Ez AI that EzBizi does not know which companies sit under Everdoors, repeating the Ez AI bot answer unmeasured. Reports measured 5 Sub Companies with parent_company_id and the company view already rolling them up. Rule: a bot answer is a relayed claim; measure before repeating it to staff.
 
 - 2026-12-02: told Merav EzBizi could create its own WhatsApp groups (Groups API) without checking; docs/REPLACING-RODRIGO-BOT.md already said it needs an OBA we do not have (shelved 11-10). Rule: check the decision docs before offering a capability.
+
+- 2026-12-02 (Reports): a probe of Workiz's open-jobs view on prod printed json_encode($json) after the 400 was fixed, so the first job row (a customer's name, address, phone and email) landed in my tool output. It went nowhere else. Rule: a probe prints counts, keys and statuses; never encode a whole response that can hold a row.

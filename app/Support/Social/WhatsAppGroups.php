@@ -189,6 +189,47 @@ final class WhatsAppGroups
     }
 
     /**
+     * A list to act on, as text (Merav's open jobs, 2026-12-02): to EzChat, and on WhatsApp as plain
+     * text while the 24-hour window is open, else open_jobs_update ({{1}} the account, {{2}} the list
+     * on one line, its "Send list" button answered with the full lists: WhatsAppPeriodReports::reply).
+     */
+    public function deliverListToUser(WhatsAppNumber $number, User $user, string $title, string $body, string $account, ?string $line, ?string $key = null): bool
+    {
+        $seen = self::seenOnEzChat($user);
+        $posted = self::toEzChat($user, self::titled($title, $body), null, null);
+        if ($seen && $posted) {
+            return true;
+        }
+        $e164 = ThumbtackAssociatePhoneNumbers::e164((string) $user->phone);
+        if ($e164 === null) {
+            return $posted;
+        }
+        $org = Organization::findOrFail($number->organization_id);
+        app(TenantContext::class)->run($org, function () use ($number, $e164, $title, $body, $account, $line, $key, $org) {
+            $to = ltrim($e164, '+');
+            // No one-line list: plain text inside the window, the org's text template outside it.
+            if ($line === null || $this->windowOpen($number, $to)) {
+                $this->textTo($number, $e164, $title, $body);
+
+                return;
+            }
+            $this->cloud->send(self::LIST_TEMPLATE, $e164, ['*'.self::oneLine($account).'*', self::oneLine($line)], from: (string) $number->display_number,
+                idempotencyKey: $key, quickReply: 'open_jobs:'.$org->getKey());
+        });
+
+        return true;
+    }
+
+    /** Meta's open-jobs template on the Reports account (approved 2026-12-02, UTILITY, a "Send list" button). */
+    public const LIST_TEMPLATE = 'open_jobs_update';
+
+    /** A template value: no line break, no tab, never more than four spaces together (Meta #132018). */
+    private static function oneLine(string $value): string
+    {
+        return trim((string) preg_replace(['/[\r\n\t]+/', '/ {4,}/'], [' ', '   '], $value));
+    }
+
+    /**
      * The report in the person's EzChat chat with the EzBizi bot (desk plan,
      * Jose 12-01). Never stops the WhatsApp copy: a failure here is reported
      * and the report still goes out the old way.
@@ -216,6 +257,12 @@ final class WhatsAppGroups
 
             return false;
         }
+    }
+
+    /** textTo for a caller outside: a list somebody asked for (WhatsAppPeriodReports' SEND LIST). */
+    public function sendText(WhatsAppNumber $number, string $e164, string $title, string $body): void
+    {
+        $this->textTo($number, $e164, $title, $body);
     }
 
     /**
