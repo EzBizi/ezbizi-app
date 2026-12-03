@@ -2,8 +2,10 @@
 
 namespace App\Support\Notifications;
 
+use App\Models\AutomationEvent;
 use App\Models\DeviceToken;
 use App\Models\Notification;
+use App\Models\User;
 use Closure;
 use Illuminate\Support\Collection;
 
@@ -38,11 +40,19 @@ final class PushRouting
 
     public const STALE_DAYS = 30;
 
+    /** The automation events EzCall's tabs act on (Phone, 12-03). */
+    public const CALL_EVENTS = ['reports.call.missed', 'phone.call.missed', 'phone.voicemail.left', 'phone.sms.received'];
+
+    /*
+     * Each list ends with every other app as a last resort, so somebody with
+     * only a companion app still hears about everything (desk 12-03 #9).
+     * Jobs go to EzBizi first: EzTech cannot open a job yet (desk 12-03 #2).
+     */
     private const PREFERENCE = [
-        self::CHAT => ['ezchat', 'ezbizi'],
-        self::FIELD => ['eztech', 'ezbizi'],
-        self::CALL => ['ezcall', 'ezbizi'],
-        self::GENERAL => ['ezbizi', 'eztech'],
+        self::CHAT => ['ezchat', 'ezbizi', 'eztech', 'ezcall'],
+        self::FIELD => ['ezbizi', 'eztech', 'ezchat', 'ezcall'],
+        self::CALL => ['ezcall', 'ezbizi', 'eztech', 'ezchat'],
+        self::GENERAL => ['ezbizi', 'eztech', 'ezcall', 'ezchat'],
     ];
 
     /**
@@ -84,9 +94,12 @@ final class PushRouting
      */
     public static function deliver(Collection $devices, string $kind, Closure $send): void
     {
-        $pool = $devices;
-        // ponytail: three rounds covers the longest preference list.
-        for ($round = 0; $round < 3 && $pool->isNotEmpty(); $round++) {
+        // A deactivated person hears nothing (desk 12-03 #3; their tokens go on deactivation too).
+        $active = User::query()->withoutGlobalScopes()->whereKey($devices->pluck('user_id')->unique()->all())
+            ->where('is_active', true)->pluck('id')->all();
+        $pool = $devices->filter(fn (DeviceToken $d) => in_array($d->user_id, $active, true));
+        // ponytail: four rounds covers the longest preference list.
+        for ($round = 0; $round < 4 && $pool->isNotEmpty(); $round++) {
             $picked = self::pick($pool, $kind);
             if ($picked->isEmpty()) {
                 return;
@@ -103,15 +116,25 @@ final class PushRouting
         }
     }
 
-    /** Unread bell rows: the badge of the app that is not EzChat. */
-    public static function bellUnread(string $userId): int
+    /**
+     * Unread bell rows as $app's icon counts them: EzCall its missed calls,
+     * voicemails and texts; any other app that carries the bell, all of them
+     * (desk 12-03 #11).
+     */
+    public static function bellUnread(string $userId, string $app = 'ezbizi'): int
     {
-        return Notification::query()->withoutGlobalScopes()
-            ->where('user_id', $userId)->whereNull('read_at')->count();
+        $query = Notification::query()->withoutGlobalScopes()->where('user_id', $userId)->whereNull('read_at');
+        if ($app === 'ezcall') {
+            $query->whereIn('event_id', AutomationEvent::query()->withoutGlobalScopes()->select('id')
+                ->whereIn('event_key', self::CALL_EVENTS));
+        }
+
+        return $query->count();
     }
 
+    /** Alert and VoIP tokens of one phone route together, so a call rings in one app (desk 12-03 #15). */
     private static function key(DeviceToken $d): string
     {
-        return $d->user_id.'|'.$d->platform;
+        return $d->user_id.'|'.($d->platform === 'ios_voip' ? 'ios' : $d->platform);
     }
 }

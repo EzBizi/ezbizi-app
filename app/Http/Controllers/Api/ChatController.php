@@ -483,7 +483,11 @@ class ChatController extends Controller
         $viewing = $request->query('viewing');
         $device = $request->query('device');
         if (is_string($viewing) && in_array($viewing, $chatIds, true) && is_string($device) && $device !== '' && strlen($device) <= 255) {
-            $this->pulse->viewing($device, $viewing);
+            // The platform of the device saying so: that phone's every app stays quiet.
+            $platform = DeviceToken::query()->where('user_id', $me->id)->where('token', $device)->value('platform');
+            if (is_string($platform)) {
+                $this->pulse->viewing($me->id, $platform, $viewing);
+            }
         }
 
         return response()->json(['data' => [
@@ -1393,7 +1397,7 @@ class ChatController extends Controller
             PushRouting::deliver(DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get(), PushRouting::CHAT,
                 fn (Collection $picked) => $picked
                 // Not the handset with this very chat open.
-                    ->reject(fn (DeviceToken $d) => ! $urgent && $pulse->isViewing($d->token, $chatId))
+                    ->reject(fn (DeviceToken $d) => ! $urgent && $pulse->isViewing($d->user_id, $d->platform, $chatId))
                     ->groupBy('user_id')
                     ->each(function (Collection $devices, string $userId) use ($push, $title, $line, $chatId, $urgent, $hidden, $prefs, $native, $ttl) {
                         $chats = ChatMember::query()->withoutGlobalScopes()->where('user_id', $userId)->whereNull('left_at')->pluck('chat_id')->all();
@@ -1402,7 +1406,7 @@ class ChatController extends Controller
                         $badge = ChatMessage::unreadFor($userId, $chats)->count();
                         // EzChat's icon counts chat; EzBizi's (when it carries chat
                         // here) counts its bell as well, so neither shows the other's.
-                        $badgeFor = fn (DeviceToken $d) => $d->app === 'ezchat' ? $badge : $badge + PushRouting::bellUnread($userId);
+                        $badgeFor = fn (DeviceToken $d) => $d->app === 'ezchat' ? $badge : $badge + PushRouting::bellUnread($userId, $d->app ?: 'ezbizi');
                         // A handset that draws Chat itself (Android, 11-27) gets the data;
                         // the rest get a ready notification.
                         [$draws, $plain] = $devices->partition(fn (DeviceToken $d) => $native !== [] && $d->drawsChat());
@@ -1445,7 +1449,8 @@ class ChatController extends Controller
         }
         $this->later(static function () use ($userIds, $data) {
             $push = app(PushSender::class);
-            $all = DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get();
+            // The apps that show Chat only: EzTech and EzCall have no chat to clear (desk 12-03 #14).
+            $all = DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->whereIn('app', ['ezchat', 'ezbizi'])->get();
             $devices = $all->filter(fn (DeviceToken $d) => $d->drawsChat());
             if ($push->configured() && $devices->isNotEmpty()) {
                 $push->sendData($devices, $data);

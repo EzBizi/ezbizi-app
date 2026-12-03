@@ -254,6 +254,16 @@ class User extends Authenticatable implements HoldsPersonalData
      */
     protected static function booted(): void
     {
+        // Deactivated: no pushes to their phones any more (desk 12-03 #3;
+        // Jose 11-27, deactivated means no login).
+        static::saved(function (User $user) {
+            if ($user->wasChanged('is_active') && ! $user->is_active) {
+                DeviceToken::query()->withoutGlobalScopes()->where('user_id', $user->getKey())->delete();
+                // And every softphone identity the dial plan rings (Phone, 12-03).
+                PhoneDeviceRegistration::query()->withoutGlobalScopes()->where('user_id', $user->getKey())->delete();
+            }
+        });
+
         static::saving(function (User $user) {
             if ($user->isDirty('address')
                 && self::composeAddress($user->only(self::ADDRESS_PARTS)) !== $user->address) {

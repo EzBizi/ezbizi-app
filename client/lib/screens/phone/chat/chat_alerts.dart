@@ -16,6 +16,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../core/api_client.dart';
 import '../../../core/os_notifications.dart';
+import '../../../core/push_registration.dart';
 
 class ChatAlerts with WidgetsBindingObserver {
   ChatAlerts({this.every = const Duration(seconds: 15)});
@@ -130,6 +131,10 @@ class ChatAlerts with WidgetsBindingObserver {
     if (inFront && id == visibleChat) return;
     // A ringing call has its own ring while the app is in front.
     if (inFront && last['kind'] == 'call') return;
+
+    // The server pushes this to the phone's one chat app; a local notice as
+    // well was a second copy (desk 12-03 #5), as the bell already knows.
+    if (PushRegistration.isRegistered) return;
 
     final group = chat['type'] == 'group';
     final from = last['sender_name']?.toString() ?? '';

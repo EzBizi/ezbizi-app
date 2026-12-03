@@ -327,8 +327,7 @@ class NotificationDispatcher
         $event = $eventId === null ? null : AutomationEvent::query()->whereKey($eventId)->value('event_key');
 
         // EzCall's Calls, Voicemail and Messages tabs act on these (Phone, 12-03).
-        return in_array($event, ['reports.call.missed', 'phone.call.missed', 'phone.voicemail.left', 'phone.sms.received'], true)
-            ? PushRouting::CALL : PushRouting::GENERAL;
+        return in_array($event, PushRouting::CALL_EVENTS, true) ? PushRouting::CALL : PushRouting::GENERAL;
     }
 
     private function isUrgent(string $source, ?string $eventId): bool
@@ -364,15 +363,17 @@ class NotificationDispatcher
         PushRouting::deliver(DeviceToken::query()
             ->whereIn('user_id', $recipients->map->getKey()->all())
             ->get(), $routing, function (Collection $picked) use (&$reached, $header, $body, $urgent, $rowIds, $title) {
-                $picked->groupBy('user_id')->each(function (Collection $forOnePerson, $userId) use (&$reached, $header, $body, $urgent, $rowIds, $title) {
-                    if ($this->push->send(
-                        $forOnePerson, $header, $body, $urgent, $rowIds[$userId] ?? null, $title,
-                        // The icon counts this app's own unread bell rows.
-                        badge: PushRouting::bellUnread((string) $userId),
-                    ) > 0) {
-                        $reached[$userId] = true;
-                    }
-                });
+                // Per person and app: each icon counts its own unread rows.
+                $picked->groupBy(fn (DeviceToken $d) => $d->user_id.'|'.($d->app ?: 'ezbizi'))
+                    ->each(function (Collection $devices, string $key) use (&$reached, $header, $body, $urgent, $rowIds, $title) {
+                        [$userId, $app] = explode('|', $key);
+                        if ($this->push->send(
+                            $devices, $header, $body, $urgent, $rowIds[$userId] ?? null, $title,
+                            badge: PushRouting::bellUnread($userId, $app),
+                        ) > 0) {
+                            $reached[$userId] = true;
+                        }
+                    });
             });
 
         return count($reached);

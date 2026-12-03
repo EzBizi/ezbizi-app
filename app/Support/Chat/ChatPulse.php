@@ -50,15 +50,24 @@ final class ChatPulse
         return (string) Cache::get("chat:rev:{$userId}", '0');
     }
 
-    /** This handset (its push token) has this chat on screen, for a few seconds. */
-    public function viewing(string $deviceToken, string $chatId): void
+    /**
+     * This person has this chat on screen on this kind of phone, for a few
+     * seconds. Keyed by person and platform, not push token: the chat open in
+     * EzBizi must also quiet EzChat on the same phone (desk 12-03 #4).
+     */
+    public function viewing(string $userId, string $platform, string $chatId): void
     {
-        Cache::put('chat:viewing:'.sha1($deviceToken), $chatId, now()->addSeconds(12));
+        Cache::put('chat:viewing:'.$userId.':'.self::family($platform), $chatId, now()->addSeconds(12));
     }
 
-    public function isViewing(string $deviceToken, string $chatId): bool
+    public function isViewing(string $userId, string $platform, string $chatId): bool
     {
-        return Cache::get('chat:viewing:'.sha1($deviceToken)) === $chatId;
+        return Cache::get('chat:viewing:'.$userId.':'.self::family($platform)) === $chatId;
+    }
+
+    private static function family(string $platform): string
+    {
+        return $platform === 'ios_voip' ? 'ios' : $platform;
     }
 
     public function seen(string $userId): void
