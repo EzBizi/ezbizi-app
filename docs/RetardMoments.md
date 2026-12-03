@@ -143,3 +143,5 @@ Newest first. Each entry: what happened, what it cost, the rule that stops it.
 - 2026-12-02: told Merav EzBizi could create its own WhatsApp groups (Groups API) without checking; docs/REPLACING-RODRIGO-BOT.md already said it needs an OBA we do not have (shelved 11-10). Rule: check the decision docs before offering a capability.
 
 - 2026-12-02 (Reports): a probe of Workiz's open-jobs view on prod printed json_encode($json) after the 400 was fixed, so the first job row (a customer's name, address, phone and email) landed in my tool output. It went nowhere else. Rule: a probe prints counts, keys and statuses; never encode a whole response that can hold a row.
+
+- 2026-12-03 (Reports): the hourly "Jobs to update" read was cached with a CarbonImmutable inside; prod's cache unserializes no objects (cache.serializable_classes false), so 4 of 6 branch rules failed at the first 7 AM run. Tests passed because the test array cache does not serialize. Rule: cache only scalars and arrays, and a test of a cached value turns on cache.stores.array.serialize.
