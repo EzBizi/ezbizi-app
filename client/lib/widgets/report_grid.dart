@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
@@ -334,13 +335,7 @@ class ReportGrid extends StatelessWidget {
                       child: half(pinned, pinnedWidths, first: true),
                     ),
                   Expanded(
-                    child: fits
-                        ? scrolling
-                        : SingleChildScrollView(
-                            key: const Key('report-grid-scroll'),
-                            scrollDirection: Axis.horizontal,
-                            child: scrolling,
-                          ),
+                    child: fits ? scrolling : _SideScroll(child: scrolling),
                   ),
                 ],
               ),
@@ -362,6 +357,47 @@ class ReportGrid extends StatelessWidget {
       },
     );
   }
+}
+
+/// The figures past the width (Bar 12-03, desktop: the hint said "scroll
+/// sideways" and a mouse could not): a scrollbar always shown, and a mouse can
+/// drag the table too. Shift+wheel and a trackpad's sideways swipe are
+/// Flutter's own for a sideways scroller.
+class _SideScroll extends StatefulWidget {
+  const _SideScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SideScroll> createState() => _SideScrollState();
+}
+
+class _SideScrollState extends State<_SideScroll> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _controller,
+    thumbVisibility: true,
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(
+        context,
+      ).copyWith(scrollbars: false, dragDevices: {...PointerDeviceKind.values}),
+      child: SingleChildScrollView(
+        key: const Key('report-grid-scroll'),
+        controller: _controller,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(bottom: 12),
+        child: widget.child,
+      ),
+    ),
+  );
 }
 
 /// Phone 4: each row a card titled by its naming columns, its headline figure
@@ -419,9 +455,7 @@ class _GridCardsState extends State<_GridCards> {
       final open = index != null && _open.contains(index);
       final toggle = index == null || rest.isEmpty
           ? null
-          : () => setState(
-              () => open ? _open.remove(index) : _open.add(index),
-            );
+          : () => setState(() => open ? _open.remove(index) : _open.add(index));
       // A row that opens something (a drill-down, its job) opens it on a tap,
       // as the table's row does; its other figures then open from "more".
       final opens = grid.onTap;
@@ -436,9 +470,7 @@ class _GridCardsState extends State<_GridCards> {
         child: InkWell(
           key: index == null ? null : ValueKey('report-grid-card-$index'),
           borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
-          onTap: index != null && opens != null
-              ? () => opens(index)
-              : toggle,
+          onTap: index != null && opens != null ? () => opens(index) : toggle,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Column(
