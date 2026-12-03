@@ -283,6 +283,17 @@ class TimeClockController extends Controller
         return $this->weekAfterCorrection($request);
     }
 
+    /** POST hr/time-clock/people/{user}/days/{date}/merge — that day's shifts as one (Jose, 2026-12-03). */
+    public function mergeDay(Request $request, User $user, string $date): JsonResponse
+    {
+        $this->authorize('correct', TimeClockShift::class);
+        abort_unless((bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && strtotime($date) !== false, 404);
+
+        $this->timeClock->mergeDay($request->user(), $user, $date);
+
+        return $this->weekAfterCorrection($request);
+    }
+
     /**
      * Both corrections answer with the week the screen is already showing.
      *

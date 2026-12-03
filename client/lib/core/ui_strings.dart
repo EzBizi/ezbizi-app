@@ -115,6 +115,7 @@ class UiStrings {
     'time_clock.action.tag': 'Set tag',
     'time_clock.action.extra': 'Extra hours',
     'time_clock.action.note': 'Note',
+    'time_clock.action.merge': 'Merge these shifts',
     'time_clock.shift_actions': 'Shift actions',
     'time_clock.action.request': 'Request a correction',
     'time_clock.request_reason': 'What happened?',
