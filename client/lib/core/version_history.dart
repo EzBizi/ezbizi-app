@@ -13,7 +13,17 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0696', date: '2 Dec 2026', items: [
+    VersionRelease(version: '0.0.0697', date: '3 Dec 2026', items: [
+      'Meet EzAI: a new look that shows what it is doing step by step, answers that type out, live mic levels, and previews from the EzBizi team of how a change will look',
+      'Switch app: the EzBizi top bar stays in every mode, and EzChat, EzTech and EzCall use the full width on a computer',
+      'Reports: Open jobs and Jobs to update lists, read live from Workiz at every run, a message per branch, every 3 hours',
+      'Automations: a schedule can repeat every N hours until a time; editing a rule keeps its repeat',
+      'Managers can exclude a call from a person rating, with a reason; it stops counting in Scoring and the Leaderboard',
+      'Phones and tablets: the keyboard goes away when you tap outside the box or scroll, iPhone number pads have a Done button, and the EzAI bubble moves aside while you type',
+      'EzChat: copy a message from the long-press menu, or select text and press Ctrl+C on a computer',
+      'Date pickers start the week on Sunday by default (Settings, Week starts on)',
+    ]),
+    VersionRelease(version: '0.0.0696', date: '2 Dec 2026', deployed: '2026-12-02 23:19', items: [
       'Ez AI now follows you: tap the bubble on any screen to ask, open or do something without leaving where you are',
       'On iPhone and Android, attaching a file asks Photo Library, Take Photo or Files, so screenshots and photos can be added',
       'Managers can exclude a call from a person rating, with a reason, on the call report; it stops counting in Scoring and the Leaderboard',
