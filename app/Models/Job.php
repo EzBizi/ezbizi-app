@@ -522,7 +522,37 @@ class Job extends Model implements StatesRetention
      */
     public static function automationMessageFields(): array
     {
-        return ['company_name', 'review_link'];
+        return ['arrival_window', 'company_name', 'first_name', 'job_date', 'office_phone', 'review_link'];
+    }
+
+    /** `{{first_name}}`: the customer's first name, for Customer messages (Eve, 2026-12-03). */
+    public function getFirstNameAttribute(): string
+    {
+        return (string) strtok((string) Customer::query()->whereKey($this->customer_id)->value('name'), ' ');
+    }
+
+    /** `{{job_date}}`: "Thu Dec 4", in the branch's own time. */
+    public function getJobDateAttribute(): string
+    {
+        return (string) $this->scheduled_for?->format('D M j');
+    }
+
+    /** `{{arrival_window}}`: "8:00 AM–10:00 AM"; the start alone with no duration. */
+    public function getArrivalWindowAttribute(): string
+    {
+        $start = $this->scheduled_for;
+        if ($start === null) {
+            return '';
+        }
+
+        return $start->format('g:i A').($this->duration_minutes ? '–'.$start->copy()->addMinutes($this->duration_minutes)->format('g:i A') : '');
+    }
+
+    /** `{{office_phone}}`: the number customers call the branch on (the Leads setting). */
+    public function getOfficePhoneAttribute(): string
+    {
+        return trim((string) app(SettingsResolver::class)
+            ->get('leads.office_phone', $this->franchise ?? $this->organization));
     }
 
     public function getCompanyNameAttribute(): string

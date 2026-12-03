@@ -1290,6 +1290,7 @@ class AutomationsController extends Controller
                 'created_by' => $request->user()->getKey(),
                 'schedule' => $input['schedule'] ?? null,
                 'delay_minutes' => $input['delay_minutes'] ?? null,
+                'preset' => $input['preset'] ?? null,
                 /*
                  * The first occurrence is computed at SAVE, not at first sweep.
                  *
@@ -1855,6 +1856,8 @@ class AutomationsController extends Controller
             'scope_type' => ['nullable', Rule::in(['company', 'franchise'])],
             'scope_id' => ['nullable', 'uuid', 'required_with:scope_type'],
             'is_active' => ['boolean'],
+            // Customer messages: the ready-made rule this one was made from.
+            'preset' => ['nullable', 'string', Rule::in(self::CUSTOMER_PRESETS)],
             'conditions' => ['nullable', 'array'],
             // Capped. One version with two hundred actions would spend the whole
             // cascade budget in a single run — the budget is enforced per action
@@ -1990,6 +1993,8 @@ class AutomationsController extends Controller
     }
 
     private const HIGH_VOLUME_TRIGGERS = ['lead.received', 'lead.customer_replied', 'lead.call_not_booked', 'lead.follow_up_due'];
+
+    public const CUSTOMER_PRESETS = ['booking_confirmation', 'appointment_reminder', 'on_the_way', 'job_completed', 'review_request', 'invoice_reminder'];
 
     private const CUSTOMER_MESSAGES = ['sms.send', 'whatsapp.send', 'email.send', 'message.reply'];
 
@@ -2895,6 +2900,7 @@ class AutomationsController extends Controller
             // What a reader sees; `description` stays as stored, for editing (monday:<id> is the import's key).
             'description_shown' => self::descriptionShown($automation->description),
             'trigger_key' => $automation->trigger_key,
+            'preset' => $automation->preset,
             'is_active' => $automation->is_active,
             'is_live' => $automation->isLive(),
             'scope' => [

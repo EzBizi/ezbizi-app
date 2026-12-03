@@ -98,4 +98,26 @@ class Invoice extends Model implements CarriesAutomationScope, StatesRetention
     {
         return $this->status === 'sent' && $this->due_on !== null && $this->due_on->lt(today()) && $this->dueCents() > 0;
     }
+
+    /** Words a Customer message on an invoice can use (Eve, 2026-12-03). */
+    public static function automationMessageFields(): array
+    {
+        return ['amount', 'company_name', 'first_name', 'number'];
+    }
+
+    public function getFirstNameAttribute(): string
+    {
+        return (string) strtok((string) $this->bill_to_name, ' ');
+    }
+
+    /** `{{amount}}`: the total, "$1,250.00". */
+    public function getAmountAttribute(): string
+    {
+        return '$'.number_format(((int) $this->total_cents) / 100, 2);
+    }
+
+    public function getCompanyNameAttribute(): string
+    {
+        return (string) ($this->franchise?->company?->name ?? '');
+    }
 }

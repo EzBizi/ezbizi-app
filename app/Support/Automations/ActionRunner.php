@@ -2183,6 +2183,11 @@ class ActionRunner
      */
     private function contactFromStored(string $stored, AutomationEvent $event, string $column, ?Model $subject = null): mixed
     {
+        if ($stored === self::RECIPIENT_CUSTOMER && $subject instanceof \App\Models\Invoice) {
+            // An invoice names its customer by the addresses it was billed to.
+            return ((array) $subject->getAttribute($column === 'phone' ? 'bill_to_phones' : 'bill_to_emails'))[0] ?? null;
+        }
+
         if ($stored === self::RECIPIENT_CUSTOMER) {
             $customer = $subject instanceof Customer
                 ? $subject
