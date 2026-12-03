@@ -22,6 +22,7 @@ use App\Models\TimeClockCorrectionRequest;
 use App\Models\TimeClockDayApproval;
 use App\Support\Modules\ModuleRegistry;
 use App\Support\Notifications\NotificationDispatcher;
+use App\Support\Notifications\PushRouting;
 use App\Support\Notifications\PushSender;
 use App\Support\Suggestions\SuggestionAlerts;
 use Illuminate\Database\Eloquent\Builder;
@@ -316,7 +317,14 @@ class NotificationsController extends Controller
             $claim();
         }
 
-        return response()->json(['data' => ['registered' => true]]);
+        // Which app on this phone owns chat for this person (PushRouting): an
+        // app that does not leaves a chat call to the owner's ring, so one
+        // phone never rings in two apps (desk 12-03).
+        $family = $data['platform'] === 'ios_voip' ? 'ios' : $data['platform'];
+        $owner = PushRouting::pick(DeviceToken::withoutGlobalScopes()->where('user_id', $user->getKey())
+            ->whereIn('platform', $family === 'ios' ? ['ios', 'ios_voip'] : [$family])->get(), PushRouting::CHAT)->first()?->app;
+
+        return response()->json(['data' => ['registered' => true, 'chat_push_app' => $owner]]);
     }
 
     /**
