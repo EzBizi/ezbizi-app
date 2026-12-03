@@ -69,7 +69,7 @@ class TimeClockMergeTest extends TestCase
 
         $this->at('2026-09-08 13:00:00')->punch($person, 'clock-in');
         $this->at('2026-09-08 15:00:00')->punch($person, 'clock-out');
-        $this->at('2026-09-08 15:15:00')->punch($person, 'clock-in');
+        $this->at('2026-09-08 15:15:01')->punch($person, 'clock-in');   // 15:01 after: a new shift
         $this->assertCount(2, $this->shifts($alpha, $person));
 
         $this->inTenant($alpha['org'], fn () => TimeClockShift::query()->whereNull('clocked_out_at')->update([
@@ -79,14 +79,14 @@ class TimeClockMergeTest extends TestCase
         $this->assertCount(3, $this->shifts($alpha, $person));
     }
 
-    /** Jose, 2026-10-13: "if the difference between a clock out and a clock in is less than 5 mins they should merge". */
-    public function test_back_in_four_minutes_later_continues_the_shift(): void
+    /** Jose, 2026-12-03: 15 minutes (was 5, 2026-10-13). 14:59 after a clock-out continues the shift. */
+    public function test_back_in_fourteen_fifty_nine_later_continues_the_shift(): void
     {
         [$alpha, $person] = $this->person();
 
         $this->at('2026-09-08 13:00:00')->punch($person, 'clock-in');
         $this->at('2026-09-08 15:00:00')->punch($person, 'clock-out');
-        $this->at('2026-09-08 15:04:59')->punch($person, 'clock-in');
+        $this->at('2026-09-08 15:14:59')->punch($person, 'clock-in');
 
         $this->assertCount(1, $this->shifts($alpha, $person));
     }
