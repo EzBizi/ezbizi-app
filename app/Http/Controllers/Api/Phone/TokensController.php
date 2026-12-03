@@ -53,6 +53,21 @@ class TokensController extends Controller
             ->all()]);
     }
 
+    /**
+     * DELETE /api/v1/phone/registrations/{device}: sign-out on a handset
+     * (12-03), so a signed-out app stops being rung at once rather than when
+     * its row goes stale.
+     */
+    public function forget(Request $request, string $device): JsonResponse
+    {
+        PhoneDeviceRegistration::query()
+            ->where('user_id', $request->user()->id)
+            ->where('device_id', $device)
+            ->delete();
+
+        return response()->json(['message' => 'This device no longer rings.']);
+    }
+
     public function store(Request $request): JsonResponse
     {
         $this->authorize('viewAny', PhoneConnection::class);
@@ -111,6 +126,7 @@ class TokensController extends Controller
                     'organization_id' => $this->tenant->idOrFail(),
                     'label' => $input['device_label'] ?? null,
                     'platform' => $input['platform'] ?? null,
+                    'app' => $input['app'] ?? null,
                     'last_seen_at' => now(),
                 ],
             );

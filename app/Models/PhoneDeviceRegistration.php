@@ -26,7 +26,7 @@ class PhoneDeviceRegistration extends Model implements StatesRetention
 
     protected $fillable = [
         'organization_id', 'connection_id', 'user_id',
-        'device_id', 'label', 'platform', 'last_seen_at',
+        'device_id', 'label', 'platform', 'app', 'last_seen_at',
     ];
 
     protected function casts(): array
@@ -85,11 +85,19 @@ class PhoneDeviceRegistration extends Model implements StatesRetention
             return static::query()->whereRaw('1 = 0')->get();
         }
 
-        return static::query()
+        $rows = static::query()
             ->where('connection_id', $connectionId)
             ->whereIn('user_id', $userIds)
             ->where('last_seen_at', '>=', now()->subMinutes(self::STALE_AFTER_MINUTES))
             ->orderByDesc('last_seen_at')
             ->get();
+
+        // One phone, one ring (12-03): a person with EzCall live on a platform
+        // is not also rung through EzBizi on that platform (as PushRouting).
+        $ezcall = $rows->filter(fn (self $r) => $r->app === 'ezcall' && $r->platform !== null)
+            ->map(fn (self $r) => $r->user_id.'|'.$r->platform)->flip();
+
+        return $rows->reject(fn (self $r) => $r->app !== 'ezcall' && $r->platform !== null
+            && $ezcall->has($r->user_id.'|'.$r->platform))->values();
     }
 }

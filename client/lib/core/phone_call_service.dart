@@ -865,6 +865,22 @@ class PhoneCallService extends ChangeNotifier {
   }
 
   /// Somebody signed out. The next person is not this person.
+  /// Signing out (12-03): this install stops ringing at once. Withdraws its
+  /// phone registration and, on a handset, Twilio's push registration; a
+  /// signed-out EzBizi kept ringing for up to 90 minutes before.
+  Future<void> signOut(ApiClient api) async {
+    try {
+      await api.delete('/phone/registrations/${DeviceIdentity.value}');
+    } catch (_) {}
+    final device = _device;
+    // ponytail: only the handset device has unregister(); the others hold
+    // nothing past dispose.
+    try {
+      await (device as dynamic)?.unregister();
+    } catch (_) {}
+    stop();
+  }
+
   void stop() {
     // Before anything else: a renewal that fires after sign-out would mint a
     // token for the person who just left.
