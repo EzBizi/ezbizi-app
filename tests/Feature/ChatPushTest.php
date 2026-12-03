@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AutomationEvent;
+use App\Models\Customer;
 use App\Models\DeviceToken;
+use App\Models\Job;
 use App\Models\PhoneConnection;
 use App\Models\User;
+use App\Support\Notifications\NotificationDispatcher;
 use App\Support\Settings\SettingsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -88,9 +92,10 @@ class ChatPushTest extends TestCase
     /** Desk 11-27: every phone buzzes but the one with that chat on screen. */
     public function test_only_the_handset_with_the_chat_open_stays_quiet(): void
     {
+        // A second handset with EzChat (one app per platform takes chat: PushRouting).
         $this->inTenant($this->t['org'], fn () => DeviceToken::create([
             'organization_id' => $this->t['org']->id, 'user_id' => $this->ana->id, 'platform' => 'android',
-            'app' => 'ezbizi', 'token' => 'ana-tablet', 'last_registered_at' => now(), 'created_at' => now(),
+            'app' => 'ezchat', 'token' => 'ana-tablet', 'last_registered_at' => now(), 'created_at' => now(),
         ]));
         $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
         $this->signedInAs($this->ana)->getJson("/api/v1/chat/pulse?viewing={$chat}&device=ana-phone")->assertOk();
@@ -231,7 +236,8 @@ class ChatPushTest extends TestCase
             'credentials' => 'secret-for-signing',
         ]));
         $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices', [
-            'token' => 'ana-native', 'platform' => 'android', 'capabilities' => ['chat_native'],
+            // A second EzChat handset, drawing Chat itself (PushRouting: chat goes to EzChat).
+            'token' => 'ana-native', 'platform' => 'android', 'app' => 'ezchat', 'capabilities' => ['chat_native'],
         ])->assertSuccessful();
         $call = $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/calls", ['video' => false])->assertCreated();
         $ring = $this->sentTo('ana-phone');
@@ -252,5 +258,72 @@ class ChatPushTest extends TestCase
         $this->assertSame("chat:{$chat}", $after[1]['data']['notification_id']);
         $end = $native()->first(fn ($m) => ($m['data']['type'] ?? null) === 'chat_call_end');
         $this->assertSame('missed', $end['data']['reason'], 'the ring stops on every handset');
+    }
+
+    /**
+     * Jose 12-03: every push came once per installed app. One chat message to
+     * someone with EzBizi, EzChat and EzTech on an iPhone is one push, to
+     * EzChat, badged with chat's unread only. A bell notification goes to
+     * EzBizi alone, and a job's to EzTech.
+     */
+    public function test_one_push_per_platform_to_the_app_that_owns_it(): void
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        openssl_pkey_export($key, $pem);
+        $path = storage_path('framework/testing/apns-'.Str::uuid7().'.p8');
+        file_put_contents($path, $pem);
+        config(['services.apns.key_id' => '8C7774ZGVH', 'services.apns.team_id' => '2CMZQR34RL',
+            'services.apns.topic' => 'com.ezbizi.app', 'services.apns.key' => $path, 'services.apns.production' => true]);
+        foreach (['ezbizi', 'ezchat', 'eztech'] as $app) {
+            $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices',
+                ['token' => "ana-iphone-{$app}", 'platform' => 'ios', 'app' => $app])->assertSuccessful();
+        }
+        $apple = fn () => collect(Http::recorded())->map(fn ($p) => $p[0])
+            ->filter(fn ($r) => str_contains($r->url(), 'api.push.apple.com/3/device/') && $r->header('apns-push-type')[0] === 'alert')
+            // The test app replays after-response pushes per request; one per distinct push.
+            ->unique(fn ($r) => $r->url().json_encode($r->data()))->values();
+
+        $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'Van is back'])->assertCreated();
+
+        $pushes = $apple();
+        $this->assertCount(1, $pushes, 'one push on the iPhone, not one per app');
+        $this->assertStringEndsWith('/ana-iphone-ezchat', $pushes[0]->url());
+        $this->assertSame('com.ezbizi.ezchat', $pushes[0]->header('apns-topic')[0]);
+        $this->assertSame($this->bar->name, $pushes[0]['aps']['alert']['title'], 'titled by the sender');
+        $this->assertSame(1, $pushes[0]['aps']['badge'], "EzChat's icon counts chat");
+        $this->assertCount(1, $this->sentTo('ana-phone'), 'Android: EzChat as well');
+
+        // A bell notification: EzBizi only, badged with its own unread rows.
+        $this->inTenant($this->t['org'], fn () => app(NotificationDispatcher::class)->dispatch(
+            title: 'Timesheet approved', onlyTo: $this->ana));
+        $bell = $apple()->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'Timesheet approved')->values();
+        $this->assertCount(1, $bell);
+        $this->assertStringEndsWith('/ana-iphone-ezbizi', $bell[0]->url());
+        $this->assertSame(1, $bell[0]['aps']['badge'], "EzBizi's icon counts its bell, not chat");
+
+        // A job's notification: EzTech, where it is installed.
+        $job = $this->inTenant($this->t['org'], fn () => Job::factory()->create([
+            'franchise_id' => $this->t['franchise']->id,
+            'customer_id' => Customer::factory()->create(['owning_franchise_id' => $this->t['franchise']->id])->id,
+        ]));
+        $this->inTenant($this->t['org'], fn () => app(NotificationDispatcher::class)->dispatch(
+            title: 'You are on a job', subject: $job, onlyTo: $this->ana));
+        $field = $apple()->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'You are on a job')->values();
+        $this->assertCount(1, $field);
+        $this->assertStringEndsWith('/ana-iphone-eztech', $field[0]->url());
+
+        // An inbound customer text: EzCall's Messages tab (Phone, 12-03).
+        $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices',
+            ['token' => 'ana-iphone-ezcall', 'platform' => 'ios', 'app' => 'ezcall'])->assertSuccessful();
+        $text = $this->inTenant($this->t['org'], fn () => AutomationEvent::create([
+            'organization_id' => $this->t['org']->id, 'event_key' => 'phone.sms.received',
+            'payload' => [], 'occurred_at' => now(), 'available_at' => now(),
+        ]));
+        $this->inTenant($this->t['org'], fn () => app(NotificationDispatcher::class)->dispatch(
+            title: 'New text from a customer', onlyTo: $this->ana, eventId: $text->id));
+        $call = $apple()->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'New text from a customer')->values();
+        $this->assertCount(1, $call);
+        $this->assertStringEndsWith('/ana-iphone-ezcall', $call[0]->url());
     }
 }
