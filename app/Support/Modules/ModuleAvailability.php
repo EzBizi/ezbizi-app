@@ -57,11 +57,25 @@ class ModuleAvailability
     /** Availability for the module a permission key belongs to: `jobs.create` → `jobs`. */
     public function isPermissionAvailable(string $permissionKey, ?Organization $organization = null): bool
     {
+        // EzAI Build reaches EzBizi's own team: only EzBizi's own organization has it (Jose 12-03, security).
+        if ($permissionKey === 'ask_ezbizi.build' && ! self::buildsHere($organization)) {
+            return false;
+        }
+
         $moduleKey = str_contains($permissionKey, '.')
             ? strstr($permissionKey, '.', true)
             : $permissionKey;
 
         return $this->isAvailable($moduleKey, $organization);
+    }
+
+    /** The organizations EzAI Build exists for (config ezai.build_orgs): EzBizi's own. */
+    public static function buildsHere(?Organization $organization): bool
+    {
+        $orgs = (array) config('ezai.build_orgs', []);
+
+        // '*' is the test suite's (phpunit.xml): every tenant there is a throwaway.
+        return $organization !== null && (in_array('*', $orgs, true) || in_array((string) $organization->getKey(), $orgs, true));
     }
 
     // ── staff operations (§4.2) ──────────────────────────────────

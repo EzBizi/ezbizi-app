@@ -282,6 +282,75 @@ void main() {
     expect(find.byKey(const ValueKey('ask-here')), findsNothing);
   });
 
+  testWidgets('a rich answer: its table, the records it names, where it '
+      'read from, and next questions that ask', (tester) async {
+    await pump(tester, (r) async {
+      if (r.method == 'POST') {
+        return json({
+          'data': {'id': 't-r', 'mode': 'assistant', 'messages': []},
+        });
+      }
+      if (r.url.path.endsWith('/ask/threads/t-r')) {
+        return json({
+          'data': {
+            'id': 't-r',
+            'title': 'Jobs',
+            'mode': 'assistant',
+            'messages': [
+              {
+                'id': 'u',
+                'role': 'user',
+                'body': 'Jobs this week?',
+                'cites': <Object>[],
+                'files': <Object>[],
+                'created_at': '2026-12-03T15:00:00Z',
+              },
+              {
+                'id': 'a',
+                'role': 'assistant',
+                'body': 'Two jobs.',
+                'cites': <Object>[],
+                'files': <Object>[],
+                'steps': [
+                  {'label': 'Reading Jobs · 2 found', 'done': true, 'ms': 0},
+                ],
+                'table': {
+                  'columns': ['Job', 'Day'],
+                  'rows': [
+                    ['Chimney sweep', 'Mon'],
+                    ['Water heater', 'Fri'],
+                  ],
+                },
+                'records': [
+                  {'type': 'job', 'id': 'j-1', 'label': 'Chimney sweep'},
+                ],
+                'follow_ups': ['Which are unpaid?'],
+                'created_at': '2026-12-03T15:00:04Z',
+              },
+            ],
+          },
+        });
+      }
+      return json({
+        'data': [
+          {'id': 't-r', 'title': 'Jobs', 'mode': 'assistant'},
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-r')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-table-a')), findsOneWidget);
+    expect(find.text('Water heater'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-record-j-1')), findsOneWidget);
+    expect(find.text('Read from: Jobs · 2 found'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('ask-follow-Which are unpaid?')),
+    );
+    await tester.pumpAndSettle();
+    final post = bodies[sent.indexWhere((r) => r.method == 'POST')];
+    expect(post, contains('Which are unpaid?'));
+  });
+
   testWidgets('Stop while EzAI works, then Try again', (tester) async {
     var state = 'waiting';
     Map<String, Object?> msg(

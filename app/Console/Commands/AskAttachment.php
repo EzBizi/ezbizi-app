@@ -16,7 +16,8 @@ class AskAttachment extends Command
     public function handle(): int
     {
         [$thread, $message, $index] = array_pad(explode(':', (string) $this->argument('id')), 3, null);
-        $t = AskThread::query()->withoutGlobalScopes()->find($thread);
+        $t = AskThread::relayed()
+            ->find($thread);   // only EzBizi's own organization (Jose 12-03, security)
         $f = $t ? (collect($t->messages)->firstWhere('id', $message)['files'][(int) $index] ?? null) : null;
         if ($f === null) {
             $this->error('No such attachment.');

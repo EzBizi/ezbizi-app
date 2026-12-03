@@ -41,6 +41,18 @@ class AskThread extends Model implements HoldsPersonalData
         return ['messages' => 'array', 'pinned_at' => 'datetime', 'archived_at' => 'datetime'];
     }
 
+    /**
+     * The threads EzBizi's team relay sees (ask:pending, ask:reply,
+     * ask:attachment): every tenant's scope off, and only EzBizi's own
+     * organization (config ezai.build_orgs; Jose 12-03, security).
+     */
+    public static function relayed(): \Illuminate\Database\Eloquent\Builder
+    {
+        $orgs = (array) config('ezai.build_orgs', []);
+
+        return static::query()->withoutGlobalScopes()->when(! in_array('*', $orgs, true), fn ($q) => $q->whereIn('organization_id', $orgs));
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

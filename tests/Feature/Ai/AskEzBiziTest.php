@@ -39,6 +39,37 @@ class AskEzBiziTest extends TestCase
         });
     }
 
+    /** Jose 12-03, security: Build reaches EzBizi's team, so only EzBizi's own organization has it. */
+    public function test_build_exists_only_for_ezbizis_own_organization(): void
+    {
+        $ours = $this->provisionTenant('Triplex');
+        $theirs = $this->provisionTenant('Outsider');
+        config(['ezai.build_orgs' => [(string) $ours['org']->id]]);
+        $outsider = $this->userWithRole($theirs, 'Owner', ['ask_ezbizi.view', 'ask_ezbizi.build', 'roles.view', 'roles.edit']);
+
+        // Granted in their role, and still not theirs: refused, not in /me, not offered, not grantable.
+        $this->signedInAs($outsider)->postJson('/api/v1/ask/threads', ['body' => 'Add a button', 'mode' => 'build'])->assertForbidden();
+        $this->assertNotContains('ask_ezbizi.build', $this->signedInAs($outsider)->getJson('/api/v1/me')->json('data.permissions'));
+        $offered = collect($this->signedInAs($outsider)->getJson('/api/v1/roles/catalogue')->json('data.modules') ?? [])
+            ->firstWhere('key', 'ask_ezbizi');
+        $this->assertNotContains('ask_ezbizi.build', array_column($offered['actions'] ?? [], 'key'));
+        $this->assertFalse($this->inTenant($theirs['org'], fn () => $outsider->hasPermission('ask_ezbizi.build')));
+
+        // A Build thread already in their org (from before): no messages in it, and the relay never sees it.
+        $old = $this->inTenant($theirs['org'], fn () => AskThread::create(['user_id' => $outsider->id, 'title' => 'x', 'mode' => AskThread::BUILD,
+            'status' => AskThread::RECEIVED, 'messages' => []]));
+        $this->signedInAs($outsider)->postJson("/api/v1/ask/threads/{$old->id}/messages", ['body' => 'Hello team'])->assertForbidden();
+        $this->inTenant($theirs['org'], fn () => $old->update(['messages' => [['id' => 'm', 'role' => 'user', 'body' => 'Hi', 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()]]]));
+        \Illuminate\Support\Facades\Artisan::call('ask:pending', ['--json' => true]);
+        $this->assertSame([], json_decode(\Illuminate\Support\Facades\Artisan::output(), true));
+        $this->artisan('ask:reply', ['thread' => $old->id, 'status' => 'building', 'message' => 'x'])->assertFailed();
+
+        // EzBizi's own: Build works.
+        $mine = $this->userWithRole($ours, 'Builder', ['ask_ezbizi.view', 'ask_ezbizi.build']);
+        $this->signedInAs($mine)->postJson('/api/v1/ask/threads', ['body' => 'Add a button', 'mode' => 'build'])->assertCreated();
+        $this->assertContains('ask_ezbizi.build', $this->signedInAs($mine)->getJson('/api/v1/me')->json('data.permissions'));
+    }
+
     /** Jose 12-03 ("worried about permissions"): each EzAI mode is refused by the server to whoever does not hold it. */
     public function test_each_mode_is_refused_without_its_grant(): void
     {
@@ -111,6 +142,7 @@ class AskEzBiziTest extends TestCase
         \Illuminate\Support\Facades\Storage::fake('local');
         \Illuminate\Support\Facades\Storage::disk('local')->put('suggestions/x/shot.png', 'PNG');
         $t = $this->provisionTenant('Alpha');
+        config(['ezai.build_orgs' => [(string) $t['org']->id]]);   // Build is EzBizi's own org's
         $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'ask_ezbizi.build']);
         $shot = ['name' => 'pasted-1.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/shot.png'];
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => [
@@ -129,6 +161,7 @@ class AskEzBiziTest extends TestCase
     public function test_a_change_request_moves_to_build_and_the_team_replies_there(): void
     {
         $t = $this->provisionTenant('Alpha');
+        config(['ezai.build_orgs' => [(string) $t['org']->id]]);   // Build is EzBizi's own org's
         $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'ask_ezbizi.build']);
         $shot = ['name' => 'pasted-1.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/pasted-1.png'];
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'Booking like Workiz', 'messages' => [
@@ -367,6 +400,27 @@ class AskEzBiziTest extends TestCase
             $this->inTenant($t['org'], fn () => AskThread::find($id))->messages[5]['body']);
     }
 
+    /** Jose 12-03, phase 3: a table, the records it is about (only ids the asker read), follow-ups. */
+    public function test_a_rich_answer_keeps_only_records_the_asker_read(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $customer = $this->inTenant($t['org'], fn () => \App\Models\Customer::create(['owning_franchise_id' => $t['franchise']->id, 'number' => 'C-1', 'name' => 'Marta Quill']));
+        $this->grok([
+            ['kind' => 'answer'],
+            ['calls' => [['path' => 'customers', 'query' => '', 'view' => '']]],
+            ['reply' => 'One customer.', 'table' => ['columns' => ['Name', 'Number'], 'rows' => [['Marta Quill', 'C-1']]],
+                'records' => [['type' => 'customer', 'id' => (string) $customer->id, 'label' => 'Marta Quill'],
+                    ['type' => 'customer', 'id' => '01ffffff-0000-0000-0000-000000000000', 'label' => 'Someone they never read']],
+                'follow_ups' => ['Her open jobs?', 'Her invoices?', 'Her address?', 'A fourth?']],
+        ]);
+
+        $m = $this->signedInAs($t['admin'])->postJson('/api/v1/ask/threads', ['body' => 'Who are my customers?'])->assertCreated()->json('data.messages.1');
+        $this->assertEquals(['columns' => ['Name', 'Number'], 'rows' => [['Marta Quill', 'C-1']]], $m['table']);
+        $this->assertEquals([['type' => 'customer', 'id' => (string) $customer->id, 'label' => 'Marta Quill']], $m['records']);
+        $this->assertSame(['Her open jobs?', 'Her invoices?', 'Her address?'], $m['follow_ups']);
+        $this->assertStringContainsString('follow_ups: up to 3', end($this->prompts));
+    }
+
     /** Jose 12-03, phase 2: the screen and the record open on it frame the question; a malformed one is dropped. */
     public function test_the_record_on_screen_is_this_one(): void
     {
@@ -557,6 +611,7 @@ class AskEzBiziTest extends TestCase
     public function test_a_team_reply_carries_a_preview_file(): void
     {
         $t = $this->provisionTenant('Alpha');
+        config(['ezai.build_orgs' => [(string) $t['org']->id]]);   // Build is EzBizi's own org's
         $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'ask_ezbizi.build']);
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'mode' => 'build', 'messages' => []]));
         \Illuminate\Support\Facades\Storage::fake('local');

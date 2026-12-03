@@ -50,10 +50,43 @@ final class AppAsk
      *
      * @return array{reply: string, media: list<string>}|null
      */
-    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75, string $context = '', ?string $view = null): ?array
+    public static function answerWithMedia(User $viewer, string $question, int $timeout = 75, string $context = '', ?string $view = null, bool $rich = false): ?array
     {
         // Traced as the asker's (GrokCli::about): their question and the data read as them.
-        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout, $context, $view));
+        return GrokCli::about($viewer, fn () => self::answerAs($viewer, $question, $timeout, $context, $view, $rich));
+    }
+
+    /**
+     * EzAI's rich answer (Jose 12-03, phase 3): a small table, the records it
+     * is about, and follow-up questions. A record is kept only when its id is
+     * in what the asker's own reads returned: the model can point at what
+     * they saw, never widen it.
+     *
+     * @return array{table: ?array{columns: list<string>, rows: list<list<string>>}, records: list<array{type: string, id: string, label: string}>, follow_ups: list<string>}
+     */
+    public static function richFrom(array $a, string $data): array
+    {
+        $table = null;
+        $cols = array_values(array_filter((array) ($a['table']['columns'] ?? []), 'is_string'));
+        if ($cols !== [] && count($cols) <= 6) {
+            $rows = [];
+            foreach (array_slice((array) ($a['table']['rows'] ?? []), 0, 12) as $row) {
+                $cells = array_map(fn ($c) => mb_substr(is_scalar($c) ? (string) $c : '', 0, 80), array_slice((array) $row, 0, count($cols)));
+                $rows[] = array_pad($cells, count($cols), '');
+            }
+            $table = $rows === [] ? null : ['columns' => array_map(fn ($c) => mb_substr($c, 0, 40), $cols), 'rows' => $rows];
+        }
+        $records = [];
+        foreach (array_slice((array) ($a['records'] ?? []), 0, 8) as $r) {
+            $type = (string) ($r['type'] ?? '');
+            $id = (string) ($r['id'] ?? '');
+            if (in_array($type, ['job', 'lead', 'customer', 'task'], true) && preg_match('/^[A-Za-z0-9-]{1,40}$/', $id) && str_contains($data, '"'.$id.'"')) {
+                $records[] = ['type' => $type, 'id' => $id, 'label' => mb_substr(trim((string) ($r['label'] ?? '')) ?: ucfirst($type), 0, 80)];
+            }
+        }
+        $follow = array_values(array_slice(array_filter(array_map(fn ($f) => is_string($f) ? mb_substr(trim($f), 0, 90) : '', (array) ($a['follow_ups'] ?? []))), 0, 3));
+
+        return ['table' => $table, 'records' => $records, 'follow_ups' => $follow];
     }
 
     /**
@@ -70,7 +103,7 @@ final class AppAsk
     }
 
     /** @return array{reply: string, media: list<string>, read: list<string>}|null */
-    private static function answerAs(User $viewer, string $question, int $timeout, string $context = '', ?string $view = null): ?array
+    private static function answerAs(User $viewer, string $question, int $timeout, string $context = '', ?string $view = null, bool $rich = false): ?array
     {
         $started = microtime(true);
         $left = fn () => $timeout - (int) ceil(microtime(true) - $started);
@@ -170,11 +203,22 @@ final class AppAsk
                 ."\n".GrokCli::WHATSAPP_STYLE."\n\nQUESTION: {$question}\n\n"
                 .($last ? '' : "PATHS:\n".self::catalogue()."\n\n")
                 // ponytail: 40k chars of DATA; a fuller read took 53 s and timed out (prod 11-07).
+                .($rich ? "\n\nWhen it helps, also fill: table (columns and up to 12 rows of short text) for figures or lists; "
+                    .'records (type job|lead|customer|task, the id exactly as in DATA, a short label) for the records the answer is about; '
+                    ."follow_ups: up to 3 short next questions they might ask.\n\n" : '')
                 ."DATA:\n".mb_substr(json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 0, 40000),
                 [
                     'type' => 'object',
                     'properties' => ['reply' => ['type' => 'string'], 'calls' => ['type' => 'array', 'items' => $call],
-                        'media' => ['type' => 'array', 'items' => ['type' => 'string']]],
+                        'media' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        ...($rich ? [
+                            'table' => ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+                                'columns' => ['type' => 'array', 'items' => ['type' => 'string']],
+                                'rows' => ['type' => 'array', 'items' => ['type' => 'array', 'items' => ['type' => 'string']]]]],
+                            'records' => ['type' => 'array', 'items' => ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+                                'type' => ['type' => 'string'], 'id' => ['type' => 'string'], 'label' => ['type' => 'string']]]],
+                            'follow_ups' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        ] : [])],
                     'required' => ['reply'],
                     'additionalProperties' => false,
                 ],
@@ -184,7 +228,10 @@ final class AppAsk
             $reply = trim((string) ($a['reply'] ?? ''));
             $calls = $last ? [] : array_slice((array) ($a['calls'] ?? []), 0, self::MAX_CALLS);
             if ($calls === []) {
-                return $reply === '' ? null : ['reply' => $reply, 'media' => self::mediaFrom($a['media'] ?? [], json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)), 'read' => array_keys($data)];
+                $json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+                return $reply === '' ? null : ['reply' => $reply, 'media' => self::mediaFrom($a['media'] ?? [], $json), 'read' => array_keys($data),
+                    ...($rich ? self::richFrom($a, $json) : [])];
             }
         }
 

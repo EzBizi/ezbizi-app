@@ -32,6 +32,8 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
+        <!-- EzAI Build is EzBizi's own org only (config/ezai.php); every test tenant here. -->
+        <env name="EZAI_BUILD_ORGS" value="*"/>
         <env name="AUTOMATIONS_INSTANT" value="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

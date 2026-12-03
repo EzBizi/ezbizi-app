@@ -14,7 +14,9 @@ class AskPending extends Command
 
     public function handle(): int
     {
-        $rows = AskThread::query()->withoutGlobalScopes()->where('mode', AskThread::BUILD)->with(['user' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name')])->oldest('updated_at')->get()
+        // Only EzBizi's own organization reaches the team (AskThread::relayed; Jose 12-03, security).
+        $rows = AskThread::relayed()->where('mode', AskThread::BUILD)
+            ->with(['user' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name')])->oldest('updated_at')->get()
             ->map(function (AskThread $t) {
                 $msgs = collect($t->messages);
                 $lastTeam = $msgs->keys()->filter(fn ($i) => $msgs[$i]['role'] === 'team')->last() ?? -1;

@@ -339,7 +339,9 @@ class PermissionCatalogue
                     'within'    => $this->withinLabel($module, $action),
                     // Done TO the holder: ticking it must not tick the module.
                     'passive'   => in_array($action, $module->passiveActions, true),
-                ], $module->actions),
+                    // An action this organization cannot have is not offered (ask_ezbizi.build outside EzBizi's own).
+                ], array_values(array_filter($module->actions, fn (string $a) => ! $available
+                    || $this->availability->isPermissionAvailable("{$module->key}.{$a}", $user->organization)))),
             ];
         }
 

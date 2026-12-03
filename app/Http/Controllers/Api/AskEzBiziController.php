@@ -185,6 +185,8 @@ class AskEzBiziController extends Controller
         }
 
         if ($thread->mode === AskThread::BUILD) {
+            // A Build thread reaches EzBizi's team: only with Build (EzBizi's own organization).
+            abort_unless($request->user()->hasPermission('ask_ezbizi.build'), 403, 'Build is for the people who shape EzBizi.');
             // The team answers (ask:reply); one receipt for the first message, then quiet.
             if ($thread->status === null) {
                 $messages[] = ['id' => (string) Str::uuid(), 'role' => 'assistant', 'body' => self::SENT, 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()];
@@ -309,7 +311,7 @@ class AskEzBiziController extends Controller
                     : ['That is a change to EzBizi itself. Ask an administrator to pass it to the EzBizi team.', [], []],
                 'open' => [...$this->open($request, (array) ($route['open'] ?? [])), []],
                 'act' => [...$this->propose((array) ($route['act'] ?? [])), []],
-                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, max(10, min(75, $this->left() - 5)), $this->context($thread).$this->looking($request).$this->where($request), $this->view($request))],
+                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, max(10, min(75, $this->left() - 5)), $this->context($thread).$this->looking($request).$this->where($request), $this->view($request), rich: true)],
             };
         } catch (\RuntimeException) {
             $this->step(null);
@@ -338,6 +340,10 @@ class AskEzBiziController extends Controller
             'cites' => self::cites($a['read'] ?? []),
             'files' => [],
             'media' => $a['media'] ?? [],
+            // Phase 3 (Jose 12-03): a small table, the records it is about, next questions.
+            'table' => $a['table'] ?? null,
+            'records' => $a['records'] ?? [],
+            'follow_ups' => $a['follow_ups'] ?? [],
             ...$extra,
             'steps' => $this->steps,
             'thought_ms' => (int) round((microtime(true) - $started) * 1000),
@@ -840,6 +846,9 @@ READS (GET path [query]):
             'thought_ms' => $m['thought_ms'] ?? null,
             'moved_to' => $m['moved_to'] ?? null,
             'failed' => (bool) ($m['failed'] ?? false),
+            'table' => $m['table'] ?? null,
+            'records' => $m['records'] ?? [],
+            'follow_ups' => $m['follow_ups'] ?? [],
             'action' => isset($m['action']) ? collect($m['action'])->only(['method', 'path', 'summary', 'rows', 'twice', 'state', 'status'])->all() : null,
             'files' => array_map(fn ($f, $i) => ['index' => $i, 'name' => $f['name'], 'mime' => $f['mime'], 'size' => $f['size']],
                 $m['files'] ?? [], array_keys($m['files'] ?? [])),
