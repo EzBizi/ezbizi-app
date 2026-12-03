@@ -69,6 +69,14 @@ final class SessionLifetime
      */
     public const MINIMUM_IDLE_MINUTES = 5;
 
+    /**
+     * The companion apps (EzChat, EzTech, EzCall). With "Keep me signed in"
+     * their session never ends on its own (Jose 12-03: EzChat must receive
+     * messages at any time); signing out, a revoke or deactivation ends it.
+     * Their tokens are named for the app, so the name says so later.
+     */
+    public const COMPANIONS = ['ezchat', 'eztech', 'ezcall'];
+
     public function __construct(
         private readonly SettingsResolver $settings,
         private readonly TenantContext $tenant,
@@ -86,6 +94,13 @@ final class SessionLifetime
     }
 
     /** The configured idle window, never shorter than the recovery margin. */
+    /** A remembered companion-app session: `ezchat:remember`, `eztech:remember`, `ezcall:remember`. */
+    public static function isForever(?string $tokenName): bool
+    {
+        return self::isRemembered($tokenName)
+            && in_array(explode(':', (string) $tokenName)[0], self::COMPANIONS, true);
+    }
+
     public function idleMinutesFor(Organization $organization, bool $remembered = false): int
     {
         if ($remembered) {
@@ -111,8 +126,13 @@ final class SessionLifetime
      * rather than the later is what keeps the ceiling a ceiling: an organization
      * configuring a sixty-day idle window gets thirty days, not sixty.
      */
-    public function expiryFor(Organization $organization, Carbon $issuedAt, bool $remembered = false): Carbon
+    /** Null: no expiry at all (a remembered companion app, isForever). */
+    public function expiryFor(Organization $organization, Carbon $issuedAt, bool $remembered = false, bool $forever = false): ?Carbon
     {
+        if ($forever) {
+            return null;
+        }
+
         $idle     = now()->addMinutes($this->idleMinutesFor($organization, $remembered));
         $absolute = $issuedAt->copy()->addDays(self::ABSOLUTE_DAYS);
 

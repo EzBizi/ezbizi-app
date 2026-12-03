@@ -68,6 +68,17 @@ class IssueSession
         // caller's validation, because this is the line that cannot accept it.
         $deviceName = trim((string) $request->input('device_name')) ?: 'web';
         $remembered = $request->boolean('remember');
+        // A companion app's session is named for the app (EzChat's always
+        // was), so SlideIdleWindow can read its lifetime back from the name.
+        // EzChat's name used to drop ':remember', so "Keep me signed in" was
+        // lost on its first request and the idle window (8 h at A-1) signed
+        // it out (Jose 12-03).
+        $app = $request->input('app');
+        if ($chatOnly) {
+            $deviceName = 'ezchat';
+        } elseif (in_array($app, SessionLifetime::COMPANIONS, true)) {
+            $deviceName = $app;
+        }
         if ($remembered && ! SessionLifetime::isRemembered($deviceName)) {
             $deviceName .= ':remember';
         }
@@ -84,10 +95,10 @@ class IssueSession
          * decides how long a session may sit untouched inside it.
          */
         $token = $user->createToken(
-            $chatOnly ? 'ezchat' : $deviceName,
+            $deviceName,
             // EzChat signed in without an authenticator: chat only (ChatToken).
             $chatOnly ? \App\Support\Auth\ChatToken::ABILITIES : ['*'],
-            expiresAt: $this->lifetime->expiryFor($user->organization, now(), $remembered),
+            expiresAt: $this->lifetime->expiryFor($user->organization, now(), $remembered, SessionLifetime::isForever($deviceName)),
         );
 
         // The user agent and address, so the session list can name this row

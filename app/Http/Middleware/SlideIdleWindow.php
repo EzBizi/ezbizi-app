@@ -105,9 +105,19 @@ class SlideIdleWindow
             $organization,
             Carbon::instance($token->created_at),
             SessionLifetime::isRemembered($token->name),
+            SessionLifetime::isForever($token->name),
         );
 
         $stored = $token->expires_at;
+
+        // A remembered companion app never expires: clear any expiry it has.
+        if ($target === null) {
+            if ($stored !== null) {
+                $token->forceFill(['expires_at' => null])->save();
+            }
+
+            return;
+        }
 
         if ($stored instanceof DateTimeInterface
             && Carbon::instance($stored)->diffInSeconds($target, absolute: true) <= self::TOLERANCE_SECONDS) {
