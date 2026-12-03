@@ -186,4 +186,45 @@ class FakeStripeGateway extends StripeGateway
     {
         $this->removedCards[] = [$accountId, $paymentMethodId];
     }
+
+    public array $locations = [];
+
+    public array $tokens = [];
+
+    public array $intents = [];
+
+    public array $cancelled = [];
+
+    public function terminalLocation(string $accountId, string $place, ?array $address): ?string
+    {
+        return $this->locations[$accountId] ?? ($address === null ? null : $this->locations[$accountId] = 'tml_'.count($this->locations));
+    }
+
+    public function connectionToken(string $accountId, string $location): string
+    {
+        $this->tokens[] = [$accountId, $location];
+
+        return 'pst_test_'.count($this->tokens);
+    }
+
+    public function createTerminalIntent(string $accountId, array $params, string $idempotencyKey): array
+    {
+        $id = 'pi_tap_'.(count($this->intents) + 1);
+        $this->intents[$id] = ['account' => $accountId, 'status' => 'requires_payment_method', 'amount_received' => 0] + $params;
+
+        return ['id' => $id, 'client_secret' => $id.'_secret'];
+    }
+
+    public function retrieveIntent(string $accountId, string $intentId): array
+    {
+        $i = $this->intents[$intentId] ?? throw new \RuntimeException('Stripe refused: No such payment_intent');
+
+        return ['id' => $intentId, 'status' => $i['status'], 'amount' => $i['amount'], 'amount_received' => $i['amount_received'],
+            'currency' => $i['currency'], 'metadata' => $i['metadata']];
+    }
+
+    public function cancelIntent(string $accountId, string $intentId): void
+    {
+        $this->cancelled[] = $intentId;
+    }
 }

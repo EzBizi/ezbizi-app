@@ -193,7 +193,7 @@ final class EzPayController extends Controller
         $tz = ViewTimezone::forUser($request->user());
 
         return response()->json(['data' => $this->eachLive($request, fn (PaymentAccount $a, string $name) => array_map(fn (array $r) => [
-            'id' => $r['id'], 'payee' => $a->franchise_id ?? $a->company_id, 'account' => $name, 'reader' => $r['label'],
+            'id' => $r['id'], 'serial' => $r['serial'] ?? '', 'payee' => $a->franchise_id ?? $a->company_id, 'account' => $name, 'reader' => $r['label'],
             'device' => str_replace('_', ' ', $r['device']), 'status' => $r['status'] === 'online' ? 'Online' : 'Offline',
             'last' => $r['last_seen'] ? Carbon::createFromTimestamp($r['last_seen'], $tz)->format('M j, g:i A') : '—',
         ], $this->stripe->readers($a->stripe_account_id)))]);
