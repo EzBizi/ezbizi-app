@@ -306,6 +306,11 @@ class EzBiziTheme {
       onSecondary: Colors.white,
       tertiary: isDark ? const Color(0xFF6E8CA0) : const Color(0xFF41627A),
       onTertiary: Colors.white,
+      // Pinned with it: left to fromSeed, the container was the lavender
+      // that EzAI's team bubbles, the DRAFT pill and the call banner drew
+      // (Grok, 12-03). A slate tint of tertiary, so it stays in the family.
+      tertiaryContainer: isDark ? const Color(0xFF263845) : const Color(0xFFDCE6EE),
+      onTertiaryContainer: isDark ? const Color(0xFFD6E3EC) : const Color(0xFF17303F),
     );
 
     final control = RoundedRectangleBorder(

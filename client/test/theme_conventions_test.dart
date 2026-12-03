@@ -218,6 +218,29 @@ void main() {
           greaterThanOrEqualTo(aa),
         );
       });
+
+      // Grok 12-03: tertiaryContainer was left to fromSeed, which made it
+      // lavender, and EzAI's team bubbles came out purple.
+      test('$mode: no scheme colour is violet, and the tertiary container reads', () {
+        final named = {
+          'primary': scheme.primary,
+          'secondary': scheme.secondary,
+          'tertiary': scheme.tertiary,
+          'primaryContainer': scheme.primaryContainer,
+          'secondaryContainer': scheme.secondaryContainer,
+          'tertiaryContainer': scheme.tertiaryContainer,
+          'onTertiaryContainer': scheme.onTertiaryContainer,
+        };
+        for (final MapEntry(key: name, value: c) in named.entries) {
+          final hsl = HSLColor.fromColor(c);
+          final violet = hsl.saturation > 0.2 && hsl.hue > 250 && hsl.hue < 330;
+          expect(violet, isFalse, reason: '$mode $name is violet: $c');
+        }
+        expect(
+          contrast(scheme.onTertiaryContainer, scheme.tertiaryContainer),
+          greaterThanOrEqualTo(aa),
+        );
+      });
     }
   });
 
