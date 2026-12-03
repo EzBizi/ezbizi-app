@@ -639,6 +639,90 @@ void main() {
     );
   });
 
+  testWidgets('a Build request has a side panel: what it is about, the '
+      "team's outputs, which open beside the chat; the list folds away", (
+    tester,
+  ) async {
+    const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+    await pump(tester, (r) async {
+      if (r.url.path.contains('/files/t-9/0')) {
+        return http.Response.bytes(base64Decode(png), 200);
+      }
+      if (r.url.path.endsWith('/ask/threads/t-1')) {
+        return json({
+          'data': {
+            'id': 't-1',
+            'title': 'Booking tab',
+            'mode': 'build',
+            'status': 'merged',
+            'release_version': '0.0.0701',
+            'messages': [
+              {
+                'id': 'u-1',
+                'role': 'user',
+                'body': 'Booking tab like Workiz',
+                'cites': <Object>[],
+                'files': <Object>[],
+                'created_at': '2026-12-02T14:00:00Z',
+              },
+              {
+                'id': 't-9',
+                'role': 'team',
+                'body': 'Here it is.',
+                'cites': <Object>[],
+                'files': [
+                  {
+                    'index': 0,
+                    'name': 'booking.png',
+                    'mime': 'image/png',
+                    'size': 68,
+                  },
+                  {
+                    'index': 1,
+                    'name': 'spec.pdf',
+                    'mime': 'application/pdf',
+                    'size': 9,
+                  },
+                ],
+                'created_at': '2026-12-02T15:00:00Z',
+              },
+            ],
+          },
+        });
+      }
+      return json({
+        'data': [
+          {
+            'id': 't-1',
+            'title': 'Booking tab',
+            'mode': 'build',
+            'status': 'merged',
+          },
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-panel')), findsOneWidget);
+    expect(find.text('Release 0.0.0701'), findsOneWidget);
+    expect(find.text('Outputs (2)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('ask-output-t-9-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-viewer')), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('ask-viewer'))).width, 440);
+    await tester.tap(find.byKey(const ValueKey('ask-viewer-back')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-panel')), findsOneWidget);
+
+    // Bar 12-03: the list folds away and the conversation takes the room.
+    expect(find.byKey(const ValueKey('ask-threads')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ask-list-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-threads')), findsNothing);
+  });
+
   testWidgets('an answer carries its real steps, folded to one line that '
       'opens', (tester) async {
     await pump(tester, (r) async {
