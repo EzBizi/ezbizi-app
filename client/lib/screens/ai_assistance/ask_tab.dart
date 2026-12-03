@@ -130,6 +130,19 @@ class _AskTabState extends State<AskTab> {
   /// The mode a new conversation starts in (Jose 12-02): Assistant is Grok,
   /// Build goes to the EzBizi team. Only Build holders see the toggle.
   String _mode = 'assistant';
+
+  /// Assistant needs EzAI (ask_ezbizi.view); Build the build grant;
+  /// Suggestions is everyone's (Jose 12-03: "worried about permissions").
+  /// No session (tests of the chat alone): Assistant.
+  bool get _canAsk => widget.session?.me?.can('ask_ezbizi.view') ?? true;
+
+  List<String> get _modes => [
+    if (_canAsk) 'assistant',
+    if (_canBuild) 'build',
+    'suggestion',
+  ];
+
+  bool get _suggestionOpen => _selected?.startsWith('s:') ?? false;
   bool get _canBuild => widget.session?.me?.can('ask_ezbizi.build') ?? false;
 
   String? get _view {
@@ -146,7 +159,19 @@ class _AskTabState extends State<AskTab> {
   @override
   void initState() {
     super.initState();
+    if (!_canAsk) _mode = 'suggestion';
+    DeepLinks.pending.addListener(_takeSuggestionLink);
     _loadList();
+  }
+
+  /// /suggestions and a suggestion's notification open its conversation.
+  String? _wantSuggestion;
+
+  void _takeSuggestionLink() {
+    final link = DeepLinks.take('suggestions');
+    if (link == null || link.type != 'suggestion') return;
+    _wantSuggestion = 's:${link.id}';
+    if (_threads != null) _openThread(_wantSuggestion!);
   }
 
   @override
@@ -156,6 +181,7 @@ class _AskTabState extends State<AskTab> {
     _scroll.dispose();
     _listenTicker?.cancel();
     _stepPoll?.cancel();
+    DeepLinks.pending.removeListener(_takeSuggestionLink);
     if (_listeningSince != null) unawaited(_mic.cancel());
     super.dispose();
   }
@@ -165,16 +191,101 @@ class _AskTabState extends State<AskTab> {
       if (row is Map) Map<String, dynamic>.from(row),
   ];
 
+  /// Their conversations, and their suggestions as conversations too (the
+  /// lightbulb rows): the same records the Suggestions screen kept.
   Future<void> _loadList() async {
-    final r = await widget.api.get('/ask/threads');
+    final r = _canAsk ? await widget.api.get('/ask/threads') : null;
+    final s = await widget.api.get('/suggestions');
     if (!mounted) return;
-    setState(() {
-      _threads = r.ok ? _list(r.data) : const [];
-      _listError = r.ok ? null : r.message;
+    final suggestions = [
+      for (final x in s.ok ? _list(s.data) : const <Map<String, dynamic>>[])
+        if (x['body'] is String)
+          {
+            'id': 's:${x['id']}',
+            'title': '${x['body']}'.replaceAll(RegExp(r'\s+'), ' '),
+            'mode': 'suggestion',
+            'status': x['status'],
+            'release_version': x['release_version'],
+            'updated_at': x['decided_at'] ?? x['created_at'],
+            'suggestion': x,
+          },
+    ];
+    final rows = [
+      ...(r?.ok ?? false) ? _list(r!.data) : const <Map<String, dynamic>>[],
+      ...suggestions,
+    ];
+    // Pinned first, then the newest.
+    rows.sort((a, b) {
+      final p = (b['pinned'] == true ? 1 : 0) - (a['pinned'] == true ? 1 : 0);
+      return p != 0
+          ? p
+          : '${b['updated_at'] ?? ''}'.compareTo('${a['updated_at'] ?? ''}');
     });
+    setState(() {
+      _threads = rows;
+      _listError = r == null || r.ok ? null : r.message;
+    });
+    _takeSuggestionLink();
+    if (_wantSuggestion case final want?) {
+      _wantSuggestion = null;
+      if (rows.any((t) => t['id'] == want)) await _openThread(want);
+    }
+  }
+
+  /// A suggestion drawn as a conversation: what they wrote, then where the
+  /// EzBizi team has it.
+  Map<String, dynamic> _suggestionThread(Map row) {
+    final s = Map<String, dynamic>.from(row['suggestion'] as Map);
+    final note = '${s['decision_note'] ?? ''}'.trim();
+    final words = switch (s['status']) {
+      'reviewing' => 'The EzBizi team is looking at it.',
+      'approved' =>
+        'Approved.${s['release_version'] == null ? '' : ' It ships in ${s['release_version']}.'}',
+      'denied' => 'Not planned for now.',
+      _ => 'Sent to the EzBizi team. You will see its status here.',
+    };
+    return {
+      'id': row['id'],
+      'title': row['title'],
+      'mode': 'suggestion',
+      'status': s['status'],
+      'release_version': s['release_version'],
+      'messages': [
+        {
+          'id': 'su-${s['id']}',
+          'role': 'user',
+          'body': s['body'],
+          'cites': const [],
+          'files': s['files'] ?? const [],
+          'created_at': s['created_at'],
+        },
+        {
+          'id': 'st-${s['id']}',
+          'role': 'team',
+          'body': note.isEmpty ? words : '$words $note',
+          'cites': const [],
+          'files': const [],
+          'created_at': s['decided_at'] ?? s['created_at'],
+        },
+      ],
+    };
   }
 
   Future<void> _openThread(String id) async {
+    if (id.startsWith('s:')) {
+      final row = (_threads ?? const []).firstWhere(
+        (t) => t['id'] == id,
+        orElse: () => const {},
+      );
+      if (row['suggestion'] == null) return;
+      _resetThreadState();
+      setState(() {
+        _selected = id;
+        _open = true;
+        _thread = _suggestionThread(row);
+      });
+      return;
+    }
     _resetThreadState();
     setState(() {
       _selected = id;
@@ -242,6 +353,7 @@ class _AskTabState extends State<AskTab> {
   Future<void> _send() async {
     final body = _composer.text.trim();
     if (body.isEmpty || _busy) return;
+    if (_selected == null && _mode == 'suggestion') return _suggest(body);
     final id = _selected;
     final files = [for (final f in _files) (name: f.name, bytes: f.bytes)];
     final turn = _uuid();
@@ -341,6 +453,36 @@ class _AskTabState extends State<AskTab> {
       _selected = '${thread['id']}';
     });
     _toBottom();
+    await _loadList();
+  }
+
+  /// Suggestions mode: the same record the Suggestions screen filed (its
+  /// table, statuses and pop-ups), then shown as its conversation.
+  Future<void> _suggest(String body) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final r = await widget.api.postFiles(
+      '/suggestions',
+      'files',
+      [for (final f in _files) (name: f.name, bytes: f.bytes)],
+      fields: {'body': body},
+    );
+    if (!mounted) return;
+    if (!r.ok || r.data is! Map) {
+      setState(() {
+        _busy = false;
+        _error = r.message;
+      });
+      return;
+    }
+    _composer.clear();
+    setState(() {
+      _busy = false;
+      _files.clear();
+    });
+    _wantSuggestion = 's:${(r.data as Map)['id']}';
     await _loadList();
   }
 
@@ -602,17 +744,24 @@ class _AskTabState extends State<AskTab> {
   // ── What the server says, in words ────────────────────────────────────
 
   /// The EzBizi team's status on a thread, in words (AskThread::STATUSES).
-  static String _statusLabel(Map? t) => switch (t?['status']) {
-    'received' => 'Received',
-    'building' => 'Building',
-    'merged' =>
-      t?['release_version'] == null
-          ? 'Merged'
-          : 'Merged in ${t?['release_version']}',
-    'live' => 'Live',
-    'needs_jose' => 'Needs Jose',
-    _ => 'Answered',
-  };
+  static String _statusLabel(Map? t) => t?['mode'] == 'suggestion'
+      ? switch (t?['status']) {
+          'reviewing' => 'Reviewing',
+          'approved' => 'Approved',
+          'denied' => 'Not planned',
+          _ => 'Sent',
+        }
+      : switch (t?['status']) {
+          'received' => 'Received',
+          'building' => 'Building',
+          'merged' =>
+            t?['release_version'] == null
+                ? 'Merged'
+                : 'Merged in ${t?['release_version']}',
+          'live' => 'Live',
+          'needs_jose' => 'Needs Jose',
+          _ => 'Answered',
+        };
 
   static String _clock(Duration d) =>
       '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -685,7 +834,7 @@ class _AskTabState extends State<AskTab> {
           style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
           onPressed: _busy ? null : _newQuestion,
           icon: const Icon(Icons.add_comment_outlined),
-          label: const Text('New conversation'),
+          label: Text(_canAsk ? 'New conversation' : 'Suggest a change'),
         ),
         const SizedBox(height: 12),
         if ((threads?.length ?? 0) > 3) ...[
@@ -732,8 +881,13 @@ class _AskTabState extends State<AskTab> {
     final scheme = theme.colorScheme;
     final build = t['mode'] == 'build';
     return GestureDetector(
-      onSecondaryTapDown: (d) => _rowMenu(t, d.globalPosition),
-      onLongPressStart: (d) => _rowMenu(t, d.globalPosition),
+      // A suggestion's row has no menu: it is the EzBizi team's record.
+      onSecondaryTapDown: t['mode'] == 'suggestion'
+          ? null
+          : (d) => _rowMenu(t, d.globalPosition),
+      onLongPressStart: t['mode'] == 'suggestion'
+          ? null
+          : (d) => _rowMenu(t, d.globalPosition),
       child: Card(
         key: ValueKey('ask-thread-${t['id']}'),
         margin: const EdgeInsets.only(bottom: 8),
@@ -757,7 +911,11 @@ class _AskTabState extends State<AskTab> {
               ListTile(
                 onTap: () => _openThread('${t['id']}'),
                 leading: Icon(
-                  build ? Icons.construction : Icons.auto_awesome,
+                  t['mode'] == 'suggestion'
+                      ? Icons.lightbulb_outline
+                      : build
+                      ? Icons.construction
+                      : Icons.auto_awesome,
                   key: ValueKey('ask-row-mode-${t['mode'] ?? 'assistant'}'),
                   color: build ? scheme.primary : EzBiziTheme.ezAiDeep,
                 ),
@@ -1175,8 +1333,9 @@ class _AskTabState extends State<AskTab> {
     );
   }
 
-  String _fileUrl(Map message, Map f) =>
-      '/ask/threads/$_selected/files/${message['id']}/${f['index']}';
+  String _fileUrl(Map message, Map f) => _suggestionOpen
+      ? '/suggestions/${_selected!.substring(2)}/files/${f['index']}'
+      : '/ask/threads/$_selected/files/${message['id']}/${f['index']}';
 
   /// An attached picture in the bubble (Jose 12-02 "make it so images show
   /// there"): up to 320 px wide, tap for full size with zoom and a download.
@@ -1445,7 +1604,17 @@ class _AskTabState extends State<AskTab> {
           const Divider(height: 1),
           // Never pushed off a short screen by its own attachments (Bar
           // 01a23c43, an iPhone Duo's cover).
-          ComposerRoom(height: box.maxHeight, child: _composerRow(context)),
+          if (_suggestionOpen)
+            Padding(
+              key: const ValueKey('ask-suggestion-note'),
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'To add more, send a new suggestion.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            )
+          else
+            ComposerRoom(height: box.maxHeight, child: _composerRow(context)),
         ],
       ),
     );
@@ -1729,23 +1898,30 @@ class _AskTabState extends State<AskTab> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_canBuild && _selected == null)
+        if (_modes.length > 1 && _selected == null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Align(
               alignment: Alignment.centerLeft,
               child: SegmentedButton<String>(
                 key: const ValueKey('ask-mode-toggle'),
-                segments: const [
-                  ButtonSegment(
-                    value: 'assistant',
-                    icon: Icon(Icons.auto_awesome),
-                    label: Text('Assistant'),
-                  ),
-                  ButtonSegment(
-                    value: 'build',
-                    icon: Icon(Icons.construction),
-                    label: Text('Build'),
+                segments: [
+                  if (_canAsk)
+                    const ButtonSegment(
+                      value: 'assistant',
+                      icon: Icon(Icons.auto_awesome),
+                      label: Text('Assistant'),
+                    ),
+                  if (_canBuild)
+                    const ButtonSegment(
+                      value: 'build',
+                      icon: Icon(Icons.construction),
+                      label: Text('Build'),
+                    ),
+                  const ButtonSegment(
+                    value: 'suggestion',
+                    icon: Icon(Icons.lightbulb_outline),
+                    label: Text('Suggestions'),
                   ),
                 ],
                 selected: {_mode},
@@ -1842,8 +2018,10 @@ class _AskTabState extends State<AskTab> {
                   minLines: 1,
                   maxLines: 5,
                   maxLength: 2000,
-                  decoration: const InputDecoration(
-                    hintText: 'Ask anything…',
+                  decoration: InputDecoration(
+                    hintText: _mode == 'suggestion' && _selected == null
+                        ? 'Suggest a change…'
+                        : 'Ask anything…',
                     hintMaxLines: 1,
                     border: OutlineInputBorder(),
                     counterText: '',

@@ -1031,8 +1031,7 @@ class ModuleServiceProvider extends ServiceProvider
                 actionDescriptions: ['build' => 'Build mode: send change requests for EzBizi itself to the EzBizi team.'],
                 // Every EzAI action on the asker's data is written as ask_ezbizi.action (Jose 12-02).
                 auditActionPrefixes: ['ask_ezbizi'],
-                // Chat beside the Knowledge chip (AI Assistance, a child); its grant is the module's own view.
-                tabs: [new TabDefinition('chat', 'Chat', action: 'view')],
+                // No tabs (Jose 12-03): one screen; its modes are the composer's, gated by view and build.
                 automationExemptBecause: 'A private conversation with the AI about the software; '
                     .'nothing in it happens to the business, and its record is the Suggestion it becomes.',
             ),

@@ -5,6 +5,7 @@ import '../core/deep_links.dart';
 import '../core/api_client.dart';
 import '../core/session.dart';
 import '../widgets/tab_bar_like.dart';
+import 'ai_assistance_screen.dart';
 import 'organization_screen.dart';
 import 'roles_screen.dart';
 import 'settings/lists_screen.dart';
@@ -115,6 +116,16 @@ class _SettingsShellState extends State<SettingsShell> {
       // Who did what in this view (A1 Leads takeover, 2026-10-16). Its own
       // module grant, like Roles, because the log is not a setting.
       // A business's own lists (design 181, 2026-11-04).
+      // AI Knowledge (Jose 12-03): what feeds EzAI and the techs' bot, out of
+      // EzAI, for whoever may edit it (ai_assistance.manage) and nobody else.
+      if (me.can('ai_assistance.manage') &&
+          (me.module('ai_assistance')?.reachable ?? false))
+        (
+          'ai_knowledge',
+          'AI Knowledge',
+          Icons.menu_book_outlined,
+          () => AiAssistanceScreen(api: widget.api, session: widget.session),
+        ),
       if (me.can('organizations.settings.view'))
         (
           'lists',

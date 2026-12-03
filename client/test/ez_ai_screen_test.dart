@@ -10,69 +10,97 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-/// EzAI is the only AI module (Jose 12-02): Chat, and Knowledge where AI
-/// Assistance's tabs now live; an old AI Assistance link lands on Knowledge.
+/// EzAI is one screen with three modes, each for who holds it (Jose 12-03,
+/// "worried about permissions"): Assistant (ask_ezbizi.view), Build (the
+/// build grant), Suggestions (everyone). No tabs: AI Knowledge is Settings'.
 void main() {
-  Future<void> pump(
-    WidgetTester tester,
-    List<String> modules, {
-    Widget? suggestions,
-  }) async {
+  late List<http.Request> sent;
+
+  Future<void> pump(WidgetTester tester, List<String> permissions) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    sent = [];
+    http.Response json(Object body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json'},
+    );
     final api = ApiClient(
       client: MockClient((r) async {
-        if (r.url.path.endsWith('/me')) {
-          return http.Response(
-            jsonEncode({
-              'data': {
-                'id': 'u-1',
-                'name': 'Merav',
-                'email': 'm@example.com',
-                'has_avatar': false,
-                'role': {'id': 'r', 'name': 'Lead Accounting'},
-                'permissions': [
-                  'ask_ezbizi.view',
-                  'ai_assistance.view',
-                  'ai_assistance.library.view',
-                ],
-                'modules': [
-                  for (final m in modules)
-                    {
-                      'key': m,
-                      'label': m,
-                      'available': true,
-                      'reachable': true,
-                      if (m == 'ai_assistance') 'parent': 'ask_ezbizi',
-                    },
-                ],
-                'preferences': <String, dynamic>{},
-                'organization': {
-                  'id': 'org-1',
-                  'name': 'A1-Group',
-                  'franchise_label': 'Franchise',
-                  'is_read_only': false,
+        sent.add(r);
+        final path = r.url.path;
+        if (path.endsWith('/me')) {
+          return json({
+            'data': {
+              'id': 'u-1',
+              'name': 'Bar',
+              'email': 'b@example.com',
+              'has_avatar': false,
+              'role': {'id': 'r', 'name': 'Tech'},
+              'permissions': permissions,
+              'modules': [
+                {
+                  'key': 'ask_ezbizi',
+                  'label': 'EzAI',
+                  'available': true,
+                  'reachable': permissions.contains('ask_ezbizi.view'),
                 },
-                'scope': {
-                  'type': 'organization',
-                  'id': 'org-1',
-                  'label': 'A1-Group',
-                  'path': ['A1-Group'],
+                {
+                  'key': 'ai_assistance',
+                  'label': 'AI Knowledge',
+                  'parent': 'ask_ezbizi',
+                  'available': true,
+                  'reachable': true,
                 },
-                'companies': <Object>[],
-                'franchises': <Object>[],
+              ],
+              'preferences': <String, dynamic>{},
+              'organization': {
+                'id': 'org-1',
+                'name': 'A1-Group',
+                'franchise_label': 'Franchise',
+                'is_read_only': false,
               },
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
+              'scope': {
+                'type': 'organization',
+                'id': 'org-1',
+                'label': 'A1-Group',
+                'path': ['A1-Group'],
+              },
+              'companies': <Object>[],
+              'franchises': <Object>[],
+            },
+          });
         }
-        return http.Response(
-          jsonEncode({'data': const []}),
-          200,
-          headers: {'content-type': 'application/json'},
-        );
+        if (path.endsWith('/suggestions') && r.method == 'POST') {
+          return json({
+            'data': {'id': 'sg-2'},
+          }, 201);
+        }
+        if (path.endsWith('/suggestions')) {
+          return json({
+            'data': [
+              {
+                'id': 'sg-1',
+                'body': 'Add a tip line on invoices',
+                'status': 'approved',
+                'release_version': '0.0.0701',
+                'decision_note': 'Thanks, Bar.',
+                'files': <Object>[],
+                'created_at': '2026-12-02T15:00:00Z',
+                'decided_at': '2026-12-03T10:00:00Z',
+              },
+            ],
+          });
+        }
+        if (path.endsWith('/ask/threads')) {
+          return json({
+            'data': [
+              {'id': 't-1', 'title': 'Jobs this week', 'mode': 'assistant'},
+            ],
+          });
+        }
+        return json({'data': const []});
       }),
     );
     final session = Session(api);
@@ -81,61 +109,77 @@ void main() {
       MaterialApp(
         theme: EzBiziTheme.light(),
         home: Scaffold(
-          body: EzAiScreen(
-            api: api,
-            session: session,
-            suggestions: suggestions,
-          ),
+          body: EzAiScreen(api: api, session: session),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Chat and Knowledge; an old AI Assistance link opens Knowledge', (
+  Future<Set<String>> modes(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('ask-mode-toggle'));
+    if (toggle.evaluate().isEmpty) return {};
+    return {
+      for (final s in tester.widget<SegmentedButton<String>>(toggle).segments)
+        s.value,
+    };
+  }
+
+  testWidgets('without EzAI: Suggestions only, no switch, and the EzAI '
+      'conversations are never asked for', (tester) async {
+    await pump(tester, const []);
+    expect(find.text('Suggest a change'), findsOneWidget);
+    expect(await modes(tester), isEmpty);
+    expect(sent.where((r) => r.url.path.endsWith('/ask/threads')), isEmpty);
+    expect(find.text('AI Knowledge'), findsNothing);
+
+    // Their suggestion is a conversation, with its lightbulb and status.
+    expect(find.text('Add a tip line on invoices'), findsOneWidget);
+    expect(find.byIcon(Icons.lightbulb_outline), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ask-thread-s:sg-1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('It ships in 0.0.0701.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-suggestion-note')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-composer')), findsNothing);
+
+    // A new one files the same suggestion record as before.
+    await tester.tap(find.text('Suggest a change'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('ask-composer')),
+      'Dark mode, please',
+    );
+    await tester.tap(find.byKey(const ValueKey('ask-send')));
+    await tester.pumpAndSettle();
+    final post = sent.where((r) => r.method == 'POST').single;
+    expect(post.url.path, endsWith('/suggestions'));
+    expect(latin1.decode(post.bodyBytes), contains('Dark mode, please'));
+  });
+
+  testWidgets('with EzAI: Assistant and Suggestions, never Build', (
     tester,
   ) async {
-    addTearDown(() => DeepLinks.childTab.value = null);
-    DeepLinks.childTab.value = 'ai_assistance';
-    await pump(tester, ['ask_ezbizi', 'ai_assistance']);
-
-    expect(find.byKey(const ValueKey('ez-ai-tabs')), findsOneWidget);
-    expect(find.text('Chat'), findsOneWidget);
-    expect(find.text('AI Knowledge'), findsOneWidget);
-    expect(DeepLinks.childTab.value, isNull, reason: 'the link was taken');
-    expect(find.byKey(const ValueKey('ask-threads')), findsNothing);
+    await pump(tester, const ['ask_ezbizi.view']);
+    expect(await modes(tester), {'assistant', 'suggestion'});
+    expect(find.text('Jobs this week'), findsOneWidget);
+    expect(find.text('Add a tip line on invoices'), findsOneWidget);
+    expect(find.text('AI Knowledge'), findsNothing);
   });
 
-  testWidgets('without any Knowledge tab it is the chat alone', (tester) async {
-    await pump(tester, ['ask_ezbizi']);
-    expect(find.byKey(const ValueKey('ez-ai-tabs')), findsNothing);
-    expect(find.byKey(const ValueKey('ask-threads')), findsOneWidget);
+  testWidgets('a builder: all three', (tester) async {
+    await pump(tester, const ['ask_ezbizi.view', 'ask_ezbizi.build']);
+    expect(await modes(tester), {'assistant', 'build', 'suggestion'});
   });
 
-  // Bar 01a23ccf (12-03): Suggestions folds into EzAI, for everyone.
-  testWidgets('Suggestions is a tab of EzAI; its old link opens it', (
-    tester,
-  ) async {
-    addTearDown(() => DeepLinks.childTab.value = null);
-    DeepLinks.childTab.value = 'suggestions';
-    await pump(
-      tester,
-      ['ask_ezbizi'],
-      suggestions: const Text('my-suggestions', key: ValueKey('sugg')),
+  testWidgets("a suggestion's link opens its conversation", (tester) async {
+    addTearDown(() => DeepLinks.pending.value = null);
+    DeepLinks.open(
+      const DeepLink(module: 'suggestions', type: 'suggestion', id: 'sg-1'),
     );
-    expect(find.text('Suggestions'), findsOneWidget);
-    expect(DeepLinks.childTab.value, isNull);
-    expect(find.byKey(const ValueKey('sugg')), findsOneWidget);
-    expect(find.byKey(const ValueKey('ask-threads')), findsNothing);
-  });
-
-  testWidgets('without EzAI, EzAI is Suggestions alone', (tester) async {
-    await pump(
-      tester,
-      const [],
-      suggestions: const Text('my-suggestions', key: ValueKey('sugg')),
-    );
-    expect(find.byKey(const ValueKey('ez-ai-tabs')), findsNothing);
-    expect(find.byKey(const ValueKey('sugg')), findsOneWidget);
+    await pump(tester, const []);
+    expect(find.textContaining('It ships in 0.0.0701.'), findsOneWidget);
+    expect(DeepLinks.pending.value, isNull);
   });
 }
