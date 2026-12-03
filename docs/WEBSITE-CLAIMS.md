@@ -3,7 +3,7 @@
 > **2026-11-02: www.ezbizi.com is WordPress now** (Jose: "remake it on wordpress then, the entire site"). `www/` edits NO LONGER GO LIVE. Pages live on the websites box, /var/www/vhosts/ezbizi.com/httpdocs (theme ezbizi-site). Body = one HTML block in post_content; <head> = post meta `_ezb_head`. Edit with wp-cli as ezbizi_ftp, `--user=ezbizi_admin` (else kses strips scripts). Imported from main f4cb9327e. The claims register below still holds; the daily check must diff the live page against WordPress, not `www/`. Owner of the WP plumbing: Web Module (local_89561020).
 
 
-> **2026-12-02: the site was redesigned (Jose: "go ahead with the redesign for ezbizi.com as well").** Shared sheet `/assets/site.css`, images in `/assets/` (webroot files, not WordPress media). Every sentence moved verbatim; the legal pages' visible text was compared to the pre-redesign text and is identical. Two NEW pages carry claims: **/platform/** (post 68) is the 21 module cards from the home page, verbatim; **/apps/** (post 69) lists EzBizi as Available with the store badges, and **EzChat, EzTech, EzCall and EzClient as "Coming soon"** with one-line purposes. Do not mark a companion Available until it is public in its store (EzChat was TestFlight / Play internal only on 2026-12-02). Backups: /var/backups/ezbizi-site-redesign-20261202/ on the websites box.
+> **2026-12-02: the site was redesigned (Jose: "go ahead with the redesign for ezbizi.com as well").** Shared sheet `/assets/site.css`, images in `/assets/` (webroot files, not WordPress media). Every sentence moved verbatim; the legal pages' visible text was compared to the pre-redesign text and is identical. Two NEW pages carry claims: **/platform/** (post 68) is the 21 module cards from the home page, verbatim; **/apps/** (post 69) lists EzBizi as Available with the store badges, and **EzChat, EzTech, EzCall and EzClient as "Coming soon"** with one-line purposes. Do not mark a companion Available until it is public in its store (EzChat was TestFlight / Play internal only on 2026-12-02). **Evening 2026-12-02: EzChat marked Available** (Play `com.ezbizi.ezchat` 200, App Store id6839349951 "EzChat by EzBizi", released 2026-12-02); EzTech, EzCall, EzClient still "Coming soon" (Play 404 / Apple 0 on `com.ezbizi.<name>`; their real ids are not in this repo, so re-measure by the id release.sh uses). Backups: /var/backups/ezbizi-site-redesign-20261202/ on the websites box.
 
 The public site says what EzBizi does. This page records **why each claim is
 allowed to be there**, and — more importantly — what must *not* go back on.
@@ -4232,3 +4232,41 @@ Apple `resultCount` 1, 0.670. EzChat: Play `200`, Apple `resultCount` 0.
 Training 59/83/12, `phone_ring_groups` 6, numbers resolving to a group 6 of 15, Scheduled Jobs Triplex Group 80 / 0
 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 57,278 all with `remote_id`. No new publisher.
 chats 23, chat_messages 53, chat_blocks 1, chat_reports 2. ask_threads 0, hr_change_requests 0, hr_tasks 0.
+
+## 2026-12-02: 0.0.0690-0.0.0696 live, and EzChat was "Coming soon" on /apps/ while public in both stores
+
+Production `/download/windows.json` reads 0.0.0696 at `43e89a6cf`. All 12 live pages contain their WP post_content
+(posts 4-11, 22, 23, 68, 69). **Method change for the redesign:** `<!-- wp:html -->` now sits on the same line as the
+markup, so strip it anywhere (not only as its own line), and strip WordPress's ` loading="lazy"` / ` fetchpriority="high"`
+as well as ` decoding="async"` from the live HTML; otherwise 11 of 12 read DIFF.
+
+Two pages edited (pre-edit copies `~/ezb-wp-bak-20261202d/` on the websites box; purged bare + www; read back live on both):
+- **WP 69 `/apps/`:** EzChat "Coming soon" replaced with Google Play (`com.ezbizi.ezchat`) and App Store (id6839349951)
+  badges. The redesign's own rule (header) said mark it Available when public; Apple listed it today.
+- **WP 8 `/privacy/`** (`_ezb_head` `dateModified` 12-01 -> 12-02; Last updated already 2 December):
+  - **The false one: microphone.** Was "used only while you are on a call ... or on a Chat call ... both only if your
+    organization uses the phone features". 0696 adds Ask EzBizi dictation (`POST ask/threads/dictate`,
+    `AskEzBiziController::dictate` -> the box's own Whisper, temp file only). Now adds "or while you dictate a question
+    in the Ask EzBizi tab — EzBizi's own server turns that speech into text, and the recording is not kept", and the
+    "only if phone features" applies to the Android phone permission alone. **Trigger:** dictation audio sent to a third
+    party or stored breaks it.
+  - **Removed** "when the person asks to turn the conversation into a suggestion for EzBizi, the conversation is sent to
+    xAI to draft it": the two `ask/threads/{thread}/suggestion` routes are gone. Their replacement, `toBuild`, copies the
+    asked message into a BUILD thread with no Grok call.
+  - **Added the EzBizi bot in EzChat** to both staff-question sentences (the section and the xAI list):
+    `AnswerChatBotMessage` -> `StaffAnswer`, the WhatsApp staff line's path (Jose 12-01, the line moves to EzChat).
+- No sentence moves for: Ask actions (asker confirms, runs as them, audited), chat bodies encrypted at rest (could be
+  said; nothing says otherwise), Stripe per branch (forbidden-terms territory), Workiz service plans (no page names
+  Workiz), exclude-from-rating, texting line. Photo Library / Take Photo was already rewritten today (row above).
+  **Still not added:** EzChat in-app *Delete my account* on `/delete-account/` — desk: 0695 EzChat Android went to Play
+  internal, production build not measured.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split) over the 12
+LIVE pages ok - 4 terms, none present (control `ezbizi` 12/12), re-run after the edits ok. Stores: Play `200`
+(bogus id 404); Apple EzBizi `resultCount` 1, 0.0.0690. EzChat: Play `200`, Apple `resultCount` 1, 1.0.
+
+**Desk (12-03 ~00:10 UTC), recorded as given** (`docs/agents/done/website-daily-2026-12-02-desk-reply.md`, `a332777fa`):
+0690-0696 deployed, 0 folded, 0 rolled back. 0 new hosts, scopes, processors, public routes (100 unauth routes, same as
+0692), Google/Meta write paths. Training 59/83/12, `phone_ring_groups` 6, 6 of 15 numbers, Scheduled Jobs Triplex
+Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 57,764 all with `remote_id`. No 7th
+publisher. chats 30, chat_messages 243, ask_threads 13. Ask attachments: names only to xAI (confirmed).
