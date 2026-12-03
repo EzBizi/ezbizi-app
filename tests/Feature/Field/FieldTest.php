@@ -146,6 +146,26 @@ class FieldTest extends TestCase
             ->assertJsonPath('data.status.should_track', true);
     }
 
+    /** Coexistence review 12-03: EzBizi + EzTech on one phone share once. */
+    public function test_with_eztech_on_the_phone_ezbizi_stands_down_and_doubled_points_are_kept_once(): void
+    {
+        $this->mode('always');
+        $this->inTenant($this->t['org'], fn () => \App\Models\DeviceToken::query()->create([
+            'organization_id' => $this->t['org']->id, 'user_id' => $this->tech->id, 'platform' => 'android',
+            'app' => 'eztech', 'token' => 'tok-eztech', 'last_registered_at' => now(),
+        ]));
+
+        $me = fn (string $q) => $this->signedInAs($this->tech)->getJson('/api/v1/field/me?'.$q)->assertOk();
+        $me('app=ezbizi&platform=android')->assertJsonPath('data.should_track', false);
+        $me('app=eztech&platform=android')->assertJsonPath('data.should_track', true);
+        $me('app=ezbizi&platform=ios')->assertJsonPath('data.should_track', true);
+
+        $this->send($this->point(40, -75))->assertOk()->assertJsonPath('data.kept', 1);
+        // The other app's fix of the same moment, 2 s apart.
+        $this->send($this->point(40.0001, -75, '2026-09-25 14:00:02'))->assertOk()->assertJsonPath('data.kept', 0);
+        $this->send($this->point(40, -75, '2026-09-25 14:00:30'))->assertOk()->assertJsonPath('data.kept', 1);
+    }
+
     public function test_arriving_and_leaving_a_job_raise_one_event_each(): void
     {
         $this->mode('always');

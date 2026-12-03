@@ -149,7 +149,7 @@ class EzTechHome extends StatefulWidget {
   State<EzTechHome> createState() => _EzTechHomeState();
 }
 
-class _EzTechHomeState extends State<EzTechHome> {
+class _EzTechHomeState extends State<EzTechHome> with WidgetsBindingObserver {
   late FieldPage _page = widget.start;
   bool _punching = false;
   String? _punchError;
@@ -162,12 +162,38 @@ class _EzTechHomeState extends State<EzTechHome> {
       unawaited(PushRegistration.start(widget.api));
       unawaited(OsNotifications.enable());
     }
-    // The open shift's start lives on /time-clock/me, not in /me.
+    // A tapped push opens Home, not whatever page was last open (review 12-03).
+    OsNotifications.onClick = _tapped;
+    unawaited(OsNotifications.listenForPushTaps());
+    // The open shift's start lives on /time-clock/me, not in /me. Re-read on
+    // resume and every minute: a punch in EzBizi or the auto clock-out
+    // otherwise leaves the opposite button showing (review 12-03).
+    unawaited(_refreshClock());
+    WidgetsBinding.instance.addObserver(this);
+    _clockPoll = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _refreshClock(),
+    );
+  }
+
+  Timer? _clockPoll;
+
+  void _tapped(String? _) {
+    if (!mounted) return;
+    setState(() => _page = FieldPage.home);
     unawaited(_refreshClock());
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refreshClock());
+  }
+
+  @override
   void dispose() {
+    _clockPoll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    if (OsNotifications.onClick == _tapped) OsNotifications.onClick = null;
     widget.session.removeListener(_changed);
     super.dispose();
   }
@@ -442,20 +468,20 @@ class _Home extends StatelessWidget {
         // Inside EzBizi on a wide screen the shell's top bar carries the logo
         // and the avatar already.
         if (!companionWide(context))
-        Row(
-          children: [
-            // Inside EzBizi this logo switches back (Jose 12-02).
-            AppSwitcherMark(session: session, size: 26),
-            const Spacer(),
-            UserAvatar(
-              api: session.api,
-              userId: me.id,
-              name: me.name,
-              hasAvatar: me.hasAvatar,
-              radius: 20,
-            ),
-          ],
-        ),
+          Row(
+            children: [
+              // Inside EzBizi this logo switches back (Jose 12-02).
+              AppSwitcherMark(session: session, size: 26),
+              const Spacer(),
+              UserAvatar(
+                api: session.api,
+                userId: me.id,
+                name: me.name,
+                hasAvatar: me.hasAvatar,
+                radius: 20,
+              ),
+            ],
+          ),
         const SizedBox(height: 16),
         Text(
           '$greeting, $first',

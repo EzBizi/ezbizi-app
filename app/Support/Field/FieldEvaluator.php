@@ -58,6 +58,26 @@ final class FieldEvaluator
             }
         }
 
+        // Two apps on one phone both reporting (coexistence review 12-03): a
+        // point within 5 s of one already stored, or of one kept just now, is the same moment.
+        if ($kept !== []) {
+            $times = array_column($kept, 'recorded_at');
+            $seen = FieldLocation::query()->where('user_id', $user->getKey())
+                ->whereBetween('recorded_at', [min($times)->copy()->subSeconds(5), max($times)->copy()->addSeconds(5)])
+                ->pluck('recorded_at')->map(fn ($t) => Carbon::parse($t)->getTimestamp())->all();
+            $kept = array_values(array_filter($kept, function ($row) use (&$seen) {
+                $t = $row['recorded_at']->getTimestamp();
+                foreach ($seen as $s) {
+                    if (abs($s - $t) < 5) {
+                        return false;
+                    }
+                }
+                $seen[] = $t;
+
+                return true;
+            }));
+        }
+
         if ($kept === []) {
             return 0;
         }
