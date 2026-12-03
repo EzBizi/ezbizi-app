@@ -15,6 +15,7 @@ use App\Support\Audit\AuditLogger;
 use App\Support\Automations\EventEmitter;
 use App\Support\Dashboard\Widgets\Hr\ScopesToPlaces;
 use App\Support\Field\FieldMaps;
+use App\Support\Leads\LeadOfficeHours;
 use App\Support\Scoping\ViewScope;
 use App\Support\Settings\SettingDefinition;
 use App\Support\Settings\SettingRegistry;
@@ -37,7 +38,13 @@ final class TimeClock
      * Jose asked for 5: "if the difference between a clock out and a clock in
      * is less than 5 mins they should merge").
      */
-    public const MERGE_MINUTES = 5;
+    /**
+     * Back within this many minutes continues the shift (Jose, 2026-12-03:
+     * "Jonathan's time didn't merge properly"). 5 missed a 4:05 punch after a
+     * 4:00 schedule close, measured from the stamped end, and the 5-14 minute
+     * re-punches after a clock-out.
+     */
+    public const MERGE_MINUTES = 15;
 
     /** How early a punch may be before it is "outside schedule" (design 2026-09-08 §6). */
     private const EARLY_GRACE_MINUTES = 30;
@@ -611,6 +618,30 @@ final class TimeClock
     }
 
     /**
+     * "Merge these shifts" on a day in Work Hours (Jose, 2026-12-03): every
+     * shift that started on `$date` in the view's zone becomes one, first in
+     * to last out, each join audited like an automatic merge.
+     */
+    public function mergeDay(User $actor, User $person, string $date): void
+    {
+        $this->assertReaches($actor, $person);
+        $tz = $this->viewTimezone($actor);
+        $day = Carbon::parse($date, $tz)->startOfDay();
+        DB::transaction(function () use ($person, $day) {
+            $shifts = TimeClockShift::query()->where('user_id', $person->getKey())
+                ->where('clocked_in_at', '>=', $day->copy()->utc())->where('clocked_in_at', '<', $day->copy()->addDay()->utc())
+                ->orderBy('clocked_in_at')->lockForUpdate()->get();
+            if ($shifts->count() < 2) {
+                throw ValidationException::withMessages(['date' => 'There is only one shift on this day.']);
+            }
+            $survivor = $shifts->shift();
+            foreach ($shifts as $later) {
+                $survivor = $this->join($survivor, $later);
+            }
+        });
+    }
+
+    /**
      * Delete a shift outright — the punch that should never have existed.
      *
      * Hard delete, not a soft one. A shift is a fact about a clock rather than
@@ -1102,7 +1133,7 @@ final class TimeClock
         }
 
         // ops.business_hours merged into Business hours (Eve, 2026-12-03).
-        $hours = app(\App\Support\Leads\LeadOfficeHours::class)->weekAt($scope);
+        $hours = app(LeadOfficeHours::class)->weekAt($scope);
 
         if (! is_array($hours)) {
             return null;

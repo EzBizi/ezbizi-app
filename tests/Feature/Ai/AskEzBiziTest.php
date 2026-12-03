@@ -367,6 +367,36 @@ class AskEzBiziTest extends TestCase
             $this->inTenant($t['org'], fn () => AskThread::find($id))->messages[5]['body']);
     }
 
+    /** Jose 12-03, phase 1: Stop drops the answer being written; Try again asks once more. */
+    public function test_stop_drops_the_answer_and_try_again_asks_again(): void
+    {
+        config(['services.ai.ezai_connection' => 'database-ezai']);
+        \Illuminate\Support\Facades\Queue::fake();
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $this->grok([]);
+        $id = $this->signedInAs($user)->postJson('/api/v1/ask/threads', ['body' => 'How many customers?'])->json('data.id');
+        $job = fn () => collect(\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\AnswerEzAiTurn::class))->last();
+
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/cancel")->assertOk()
+            ->assertJsonPath('data.messages.1.body', 'Stopped. Nothing was changed.')->assertJsonPath('data.messages.1.failed', true);
+        // The answer lands after Stop: dropped.
+        $this->grok([['kind' => 'answer'], ['calls' => [], 'reply' => 'None yet.']]);
+        $job()->handle(app(\App\Support\Tenancy\TenantContext::class));
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$id}")->assertJsonCount(2, 'data.messages');
+
+        // Try again: the stop goes, the question is asked once more.
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/retry")->assertOk()->assertJsonCount(1, 'data.messages');
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\AnswerEzAiTurn::class, 2);
+        $this->assertSame('How many customers?', $job()->body);
+        $this->grok([['kind' => 'answer'], ['calls' => [], 'reply' => 'None yet.']]);
+        $job()->handle(app(\App\Support\Tenancy\TenantContext::class));
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$id}")->assertJsonPath('data.messages.1.body', 'None yet.')
+            ->assertJsonPath('data.messages.1.failed', false);
+        // Nothing to try again after an answer.
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/retry")->assertStatus(422);
+    }
+
     /** Jose 12-03 (Eve, Natalie's start date): HR changes go through EzAI as the asker, after Confirm, with EzBizi's own refusal. */
     public function test_a_start_date_changes_after_confirm_only_with_the_hr_grant(): void
     {

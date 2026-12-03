@@ -97,6 +97,9 @@ class _AskTabState extends State<AskTab> {
 
   /// What was just sent, shown at once while EzBizi answers (up to ~75 s).
   String? _waitingOn;
+
+  /// The thread whose answer is being waited for, so Stop can name it.
+  String? _waitingThread;
   String? _error;
   bool _busy = false;
 
@@ -408,6 +411,7 @@ class _AskTabState extends State<AskTab> {
     bool unanswered() =>
         thread['mode'] != 'build' &&
         _list(thread['messages']).lastOrNull?['role'] == 'user';
+    if (unanswered()) setState(() => _waitingThread = '${thread['id']}');
     // 150 s: the worker gives up at 115 and says so in the thread.
     for (var i = 0; unanswered() && i < 100; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 1500));
@@ -421,6 +425,7 @@ class _AskTabState extends State<AskTab> {
       }
     }
     _stepPoll?.cancel();
+    _waitingThread = null;
     if (!mounted) return;
     if (unanswered()) {
       ezAiMood.value = EzAiMood.idle;
@@ -454,6 +459,84 @@ class _AskTabState extends State<AskTab> {
     });
     _toBottom();
     await _loadList();
+  }
+
+  /// Stop (12-03): the answer being written is dropped; the thread says so,
+  /// and the wait ends on its next read.
+  Future<void> _stop() async {
+    final id = _waitingThread;
+    if (id == null) return;
+    final r = await widget.api.post('/ask/threads/$id/cancel', const {});
+    if (!mounted || r.ok) return;
+    setState(() => _error = r.message);
+  }
+
+  /// Try again on an answer that failed or was stopped: their last message,
+  /// asked once more, waited for like a new one.
+  Future<void> _retry() async {
+    final id = _selected;
+    if (id == null || _busy) return;
+    final turn = _uuid();
+    final r = await widget.api.post('/ask/threads/$id/retry', {'turn': turn});
+    if (!mounted) return;
+    if (!r.ok || r.data is! Map) {
+      setState(() => _error = r.message);
+      return;
+    }
+    var thread = Map<String, dynamic>.from(r.data as Map);
+    final asked = _list(thread['messages']).lastOrNull;
+    // Shown as the waiting bubble, not twice.
+    setState(() {
+      _thread = {
+        ...thread,
+        'messages': _list(
+          thread['messages'],
+        ).take(_list(thread['messages']).length - 1),
+      };
+      _busy = true;
+      _error = null;
+      _waitingOn = '${asked?['body'] ?? ''}';
+      _waitingThread = id;
+      _liveSteps = const [];
+    });
+    ezAiMood.value = EzAiMood.thinking;
+    _stepPoll?.cancel();
+    _stepPoll = Timer.periodic(const Duration(milliseconds: 700), (_) async {
+      final s = await widget.api.get('/ask/threads/turns/$turn');
+      if (!mounted || _waitingOn == null || s.data is! List) return;
+      setState(
+        () => _liveSteps = [
+          for (final x in s.data as List)
+            if (x is Map) x,
+        ],
+      );
+    });
+    bool unanswered() =>
+        _list(thread['messages']).lastOrNull?['role'] == 'user';
+    for (var i = 0; unanswered() && i < 100; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      if (!mounted) {
+        _stepPoll?.cancel();
+        return;
+      }
+      final g = await widget.api.get('/ask/threads/$id');
+      if (g.ok && g.data is Map) {
+        thread = Map<String, dynamic>.from(g.data as Map);
+      }
+    }
+    _stepPoll?.cancel();
+    if (!mounted) return;
+    final newest = _list(thread['messages']).lastOrNull;
+    ezAiMood.value = unanswered() ? EzAiMood.idle : EzAiMood.answering;
+    setState(() {
+      _busy = false;
+      _waitingOn = null;
+      _waitingThread = null;
+      _thread = thread;
+      _justArrived = unanswered() ? null : '${newest?['id']}';
+      if (unanswered()) _error = 'EzAI could not finish that one. Try again.';
+    });
+    _toBottom();
   }
 
   /// Suggestions mode: the same record the Suggestions screen filed (its
@@ -1736,6 +1819,7 @@ class _AskTabState extends State<AskTab> {
               if (files.isNotEmpty ||
                   cites.isNotEmpty ||
                   m['open'] is Map ||
+                  m['failed'] == true ||
                   (m['offer_build'] == true && _canBuild) ||
                   ((m['media'] as List?)?.isNotEmpty ?? false)) ...[
                 const SizedBox(height: 8),
@@ -1748,6 +1832,16 @@ class _AskTabState extends State<AskTab> {
                           f['mime'] != 'text/html')
                         _fileChip(m, f),
                     for (final c in cites) _citeChip(c),
+                    if (m['failed'] == true &&
+                        !_busy &&
+                        m['id'] ==
+                            _list(_thread?['messages']).lastOrNull?['id'])
+                      ActionChip(
+                        key: const ValueKey('ask-retry'),
+                        avatar: const Icon(Icons.refresh, size: 16),
+                        label: const Text('Try again'),
+                        onPressed: _retry,
+                      ),
                     if (m['offer_build'] == true && _canBuild)
                       ActionChip(
                         key: ValueKey('ask-to-build-${m['id']}'),
@@ -2051,12 +2145,19 @@ class _AskTabState extends State<AskTab> {
             const SizedBox(width: 8),
             // Sending keeps the keyboard up (Bar 01a238ec).
             TextFieldTapRegion(
-              child: IconButton.filled(
-                key: const ValueKey('ask-send'),
-                tooltip: 'Send',
-                onPressed: _busy ? null : _send,
-                icon: const Icon(Icons.send),
-              ),
+              child: _waitingThread != null
+                  ? IconButton.filled(
+                      key: const ValueKey('ask-stop'),
+                      tooltip: 'Stop',
+                      onPressed: _stop,
+                      icon: const Icon(Icons.stop),
+                    )
+                  : IconButton.filled(
+                      key: const ValueKey('ask-send'),
+                      tooltip: 'Send',
+                      onPressed: _busy ? null : _send,
+                      icon: const Icon(Icons.send),
+                    ),
             ),
           ],
         ),
