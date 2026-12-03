@@ -428,7 +428,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester, prefill: _fromLead(), size: const Size(390, 844));
-    for (final id in ['client', 'details', 'schedule']) {
+    for (final id in ['client', 'location', 'details', 'schedule']) {
       expect(find.byKey(ValueKey('book-section-$id')), findsOneWidget);
     }
     expect(
@@ -436,14 +436,14 @@ void main() {
       findsNothing,
       reason: 'a closed card shows its summary',
     );
-    await tester.ensureVisible(find.text('Job'));
+    await tester.ensureVisible(find.text('Job Details'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Job'));
+    await tester.tap(find.text('Job Details'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('book-title')), findsOneWidget);
-    await tester.ensureVisible(find.text('Schedule'));
+    await tester.ensureVisible(find.text('Scheduled'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Schedule'));
+    await tester.tap(find.text('Scheduled'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('book-unscheduled')), findsOneWidget);
     expect(tester.takeException(), isNull);
