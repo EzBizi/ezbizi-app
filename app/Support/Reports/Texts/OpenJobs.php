@@ -79,7 +79,11 @@ final class OpenJobs
     public static function followUps(CarbonImmutable $at): array
     {
         // ponytail: one read per run shared by the nine branch rules; a re-read within the hour reuses it.
-        return Cache::remember('workiz-followups:'.app(TenantContext::class)->idOrFail().':'.$at->format('Y-m-d\TH'), 1200, fn () => self::readFollowUps($at));
+        // Rows and note only: prod's cache unserializes no objects (serializable_classes false), so `at` stays out.
+        $read = Cache::remember('workiz-followups:'.app(TenantContext::class)->idOrFail().':'.$at->format('Y-m-d\TH'), 1200,
+            fn () => array_diff_key(self::readFollowUps($at), ['at' => true]));
+
+        return $read + ['at' => $at];
     }
 
     private static function readFollowUps(CarbonImmutable $at): array
