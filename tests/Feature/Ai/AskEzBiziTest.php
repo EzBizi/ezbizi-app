@@ -88,6 +88,26 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($b)->getJson('/api/v1/ask/threads')->assertJsonCount(0, 'data');
     }
 
+    /** Health 12-03 (01a23c21): the Build thread keeps its picture after the chat it came from is deleted. */
+    public function test_send_to_build_copies_the_attachments(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('suggestions/x/shot.png', 'PNG');
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'ask_ezbizi.build']);
+        $shot = ['name' => 'pasted-1.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/shot.png'];
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => [
+            ['id' => 'm1', 'role' => 'user', 'body' => 'Automations like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
+            ['id' => 'm2', 'role' => 'assistant', 'body' => 'Send it?', 'cites' => [], 'files' => [], 'offer_build' => true, 'at' => now()->toIso8601String()],
+        ]]));
+
+        $build = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/to-build/m2")->assertCreated()->json('data');
+        $this->signedInAs($user)->deleteJson("/api/v1/ask/threads/{$thread->id}")->assertSuccessful();
+
+        $this->assertSame('PNG', $this->signedInAs($user)->get("/api/v1/ask/threads/{$build['id']}/files/{$build['messages'][0]['id']}/0")
+            ->assertOk()->streamedContent());
+    }
+
     /** Jose 12-02: EzAI relays change requests to the team; the team answers in the thread with a status. */
     public function test_a_change_request_moves_to_build_and_the_team_replies_there(): void
     {
