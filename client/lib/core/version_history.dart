@@ -13,6 +13,10 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0698', date: '3 Dec 2026', items: [
+      'EzAI shows "Writing the answer" while it composes, so its steps never sit still',
+      'EzAI Knowledge is now called AI Knowledge, so it is not confused with Training',
+    ]),
     VersionRelease(version: '0.0.0697', date: '3 Dec 2026', deployed: '2026-12-03 00:54', items: [
       'Meet EzAI: a new look that shows what it is doing step by step, answers that type out, live mic levels, and previews from the EzBizi team of how a change will look',
       'Switch app: the EzBizi top bar stays in every mode, and EzChat, EzTech and EzCall use the full width on a computer',
