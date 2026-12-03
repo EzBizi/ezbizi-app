@@ -371,7 +371,7 @@ class AskEzBiziTest extends TestCase
         $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $t['admin']->id, 'title' => 'x', 'messages' => []]));
         $this->grok([
             ['kind' => 'answer'],
-            ['calls' => [['path' => 'customers', 'query' => '', 'view' => '']]],
+            ['calls' => [['path' => 'customers', 'query' => '', 'view' => ''], ['path' => 'jobs', 'query' => '', 'view' => '']]],
             ['reply' => 'None yet.'],
         ]);
         $turn = (string) \Illuminate\Support\Str::uuid();
@@ -382,6 +382,9 @@ class AskEzBiziTest extends TestCase
         $this->assertSame('Understanding your message', $labels[0]);
         $this->assertContains('Looking it up in EzBizi', $labels);
         $this->assertContains('Reading Customers · 0 found', $labels);
+        // After the reads the answer is being written: the trace is never idle.
+        $this->assertSame('Writing the answer', end($labels));
+        $this->assertSame(1, array_count_values($labels)['Writing the answer']);
         $this->assertTrue(collect($m['steps'])->every(fn ($s) => $s['done']));
         $this->assertIsInt($m['thought_ms']);
 
