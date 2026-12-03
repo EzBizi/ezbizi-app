@@ -3168,6 +3168,10 @@ Route::prefix('v1')
         Route::post('phone/tokens', [PhoneTokensController::class, 'store']);
         Route::get('phone/registrations', [PhoneTokensController::class, 'index']);
         Route::get('phone/presence', [PhonePresenceController::class, 'index']);
+        // Call masking (Eve 12-03): "Call client" without the customer's number.
+        Route::get('jobs/{job}/masked-call', \App\Http\Controllers\Api\Phone\MaskedCallController::class);
+        Route::get('phone/masking', [\App\Http\Controllers\Api\Phone\MaskingController::class, 'show']);
+        Route::put('phone/masking', [\App\Http\Controllers\Api\Phone\MaskingController::class, 'update']);
         Route::put('phone/presence', [PhonePresenceController::class, 'update']);
 
         // Records: calls on granted numbers. Playback streams Twilio media.
