@@ -203,6 +203,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'with no choice saved, a wide screen opens the price book Table',
+    (tester) async {
+      await _pumpScreen(
+        tester,
+        services: [_service],
+        size: const Size(1400, 900),
+        me: {'preferences': <String, dynamic>{}},
+      );
+      expect(find.byKey(const ValueKey('price-book-table')), findsOneWidget);
+      expect(find.byKey(const ValueKey('services-card-svc-1')), findsNothing);
+    },
+  );
+
+  testWidgets('with no choice saved, a phone opens the List', (tester) async {
+    await _pumpScreen(
+      tester,
+      services: [_service],
+      size: const Size(390, 844),
+      me: {'preferences': <String, dynamic>{}},
+    );
+    expect(find.byKey(const ValueKey('services-row-svc-1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('price-book-table')), findsNothing);
+  });
 }
 
 Future<List<int>> _png() async {
@@ -383,7 +408,9 @@ const _me = {
   'email': 'jose@example.com',
   'role': {'name': 'Manager'},
   'has_avatar': false,
-  'preferences': <String, dynamic>{},
+  // These tests are about the GRID; since Eve's price book (01a23c93) a wide
+  // screen opens on the Table and a phone on the List unless Grid is chosen.
+  'preferences': <String, dynamic>{'services.catalogue_view': 'grid'},
   'organization': {
     'id': 'org-1',
     'name': 'Everdoors',

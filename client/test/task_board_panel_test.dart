@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:ezbizi_client/core/api_client.dart';
 import 'package:ezbizi_client/core/device_key_store_io.dart' as store;
+import 'package:ezbizi_client/core/deep_links.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/screens/task_board_screen.dart';
@@ -230,6 +231,17 @@ void main() {
             };
           }
           return json({'data': task});
+        }
+        if (path == '/tasks/t9') {
+          // Off the loaded page (Ranya 12-03).
+          return json({
+            'data': {
+              ...task,
+              'id': 't9',
+              'title': 'Rich Bunt',
+              'updates': thread,
+            },
+          });
         }
         if (path == '/tasks/t1') {
           return json({
@@ -1172,5 +1184,34 @@ void main() {
           .text,
       'Half a thought',
     );
+  });
+
+  testWidgets('Ranya 12-03: a bell opening an update, with the task already '
+      'docked, lands on that update and nothing throws', (tester) async {
+    Map<String, dynamic> u(String id, String body, {String? parent}) => {
+      'id': id,
+      'parent_id': parent,
+      'body': body,
+      'author': {'id': 'u-2', 'name': 'Natalie Escobar'},
+      'created_at': '2026-12-03T13:20:00Z',
+      'likes': 0,
+      'liked': false,
+      'seen': 1,
+      'attachments': const [],
+    };
+    thread = [
+      u('u1', 'cx called upset'),
+      u('u2', 'checking call for confirmation'),
+    ];
+    addTearDown(() => thread = const []);
+    await pump(tester); // t1 docked, as Ranya had the board open
+    for (final id in ['t1', 't9', 't9', 't1']) {
+      DeepLinks.open(
+        DeepLink(module: 'tasks', type: 'task', id: id, update: 'u2'),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('task-update-body-u2')), findsWidgets);
+    }
   });
 }

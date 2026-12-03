@@ -7,6 +7,7 @@ import '../../widgets/error_note.dart';
 import '../../widgets/search_picker.dart';
 import '../../widgets/side_panel.dart';
 import '../inventory/item_pane.dart';
+import 'service_list.dart';
 import 'service_photo.dart';
 
 /// Open a service: fields, square photo, delete.
@@ -45,6 +46,23 @@ class _ServicePaneState extends State<ServicePane> {
   late final _price = TextEditingController(
     text: _priceText(widget.service['price_minor']),
   );
+  // Price book (Eve 01a23c93).
+  late String _type = priceBookType(widget.service);
+  late final _cost = TextEditingController(
+    text: _priceText(widget.service['cost_minor']),
+  );
+  late final _brand = TextEditingController(
+    text: widget.service['brand'] as String? ?? '',
+  );
+  late final _model = TextEditingController(
+    text: widget.service['model'] as String? ?? '',
+  );
+  late bool _taxable = widget.service['taxable'] == true;
+  late bool _bookable = widget.service['bookable'] == true;
+  late bool _active = widget.service['active'] != false;
+
+  /// Cost is sent only to people who may see it; the field follows.
+  bool get _seesCost => widget.session.me!.can('services.financials');
   String? _groupId;
   String? _labelId;
   List<Map<String, dynamic>> _groups = [];
@@ -84,6 +102,13 @@ class _ServicePaneState extends State<ServicePane> {
     _name.text = row['name'] as String? ?? '';
     _description.text = row['description'] as String? ?? '';
     _price.text = _priceText(row['price_minor']);
+    _type = priceBookType(row);
+    _cost.text = _priceText(row['cost_minor']);
+    _brand.text = row['brand'] as String? ?? '';
+    _model.text = row['model'] as String? ?? '';
+    _taxable = row['taxable'] == true;
+    _bookable = row['bookable'] == true;
+    _active = row['active'] != false;
     _groupId = inventoryMap(row['group'])?['id'] as String?;
     _labelId = inventoryMap(row['label'])?['id'] as String?;
     _filled = _typed;
@@ -96,6 +121,13 @@ class _ServicePaneState extends State<ServicePane> {
     _price.text,
     _groupId,
     _labelId,
+    _type,
+    _cost.text,
+    _brand.text,
+    _model.text,
+    _taxable,
+    _bookable,
+    _active,
   ].join('|');
 
   /// [_typed] as last filled from the server.
@@ -106,6 +138,9 @@ class _ServicePaneState extends State<ServicePane> {
     _name.dispose();
     _description.dispose();
     _price.dispose();
+    _cost.dispose();
+    _brand.dispose();
+    _model.dispose();
     super.dispose();
   }
 
@@ -129,8 +164,10 @@ class _ServicePaneState extends State<ServicePane> {
     if (_name.text.trim().isEmpty) return;
 
     int? cents;
+    int? costCents;
     try {
       cents = parseAmountMinor(_price.text);
+      if (_seesCost) costCents = parseAmountMinor(_cost.text);
     } on FormatException catch (e) {
       setState(() => _error = e.message);
       return;
@@ -150,6 +187,13 @@ class _ServicePaneState extends State<ServicePane> {
       'price_minor': cents,
       'group_id': _groupId,
       'label_id': _labelId,
+      'type': _type,
+      if (_seesCost) 'cost_minor': costCents,
+      'brand': _brand.text.trim().isEmpty ? null : _brand.text.trim(),
+      'model': _model.text.trim().isEmpty ? null : _model.text.trim(),
+      'taxable': _taxable,
+      'bookable': _bookable,
+      'active': _active,
     });
 
     if (!mounted) return;
@@ -268,6 +312,21 @@ class _ServicePaneState extends State<ServicePane> {
                     decimal: true,
                   ),
                   decoration: const InputDecoration(labelText: 'Price'),
+                ),
+                const SizedBox(height: 12),
+                PriceBookFields(
+                  enabled: _canEdit && !_busy,
+                  type: _type,
+                  onType: (v) => setState(() => _type = v),
+                  cost: _seesCost ? _cost : null,
+                  brand: _brand,
+                  model: _model,
+                  taxable: _taxable,
+                  onTaxable: (v) => setState(() => _taxable = v),
+                  bookable: _bookable,
+                  onBookable: (v) => setState(() => _bookable = v),
+                  active: _active,
+                  onActive: (v) => setState(() => _active = v),
                 ),
                 const SizedBox(height: 12),
                 if (_taxonomyReady)

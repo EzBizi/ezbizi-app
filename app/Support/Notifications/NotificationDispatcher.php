@@ -316,7 +316,8 @@ class NotificationDispatcher
      */
     private function isUrgent(string $source, ?string $eventId): bool
     {
-        if ($source === 'alert') {
+        // Analorena 12-03: a tag pops up with sound (Android's urgent channel); the bell row stays as it is.
+        if ($source === 'alert' || $source === 'mention') {
             return true;
         }
 

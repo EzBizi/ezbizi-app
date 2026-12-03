@@ -13,7 +13,11 @@ import 'package:http/testing.dart';
 /// EzAI is the only AI module (Jose 12-02): Chat, and Knowledge where AI
 /// Assistance's tabs now live; an old AI Assistance link lands on Knowledge.
 void main() {
-  Future<void> pump(WidgetTester tester, List<String> modules) async {
+  Future<void> pump(
+    WidgetTester tester,
+    List<String> modules, {
+    Widget? suggestions,
+  }) async {
     tester.view.physicalSize = const Size(1400, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -77,7 +81,11 @@ void main() {
       MaterialApp(
         theme: EzBiziTheme.light(),
         home: Scaffold(
-          body: EzAiScreen(api: api, session: session),
+          body: EzAiScreen(
+            api: api,
+            session: session,
+            suggestions: suggestions,
+          ),
         ),
       ),
     );
@@ -102,5 +110,32 @@ void main() {
     await pump(tester, ['ask_ezbizi']);
     expect(find.byKey(const ValueKey('ez-ai-tabs')), findsNothing);
     expect(find.byKey(const ValueKey('ask-threads')), findsOneWidget);
+  });
+
+  // Bar 01a23ccf (12-03): Suggestions folds into EzAI, for everyone.
+  testWidgets('Suggestions is a tab of EzAI; its old link opens it', (
+    tester,
+  ) async {
+    addTearDown(() => DeepLinks.childTab.value = null);
+    DeepLinks.childTab.value = 'suggestions';
+    await pump(
+      tester,
+      ['ask_ezbizi'],
+      suggestions: const Text('my-suggestions', key: ValueKey('sugg')),
+    );
+    expect(find.text('Suggestions'), findsOneWidget);
+    expect(DeepLinks.childTab.value, isNull);
+    expect(find.byKey(const ValueKey('sugg')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-threads')), findsNothing);
+  });
+
+  testWidgets('without EzAI, EzAI is Suggestions alone', (tester) async {
+    await pump(
+      tester,
+      const [],
+      suggestions: const Text('my-suggestions', key: ValueKey('sugg')),
+    );
+    expect(find.byKey(const ValueKey('ez-ai-tabs')), findsNothing);
+    expect(find.byKey(const ValueKey('sugg')), findsOneWidget);
   });
 }

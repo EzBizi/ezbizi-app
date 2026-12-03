@@ -659,6 +659,44 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
     return second == true;
   }
 
+  /// Send Job (Eve 12-03, 01a23ca6): the Field › Text templates job text,
+  /// shown first, then texted to the job's technician.
+  Future<void> _sendToTech() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final preview = await widget.api.get('/jobs/${widget.id}/tech-text');
+    if (!mounted) return;
+    if (!preview.ok) {
+      messenger.showSnackBar(SnackBar(content: Text(preview.reason)));
+      return;
+    }
+    final d = preview.data as Map<String, dynamic>;
+    final tech = (d['tech'] as String?) ?? '';
+    final go = await showSidePanel<bool>(
+      context,
+      builder: (panel) => SidePanel(
+        title: tech.isEmpty ? 'Send Job' : 'Send Job to $tech',
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(panel).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('job-send-to-tech-confirm'),
+            onPressed: () => Navigator.of(panel).pop(true),
+            child: const Text('Send text'),
+          ),
+        ],
+        child: SelectableText('${d['body'] ?? ''}'),
+      ),
+    );
+    if (go != true || !mounted) return;
+    final r = await widget.api.post('/jobs/${widget.id}/tech-text', {});
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(r.ok ? 'Sent to $tech.' : r.reason)),
+    );
+  }
+
   Future<void> _delete() async {
     if (!await _confirmDelete() || !mounted) return;
     setState(() {
@@ -691,7 +729,16 @@ class _JobDetailPanelState extends State<JobDetailPanel> {
       // Design 196: the rest of what this line held is the facts grid.
       subtitle: row?['number'] as String?,
       width: 520,
-      headerActions: [if (row != null) JobRecordPill(jobId: '${row['id']}')],
+      headerActions: [
+        if (row != null && _editRefusal == null)
+          TextButton.icon(
+            key: const Key('job-send-to-tech'),
+            onPressed: _busy ? null : _sendToTech,
+            icon: const Icon(Icons.send_outlined, size: 18),
+            label: const Text('Send Job'),
+          ),
+        if (row != null) JobRecordPill(jobId: '${row['id']}'),
+      ],
       docked: widget.onDone != null,
       onClose: widget.onDone == null ? null : () => _done(null),
       // Save and Cancel belong to the Job tab's fields; Money, Photos and

@@ -432,6 +432,12 @@ class ServicesController extends Controller
             'bookable' => (bool) $service->bookable,
             'active' => (bool) $service->active,
             'inventory_item_id' => $service->inventory_item_id,
+            // On hand for a product linked to a stocked item (Inventory's read).
+            // Null without inventory.stock.view or without a link, never 0.
+            'stock' => $service->inventory_item_id !== null
+                && auth()->user()?->hasPermission('inventory.stock.view')
+                ? (float) \App\Models\InventoryItem::query()->find($service->inventory_item_id)?->balances()->sum('qty_on_hand')
+                : null,
         ];
     }
 

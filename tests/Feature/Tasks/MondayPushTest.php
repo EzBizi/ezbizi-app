@@ -13,9 +13,11 @@ use App\Models\TaskActivity;
 use App\Models\TaskBoard;
 use App\Models\TaskBoardMember;
 use App\Models\TaskColumn;
+use App\Models\TaskColumnValue;
 use App\Models\TaskGroup;
 use App\Models\TaskUpdate;
 use App\Models\User;
+use App\Support\Tasks\ColumnConverter;
 use App\Support\Tasks\Monday\MondayClient;
 use App\Support\Tasks\Monday\MondayOutbox;
 use App\Support\Tasks\Monday\MondayPush;
@@ -180,7 +182,7 @@ class MondayPushTest extends TestCase
     public function test_a_change_merged_during_a_send_stays_pending(): void
     {
         $this->inTenant($this->tenant['org'], fn () => app(TaskWriter::class)->update($this->task, ['status' => 'Stuck'], $this->jose));
-        $this->duringSend = fn () => \Illuminate\Support\Facades\DB::table('monday_outbox')->where('task_id', $this->task->id)
+        $this->duringSend = fn () => DB::table('monday_outbox')->where('task_id', $this->task->id)
             ->update(['kinds' => json_encode(['status', 'title']), 'changed_at' => now()->addMinute()]);
         $this->artisan('ezbizi:monday-push')->assertSuccessful();
 
@@ -193,9 +195,9 @@ class MondayPushTest extends TestCase
     public function test_monday_off_queues_nothing(): void
     {
         config(['services.monday.enabled' => false]);
-        $before = \App\Models\MondayOutboxEntry::query()->withoutGlobalScopes()->count();
+        $before = MondayOutboxEntry::query()->withoutGlobalScopes()->count();
         $this->inTenant($this->tenant['org'], fn () => app(TaskWriter::class)->update($this->task, ['title' => 'Changed after Monday'], $this->jose));
-        $this->assertSame($before, \App\Models\MondayOutboxEntry::query()->withoutGlobalScopes()->count());
+        $this->assertSame($before, MondayOutboxEntry::query()->withoutGlobalScopes()->count());
     }
 
     /** Jose 11-18: the job-id columns (any text column made here) are made on Monday too, then filled. */
@@ -220,7 +222,7 @@ class MondayPushTest extends TestCase
         $this->inTenant($this->tenant['org'], function () {
             $col = TaskColumn::query()->create(['organization_id' => $this->tenant['org']->id, 'board_id' => $this->board->id, 'name' => 'Notes', 'type' => 'long_text', 'position' => 20]);
             app(TaskWriter::class)->update($this->task, ['values' => [$col->id => '<b>Call</b> the <i>owner</i> <u>first</u>']], $this->jose);
-            $this->assertSame('Call the owner first', \App\Support\Tasks\ColumnConverter::words($col, \App\Models\TaskColumnValue::query()->where('column_id', $col->id)->sole()));
+            $this->assertSame('Call the owner first', ColumnConverter::words($col, TaskColumnValue::query()->where('column_id', $col->id)->sole()));
         });
         $this->artisan('ezbizi:monday-push')->assertSuccessful();
 
@@ -308,6 +310,31 @@ class MondayPushTest extends TestCase
         $this->assertStringContainsString('archive_item(', $this->mutations[0]['query']);
         $this->assertSame('11', $this->mutations[0]['vars']['i']);
         $this->assertNull($this->inTenant($this->tenant['org'], fn () => $this->task->fresh()->external_ref));
+    }
+
+    /** Adeline 12-03: "Convert to item" here archives the subitem on Monday and makes an item there, its updates re-posted. */
+    public function test_a_subitem_converted_to_an_item_is_remade_on_monday_with_its_updates(): void
+    {
+        $sub = $this->inTenant($this->tenant['org'], function () {
+            $sub = app(TaskWriter::class)->create($this->board, ['title' => 'Get the permit', 'parent_task_id' => $this->task->id], $this->jose);
+            $sub->forceFill(['external_ref' => 'monday:12'])->saveQuietly();
+            $u = app(TaskWriter::class)->comment($sub, $this->jose, 'Called the town');
+            TaskUpdate::query()->whereKey($u->id)->update(['external_ref' => 'monday:500']);
+            MondayOutboxEntry::query()->delete();
+            app(TaskWriter::class)->convert($sub->fresh(), null, $this->jose);
+
+            return $sub;
+        });
+        $this->artisan('ezbizi:monday-push')->assertSuccessful();
+        $this->artisan('ezbizi:monday-push')->assertSuccessful();
+
+        $q = collect($this->mutations);
+        $this->assertSame('12', $q->first(fn ($m) => str_contains($m['query'], 'archive_item('))['vars']['i']);
+        $this->assertSame('Get the permit', $q->first(fn ($m) => str_contains($m['query'], 'create_item('))['vars']['n']);
+        $post = $q->first(fn ($m) => str_contains($m['query'], 'create_update('));
+        $this->assertSame('77', $post['vars']['i'], 'the update follows it onto the new item');
+        $this->assertStringStartsWith('Called the town', $post['vars']['b']);
+        $this->assertSame(['monday:77', null], $this->inTenant($this->tenant['org'], fn () => [$sub->fresh()->external_ref, $sub->fresh()->parent_task_id]));
     }
 
     /** Desk 11-19: Monday's "wait N seconds" past the budget stops the run at once (no sleep, no timeout); the row waits. */
@@ -771,8 +798,8 @@ class MondayPushTest extends TestCase
     {
         $other = $this->userWithRole($this->tenant, 'Dispatcher', ['tasks.view', 'tasks.edit'], 'other@ezbizi.test');
         $update = $this->inTenant($this->tenant['org'], function () use ($other) {
-            \App\Models\TaskBoardMember::query()->create(['organization_id' => $this->tenant['org']->id, 'board_id' => $this->board->id, 'user_id' => $other->id, 'role' => 'member']);
-            $u = \App\Models\TaskUpdate::query()->create(['organization_id' => $this->tenant['org']->id, 'task_id' => $this->task->id, 'user_id' => $this->jose->id, 'body' => 'Liner is 6 inch']);
+            TaskBoardMember::query()->create(['organization_id' => $this->tenant['org']->id, 'board_id' => $this->board->id, 'user_id' => $other->id, 'role' => 'member']);
+            $u = TaskUpdate::query()->create(['organization_id' => $this->tenant['org']->id, 'task_id' => $this->task->id, 'user_id' => $this->jose->id, 'body' => 'Liner is 6 inch']);
             $u->forceFill(['external_ref' => 'monday:500'])->saveQuietly();
 
             return $u;
@@ -784,7 +811,7 @@ class MondayPushTest extends TestCase
         $this->signedInAs($this->jose)->patchJson($path, ['body' => 'Liner is 8 inch'])->assertOk()
             ->assertJsonPath('data.body', 'Liner is 8 inch')->assertJsonPath('data.edited_at', fn ($v) => $v !== null);
 
-        $audit = $this->inTenant($this->tenant['org'], fn () => \App\Models\AuditEvent::query()->where('action', 'task.update_edited')->sole());
+        $audit = $this->inTenant($this->tenant['org'], fn () => AuditEvent::query()->where('action', 'task.update_edited')->sole());
         $this->assertSame('Liner is 6 inch', $audit->changes['body']['from']);
 
         $this->artisan('ezbizi:monday-push')->assertSuccessful();
@@ -801,7 +828,7 @@ class MondayPushTest extends TestCase
     public function test_a_task_moved_into_a_monday_board_is_created_there(): void
     {
         $this->inTenant($this->tenant['org'], function () {
-            $plain = app(\App\Support\Tasks\TaskBoards::class)->ensureFor($this->tenant['franchise']);
+            $plain = app(TaskBoards::class)->ensureFor($this->tenant['franchise']);
             $task = app(TaskWriter::class)->create($plain, ['title' => 'Callback Terence'], $this->jose);
             $group = $this->board->groups()->orderBy('position')->get()->last();
             app(TaskWriter::class)->move($task, $group, null, $this->jose);

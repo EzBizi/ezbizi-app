@@ -232,6 +232,17 @@ class TasksController extends Controller
         return response()->json(['data' => self::present($task->fresh(self::WITH)->loadCount(self::counts()))]);
     }
 
+    /** POST tasks/{task}/convert {parent_task_id?}: a subitem to an item (none given), or an item to a subitem of that one. */
+    public function convert(Request $request, Task $task): JsonResponse
+    {
+        $this->authorize('update', $task);
+        $input = $request->validate(['parent_task_id' => ['sometimes', 'nullable', 'uuid']]);
+        $parent = empty($input['parent_task_id']) ? null : Task::query()->findOrFail($input['parent_task_id']);
+        $task = $this->writer->convert($task, $parent, $request->user());
+
+        return response()->json(['data' => self::present($task->fresh(self::WITH)->loadCount(self::counts()))]);
+    }
+
     /** POST tasks/{task}/copy {group_id?}: a copy in that group (any board you write), or a duplicate beside it. */
     public function copy(Request $request, Task $task): JsonResponse
     {
@@ -300,7 +311,7 @@ class TasksController extends Controller
     }
 
     /** GET task-boards/{board}/archived: the board's Archive, newest first, each restorable. */
-    public function archived(Request $request, \App\Models\TaskBoard $taskBoard): JsonResponse
+    public function archived(Request $request, TaskBoard $taskBoard): JsonResponse
     {
         $this->authorize('view', $taskBoard);
 
@@ -572,7 +583,7 @@ class TasksController extends Controller
         $likes = in_array($me, $likes, true) ? array_values(array_diff($likes, [$me])) : [...$likes, $me];
         $update->forceFill(['likes' => $likes ?: null])->saveQuietly();
         if (in_array($me, $likes, true)) {
-            \App\Support\Tasks\TaskWriter::tellReaction($update, $request->user());
+            TaskWriter::tellReaction($update, $request->user());
         }
 
         return response()->json(['data' => ['likes' => count($likes), 'liked' => in_array($me, $likes, true)]]);

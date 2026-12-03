@@ -2125,6 +2125,16 @@ class SettingRegistry
                 editPermission: 'field.manage',
                 help: 'How close to a job’s address counts as arrived. Leaving is one and a half times this.',
             ),
+            // Eve, 2026-12-03 (EzAI 01a23ca6): Workiz's Job Text Message.
+            new SettingDefinition(
+                key: \App\Support\Field\JobText::SETTING,
+                label: 'Job text message',
+                type: SettingDefinition::TYPE_STRING,
+                default: \App\Support\Field\JobText::DEFAULT,
+                allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
+                editPermission: 'field.manage',
+                help: 'What the technician gets when the office presses Send Job on a job. Edit it in Field › Text templates.',
+            ),
             new SettingDefinition(
                 key: 'field.stopped_minutes',
                 label: 'Stopped too long after, minutes',

@@ -522,13 +522,19 @@ class Job extends Model implements StatesRetention
      */
     public static function automationMessageFields(): array
     {
-        return ['arrival_window', 'company_name', 'first_name', 'job_date', 'office_phone', 'review_link'];
+        return ['arrival_window', 'company_name', 'first_name', 'job_date', 'office_phone', 'review_link', 'tech_assigned'];
     }
 
     /** `{{first_name}}`: the customer's first name, for Customer messages (Eve, 2026-12-03). */
     public function getFirstNameAttribute(): string
     {
         return (string) strtok((string) Customer::query()->whereKey($this->customer_id)->value('name'), ' ');
+    }
+
+    /** `{{tech_assigned}}`: who does the job, for On the way / Running late (Eve 12-03, 01a23ca6). */
+    public function getTechAssignedAttribute(): string
+    {
+        return (string) $this->technician_name;
     }
 
     /** `{{job_date}}`: "Thu Dec 4", in the branch's own time. */

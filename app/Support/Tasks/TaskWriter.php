@@ -21,8 +21,10 @@ use App\Models\User;
 use App\Models\WorkizJob;
 use App\Support\Audit\AuditLogger;
 use App\Support\Automations\EventEmitter;
+use App\Support\Files\FileStore;
 use App\Support\Jobs\JobTechnicianSync;
 use App\Support\Live\ChangeFeed;
+use App\Support\NotesMarkup;
 use App\Support\Notifications\NotificationDispatcher;
 use App\Support\Tasks\Monday\MondayOutbox;
 use App\Support\Tenancy\TenantContext;
@@ -227,15 +229,6 @@ class TaskWriter
                 // Desk 12-03: missed-call tasks' rule owners are put back to an old trio at :27 by a
                 // writer not yet named. A rule-made task's owners changed off a request leave a trace.
                 // ponytail: diagnostic; remove once the writer is found.
-                if ($task->created_by_automation_id !== null && app()->runningInConsole()) {
-                    \Illuminate\Support\Facades\Log::warning('Rule task owners changed off a request', [
-                        'task' => $task->id, 'owners' => $owners, 'actor' => $actor?->id,
-                        'argv' => implode(' ', (array) ($_SERVER['argv'] ?? [])),
-                        'trace' => collect(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 25))
-                            ->filter(fn ($f) => str_contains((string) ($f['file'] ?? ''), DIRECTORY_SEPARATOR.'app'.DIRECTORY_SEPARATOR))
-                            ->map(fn ($f) => basename((string) $f['file']).':'.$f['line'])->values()->all(),
-                    ]);
-                }
                 $this->syncOwners($task, $owners, $actor);
                 if (! $task->isDirty()) {
                     $this->audit->log('task.owners_changed', $task, metadata: ['assignee_user_ids' => $owners], actor: $actor);
@@ -598,6 +591,41 @@ class TaskWriter
         });
     }
 
+    /**
+     * Monday's "Convert to item" ($parent null) and "Convert to subitem". The same row moves, so its
+     * history, updates and files come along. On Monday the old item is archived and a new one made
+     * in its new place, with its updates re-posted (Monday's API has no convert).
+     */
+    public function convert(Task $task, ?Task $parent, ?User $actor): Task
+    {
+        return DB::transaction(function () use ($task, $parent, $actor) {
+            if ($parent === null) {
+                if ($task->parent_task_id === null) {
+                    throw ValidationException::withMessages(['task' => 'That task is already an item.']);
+                }
+                $fields = ['parent_task_id' => null,
+                    'position' => (int) Task::query()->where('group_id', $task->group_id)->whereNull('parent_task_id')->max('position') + 1];
+            } else {
+                if ($parent->board_id !== $task->board_id || $parent->parent_task_id !== null || $parent->is($task)) {
+                    throw ValidationException::withMessages(['parent_task_id' => 'Pick another item on this board.']);
+                }
+                if (Task::query()->where('parent_task_id', $task->id)->exists()) {
+                    throw ValidationException::withMessages(['task' => 'An item with subitems cannot become a subitem.']);
+                }
+                $fields = ['parent_task_id' => $parent->id, 'group_id' => $parent->group_id,
+                    'position' => (int) Task::query()->where('parent_task_id', $parent->id)->max('position') + 1];
+            }
+            $task->fill($fields);
+            $this->audit->logChange('task.converted', $task, $actor);
+            $task->save();
+            if (str_starts_with((string) $task->external_ref, 'monday:')) {
+                app(MondayOutbox::class)->record($task, ['convert', 'create']);
+            }
+
+            return $task->refresh();
+        });
+    }
+
     /** A new task like this one, on $group's board: title, dates, About, owners; its columns' values when the board is the same. */
     public function copy(Task $task, TaskGroup $group, ?User $actor): Task
     {
@@ -649,7 +677,7 @@ class TaskWriter
         if ($files->isEmpty()) {
             return [];
         }
-        $store = app(\App\Support\Files\FileStore::class);
+        $store = app(FileStore::class);
         $update = TaskUpdate::query()->create([
             'organization_id' => $to->organization_id, 'task_id' => $to->id,
             'user_id' => $actor?->id ?? $from->created_by_user_id,
@@ -964,7 +992,7 @@ class TaskWriter
                             'task.reply.thread' => $who.' replied on '.$task->title,
                             default => $who.' posted on '.$task->title,
                         },
-                        body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) \App\Support\NotesMarkup::plain((string) $update->body)), 160),
+                        body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) NotesMarkup::plain((string) $update->body)), 160),
                         subject: $task, onlyTo: $user, kind: $kind, source: 'tasks', actor: $poster,
                     );
                 }
@@ -988,7 +1016,7 @@ class TaskWriter
 
         return app(NotificationDispatcher::class)->dispatch(
             title: $by->name.' liked your update on '.$task->title,
-            body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) \App\Support\NotesMarkup::plain((string) SensitiveTasks::open($update->body))), 160),
+            body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) NotesMarkup::plain((string) SensitiveTasks::open($update->body))), 160),
             subject: $task, onlyTo: $author, kind: 'task.reaction', source: 'tasks', actor: $by,
         );
     }
@@ -1017,7 +1045,7 @@ class TaskWriter
                 if (Gate::forUser($user)->check('view', $task)) {
                     $told += app(NotificationDispatcher::class)->dispatch(
                         title: $who.' mentioned you',
-                        body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) \App\Support\NotesMarkup::plain((string) $update->body)), 160),
+                        body: $task->sensitive ? SensitiveTasks::NOTICE : Str::limit(trim((string) NotesMarkup::plain((string) $update->body)), 160),
                         subject: $task, onlyTo: $user, source: 'mention', kind: 'task.mentioned', actor: $update->user_id === null ? null : User::query()->find($update->user_id),
                     );
                 }

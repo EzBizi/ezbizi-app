@@ -879,8 +879,16 @@ class JobsController extends Controller
                 // another franchise's customer, before they change anything.
                 'owned_by_this_franchise' => $job->customer?->owning_franchise_id === $job->franchise_id,
                 // Call and Text on a phone card (design 207 J1, 2026-11-23).
-                'phone' => $job->customer?->phone ?: null,
+                // Absent for a masked technician (Eve 12-03): they call
+                // through `masking` below and never receive the number.
+                ...(($maskLine = \App\Support\Phone\CallMasking::lineForViewer()) === null
+                    ? ['phone' => $job->customer?->phone ?: null] : []),
             ],
+            ...($maskLine !== null ? ['masking' => [
+                'line' => $maskLine->e164,
+                // Made when "Call client" is pressed (GET jobs/{job}/masked-call).
+                'extension' => $job->mask_extension,
+            ]] : []),
             // One line for Go on a phone card: "41 Elm St, Akron OH 44310".
             'address' => ($c = $job->customer) && filled($c->address_line1)
                 ? trim($c->address_line1.', '.trim(implode(' ', array_filter([trim(($c->city ?? '').' '.($c->state ?? '')), $c->postal_code]))), ', ')

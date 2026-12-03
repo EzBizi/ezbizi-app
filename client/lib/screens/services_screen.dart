@@ -31,7 +31,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
   late final List<(String, String, IconData, Widget Function(bool))> _all = [
     (
       'catalogue',
-      'Catalogue',
+      'Price book',
       Icons.handyman_outlined,
       (visible) => ServiceList(
         api: widget.api,

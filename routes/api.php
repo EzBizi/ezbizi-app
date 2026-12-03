@@ -1086,6 +1086,10 @@ Route::prefix('v1')
         Route::post('jobs/{job}/book/workiz', [JobBookingController::class, 'retryWorkiz']);
         Route::get('jobs/photos', JobPhotosController::class)->middleware('throttle:120,1,jobs-photos');
         Route::get('jobs/{job}/performers', [JobsController::class, 'performers']);
+        // Field › Text templates (Eve, 2026-12-03, 01a23ca6).
+        Route::get('jobs/{job}/tech-text', [\App\Http\Controllers\Api\JobTextController::class, 'preview']);
+        Route::post('jobs/{job}/tech-text', [\App\Http\Controllers\Api\JobTextController::class, 'send']);
+        Route::post('jobs/{job}/running-late', [\App\Http\Controllers\Api\JobTextController::class, 'runningLate']);
         Route::apiResource('jobs', JobsController::class)->middlewareFor('index', 'throttle:120,1,jobs-list');
         Route::get('project-board/jobs', [ProjectBoardController::class, 'jobs']);
         Route::patch('project-board/jobs/{job}/repair-team', [ProjectBoardController::class, 'repairTeam']);
@@ -1166,6 +1170,7 @@ Route::prefix('v1')
         Route::post('tasks/{task}/unlock', [TasksController::class, 'unlock']);
         Route::post('tasks', [TasksController::class, 'store']);
         Route::patch('tasks/{task}/move', [TasksController::class, 'move']);
+        Route::post('tasks/{task}/convert', [TasksController::class, 'convert']);
         Route::post('tasks/{task}/copy', [TasksController::class, 'copy']);
         Route::post('tasks/{task}/suggest-label', [TasksController::class, 'suggestLabel']);
         Route::post('tasks/{id}/restore', [TasksController::class, 'restore']);
@@ -3168,6 +3173,10 @@ Route::prefix('v1')
         Route::post('phone/tokens', [PhoneTokensController::class, 'store']);
         Route::get('phone/registrations', [PhoneTokensController::class, 'index']);
         Route::get('phone/presence', [PhonePresenceController::class, 'index']);
+        // Call masking (Eve 12-03): "Call client" without the customer's number.
+        Route::get('jobs/{job}/masked-call', \App\Http\Controllers\Api\Phone\MaskedCallController::class);
+        Route::get('phone/masking', [\App\Http\Controllers\Api\Phone\MaskingController::class, 'show']);
+        Route::put('phone/masking', [\App\Http\Controllers\Api\Phone\MaskingController::class, 'update']);
         Route::put('phone/presence', [PhonePresenceController::class, 'update']);
 
         // Records: calls on granted numbers. Playback streams Twilio media.

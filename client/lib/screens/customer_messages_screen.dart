@@ -76,7 +76,7 @@ final customerMessagePresets = <CustomerMessagePreset>[
     trigger: 'job.status_changed',
     email: false,
     body:
-        '{{company_name}} is on the way to you now, {{first_name}}. See you soon!',
+        "Hi {{first_name}}, this is {{tech_assigned}} from {{company_name}}. I'm on my way to you now.",
     timings: [
       (
         'When the job moves to On the way',
@@ -86,7 +86,18 @@ final customerMessagePresets = <CustomerMessagePreset>[
         null,
       ),
     ],
-    fields: _jobFields,
+    fields: [..._jobFields, 'tech_assigned'],
+  ),
+  // Eve 12-03 (01a23ca6): sent when the tech presses Running late.
+  const CustomerMessagePreset(
+    key: 'running_late',
+    title: 'Technician running late',
+    trigger: 'job.running_late',
+    email: false,
+    body:
+        'Hi {{first_name}}, {{tech_assigned}} from {{company_name}} is running about {{late_value}} minutes late. Sorry for the wait!',
+    timings: [('When the tech presses Running late', [], null)],
+    fields: [..._jobFields, 'tech_assigned', 'late_value'],
   ),
   const CustomerMessagePreset(
     key: 'job_completed',
@@ -212,7 +223,7 @@ class _CustomerMessagesScreenState extends State<CustomerMessagesScreen> {
 
     final wide = MediaQuery.sizeOf(context).width > 800;
     final preset = customerMessagePresets[_selected];
-    final editor = _Editor(
+    final editor = CustomerMessageEditor(
       key: ValueKey(preset.key),
       api: widget.api,
       preset: preset,
@@ -275,8 +286,8 @@ class _CustomerMessagesScreenState extends State<CustomerMessagesScreen> {
   }
 }
 
-class _Editor extends StatefulWidget {
-  const _Editor({
+class CustomerMessageEditor extends StatefulWidget {
+  const CustomerMessageEditor({
     super.key,
     required this.api,
     required this.preset,
@@ -292,10 +303,10 @@ class _Editor extends StatefulWidget {
   final Future<void> Function() onSaved;
 
   @override
-  State<_Editor> createState() => _EditorState();
+  State<CustomerMessageEditor> createState() => _CustomerMessageEditorState();
 }
 
-class _EditorState extends State<_Editor> {
+class _CustomerMessageEditorState extends State<CustomerMessageEditor> {
   late final _body = PlaceholderTextController(text: widget.preset.body);
   late final _subject = PlaceholderTextController(text: widget.preset.subject);
   late int _timing = 0;
@@ -394,7 +405,19 @@ class _EditorState extends State<_Editor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(p.title, style: t.titleLarge),
+        Row(
+          children: [
+            Expanded(child: Text(p.title, style: t.titleLarge)),
+            TextButton(
+              key: ValueKey('customer-message-reset-${p.key}'),
+              onPressed: () => setState(() {
+                _body.text = p.body;
+                _subject.text = p.subject;
+              }),
+              child: const Text('Reset to default'),
+            ),
+          ],
+        ),
         const SizedBox(height: 16),
         DropdownMenu<int>(
           enableFilter: true,

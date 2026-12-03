@@ -15,6 +15,7 @@ import 'field/dashboard_tab.dart';
 import 'field/map_tab.dart';
 import 'field/recordings_tab.dart';
 import 'field/route_tab.dart';
+import 'field/text_templates_tab.dart';
 import 'settings_screen.dart';
 
 class FieldScreen extends StatefulWidget {
@@ -103,6 +104,17 @@ class _FieldScreenState extends State<FieldScreen> {
           api: widget.api,
           canListen: _may('field.listen'),
           canKeep: _may('field.manage'),
+        ),
+      ),
+    // Eve 12-03 (01a23ca6): the job text and the customer's tech texts.
+    if (_may('field.manage') && widget.session.me != null)
+      (
+        'text_templates',
+        'Text templates',
+        Icons.sms_outlined,
+        () => FieldTextTemplatesTab(
+          api: widget.api,
+          organizationId: widget.session.me!.organization.id,
         ),
       ),
     if (_may('field.settings.view'))
