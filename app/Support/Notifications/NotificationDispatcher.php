@@ -359,24 +359,23 @@ class NotificationDispatcher
         // One app per person and platform (PushRouting; Jose 12-03): EzBizi,
         // or EzTech for a job's pushes or where it is the only app. EzChat and
         // EzCall get their own kinds only.
-        $devices = PushRouting::pick(DeviceToken::query()
+        $reached = [];
+        // An uninstalled app's push goes on to the next app at once (PushRouting::deliver).
+        PushRouting::deliver(DeviceToken::query()
             ->whereIn('user_id', $recipients->map->getKey()->all())
-            ->get(), $routing);
+            ->get(), $routing, function (Collection $picked) use (&$reached, $header, $body, $urgent, $rowIds, $title) {
+                $picked->groupBy('user_id')->each(function (Collection $forOnePerson, $userId) use (&$reached, $header, $body, $urgent, $rowIds, $title) {
+                    if ($this->push->send(
+                        $forOnePerson, $header, $body, $urgent, $rowIds[$userId] ?? null, $title,
+                        // The icon counts this app's own unread bell rows.
+                        badge: PushRouting::bellUnread((string) $userId),
+                    ) > 0) {
+                        $reached[$userId] = true;
+                    }
+                });
+            });
 
-        if ($devices->isEmpty()) {
-            return 0;
-        }
-
-        $reached = $devices
-            ->groupBy('user_id')
-            ->filter(fn (Collection $forOnePerson, $userId) => $this->push->send(
-                $forOnePerson, $header, $body, $urgent, $rowIds[$userId] ?? null, $title,
-                // The icon counts this app's own unread bell rows.
-                badge: PushRouting::bellUnread((string) $userId),
-            ) > 0)
-            ->count();
-
-        return $reached;
+        return count($reached);
     }
 
     /**
