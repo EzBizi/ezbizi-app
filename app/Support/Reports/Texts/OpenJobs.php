@@ -197,15 +197,18 @@ final class OpenJobs
             // From the main account, whatever a cut-short read left it in: its view covers every sub-account.
             WorkizWebSession::call($connection, '/ajaxc/franchise/goToMaster/');
             $rows = [];
-            for ($page = 0; $page < 20; $page++) {
+            // Pages count from 1: page 0 is page 1 again (measured 12-02: 189 jobs read as 100 + the same 100 + 89).
+            for ($page = 1; $page <= 20; $page++) {
                 $got = WorkizWebSession::call($connection, sprintf(self::VIEW, $page), ['query' => $query, 'crudLoads' => new \stdClass,
                     'customFields' => [], 'settings' => ['jobByUUID' => false, 'showSubAccounts' => true]], headers: ['Cache' => 'no-cache', 'React' => 'true']);
                 if ($got['refused'] !== null || ! is_array($got['data']['data'] ?? null)) {
                     return ['data' => null, 'refused' => $got['refused'] ?? 'Workiz did not send the list'];
                 }
-                $rows = [...$rows, ...$got['data']['data']];
+                foreach ($got['data']['data'] as $row) {
+                    $rows[($row['accountId'] ?? '').':'.($row['jobSerial'] ?? '')] = $row;
+                }
                 if ($got['data']['data'] === [] || count($rows) >= (int) ($got['data']['total'] ?? 0)) {
-                    return ['data' => $rows, 'refused' => null];
+                    return ['data' => array_values($rows), 'refused' => null];
                 }
             }
 

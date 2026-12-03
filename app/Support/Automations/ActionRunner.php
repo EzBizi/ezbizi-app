@@ -4520,8 +4520,10 @@ class ActionRunner
         }
         $sent = 0;
         foreach (User::query()->where('is_active', true)->whereIn('id', $userIds)->get() as $user) {
-            // The text carries money: each recipient must be allowed to see it here.
-            if (! self::mayReceiveReportText($user, $scopeType, $scopeId)) {
+            // A report carries money: each recipient must be allowed to see it here. A list to act on
+            // (open jobs, jobs to update: job numbers and clients, no money) goes to whoever the rule's
+            // maker chose at that place (Merav 12-02: area managers and dispatchers without Reports).
+            if (! ($list !== null ? self::reaches($user, $scopeType, $scopeId) : self::mayReceiveReportText($user, $scopeType, $scopeId))) {
                 continue;
             }
             if ($once !== null && ! Cache::add("{$once}:{$user->id}", true, now()->addDays(2))) {
@@ -4550,8 +4552,12 @@ class ActionRunner
     /** Holds reports.view and reaches the rule's place (the organization when unscoped). */
     public static function mayReceiveReportText(User $user, ?string $scopeType, ?string $scopeId): bool
     {
-        return $user->hasPermission('reports.view')
-            && app(ScopeReach::class)->covers($user, $scopeType ?? 'organization', $scopeId ?? $user->organization_id);
+        return $user->hasPermission('reports.view') && self::reaches($user, $scopeType, $scopeId);
+    }
+
+    private static function reaches(User $user, ?string $scopeType, ?string $scopeId): bool
+    {
+        return app(ScopeReach::class)->covers($user, $scopeType ?? 'organization', $scopeId ?? $user->organization_id);
     }
 
     /**

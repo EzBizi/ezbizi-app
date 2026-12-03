@@ -85,7 +85,8 @@ class OpenJobsTextTest extends TestCase
                         : [$dated('500201', '2026-11-20T15:00:00.000Z'), $dated('500202', '2026-11-20T15:00:00.000Z', '["ON MONDAY"]')]]);
                 }
 
-                return Http::response(['total' => 5, 'data' => (int) $q['page'] === 0
+                // As Workiz: pages from 1, and page 0 is page 1 again.
+                return Http::response(['total' => 5, 'data' => (int) $q['page'] <= 1
                     ? [$row('500002', '701', 'A1 Chimney - NJ', '[1]', 'Cy'), $row('500001', '701', 'A1 Chimney - NJ', '[1]', 'Ann'), $row('500003', '701', 'A1 Chimney - NJ', '[1,2]', 'Bea')]
                     : [$row('500009', '701', 'A1 Chimney - NJ', '[9]', 'Dan'), $row('600001', '702', 'A1 Chimney - OH', '[3]', 'Eve')]]);
             }
@@ -123,7 +124,7 @@ class OpenJobsTextTest extends TestCase
                 'Ada Tech, Bo Tech', '#500003 - Bea Lee', '',
                 'New Tech', '#500009 - Dan Lee'], array_slice($lines, 6));
             // Both pages were read, from the main account.
-            Http::assertSent(fn (Request $r) => str_contains($r->url(), 'page=1&') && $r->hasHeader('React', 'true')
+            Http::assertSent(fn (Request $r) => str_contains($r->url(), 'page=2&') && $r->hasHeader('React', 'true')
                 && $r['settings'] === ['jobByUUID' => false, 'showSubAccounts' => true] && $r['query'] === OpenJobs::QUERY);
 
             // A rule scoped to one branch sends that branch's account only.
@@ -238,6 +239,30 @@ class OpenJobsTextTest extends TestCase
                 '#500101 - Fay Lee - Dec 1', '#500102 - Fay Lee - Dec 2', '',
                 "\u{1F3F7}\u{FE0F} *Pending jobs with no tag (1)*: add a tag immediately.",
                 '#500201 - Fay Lee'], explode("\n", $messages[0][1]));
+        });
+    }
+
+    /** Merav 12-02: the area managers and dispatchers she named have no Reports; a list (no money) reaches them, a report does not. */
+    public function test_a_list_goes_to_staff_without_reports_who_reach_the_branch(): void
+    {
+        $this->fakeWorkiz();
+        DB::table('whatsapp_numbers')->insert(['id' => (string) Str::uuid(), 'organization_id' => $this->t['org']->id,
+            'phone_number_id' => '1309270845610102', 'waba_id' => '1090541950244647', 'display_number' => '+19545162455',
+            'created_at' => now(), 'updated_at' => now()]);
+        $manager = $this->userWithRole($this->t, 'Area Manager', ['jobs.view']);
+        $this->inTenant($this->t['org'], function () use ($manager) {
+            $manager->forceFill(['phone' => '+13055550124'])->save();
+            $this->assertFalse(ActionRunner::mayReceiveReportText($manager, null, null), 'no Reports');
+            $event = new AutomationEvent(['event_key' => 'automation.schedule_reached', 'payload' => []]);
+            $rule = Automation::create(['name' => 'Jobs to update', 'trigger_key' => 'automation.schedule_reached', 'is_active' => false, 'created_by' => $this->t['admin']->id]);
+
+            $sent = app(ActionRunner::class)->run(['type' => 'report.text', 'kind' => 'jobs_to_update', 'user_ids' => [$manager->id]], $event, null, automation: $rule);
+            $this->assertTrue($sent['ok'], $sent['detail']);
+            $this->assertSame(2, WhatsAppMessage::query()->where('counterparty', '13055550124')->count());
+
+            $report = app(ActionRunner::class)->run(['type' => 'report.text', 'kind' => 'weekly_reviews', 'user_ids' => [$manager->id]], $event, null, automation: $rule);
+            $this->assertTrue($report['skipped'] ?? false, $report['detail']);
+            $this->assertSame(2, WhatsAppMessage::query()->where('counterparty', '13055550124')->count(), 'a report still needs Reports');
         });
     }
 }
