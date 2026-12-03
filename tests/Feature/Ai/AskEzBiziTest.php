@@ -340,6 +340,32 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($other)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Mine now'])->assertNotFound();
     }
 
+    /** Jose 12-03: the conversation menu pins (on top) and archives, without reordering by activity. */
+    public function test_a_thread_can_be_pinned_and_archived(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        [$old, $new] = $this->inTenant($t['org'], fn () => [
+            AskThread::create(['user_id' => $user->id, 'title' => 'Old', 'messages' => []]),
+            AskThread::create(['user_id' => $user->id, 'title' => 'New', 'messages' => []]),
+        ]);
+        $this->inTenant($t['org'], fn () => AskThread::query()->whereKey($old->id)->toBase()->update(['updated_at' => now()->subDay()]));
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.title', 'New');
+
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$old->id}", ['pinned' => true])
+            ->assertOk()->assertJsonPath('data.pinned', true)->assertJsonPath('data.title', 'Old');
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')
+            ->assertJsonPath('data.0.title', 'Old')->assertJsonPath('data.0.pinned', true)->assertJsonPath('data.1.pinned', false);
+        // Pinning is not activity.
+        $this->assertTrue($this->inTenant($t['org'], fn () => AskThread::find($old->id))->updated_at->lt(now()->subHours(23)));
+
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$new->id}", ['archived' => true])->assertJsonPath('data.archived', true);
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.1.archived', true);
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$new->id}", ['archived' => false])->assertJsonPath('data.archived', false);
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$old->id}", ['pinned' => false]);
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.title', 'New');
+    }
+
     /** Live check 12-02: an action needing an id it does not have reads first, then proposes. */
     public function test_an_action_reads_the_ids_it_needs_first(): void
     {
