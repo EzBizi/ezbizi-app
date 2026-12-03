@@ -30,7 +30,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ask_ezbizi/Knowledge/Parts': Tour(
+  'ask_ezbizi/AI Knowledge/Parts': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -47,7 +47,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ask_ezbizi/Knowledge/Manuals': Tour(
+  'ask_ezbizi/AI Knowledge/Manuals': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -64,7 +64,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ask_ezbizi/Knowledge/Answers': Tour(
+  'ask_ezbizi/AI Knowledge/Answers': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -93,7 +93,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ask_ezbizi/Knowledge/Library': Tour(
+  'ask_ezbizi/AI Knowledge/Library': Tour(
     version: 1,
     steps: [
       TourStep(
@@ -132,7 +132,7 @@ const Map<String, Tour> assistTours = {
       ),
     ],
   ),
-  'ask_ezbizi/Knowledge/Settings': Tour(
+  'ask_ezbizi/AI Knowledge/Settings': Tour(
     version: 1,
     steps: [
       TourStep(

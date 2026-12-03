@@ -11,7 +11,7 @@
             "tabs": []
         },
         "ai_assistance": {
-            "label": "Knowledge",
+            "label": "AI Knowledge",
             "parent": "ask_ezbizi",
             "tabs": [
                 "AI",

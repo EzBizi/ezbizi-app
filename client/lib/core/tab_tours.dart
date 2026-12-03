@@ -932,13 +932,13 @@ const Map<String, Tour> tabTours = {
       ),
     ],
   ),
-  'ask_ezbizi/Knowledge': Tour(
+  'ask_ezbizi/AI Knowledge': Tour(
     // 2: the AI tab as a chat (UI queue 91).
     version: 2,
     steps: [
       TourStep(
         anchor: 'tour-ai_assistance-tabs',
-        title: 'AI Assistance',
+        title: 'AI Knowledge',
         body: 'AI, Library and Settings, as your role allows.',
       ),
       TourStep(

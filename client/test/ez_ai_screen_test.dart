@@ -93,7 +93,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('ez-ai-tabs')), findsOneWidget);
     expect(find.text('Chat'), findsOneWidget);
-    expect(find.text('Knowledge'), findsOneWidget);
+    expect(find.text('AI Knowledge'), findsOneWidget);
     expect(DeepLinks.childTab.value, isNull, reason: 'the link was taken');
     expect(find.byKey(const ValueKey('ask-threads')), findsNothing);
   });

@@ -1047,8 +1047,8 @@ class ModuleServiceProvider extends ServiceProvider
              */
             new ModuleDefinition(
                 key: 'ai_assistance',
-                // EzAI › Knowledge (Jose 12-02): the name the roles editor and the chip show.
-                label: 'Knowledge',
+                // EzAI › AI Knowledge (Jose 12-02; "AI" so it never reads as Training's Knowledge).
+                label: 'AI Knowledge',
                 // Drawn inside EzAI as Knowledge (Jose 12-02: "get rid of the old AI Assistance tab");
                 // its grants, routes and the techs' bot are unchanged.
                 parent: 'ask_ezbizi',
