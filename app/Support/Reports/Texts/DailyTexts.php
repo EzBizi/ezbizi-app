@@ -163,14 +163,15 @@ final class DailyTexts
         $accounts = collect($read['rows'])->filter(fn (array $r) => $branches === null || isset($order[$r['franchise_id']]))
             ->groupBy(fn (array $r) => $r['franchise_id'] ?? $r['account'])->sortBy(fn ($rows) => [$order[$rows->first()['franchise_id']] ?? PHP_INT_MAX, $rows->first()['account']]);
         foreach ($accounts as $rows) {
-            // The job view's name for the account ("A1 Chimney - NJ"), the inbox's when only it has one.
-            $account = (string) ($rows->firstWhere('section', '!=', 'unanswered')['account'] ?? $rows->first()['account']);
+            $account = (string) $rows->first()['account'];
+            // A branch the Workiz login does not reach comes from EzBizi's copy, and says so (OpenJobs::unreached).
+            $note = $read['note'] ?? ($rows->first()['copy'] ?? null);
             $title = self::ICONS[$kind].' '.$account.' · '.self::NAMES[$kind].' · '.$day->format('D, M j, g:i A');
             $out[] = $kind === 'open_jobs'
-                ? [$title, $this->openJobs((string) $account, $rows, $read['at'], $read['note']), (string) $account,
-                    [(string) $account, self::oneLine($rows, 'As of '.$read['at']->format('g:i A').($read['note'] === null ? '' : " (Workiz could not be read; EzBizi's copy)").': ')]]
+                ? [$title, $this->openJobs($account, $rows, $read['at'], $note), $account,
+                    [$account, self::oneLine($rows, 'As of '.$read['at']->format('g:i A').($note === null ? '' : " (EzBizi's copy of Workiz)").': ')]]
                 // Text, not a template: open_jobs_update's words are the open jobs'.
-                : [$title, $this->jobsToUpdate((string) $account, $rows, $read['at'], $read['note']), (string) $account, [(string) $account, null]];
+                : [$title, $this->jobsToUpdate($account, $rows, $read['at'], $note), $account, [$account, null]];
         }
 
         return $out;

@@ -225,7 +225,11 @@ class OpenJobsTextTest extends TestCase
             // Submitted asked up to today in Workiz too, so the list is today's, not 1,142 jobs.
             Http::assertSent(fn (Request $r) => ($r['query']['jobDate'] ?? null) === ['before' => '2026-12-03']);
 
-            $this->assertSame(['A1 Chimney - NJ'], array_column($messages, 2));
+            // The sister branch is not in the view Workiz sent: EzBizi's copy, saying so, never silently nothing.
+            $this->assertCount(2, $messages);
+            $this->assertSame('A1 Chimney - NJ', $messages[0][2]);
+            $this->assertStringContainsString("\u{26A0}\u{FE0F} EzBizi's Workiz login does not reach this account, so this list is EzBizi's copy of Workiz, last updated ", $messages[1][1]);
+            $this->assertStringContainsString('#600001 - Old Name', $messages[1][1]);
             $this->assertSame(['A1 Chimney - NJ', null], $messages[0][3], 'text, not the open-jobs template');
             $this->assertSame(['A1 Chimney - NJ', 'As of 1:00 PM', '',
                 "\u{1F4AC} *Client messages with no reply (1)*: answer them now.",
