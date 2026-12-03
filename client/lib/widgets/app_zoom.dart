@@ -43,6 +43,13 @@ class AppZoom extends StatefulWidget {
 class _AppZoomState extends State<AppZoom> {
   bool _toast = false;
   Timer? _hide;
+  late final AppLifecycleListener _life;
+
+  /// Ctrl or Cmd held, for the wheel (Chevel 01a23c0f). Not
+  /// HardwareKeyboard's: a release that lands in another window never
+  /// reaches it, and Ctrl then reads as held until the next key press, so
+  /// every wheel turn zoomed. Leaving the window lets go.
+  static bool _wheelZooms = false;
 
   bool get _on => widget.enabled ?? AppZoom.desktop;
 
@@ -51,14 +58,21 @@ class _AppZoomState extends State<AppZoom> {
   @override
   void initState() {
     super.initState();
+    _wheelZooms = false;
     HardwareKeyboard.instance.addHandler(_key);
     widget.session.addListener(_changed);
+    _life = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed) _wheelZooms = false;
+      },
+    );
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_key);
     widget.session.removeListener(_changed);
+    _life.dispose();
     _hide?.cancel();
     super.dispose();
   }
@@ -92,7 +106,17 @@ class _AppZoomState extends State<AppZoom> {
     _set(next);
   }
 
+  static final _ctrlKeys = {
+    LogicalKeyboardKey.controlLeft,
+    LogicalKeyboardKey.controlRight,
+    LogicalKeyboardKey.metaLeft,
+    LogicalKeyboardKey.metaRight,
+  };
+
   bool _key(KeyEvent event) {
+    if (_ctrlKeys.contains(event.logicalKey)) {
+      _wheelZooms = event is! KeyUpEvent;
+    }
     if (!_on || event is KeyUpEvent || !_modifier) return false;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.equal ||
@@ -125,7 +149,7 @@ class _AppZoomState extends State<AppZoom> {
       children: [
         Listener(
           onPointerSignal: (event) {
-            if (event is PointerScrollEvent && _modifier) {
+            if (event is PointerScrollEvent && _wheelZooms) {
               GestureBinding.instance.pointerSignalResolver.register(
                 event,
                 (e) => _step(
@@ -234,5 +258,5 @@ class _StillWhileZooming extends ScrollPhysics {
 
   @override
   bool shouldAcceptUserOffset(ScrollMetrics position) =>
-      !_AppZoomState._modifier && super.shouldAcceptUserOffset(position);
+      !_AppZoomState._wheelZooms && super.shouldAcceptUserOffset(position);
 }
