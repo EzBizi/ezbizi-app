@@ -456,8 +456,6 @@ class _LoginScreenState extends State<LoginScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(child: EzBiziTheme.wordmark(context, size: 32, lockup: true)),
-          const SizedBox(height: 8),
           Center(
             child: Text(
               'Enter your authenticator code',
@@ -607,8 +605,6 @@ class _LoginScreenState extends State<LoginScreen> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: EzBiziTheme.wordmark(context, size: 28, lockup: true)),
-        const SizedBox(height: 20),
         Text(
           'Choose an organization',
           style: Theme.of(context).textTheme.titleMedium,

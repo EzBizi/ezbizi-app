@@ -11,6 +11,7 @@ import 'package:ezbizi_client/widgets/sms_codes_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ezbizi_client/core/theme.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -76,6 +77,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Choose an organization'), findsOneWidget);
+    // Jose 12-03: one logo per screen; the picker drew a second under the shell's.
+    expect(find.byKey(EzBiziTheme.wordmarkKey), findsOneWidget);
 
     await tester.tap(find.text('Bravo'));
     await tester.pumpAndSettle();
@@ -85,6 +88,8 @@ void main() {
       findsOneWidget,
       reason: 'the picker stayed up and the code step never appeared',
     );
+    expect(find.byKey(EzBiziTheme.wordmarkKey), findsOneWidget,
+        reason: 'the code step drew its own logo over the shell one (Jose 12-03)');
   });
 
   // ── text codes card ────────────────────────────────────────────
