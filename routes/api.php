@@ -1086,6 +1086,10 @@ Route::prefix('v1')
         Route::post('jobs/{job}/book/workiz', [JobBookingController::class, 'retryWorkiz']);
         Route::get('jobs/photos', JobPhotosController::class)->middleware('throttle:120,1,jobs-photos');
         Route::get('jobs/{job}/performers', [JobsController::class, 'performers']);
+        // Field › Text templates (Eve, 2026-12-03, 01a23ca6).
+        Route::get('jobs/{job}/tech-text', [\App\Http\Controllers\Api\JobTextController::class, 'preview']);
+        Route::post('jobs/{job}/tech-text', [\App\Http\Controllers\Api\JobTextController::class, 'send']);
+        Route::post('jobs/{job}/running-late', [\App\Http\Controllers\Api\JobTextController::class, 'runningLate']);
         Route::apiResource('jobs', JobsController::class)->middlewareFor('index', 'throttle:120,1,jobs-list');
         Route::get('project-board/jobs', [ProjectBoardController::class, 'jobs']);
         Route::patch('project-board/jobs/{job}/repair-team', [ProjectBoardController::class, 'repairTeam']);
