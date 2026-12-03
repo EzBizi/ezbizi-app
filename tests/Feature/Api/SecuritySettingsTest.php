@@ -476,6 +476,44 @@ class SecuritySettingsTest extends TestCase
         );
     }
 
+    /**
+     * Jose 12-03: with Keep me signed in, EzChat, EzTech and EzCall never sign
+     * out on their own. EzChat's token was named "ezchat", without
+     * ":remember", so its first request re-windowed it to the idle setting
+     * (8 h at A-1) and the phone was signed out overnight.
+     */
+    public function test_a_remembered_companion_app_never_signs_out_on_its_own(): void
+    {
+        $this->set('security.session_timeout_minutes', 15);
+
+        foreach (['ezchat', 'eztech', 'ezcall'] as $app) {
+            $plain = $this->postJson('/api/v1/auth/login', [
+                'email' => 'owner@everdoors.test',
+                'password' => 'a-real-password',
+                'remember' => true,
+                'device_name' => 'web',
+                'app' => $app,
+            ])->assertOk()->json('token');
+
+            $this->app['auth']->forgetGuards();
+            $this->withHeader('Authorization', "Bearer {$plain}")->getJson('/api/v1/me')->assertOk();
+
+            $token = PersonalAccessToken::latest('id')->first()->fresh();
+            $this->assertSame("{$app}:remember", $token->name);
+            $this->assertNull($token->expires_at, "{$app} keeps no expiry after a request");
+        }
+
+        // Not remembered, EzChat keeps the idle window like any session.
+        $plain = $this->postJson('/api/v1/auth/login', [
+            'email' => 'owner@everdoors.test',
+            'password' => 'a-real-password',
+            'app' => 'ezchat',
+        ])->assertOk()->json('token');
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$plain}")->getJson('/api/v1/me')->assertOk();
+        $this->assertEqualsWithDelta(15 * 60, now()->diffInSeconds(PersonalAccessToken::latest('id')->first()->fresh()->expires_at), 60);
+    }
+
     /** An administrator tightening idle must not evict remembered sessions. */
     public function test_a_remembered_session_is_not_re_windowed_to_the_idle_setting(): void
     {

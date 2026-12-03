@@ -88,6 +88,26 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($b)->getJson('/api/v1/ask/threads')->assertJsonCount(0, 'data');
     }
 
+    /** Health 12-03 (01a23c21): the Build thread keeps its picture after the chat it came from is deleted. */
+    public function test_send_to_build_copies_the_attachments(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('suggestions/x/shot.png', 'PNG');
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view', 'ask_ezbizi.build']);
+        $shot = ['name' => 'pasted-1.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/shot.png'];
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'x', 'messages' => [
+            ['id' => 'm1', 'role' => 'user', 'body' => 'Automations like Workiz', 'cites' => [], 'files' => [$shot], 'at' => now()->toIso8601String()],
+            ['id' => 'm2', 'role' => 'assistant', 'body' => 'Send it?', 'cites' => [], 'files' => [], 'offer_build' => true, 'at' => now()->toIso8601String()],
+        ]]));
+
+        $build = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$thread->id}/to-build/m2")->assertCreated()->json('data');
+        $this->signedInAs($user)->deleteJson("/api/v1/ask/threads/{$thread->id}")->assertSuccessful();
+
+        $this->assertSame('PNG', $this->signedInAs($user)->get("/api/v1/ask/threads/{$build['id']}/files/{$build['messages'][0]['id']}/0")
+            ->assertOk()->streamedContent());
+    }
+
     /** Jose 12-02: EzAI relays change requests to the team; the team answers in the thread with a status. */
     public function test_a_change_request_moves_to_build_and_the_team_replies_there(): void
     {
@@ -318,6 +338,32 @@ class AskEzBiziTest extends TestCase
 
         $other = $this->userWithRole($t, 'Dispatcher', ['ask_ezbizi.view']);
         $this->signedInAs($other)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Mine now'])->assertNotFound();
+    }
+
+    /** Jose 12-03: the conversation menu pins (on top) and archives, without reordering by activity. */
+    public function test_a_thread_can_be_pinned_and_archived(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        [$old, $new] = $this->inTenant($t['org'], fn () => [
+            AskThread::create(['user_id' => $user->id, 'title' => 'Old', 'messages' => []]),
+            AskThread::create(['user_id' => $user->id, 'title' => 'New', 'messages' => []]),
+        ]);
+        $this->inTenant($t['org'], fn () => AskThread::query()->whereKey($old->id)->toBase()->update(['updated_at' => now()->subDay()]));
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.title', 'New');
+
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$old->id}", ['pinned' => true])
+            ->assertOk()->assertJsonPath('data.pinned', true)->assertJsonPath('data.title', 'Old');
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')
+            ->assertJsonPath('data.0.title', 'Old')->assertJsonPath('data.0.pinned', true)->assertJsonPath('data.1.pinned', false);
+        // Pinning is not activity.
+        $this->assertTrue($this->inTenant($t['org'], fn () => AskThread::find($old->id))->updated_at->lt(now()->subHours(23)));
+
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$new->id}", ['archived' => true])->assertJsonPath('data.archived', true);
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.1.archived', true);
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$new->id}", ['archived' => false])->assertJsonPath('data.archived', false);
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$old->id}", ['pinned' => false]);
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.title', 'New');
     }
 
     /** Live check 12-02: an action needing an id it does not have reads first, then proposes. */
