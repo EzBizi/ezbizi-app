@@ -18,6 +18,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -239,6 +240,19 @@ class OpenJobsTextTest extends TestCase
                 '#500101 - Fay Lee - Dec 1', '#500102 - Fay Lee - Dec 2', '',
                 "\u{1F3F7}\u{FE0F} *Pending jobs with no tag (1)*: add a tag immediately.",
                 '#500201 - Fay Lee'], explode("\n", $messages[0][1]));
+        });
+    }
+
+    /** 12-03 7 AM: prod's cache unserializes no objects, so the branch rules after the first got a broken `at`. */
+    public function test_the_branch_rules_after_the_first_reuse_the_read_through_a_cache_that_keeps_no_objects(): void
+    {
+        config(['cache.stores.array.serialize' => true, 'cache.serializable_classes' => false]);
+        Cache::forgetDriver('array');
+        $this->fakeWorkiz();
+        $this->inTenant($this->t['org'], function () {
+            $at = CarbonImmutable::parse('2026-12-02 13:00:00', 'America/New_York');
+            $first = app(DailyTexts::class)->messages('jobs_to_update', 'A1-Group', $this->t['org'], $at);
+            $this->assertEquals($first, app(DailyTexts::class)->messages('jobs_to_update', 'A1-Group', $this->t['org'], $at));
         });
     }
 
