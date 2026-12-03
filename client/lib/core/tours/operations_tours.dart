@@ -76,6 +76,18 @@ const Map<String, Tour> operationsTours = {
       ),
     ],
   ),
+  'field/Text templates': Tour(
+    version: 1,
+    steps: [
+      TourStep(
+        anchor: 'job-text-body',
+        title: 'Job text message',
+        body:
+            'What a technician gets when you press Send Job on a job. Tap a '
+            'field to put it in; Reset to default brings back the original.',
+      ),
+    ],
+  ),
   'field/Route': Tour(
     version: 1,
     steps: [

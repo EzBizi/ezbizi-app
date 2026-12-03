@@ -107,7 +107,7 @@ class _FieldScreenState extends State<FieldScreen> {
         ),
       ),
     // Eve 12-03 (01a23ca6): the job text and the customer's tech texts.
-    if (_may('field.manage') && widget.session.me != null)
+    if (_may('field.text_templates.view') && widget.session.me != null)
       (
         'text_templates',
         'Text templates',
