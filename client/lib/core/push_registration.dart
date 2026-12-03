@@ -63,6 +63,15 @@ class PushRegistration {
   /// silence rather than a duplicate.
   static bool get isRegistered => _registered;
 
+  /// Which app on this phone the server sends chat to (desk 12-03), from the
+  /// last registration; null where this device has no push (web, desktop).
+  static String? chatPushApp;
+
+  /// This app rings for a chat call: no push here, or chat is ours. Another
+  /// app that owns chat (EzChat's CallKit) rings instead, so one phone never
+  /// rings in two apps.
+  static bool get ringsChatCalls => chatPushApp == null || chatPushApp == app;
+
   static bool _registered = false;
 
   /// Lets a test start from nothing. Static listener state outlives a test
@@ -78,6 +87,7 @@ class PushRegistration {
     _appleListening = false;
     _registered = false;
     _lastToken = null;
+    chatPushApp = null;
   }
 
   /// Registers the current token, and keeps registering it when it rotates.
@@ -238,6 +248,7 @@ class PushRegistration {
     } catch (_) {}
     _lastToken = null;
     _registered = false;
+    chatPushApp = null;
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         await _nativeSession.invokeMethod('clear');
@@ -274,5 +285,7 @@ class PushRegistration {
 
     _registered = true;
     _lastToken = token;
+    final data = response.data;
+    chatPushApp = data is Map ? data['chat_push_app']?.toString() : null;
   }
 }

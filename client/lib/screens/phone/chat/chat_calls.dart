@@ -16,6 +16,7 @@ import 'package:record/record.dart';
 import '../../../core/api_client.dart';
 import '../../../core/call_alerts.dart';
 import '../../../core/os_notifications.dart';
+import '../../../core/push_registration.dart';
 import '../../../core/session.dart';
 import '../../../widgets/user_avatar.dart';
 import 'chat_alerts.dart';
@@ -104,8 +105,11 @@ class ChatCalls extends ChangeNotifier with WidgetsBindingObserver {
       final r = await api.get('/chat/calls/ringing');
       if (!r.ok || r.data is! List) return;
       final next = [
-        for (final c in r.data as List)
-          if (c is Map && c['call_id'] != active?['call_id']) Json.from(c),
+        // Another app on this phone owns chat (EzChat): it rings, this one
+        // stays quiet (desk 12-03).
+        if (PushRegistration.ringsChatCalls)
+          for (final c in r.data as List)
+            if (c is Map && c['call_id'] != active?['call_id']) Json.from(c),
       ];
       if (jsonEncode(next) == jsonEncode(ringing)) return;
       ringing = next;

@@ -6,6 +6,7 @@ import 'package:ezbizi_client/core/os_notifications.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/screens/phone/chat/chat_calls.dart';
+import 'package:ezbizi_client/core/push_registration.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -142,6 +143,32 @@ void main() {
 
   // Android 11-27: Answer on the phone's own call screen comes in as
   // chat:{chat}?call={call}; the app joins that call.
+  // Desk 12-03: EzChat owns chat on this phone, so EzBizi does not ring as
+  // well (EzChat's CallKit does).
+  testWidgets('another app that owns chat rings instead of this one', (
+    tester,
+  ) async {
+    PushRegistration.chatPushApp = 'ezchat';
+    addTearDown(() => PushRegistration.chatPushApp = null);
+    ringing = [
+      {
+        'call_id': 'call-1',
+        'chat_id': 'c-1',
+        'chat_name': null,
+        'from_id': 'u-2',
+        'from_name': 'Ana Ruiz',
+        'video': false,
+        'group': false,
+      },
+    ];
+    final calls = await pump(tester);
+    await tester.runAsync(calls.poll);
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('chat-call-ring')), findsNothing);
+    expect(alerts.rang, isEmpty);
+  });
+
   testWidgets('Answer from the phone call screen joins that call', (
     tester,
   ) async {

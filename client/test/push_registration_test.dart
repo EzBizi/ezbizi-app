@@ -15,7 +15,10 @@ ApiClient _api() {
   return ApiClient(
     client: MockClient((request) async {
       _sent.add({'path': request.url.path, 'body': request.body});
-      return http.Response('{"data":{"registered":true}}', 200);
+      return http.Response(
+        '{"data":{"registered":true,"chat_push_app":"ezchat"}}',
+        200,
+      );
     }),
   );
 }
@@ -71,6 +74,10 @@ void main() {
     // missing platform is a 422 rather than a default.
     expect(_sent.single['body'], contains('"token":"a-real-looking-token"'));
     expect(_sent.single['body'], contains('"platform":"android"'));
+    // Desk 12-03: the server names the phone's chat app; EzBizi then leaves
+    // a chat call's ring to it.
+    expect(PushRegistration.chatPushApp, 'ezchat');
+    expect(PushRegistration.ringsChatCalls, isFalse);
   });
 
   test('registers nothing off Android, without asking for a token', () async {
@@ -93,10 +100,7 @@ void main() {
     // A handset without Play Services. It must not buzz, and must not stop
     // the app it is inside from loading.
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    mockChannel(
-      null,
-      fails: PlatformException(code: 'fcm_token_unavailable'),
-    );
+    mockChannel(null, fails: PlatformException(code: 'fcm_token_unavailable'));
 
     await PushRegistration.start(_api());
 
@@ -117,7 +121,11 @@ void main() {
 
   group('iOS', () {
     /// Answers the apns channel's getToken, and counts the asks.
-    List<int> mockApns(String? token, {PlatformException? fails, String? voip}) {
+    List<int> mockApns(
+      String? token, {
+      PlatformException? fails,
+      String? voip,
+    }) {
       final asked = [0];
 
       binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -146,19 +154,22 @@ void main() {
       );
     }
 
-    test('a token from getToken is registered as ios, never as android', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      mockApns('a1b2c3deadbeef');
+    test(
+      'a token from getToken is registered as ios, never as android',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        mockApns('a1b2c3deadbeef');
 
-      await PushRegistration.start(_api());
+        await PushRegistration.start(_api());
 
-      expect(_sent.length, 1);
-      expect(_sent.single['path'], contains('/notifications/devices'));
-      expect(_sent.single['body'], contains('"platform":"ios"'));
-      // The whole point of two channels. An android label on an APNs token
-      // would be accepted by the server and could never be delivered to.
-      expect(_sent.single['body'], isNot(contains('android')));
-    });
+        expect(_sent.length, 1);
+        expect(_sent.single['path'], contains('/notifications/devices'));
+        expect(_sent.single['body'], contains('"platform":"ios"'));
+        // The whole point of two channels. An android label on an APNs token
+        // would be accepted by the server and could never be delivered to.
+        expect(_sent.single['body'], isNot(contains('android')));
+      },
+    );
 
     test('a VoIP token registers as ios_voip, beside the ios one', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
@@ -171,23 +182,26 @@ void main() {
       expect(_sent.last['body'], contains('f00dvoip'));
     });
 
-    test('a null token posts nothing, and the later onToken registers it', () async {
-      // `null` is the ORDINARY answer during launch — registration is
-      // asynchronous. There is no retry loop because there does not need to
-      // be: the handler is attached before the ask, so the token arrives
-      // through onToken whenever it is ready.
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      mockApns(null);
+    test(
+      'a null token posts nothing, and the later onToken registers it',
+      () async {
+        // `null` is the ORDINARY answer during launch — registration is
+        // asynchronous. There is no retry loop because there does not need to
+        // be: the handler is attached before the ask, so the token arrives
+        // through onToken whenever it is ready.
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        mockApns(null);
 
-      await PushRegistration.start(_api());
-      expect(_sent, isEmpty, reason: 'nothing to register yet');
+        await PushRegistration.start(_api());
+        expect(_sent, isEmpty, reason: 'nothing to register yet');
 
-      await deliver('onToken', 'arrived-a-moment-later');
+        await deliver('onToken', 'arrived-a-moment-later');
 
-      expect(_sent.length, 1);
-      expect(_sent.single['body'], contains('arrived-a-moment-later'));
-      expect(_sent.single['body'], contains('"platform":"ios"'));
-    });
+        expect(_sent.length, 1);
+        expect(_sent.single['body'], contains('arrived-a-moment-later'));
+        expect(_sent.single['body'], contains('"platform":"ios"'));
+      },
+    );
 
     test('apns_unavailable is permanent and registers nothing', () async {
       // A simulator has no APNs token and never will. This is the answer that
@@ -216,27 +230,30 @@ void main() {
       expect(_sent, isEmpty);
     });
 
-    test('isRegistered stays false when the server refuses the token', () async {
-      // The flag the bell reads to stop drawing its own notification. It must
-      // mean "the server accepted our token", not "we have one" — a token the
-      // server never received is a device the server cannot reach, and
-      // suppressing on the strength of one trades a visible duplicate for
-      // silence.
-      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-      mockApns('a-real-token');
+    test(
+      'isRegistered stays false when the server refuses the token',
+      () async {
+        // The flag the bell reads to stop drawing its own notification. It must
+        // mean "the server accepted our token", not "we have one" — a token the
+        // server never received is a device the server cannot reach, and
+        // suppressing on the strength of one trades a visible duplicate for
+        // silence.
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        mockApns('a-real-token');
 
-      final api = ApiClient(
-        client: MockClient((request) async {
-          _sent.add({'path': request.url.path, 'body': request.body});
-          return http.Response('{"message":"nope"}', 500);
-        }),
-      );
+        final api = ApiClient(
+          client: MockClient((request) async {
+            _sent.add({'path': request.url.path, 'body': request.body});
+            return http.Response('{"message":"nope"}', 500);
+          }),
+        );
 
-      await PushRegistration.start(api);
+        await PushRegistration.start(api);
 
-      expect(_sent, hasLength(1), reason: 'it tried');
-      expect(PushRegistration.isRegistered, isFalse);
-    });
+        expect(_sent, hasLength(1), reason: 'it tried');
+        expect(PushRegistration.isRegistered, isFalse);
+      },
+    );
 
     test('isRegistered becomes true only after an accepted POST', () async {
       // The control. Without it the test above passes against a flag that is

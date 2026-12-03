@@ -465,4 +465,18 @@ class ChatPushTest extends TestCase
         });
         $this->assertCount(1, $this->alerts('ana-iphone-ezcall')->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'Timesheet approved'));
     }
+
+    /** Desk 12-03: registration names the phone's chat app, so only that one rings in-app. */
+    public function test_registration_names_the_app_that_owns_chat_on_this_phone(): void
+    {
+        $owner = fn (string $token, string $platform, string $app) => $this->signedInAs($this->ana)
+            ->postJson('/api/v1/notifications/devices', ['token' => $token, 'platform' => $platform, 'app' => $app])
+            ->assertSuccessful()->json('data.chat_push_app');
+
+        $this->assertSame('ezbizi', $owner('ana-iphone-ezbizi', 'ios', 'ezbizi'), 'EzBizi alone carries chat');
+        $this->assertSame('ezchat', $owner('ana-iphone-ezchat', 'ios', 'ezchat'));
+        $this->assertSame('ezchat', $owner('ana-voip-ezbizi', 'ios_voip', 'ezbizi'), 'the VoIP token is the same phone');
+        // Android already has EzChat (setUp).
+        $this->assertSame('ezchat', $owner('ana-android-ezbizi', 'android', 'ezbizi'));
+    }
 }
