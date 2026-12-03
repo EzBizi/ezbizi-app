@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Notifications\NotificationDispatcher;
 use App\Support\Settings\SettingsResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\Concerns\BuildsTenants;
@@ -325,5 +326,50 @@ class ChatPushTest extends TestCase
         $call = $apple()->filter(fn ($r) => ($r['aps']['alert']['subtitle'] ?? null) === 'New text from a customer')->values();
         $this->assertCount(1, $call);
         $this->assertStringEndsWith('/ana-iphone-ezcall', $call[0]->url());
+    }
+
+    /**
+     * Jose 12-03: a chat must still notify when EzChat was deleted. Apple
+     * answers 410 for the old token: it is removed and the same push goes to
+     * EzBizi at once. A token not re-registered for 30 days loses to a fresh one.
+     */
+    public function test_an_uninstalled_or_stale_ezchat_hands_the_push_to_ezbizi(): void
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        openssl_pkey_export($key, $pem);
+        $path = storage_path('framework/testing/apns-'.Str::uuid7().'.p8');
+        file_put_contents($path, $pem);
+        config(['services.apns.key_id' => '8C7774ZGVH', 'services.apns.team_id' => '2CMZQR34RL',
+            'services.apns.topic' => 'com.ezbizi.app', 'services.apns.key' => $path, 'services.apns.production' => true]);
+        Http::swap(new HttpFactory);
+        Http::fake([
+            'https://api.push.apple.com/3/device/ana-gone-ezchat' => Http::response(['reason' => 'Unregistered'], 410),
+            'https://api.push.apple.com/*' => Http::response('', 200),
+            'https://oauth2.googleapis.com/token' => Http::response(['access_token' => 'ya29.test', 'expires_in' => 3600]),
+            self::FCM => Http::response(['name' => 'projects/ezbizi-506117/messages/1']),
+        ]);
+        foreach (['ana-gone-ezchat' => 'ezchat', 'ana-ezbizi' => 'ezbizi'] as $token => $app) {
+            $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices',
+                ['token' => $token, 'platform' => 'ios', 'app' => $app])->assertSuccessful();
+        }
+        $alerts = fn (string $token) => collect(Http::recorded())->map(fn ($p) => $p[0])
+            ->filter(fn ($r) => str_ends_with($r->url(), '/3/device/'.$token) && $r->header('apns-push-type')[0] === 'alert')
+            ->unique(fn ($r) => json_encode($r->data()))->values();
+
+        $chat = $this->signedInAs($this->bar)->postJson('/api/v1/chat/chats', ['user_id' => $this->ana->id])->json('data.id');
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'Van is back'])->assertCreated();
+
+        $this->assertNull(DeviceToken::query()->withoutGlobalScopes()->where('token', 'ana-gone-ezchat')->first(), 'the dead token goes');
+        $this->assertSame(['Van is back'], $alerts('ana-ezbizi')->map(fn ($r) => $r['aps']['alert']['body'])->all(),
+            'the same push reached EzBizi');
+
+        // Stale: an EzChat token not re-registered for 40 days loses to a fresh EzBizi.
+        $this->signedInAs($this->ana)->postJson('/api/v1/notifications/devices',
+            ['token' => 'ana-stale-ezchat', 'platform' => 'ios', 'app' => 'ezchat'])->assertSuccessful();
+        DeviceToken::query()->withoutGlobalScopes()->where('token', 'ana-stale-ezchat')->update(['last_registered_at' => now()->subDays(40)]);
+        $this->signedInAs($this->bar)->postJson("/api/v1/chat/chats/{$chat}/messages", ['body' => 'Keys on the hook'])->assertCreated();
+        // (The test app replays the first message's push once per request; only this one counts.)
+        $this->assertNotContains('Keys on the hook', $alerts('ana-stale-ezchat')->map(fn ($r) => $r['aps']['alert']['body'])->all());
+        $this->assertContains('Keys on the hook', $alerts('ana-ezbizi')->map(fn ($r) => $r['aps']['alert']['body'])->all());
     }
 }

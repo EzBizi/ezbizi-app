@@ -1389,44 +1389,46 @@ class ChatController extends Controller
                 ->map(fn ($p) => is_array($p) ? $p : (array) json_decode((string) $p, true))->all();
             // One app per person and platform: EzChat where installed, else
             // EzBizi (PushRouting; Jose 12-03, every push came once per app).
-            PushRouting::pick(DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get(), PushRouting::CHAT)
+            // A deleted EzChat's push goes on to EzBizi at once (PushRouting::deliver).
+            PushRouting::deliver(DeviceToken::query()->withoutGlobalScopes()->whereIn('user_id', $userIds)->get(), PushRouting::CHAT,
+                fn (Collection $picked) => $picked
                 // Not the handset with this very chat open.
-                ->reject(fn (DeviceToken $d) => ! $urgent && $pulse->isViewing($d->token, $chatId))
-                ->groupBy('user_id')
-                ->each(function (Collection $devices, string $userId) use ($push, $title, $line, $chatId, $urgent, $hidden, $prefs, $native, $ttl) {
-                    $chats = ChatMember::query()->withoutGlobalScopes()->where('user_id', $userId)->whereNull('left_at')->pluck('chat_id')->all();
-                    // "Show preview" off: who wrote, never what (a call line is not private).
-                    $private = $hidden !== null && (($prefs[$userId] ?? [])['chat.show_preview'] ?? true) === false;
-                    $badge = ChatMessage::unreadFor($userId, $chats)->count();
-                    // EzChat's icon counts chat; EzBizi's (when it carries chat
-                    // here) counts its bell as well, so neither shows the other's.
-                    $badgeFor = fn (DeviceToken $d) => $d->app === 'ezchat' ? $badge : $badge + PushRouting::bellUnread($userId);
-                    // A handset that draws Chat itself (Android, 11-27) gets the data;
-                    // the rest get a ready notification.
-                    [$draws, $plain] = $devices->partition(fn (DeviceToken $d) => $native !== [] && $d->drawsChat());
-                    // A ringing call on an iPhone with a VoIP token: CallKit, and no
-                    // alert as well for that app (Apple, 11-27).
-                    if (($native['type'] ?? null) === 'chat_call') {
-                        $voip = $plain->filter(fn (DeviceToken $d) => $d->platform === 'ios_voip');
-                        if ($voip->isNotEmpty()) {
-                            app(ApnsSender::class)->sendRaw($voip, [
-                                'type' => 'chat_call', 'call_id' => $native['call_id'], 'chat_id' => $chatId,
-                                'caller_name' => $native['sender'] ?? $title, 'video' => ($native['video'] ?? '0') === '1',
-                            ], 'voip');
-                            $apps = $voip->pluck('app')->all();
-                            $plain = $plain->reject(fn (DeviceToken $d) => $d->platform === 'ios' && in_array($d->app, $apps, true));
+                    ->reject(fn (DeviceToken $d) => ! $urgent && $pulse->isViewing($d->token, $chatId))
+                    ->groupBy('user_id')
+                    ->each(function (Collection $devices, string $userId) use ($push, $title, $line, $chatId, $urgent, $hidden, $prefs, $native, $ttl) {
+                        $chats = ChatMember::query()->withoutGlobalScopes()->where('user_id', $userId)->whereNull('left_at')->pluck('chat_id')->all();
+                        // "Show preview" off: who wrote, never what (a call line is not private).
+                        $private = $hidden !== null && (($prefs[$userId] ?? [])['chat.show_preview'] ?? true) === false;
+                        $badge = ChatMessage::unreadFor($userId, $chats)->count();
+                        // EzChat's icon counts chat; EzBizi's (when it carries chat
+                        // here) counts its bell as well, so neither shows the other's.
+                        $badgeFor = fn (DeviceToken $d) => $d->app === 'ezchat' ? $badge : $badge + PushRouting::bellUnread($userId);
+                        // A handset that draws Chat itself (Android, 11-27) gets the data;
+                        // the rest get a ready notification.
+                        [$draws, $plain] = $devices->partition(fn (DeviceToken $d) => $native !== [] && $d->drawsChat());
+                        // A ringing call on an iPhone with a VoIP token: CallKit, and no
+                        // alert as well for that app (Apple, 11-27).
+                        if (($native['type'] ?? null) === 'chat_call') {
+                            $voip = $plain->filter(fn (DeviceToken $d) => $d->platform === 'ios_voip');
+                            if ($voip->isNotEmpty()) {
+                                app(ApnsSender::class)->sendRaw($voip, [
+                                    'type' => 'chat_call', 'call_id' => $native['call_id'], 'chat_id' => $chatId,
+                                    'caller_name' => $native['sender'] ?? $title, 'video' => ($native['video'] ?? '0') === '1',
+                                ], 'voip');
+                                $apps = $voip->pluck('app')->all();
+                                $plain = $plain->reject(fn (DeviceToken $d) => $d->platform === 'ios' && in_array($d->app, $apps, true));
+                            }
                         }
-                    }
-                    foreach ($draws->groupBy(fn (DeviceToken $d) => $badgeFor($d)) as $count => $group) {
-                        $push->sendData($group, [...$native, 'chat_id' => $chatId, 'title' => $title,
-                            'body' => $private ? $hidden : ($native['body'] ?? $line), 'badge' => (int) $count], $ttl);
-                    }
-                    foreach ($plain->groupBy(fn (DeviceToken $d) => $badgeFor($d)) as $count => $group) {
-                        $push->send($group, $title, $private ? $hidden : $line, urgent: $urgent, notificationId: 'chat:'.$chatId,
-                            thread: 'chat-'.$chatId, badge: (int) $count,
-                            category: ($native['type'] ?? null) === 'chat_message' ? 'CHAT_MESSAGE' : null);
-                    }
-                });
+                        foreach ($draws->groupBy(fn (DeviceToken $d) => $badgeFor($d)) as $count => $group) {
+                            $push->sendData($group, [...$native, 'chat_id' => $chatId, 'title' => $title,
+                                'body' => $private ? $hidden : ($native['body'] ?? $line), 'badge' => (int) $count], $ttl);
+                        }
+                        foreach ($plain->groupBy(fn (DeviceToken $d) => $badgeFor($d)) as $count => $group) {
+                            $push->send($group, $title, $private ? $hidden : $line, urgent: $urgent, notificationId: 'chat:'.$chatId,
+                                thread: 'chat-'.$chatId, badge: (int) $count,
+                                category: ($native['type'] ?? null) === 'chat_message' ? 'CHAT_MESSAGE' : null);
+                        }
+                    }));
         });
     }
 
