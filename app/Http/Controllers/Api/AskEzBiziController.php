@@ -653,6 +653,11 @@ READS (GET path [query]):
         // The user message the offer answered.
         $asked = $msgs->slice(0, $i)->where('role', 'user')->last();
         abort_if($asked === null, 404);
+        // Its own copies: deleting the chat it came from deletes that chat's files (01a23c21 lost its picture).
+        $asked['files'] = array_map(fn ($f) => [...$f, 'path' => ($bytes = $this->store->contents($f['path'], $f['disk'])) === null
+            ? $f['path']
+            : $this->store->putContents($bytes, dirname($f['path']), pathinfo($f['path'], PATHINFO_EXTENSION), $f['disk'])],
+            $asked['files'] ?? []);
 
         $build = AskThread::create([
             'user_id' => $request->user()->getKey(),
