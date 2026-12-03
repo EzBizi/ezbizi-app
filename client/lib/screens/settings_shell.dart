@@ -8,6 +8,7 @@ import '../widgets/tab_bar_like.dart';
 import 'organization_screen.dart';
 import 'roles_screen.dart';
 import 'settings/lists_screen.dart';
+import 'settings/ezpay_screen.dart';
 import 'settings/integrations_screen.dart';
 import 'settings/settings_hub.dart';
 
@@ -103,7 +104,23 @@ class _SettingsShellState extends State<SettingsShell> {
           'integrations',
           'Integrations',
           Icons.link_outlined,
-          () => IntegrationsScreen(api: widget.api, session: widget.session),
+          () => IntegrationsScreen(
+            api: widget.api,
+            session: widget.session,
+            onOpenEzPay: () => setState(() {
+              _tab = 'ezpay';
+              _shown.add('ezpay');
+            }),
+          ),
+        ),
+      // Card and bank payments (Jose, 2026-12-03): its own tab, beside
+      // Integrations, which keeps only a pointer to it.
+      if (me.can('organizations.integrations.view') && me.can('invoices.view'))
+        (
+          'ezpay',
+          'EzPay',
+          Icons.payments_outlined,
+          () => EzPayScreen(api: widget.api, session: widget.session),
         ),
       if (roles != null && roles.reachable)
         (

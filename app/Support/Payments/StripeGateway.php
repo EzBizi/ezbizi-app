@@ -149,6 +149,134 @@ class StripeGateway
         });
     }
 
+    // ── EzPay: reading a connected account's money (Settings › EzPay) ──
+
+    /**
+     * The account's USD balance in cents: available now, still pending, and
+     * what an instant payout could send today.
+     *
+     * @return array{available: int, pending: int, instant_available: int}
+     */
+    public function balance(string $accountId): array
+    {
+        return $this->call(function () use ($accountId) {
+            $b = $this->client()->balance->retrieve([], ['stripe_account' => $accountId])->toArray();
+            $usd = fn (string $key) => array_sum(array_map(fn ($x) => ($x['currency'] ?? '') === 'usd' ? (int) $x['amount'] : 0, $b[$key] ?? []));
+
+            return ['available' => $usd('available'), 'pending' => $usd('pending'), 'instant_available' => $usd('instant_available')];
+        });
+    }
+
+    /**
+     * The account's latest payouts, newest first, each with the bank or card
+     * it went to.
+     *
+     * @return list<array{id: string, amount: int, arrival_date: int, status: string, method: string, destination: ?string}>
+     */
+    public function payouts(string $accountId, int $limit = 25): array
+    {
+        return $this->call(function () use ($accountId, $limit) {
+            $list = $this->client()->payouts->all(['limit' => $limit, 'expand' => ['data.destination']], ['stripe_account' => $accountId]);
+
+            return array_map(function ($p) {
+                $to = $p->destination;
+                $name = is_object($to) ? trim(($to->bank_name ?? $to->brand ?? 'Bank').' ••'.($to->last4 ?? '')) : null;
+
+                return ['id' => (string) $p->id, 'amount' => (int) $p->amount, 'arrival_date' => (int) $p->arrival_date,
+                    'status' => (string) $p->status, 'method' => (string) ($p->method ?? 'standard'), 'destination' => $name];
+            }, $list->data);
+        });
+    }
+
+    /**
+     * Money that moved on the account since a time: charges, refunds and
+     * disputes, with fee and net, and how each charge was paid.
+     *
+     * @return list<array{id: string, type: string, amount: int, fee: int, net: int, created: int, available_on: int,
+     *     status: string, payment_intent: ?string, method: string, method_label: string, name: ?string, refunded: bool, charge_status: ?string}>
+     */
+    public function balanceTransactions(string $accountId, int $since, int $limit = 100): array
+    {
+        return $this->call(function () use ($accountId, $since, $limit) {
+            $list = $this->client()->balanceTransactions->all(['limit' => $limit, 'created' => ['gte' => $since],
+                'expand' => ['data.source']], ['stripe_account' => $accountId]);
+            $out = [];
+            foreach ($list->data as $t) {
+                if (! in_array($t->type, ['charge', 'payment', 'refund', 'payment_refund', 'adjustment'], true)) {
+                    continue;
+                }
+                $src = is_object($t->source) ? $t->source : null;
+                $pm = $src?->payment_method_details;
+                $method = match ($pm?->type) {
+                    'us_bank_account' => 'ach',
+                    'affirm', 'klarna' => 'bnpl',
+                    default => ($pm?->card?->wallet?->type ?? null) ? 'wallet' : 'card',
+                };
+                $label = match ($method) {
+                    'ach' => 'Bank ••'.($pm?->us_bank_account?->last4 ?? ''),
+                    'bnpl' => ucfirst((string) $pm?->type),
+                    'wallet' => ucwords(str_replace('_', ' ', (string) $pm?->card?->wallet?->type)),
+                    default => $pm?->card ? ucfirst((string) $pm->card->brand).' ••'.$pm->card->last4 : 'Card',
+                };
+                $out[] = ['id' => (string) $t->id, 'type' => (string) $t->type, 'amount' => (int) $t->amount, 'fee' => (int) $t->fee,
+                    'net' => (int) $t->net, 'created' => (int) $t->created, 'available_on' => (int) $t->available_on, 'status' => (string) $t->status,
+                    'payment_intent' => $src?->payment_intent ? (string) $src->payment_intent : null, 'method' => $method,
+                    'method_label' => $label, 'name' => $src?->billing_details?->name ?? null, 'refunded' => (bool) ($src?->refunded ?? false),
+                    // The charge's own state: a card is paid at once though its money is still pending; ACH stays pending for days.
+                    'charge_status' => $src?->status ? (string) $src->status : null];
+            }
+
+            return $out;
+        });
+    }
+
+    /**
+     * The account's disputes, newest first.
+     *
+     * @return list<array{id: string, amount: int, status: string, reason: string, created: int, due_by: ?int, payment_intent: ?string}>
+     */
+    public function disputes(string $accountId, int $limit = 50): array
+    {
+        return $this->call(function () use ($accountId, $limit) {
+            $list = $this->client()->disputes->all(['limit' => $limit], ['stripe_account' => $accountId]);
+
+            return array_map(fn ($d) => ['id' => (string) $d->id, 'amount' => (int) $d->amount, 'status' => (string) $d->status,
+                'reason' => (string) $d->reason, 'created' => (int) $d->created, 'due_by' => $d->evidence_details?->due_by ? (int) $d->evidence_details->due_by : null,
+                'payment_intent' => $d->payment_intent ? (string) $d->payment_intent : null], $list->data);
+        });
+    }
+
+    /** Upload one file to the account as dispute evidence; returns its `file_` id. */
+    public function uploadEvidence(string $accountId, string $filename, string $contents): string
+    {
+        return $this->call(function () use ($accountId, $filename, $contents) {
+            // The SDK sends a resource as a CURLFile by path, so it needs a real file.
+            $path = tempnam(sys_get_temp_dir(), 'ev').'-'.preg_replace('/[^A-Za-z0-9._-]/', '_', $filename);
+            file_put_contents($path, $contents);
+            try {
+                $handle = fopen($path, 'r');
+
+                return (string) $this->client()->files->create(['purpose' => 'dispute_evidence', 'file' => $handle],
+                    ['stripe_account' => $accountId])->id;
+            } finally {
+                @unlink($path);
+            }
+        });
+    }
+
+    /** Send the evidence and submit it: Stripe takes no more after this. */
+    public function submitEvidence(string $accountId, string $disputeId, array $evidence): void
+    {
+        $this->call(fn () => $this->client()->disputes->update($disputeId, ['evidence' => $evidence, 'submit' => true],
+            ['stripe_account' => $accountId]));
+    }
+
+    /** Accept a dispute: the customer keeps the money. */
+    public function closeDispute(string $accountId, string $disputeId): void
+    {
+        $this->call(fn () => $this->client()->disputes->close($disputeId, [], ['stripe_account' => $accountId]));
+    }
+
     /**
      * Verify a webhook against every configured secret (the Connect endpoint
      * and the platform's v2 event destination are signed separately) and

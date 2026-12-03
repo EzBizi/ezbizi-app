@@ -22,6 +22,8 @@ main{max-width:520px;margin:0 auto}
 h1{margin:0;font-size:19px;color:#060808}
 p{margin:0}
 .amount{font-size:26px;font-weight:800;color:#060808}
+.ezpay{margin-top:6px;font-size:12px;color:#5B6672}
+.ezpay b{color:#0E9F8E}
 </style>
 </head>
 <body>
@@ -31,6 +33,7 @@ p{margin:0}
         <h1>{{ $title }}</h1>
         @if($amount)<div class="amount">{{ $amount }}</div>@endif
         <p>{{ $message }}</p>
+        @if($ezpay ?? false)<p class="ezpay">Pay with <b>EzPay</b> · powered by Stripe</p>@endif
     </div>
 </main>
 </body>

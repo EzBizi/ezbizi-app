@@ -73,8 +73,9 @@ class InvoiceMail extends Mailable
         $pay = '';
         foreach ($this->invoices as $invoice) {
             if (($url = InvoiceChannels::payLink($invoice)) !== null) {
-                $pay .= '<p><a href="'.$e($url).'" style="display:inline-block;background:#00B4D8;color:#fff;padding:8px 16px;border-radius:6px;text-decoration:none;font-weight:bold">'
-                    .'Pay '.$e($invoice->number).' online</a></p>';
+                // EzPay teal, and Stripe named beside it as its terms ask (Jose, 2026-12-03).
+                $pay .= '<p><a href="'.$e($url).'" style="display:inline-block;background:#0E9F8E;color:#fff;padding:8px 16px;border-radius:6px;text-decoration:none;font-weight:bold">'
+                    .'Pay '.$e($invoice->number).' with EzPay</a><br><span style="font-size:11px;color:#5B6672">powered by Stripe</span></p>';
             }
         }
 

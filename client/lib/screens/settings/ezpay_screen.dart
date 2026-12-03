@@ -1,0 +1,1798 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/api_client.dart';
+import '../../core/files.dart';
+import '../../core/session.dart';
+import '../../core/theme.dart';
+import '../../widgets/open_destination.dart';
+import '../../widgets/search_picker.dart';
+import '../../widgets/tab_bar_like.dart';
+
+/// Settings › EzPay: card and bank payments, each company or branch paid into
+/// its own bank through its own Stripe account (Jose, 2026-12-03: "Move Stripe
+/// Integration into its own tab on Settings called EzPay ... Look at WorkizPay
+/// for inspiration"). Laid out like Workiz Pay: a dashboard, then the money
+/// (transactions, payouts, disputes), then who is paid and how.
+///
+/// Everything Stripe lives here; Integrations keeps a pointer row.
+class EzPayScreen extends StatefulWidget {
+  const EzPayScreen({super.key, required this.api, required this.session});
+
+  final ApiClient api;
+  final Session session;
+
+  @override
+  State<EzPayScreen> createState() => _EzPayScreenState();
+}
+
+/// Stripe's standard US pricing, which each connected account pays to Stripe
+/// directly (Standard accounts: EzBizi adds no fee).
+const _rates = {
+  'card': '2.9% + 30¢',
+  'ach': '0.8%, at most \$5',
+  'wallets': '2.9% + 30¢',
+  'bnpl': 'Affirm 6% + 30¢ · Klarna 5.99% + 30¢',
+  'tap': '2.7% + 5¢',
+  'instant':
+      '1.5% of the payout', // ponytail: Stripe's posted US rate; re-read per account when built
+};
+
+String _money(num? cents) {
+  final c = (cents ?? 0).round();
+  final s = (c.abs() / 100).toStringAsFixed(2);
+  final whole = s
+      .split('.')[0]
+      .replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+  return '${c < 0 ? '−' : ''}\$$whole.${s.split('.')[1]}';
+}
+
+class _EzPayScreenState extends State<EzPayScreen> {
+  bool _loading = true;
+  bool _busy = false;
+  Map<String, dynamic> _accounts = const {};
+  Map<String, dynamic> _summary = const {};
+  List<Map> _transactions = const [];
+  List<Map> _payouts = const [];
+  List<Map> _disputes = const [];
+  Map<String, dynamic> _settings = const {};
+  int _tab = 0;
+
+  /// The tabs and parts built so far; each later build adds its key
+  /// (disputes, settings, instant, readers, cards).
+  // ponytail: one set, not a feature-flag system; it empties as the builds land.
+  static const _built = {
+    'overview',
+    'payouts',
+    'payments',
+    'disputes',
+    'account',
+  };
+
+  /// Workiz Pay's tab order; [_built] says which are drawn.
+  static const _order = [
+    'overview',
+    'payouts',
+    'payments',
+    'cards',
+    'disputes',
+    'account',
+    'readers',
+  ];
+
+  /// Open a tab by its key.
+  void _go(String key) => setState(
+    () => _tab = _order.where(_built.contains).toList().indexOf(key),
+  );
+
+  /// Payments since this day (Y-m-d); null is the start of this month.
+  String? _from;
+  String _range = 'This month';
+
+  /// Which account the money tabs show: null is every account in view.
+  String? _payee;
+  String _search = '';
+  String _status = 'all';
+
+  List<Map> get _payees =>
+      ((_accounts['payees'] as List?) ?? const []).cast<Map>();
+
+  static String _key(Map p) => '${p['franchise_id'] ?? p['company_id']}';
+
+  static bool _live(Map p) =>
+      p['charges_enabled'] == true && p['payouts_enabled'] == true;
+
+  static String _state(Map p) => p['stripe_account_id'] == null
+      ? 'Not connected'
+      : p['details_submitted'] != true
+      ? 'Stripe still needs details'
+      : p['charges_enabled'] != true
+      ? 'Waiting for Stripe to switch on payments'
+      : p['payouts_enabled'] != true
+      ? 'Taking payments; payouts not on yet'
+      : 'Taking payments, paying out';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final me = widget.session.me!;
+    final only = {'payee': ?_payee};
+    final r = await Future.wait([
+      widget.api.get('/invoices/payments-accounts'),
+      widget.api.get('/ezpay/summary', only),
+      widget.api.get('/ezpay/transactions', {...only, 'from': ?_from}),
+      widget.api.get('/ezpay/payouts', only),
+      widget.api.get('/ezpay/disputes', only),
+      widget.api.get('/settings', {
+        'scope_type': me.scope.type,
+        'scope_id': me.scope.id ?? me.organization.id,
+      }),
+    ]);
+    if (!mounted) return;
+    Map<String, dynamic> data(int i) => r[i].ok && r[i].body['data'] is Map
+        ? (r[i].body['data'] as Map).cast<String, dynamic>()
+        : const {};
+    List<Map> rows(int i) => r[i].ok && r[i].body['data'] is List
+        ? (r[i].body['data'] as List).cast<Map>()
+        : const [];
+    setState(() {
+      _loading = false;
+      _accounts = data(0);
+      _summary = data(1);
+      _transactions = rows(2);
+      _payouts = rows(3);
+      _disputes = rows(4);
+      _settings = {
+        for (final row in rows(5))
+          if ('${row['key']}'.startsWith('ezpay.') ||
+              '${row['key']}'.startsWith('estimates.deposit_'))
+            '${row['key']}': row,
+      };
+    });
+  }
+
+  Future<void> _connect(Map payee) async {
+    setState(() => _busy = true);
+    final r = await widget.api.post('/invoices/payments-account/onboarding', {
+      'company_id': payee['company_id'],
+      'franchise_id': ?payee['franchise_id'],
+    });
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final data = r.ok ? r.body['data'] : null;
+    final url = data is Map ? data['url'] as String? : null;
+    if (url == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(r.reason)));
+      return;
+    }
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_accounts['configured'] != true) {
+      return const Center(
+        child: Text('EzPay is not switched on for this server.'),
+      );
+    }
+    final faces = <(String, IconData, Widget Function())>[
+      // Workiz Pay's seven tabs, in its order (Jose, 2026-12-03), as each is built.
+      for (final f in <(String, String, IconData, Widget Function())>[
+        (
+          'overview',
+          'Overview',
+          Icons.dashboard_outlined,
+          () => _overview(context),
+        ),
+        (
+          'payouts',
+          'Payouts',
+          Icons.account_balance_wallet_outlined,
+          () => _payoutsTab(context),
+        ),
+        (
+          'payments',
+          'Payments',
+          Icons.receipt_long_outlined,
+          () => _transactionsTab(context),
+        ),
+        (
+          'cards',
+          'Cards',
+          Icons.credit_card_outlined,
+          () => _cardsTab(context),
+        ),
+        (
+          'disputes',
+          'Disputes · ${_disputes.where((d) => d['status'] == 'needs_response').length}',
+          Icons.gavel_outlined,
+          () => _disputesTab(context),
+        ),
+        (
+          'account',
+          'My account',
+          Icons.manage_accounts_outlined,
+          () => _accountTab(context),
+        ),
+        (
+          'readers',
+          'Readers',
+          Icons.contactless_outlined,
+          () => _readersTab(context),
+        ),
+      ])
+        if (_built.contains(f.$1)) (f.$2, f.$3, f.$4),
+    ];
+    if (_tab >= faces.length) _tab = 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+          child: _header(context),
+        ),
+        TabBarLike(
+          labels: [for (final f in faces) (f.$1, f.$2)],
+          selected: _tab,
+          onSelected: (i) => setState(() => _tab = i),
+        ),
+        const Divider(height: 1),
+        Expanded(child: faces[_tab].$3()),
+      ],
+    );
+  }
+
+  // ── Header: the mark, the account picker, the state ───────────
+
+  Widget _header(BuildContext context) {
+    final t = Theme.of(context);
+    final live = _payees.where(_live).length;
+    // A Wrap, so a phone puts the account picker under the wordmark.
+    return Wrap(
+      spacing: 12,
+      runSpacing: 10,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SvgPicture.asset(
+              t.brightness == Brightness.dark
+                  ? 'assets/logo/ezpay-wordmark-h-dark.svg'
+                  : 'assets/logo/ezpay-wordmark-h-light.svg',
+              height: 34,
+              semanticsLabel: 'EzPay',
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Card and bank payments, paid into each company\'s or branch\'s own bank.',
+              style: t.textTheme.bodySmall,
+            ),
+          ],
+        ),
+        const SizedBox.shrink(),
+        SizedBox(
+          width: 280,
+          child: SearchPickerField<String>(
+            key: const ValueKey('ezpay-account'),
+            // '' is every account in view.
+            value: _payee ?? '',
+            label: 'Account',
+            isDense: true,
+            options: [
+              const SearchOption(value: '', label: 'All accounts'),
+              for (final p in _payees)
+                if (p['stripe_account_id'] != null)
+                  SearchOption(value: _key(p), label: '${p['name']}'),
+            ],
+            onChanged: (v) {
+              setState(() => _payee = (v == null || v.isEmpty) ? null : v);
+              _load();
+            },
+          ),
+        ),
+        const SizedBox(width: 12),
+        Chip(
+          avatar: Icon(
+            live > 0 ? Icons.check_circle : Icons.info_outline,
+            size: 18,
+            color: t.brightness == Brightness.dark
+                ? EzBiziTheme.ezPayTeal
+                : EzBiziTheme.ezPayTealOnLight,
+          ),
+          label: Text(
+            live > 0
+                ? '$live of ${_payees.length} taking payments'
+                : 'Not taking payments yet',
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          'powered by Stripe',
+          style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.outline),
+        ),
+      ],
+    );
+  }
+
+  /// A line under the tabs saying where the figures come from.
+  Widget _asOf(BuildContext context) {
+    final note = _summary['as_of'];
+    if (note == null) return const SizedBox.shrink();
+    final t = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        '$note',
+        style: t.textTheme.labelMedium?.copyWith(color: t.colorScheme.tertiary),
+      ),
+    );
+  }
+
+  /// Accounts that still need something, with the button that fixes it.
+  Widget _needs(BuildContext context) {
+    final t = Theme.of(context);
+    final waiting = [
+      for (final p in _payees)
+        if (p['stripe_account_id'] != null && !_live(p)) p,
+    ];
+    if (waiting.isEmpty) return const SizedBox.shrink();
+    return Card(
+      color: t.colorScheme.errorContainer.withValues(alpha: 0.35),
+      margin: const EdgeInsets.only(bottom: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            for (final p in waiting)
+              Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: t.colorScheme.error),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('${p['name']}: ${_state(p)}.')),
+                  FilledButton.tonal(
+                    onPressed: _busy ? null : () => _connect(p),
+                    child: const Text('Finish setup'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The Payments tab's date ranges, each the first day it reads from.
+  static String _ymd(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  static final Map<String, String? Function(DateTime)> _ranges = {
+    'Today': (n) => _ymd(n),
+    'Last 7 days': (n) => _ymd(n.subtract(const Duration(days: 6))),
+    'Last 30 days': (n) => _ymd(n.subtract(const Duration(days: 29))),
+    'This month': (_) => null,
+    'Last 3 months': (n) => _ymd(DateTime(n.year, n.month - 2, 1)),
+    'This year': (n) => _ymd(DateTime(n.year, 1, 1)),
+  };
+
+  /// Refund a payment in full through its invoice, as Financials does; a
+  /// part refund is made from the invoice.
+  /// The payment whose Refund was pressed once: its row asks to confirm in
+  /// place (no modal; theme_conventions_test).
+  String? _confirmRefund;
+
+  Future<void> _refund(Map x) async {
+    setState(() {
+      _busy = true;
+      _confirmRefund = null;
+    });
+    final r = await widget.api.post(
+      '/invoices/${x['invoice_id']}/payments/${x['payment_id']}/refund',
+      {'amount': (((x['amount'] as num?) ?? 0) / 100).toStringAsFixed(2)},
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(r.ok ? 'Refunded.' : r.reason)));
+    if (r.ok) _load();
+  }
+
+  // ── Overview: the dashboard ───────────────────────────────────
+
+  Widget _overview(BuildContext context) {
+    final s = _summary;
+    final t = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _needs(context),
+        _asOf(context),
+        Wrap(
+          spacing: 16,
+          runSpacing: 16,
+          children: [
+            _tile(
+              context,
+              'Balance',
+              _money(s['available']),
+              [
+                'Available ${_money(s['available'])}',
+                'On the way ${_money(s['pending'])}',
+              ],
+              action: ('Payouts', () => _go('payouts')),
+            ),
+            _tile(
+              context,
+              'Next payout',
+              _money(s['next_payout']),
+              [
+                '${s['next_payout_on'] ?? '—'}',
+                'to ${s['bank'] ?? 'each account\'s bank'}',
+              ],
+              action: ('All payouts', () => _go('payouts')),
+            ),
+            _tile(
+              context,
+              'Payments this week',
+              _money(s['week']),
+              [
+                '${s['week_count'] ?? 0} payments',
+                'This month ${_money(s['month'])} · ${s['month_count'] ?? 0}',
+              ],
+              action: ('All payments', () => _go('payments')),
+            ),
+            _tile(
+              context,
+              'Disputes',
+              '${s['disputes_open'] ?? 0}',
+              [
+                'need a response',
+                '${s['refunds_month'] ?? 0} refunds this month',
+              ],
+              action: _built.contains('disputes')
+                  ? ('Disputes', () => _go('disputes'))
+                  : null,
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              flex: 3,
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Recent payments', style: t.textTheme.titleSmall),
+                      const SizedBox(height: 6),
+                      for (final x in _transactions.take(6))
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: _methodIcon('${x['method']}'),
+                          title: Text('${x['customer']}'),
+                          subtitle: Text(
+                            '${x['date']} · ${x['invoice']} · ${x['account']}',
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                _money(x['amount'] as num?),
+                                style: t.textTheme.titleSmall,
+                              ),
+                              _statusChip(context, '${x['status']}'),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 2,
+              child: Column(
+                children: [
+                  if (_built.contains('instant')) ...[
+                    _instantOffer(context),
+                    const SizedBox(height: 16),
+                  ],
+                  _checklist(context),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _tile(
+    BuildContext context,
+    String title,
+    String big,
+    List<String> lines, {
+    (String, VoidCallback)? action,
+  }) {
+    final t = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints.tightFor(
+        width: 254,
+      ).copyWith(minHeight: 178),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title.toUpperCase(), style: t.textTheme.labelSmall),
+              const SizedBox(height: 8),
+              Text(big, style: t.textTheme.headlineSmall),
+              for (final l in lines) Text(l, style: t.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              if (action != null)
+                TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  onPressed: action.$2,
+                  child: Text(action.$1),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _instantOffer(BuildContext context) {
+    final t = Theme.of(context);
+    return SizedBox(
+      width: double.infinity,
+      child: Card(
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: t.colorScheme.primary),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Instant payouts', style: t.textTheme.titleSmall),
+              Text(
+                'In the bank within 30 minutes, any day, for ${_rates['instant']}.',
+                style: t.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: () => _go('payouts'),
+                icon: const Icon(Icons.bolt, size: 18),
+                label: Text('Pay out ${_money(_summary['instant_available'])}'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _checklist(BuildContext context) {
+    final t = Theme.of(context);
+    final anyLive = _payees.any(_live);
+    bool on(String key) => _settings[key]?['value'] == true;
+    Widget step(bool done, String label, [String? note]) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(
+            done ? Icons.check_circle : Icons.radio_button_unchecked,
+            size: 18,
+            color: done ? t.colorScheme.primary : t.colorScheme.outline,
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label)),
+          if (note != null) Text(note, style: t.textTheme.bodySmall),
+        ],
+      ),
+    );
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Set up EzPay', style: t.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            step(anyLive, 'Connect a company or branch to its bank'),
+            step(true, 'Accept bank transfers (ACH)'),
+            step(true, 'Apple Pay and Google Pay'),
+            step(true, 'Pay link on every invoice'),
+            if (_built.contains('settings')) ...[
+              step(on('ezpay.pay_over_time'), 'Pay over time (Affirm, Klarna)'),
+              step(on('ezpay.tips'), 'Let customers tip'),
+              step(on('ezpay.surcharge'), 'Card fee to the customer'),
+            ],
+            step(false, 'Tap to Pay on phones', 'coming'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Transactions ──────────────────────────────────────────────
+
+  Widget _transactionsTab(BuildContext context) {
+    final t = Theme.of(context);
+    final q = _search.toLowerCase();
+    final rows = [
+      for (final x in _transactions)
+        if ((_status == 'all' || x['status'] == _status) &&
+            (q.isEmpty ||
+                '${x['customer']} ${x['invoice']} ${x['id']}'
+                    .toLowerCase()
+                    .contains(q)))
+          x,
+    ];
+    num sum(String k) => rows.fold<num>(0, (a, x) => a + ((x[k] as num?) ?? 0));
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _asOf(context),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 300,
+              child: TextField(
+                key: const ValueKey('ezpay-search'),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Customer, invoice or payment id',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() => _search = v),
+              ),
+            ),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'all', label: Text('All')),
+                ButtonSegment(value: 'succeeded', label: Text('Paid')),
+                ButtonSegment(value: 'pending', label: Text('Processing')),
+                ButtonSegment(value: 'refunded', label: Text('Refunded')),
+                ButtonSegment(value: 'failed', label: Text('Failed')),
+              ],
+              selected: {_status},
+              onSelectionChanged: (v) => setState(() => _status = v.first),
+            ),
+            SizedBox(
+              width: 190,
+              child: SearchPickerField<String>(
+                key: const ValueKey('ezpay-range'),
+                value: _range,
+                isDense: true,
+                options: [
+                  for (final d in _ranges.keys)
+                    SearchOption(value: d, label: d),
+                ],
+                onChanged: (d) {
+                  if (d == null) return;
+                  setState(() {
+                    _range = d;
+                    _from = _ranges[d]!(DateTime.now());
+                  });
+                  _load();
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingTextStyle: t.textTheme.labelMedium,
+              columns: const [
+                DataColumn(label: Text('Date')),
+                DataColumn(label: Text('Type')),
+                DataColumn(label: Text('Customer')),
+                DataColumn(label: Text('Invoice')),
+                DataColumn(label: Text('Account')),
+                DataColumn(label: Text('Method')),
+                DataColumn(label: Text('Amount'), numeric: true),
+                DataColumn(label: Text('Fee'), numeric: true),
+                DataColumn(label: Text('Net'), numeric: true),
+                DataColumn(label: Text('Status')),
+                DataColumn(label: Text('Payout')),
+                DataColumn(label: Text('')),
+              ],
+              rows: [
+                for (final x in rows)
+                  DataRow(
+                    cells: [
+                      DataCell(Text('${x['date']}')),
+                      DataCell(Text('${x['type'] ?? 'Payment'}')),
+                      DataCell(Text('${x['customer']}')),
+                      DataCell(Text('${x['invoice']}')),
+                      DataCell(Text('${x['account']}')),
+                      DataCell(
+                        Row(
+                          children: [
+                            _methodIcon('${x['method']}'),
+                            const SizedBox(width: 6),
+                            Text('${x['method_label']}'),
+                          ],
+                        ),
+                      ),
+                      DataCell(Text(_money(x['amount'] as num?))),
+                      DataCell(Text(_money(-((x['fee'] as num?) ?? 0)))),
+                      DataCell(Text(_money(x['net'] as num?))),
+                      DataCell(_statusChip(context, '${x['status']}')),
+                      DataCell(Text('${x['payout'] ?? '—'}')),
+                      DataCell(
+                        x['status'] != 'succeeded' || x['payment_id'] == null
+                            ? const SizedBox.shrink()
+                            : _confirmRefund == x['id']
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Refund ${_money(x['amount'] as num?)}?',
+                                  ),
+                                  TextButton(
+                                    key: ValueKey(
+                                      'ezpay-refund-yes:${x['id']}',
+                                    ),
+                                    onPressed: _busy ? null : () => _refund(x),
+                                    child: const Text('Yes, refund'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        setState(() => _confirmRefund = null),
+                                    child: const Text('No'),
+                                  ),
+                                ],
+                              )
+                            : TextButton(
+                                key: ValueKey('ezpay-refund:${x['id']}'),
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(
+                                        () => _confirmRefund = '${x['id']}',
+                                      ),
+                                child: const Text('Refund'),
+                              ),
+                      ),
+                    ],
+                  ),
+                DataRow(
+                  cells: [
+                    DataCell(
+                      Text(
+                        '${rows.length} payments',
+                        style: t.textTheme.labelLarge,
+                      ),
+                    ),
+                    for (var i = 0; i < 5; i++)
+                      const DataCell(SizedBox.shrink()),
+                    DataCell(
+                      Text(
+                        _money(sum('amount')),
+                        style: t.textTheme.labelLarge,
+                      ),
+                    ),
+                    DataCell(
+                      Text(_money(-sum('fee')), style: t.textTheme.labelLarge),
+                    ),
+                    DataCell(
+                      Text(_money(sum('net')), style: t.textTheme.labelLarge),
+                    ),
+                    for (var i = 0; i < 3; i++)
+                      const DataCell(SizedBox.shrink()),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Payouts ───────────────────────────────────────────────────
+
+  Widget _payoutsTab(BuildContext context) {
+    final t = Theme.of(context);
+    final s = _summary;
+    Widget line(String a, String b, {Color? color}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(a, style: TextStyle(color: color)),
+          ),
+          Text(b, style: t.textTheme.titleSmall?.copyWith(color: color)),
+        ],
+      ),
+    );
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _asOf(context),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 360,
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('TOTAL BALANCE', style: t.textTheme.labelSmall),
+                      Text(
+                        _money(
+                          ((s['available'] as num?) ?? 0) +
+                              ((s['pending'] as num?) ?? 0),
+                        ),
+                        style: t.textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      line('On the way to the bank', _money(s['pending'])),
+                      line('Available now', _money(s['available'])),
+                      line(
+                        'Available for instant payout',
+                        _money(s['instant_available']),
+                        color: t.colorScheme.primary,
+                      ),
+                      if (_built.contains('instant')) ...[
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: () {},
+                          icon: const Icon(Icons.bolt),
+                          label: Text(
+                            'Pay out ${_money(s['instant_available'])} now',
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Within 30 minutes to a debit card · ${_rates['instant']}',
+                          style: t.textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Standard payouts', style: t.textTheme.titleSmall),
+                      Text(
+                        'Daily, 2 business days after a card payment; bank transfers about 4.',
+                        style: t.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      line('Bank', '${s['bank'] ?? '—'}'),
+                      line('Schedule', 'Daily'),
+                      line(
+                        'Next payout',
+                        '${_money(s['next_payout'])} · ${s['next_payout_on'] ?? '—'}',
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Change the bank or schedule in the account\'s Stripe Dashboard.',
+                        style: t.textTheme.bodySmall,
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                        onPressed: () => launchUrl(
+                          Uri.parse(
+                            'https://dashboard.stripe.com/settings/payouts',
+                          ),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: const Text('Open Stripe Dashboard'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('All payouts', style: t.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Card(
+          margin: EdgeInsets.zero,
+          child: SizedBox(
+            width: double.infinity,
+            child: DataTable(
+              headingTextStyle: t.textTheme.labelMedium,
+              columns: const [
+                DataColumn(label: Text('Arrives')),
+                DataColumn(label: Text('Account')),
+                DataColumn(label: Text('Type')),
+                DataColumn(label: Text('Amount'), numeric: true),
+                DataColumn(label: Text('Status')),
+                DataColumn(label: Text('Bank')),
+              ],
+              rows: [
+                for (final p in _payouts)
+                  DataRow(
+                    cells: [
+                      DataCell(Text('${p['arrives']}')),
+                      DataCell(Text('${p['account']}')),
+                      DataCell(Text('${p['type']}')),
+                      DataCell(Text(_money(p['amount'] as num?))),
+                      DataCell(_statusChip(context, '${p['status']}')),
+                      DataCell(Text('${p['bank']}')),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Disputes ──────────────────────────────────────────────────
+
+  String _disputeSearch = '';
+  String _disputeView = 'all';
+
+  /// The dispute being answered, its note and the one file going with it.
+  Map? _answering;
+  final _note = TextEditingController();
+  PickedBytes? _evidenceFile;
+  bool _confirmAccept = false;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Widget _disputesTab(BuildContext context) {
+    final t = Theme.of(context);
+    final q = _disputeSearch.toLowerCase();
+    final rows = [
+      for (final d in _disputes)
+        if ((_disputeView == 'all' ||
+                (_disputeView == 'needs' && d['status'] == 'needs_response') ||
+                d['status'] == _disputeView) &&
+            (q.isEmpty ||
+                '${d['customer']} ${d['job']} ${d['reason']} ${_money(d['amount'] as num?)}'
+                    .toLowerCase()
+                    .contains(q)))
+          d,
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _asOf(context),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 300,
+              child: TextField(
+                key: const ValueKey('ezpay-disputes-search'),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Customer, invoice or amount',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() => _disputeSearch = v),
+              ),
+            ),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'needs', label: Text('Needs response')),
+                ButtonSegment(value: 'all', label: Text('All')),
+                ButtonSegment(value: 'won', label: Text('Won')),
+                ButtonSegment(value: 'lost', label: Text('Lost')),
+              ],
+              selected: {_disputeView},
+              onSelectionChanged: (v) => setState(() => _disputeView = v.first),
+            ),
+            // The `invoice.disputed` trigger lives in Automations.
+            OutlinedButton.icon(
+              key: const ValueKey('ezpay-dispute-automation'),
+              onPressed: () => OpenDestination.of(context)?.call('automations'),
+              icon: const Icon(Icons.bolt_outlined, size: 18),
+              label: const Text('Add automation'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              headingTextStyle: t.textTheme.labelMedium,
+              columns: const [
+                DataColumn(label: Text('Opened')),
+                DataColumn(label: Text('Customer')),
+                DataColumn(label: Text('Invoice')),
+                DataColumn(label: Text('Account')),
+                DataColumn(label: Text('Reason')),
+                DataColumn(label: Text('Amount'), numeric: true),
+                DataColumn(label: Text('Status')),
+                DataColumn(label: Text('Respond by')),
+                DataColumn(label: Text('')),
+              ],
+              rows: [
+                for (final d in rows)
+                  DataRow(
+                    cells: [
+                      DataCell(Text('${d['opened']}')),
+                      DataCell(Text('${d['customer']}')),
+                      DataCell(Text('${d['job']}')),
+                      DataCell(Text('${d['account']}')),
+                      DataCell(Text('${d['reason']}')),
+                      DataCell(Text(_money(d['amount'] as num?))),
+                      DataCell(_statusChip(context, '${d['status']}')),
+                      DataCell(Text('${d['respond_by'] ?? '—'}')),
+                      DataCell(
+                        d['status'] == 'needs_response'
+                            ? FilledButton.tonal(
+                                key: ValueKey('ezpay-respond:${d['id']}'),
+                                onPressed: () => setState(() {
+                                  _answering = d;
+                                  _note.clear();
+                                  _evidenceFile = null;
+                                  _confirmAccept = false;
+                                }),
+                                child: const Text('Respond'),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              _disputes.isEmpty ? 'No disputes. Good.' : 'None match.',
+              style: t.textTheme.bodySmall,
+            ),
+          ),
+        if (_answering case final d?) ...[
+          const SizedBox(height: 16),
+          _answer(context, d),
+        ],
+        const SizedBox(height: 12),
+        Text(
+          'Respond sends Stripe the invoice as the receipt, the customer\'s name and email, '
+          'what was done and when, your note and one file (photos, a signed estimate). '
+          'A new dispute raises "Payment disputed" in Automations.',
+          style: t.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  /// The answer to one dispute, in place under the list (no modal).
+  Widget _answer(BuildContext context, Map d) {
+    final t = Theme.of(context);
+    return Card(
+      key: const ValueKey('ezpay-answer'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${d['customer']} disputed ${_money(d['amount'] as num?)} (${d['job']}): ${d['reason']}',
+              style: t.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('ezpay-answer-note'),
+              controller: _note,
+              minLines: 3,
+              maxLines: 8,
+              decoration: const InputDecoration(
+                labelText: 'What happened (Stripe shows this to the bank)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('ezpay-answer-file'),
+                  onPressed: () async {
+                    final f = await Files.pickBytes(
+                      accept: '.pdf,.jpg,.jpeg,.png',
+                    );
+                    if (f != null && mounted) setState(() => _evidenceFile = f);
+                  },
+                  icon: const Icon(Icons.attach_file, size: 18),
+                  label: Text(_evidenceFile?.name ?? 'Attach a file'),
+                ),
+                FilledButton(
+                  key: const ValueKey('ezpay-answer-send'),
+                  onPressed: _busy ? null : () => _sendAnswer(d),
+                  child: const Text('Send to Stripe'),
+                ),
+                if (!_confirmAccept)
+                  TextButton(
+                    key: const ValueKey('ezpay-accept'),
+                    onPressed: () => setState(() => _confirmAccept = true),
+                    child: const Text('Accept the dispute'),
+                  )
+                else ...[
+                  Text('The customer keeps ${_money(d['amount'] as num?)}.'),
+                  TextButton(
+                    key: const ValueKey('ezpay-accept-yes'),
+                    onPressed: _busy ? null : () => _acceptDispute(d),
+                    child: const Text('Yes, accept'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _confirmAccept = false),
+                    child: const Text('No'),
+                  ),
+                ],
+                TextButton(
+                  onPressed: () => setState(() => _answering = null),
+                  child: const Text('Close'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sendAnswer(Map d) async {
+    setState(() => _busy = true);
+    final path = '/ezpay/disputes/${d['id']}/respond';
+    final fields = {'payee': '${d['payee']}', 'note': _note.text.trim()};
+    final f = _evidenceFile;
+    final r = f == null
+        ? await widget.api.post(path, fields)
+        : await widget.api.postFile(
+            path,
+            'file',
+            f.name,
+            f.bytes,
+            fields: fields,
+          );
+    _done(r, 'Sent to Stripe. It decides within about 75 days.');
+  }
+
+  Future<void> _acceptDispute(Map d) async {
+    setState(() => _busy = true);
+    final r = await widget.api.post('/ezpay/disputes/${d['id']}/accept', {
+      'payee': '${d['payee']}',
+    });
+    _done(r, 'Accepted.');
+  }
+
+  void _done(ApiResponse r, String ok) {
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (r.ok) _answering = null;
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(r.ok ? ok : r.reason)));
+    if (r.ok) _load();
+  }
+
+  // ── My account: who is paid, how customers pay, fees ─────────
+
+  Widget _accountTab(BuildContext context) {
+    final t = Theme.of(context);
+    final may = _accounts['may_connect'] == true;
+    Map? row(String key) => _settings[key] as Map?;
+    Widget section(String title, String sub, List<Widget> children) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: t.textTheme.titleMedium),
+          Text(sub, style: t.textTheme.bodySmall),
+          const SizedBox(height: 4),
+          ...children,
+          const Divider(height: 28),
+        ],
+      ),
+    );
+    Widget value(String label, String v, {bool edit = true}) => ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(label),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(v, style: t.textTheme.titleSmall),
+          if (edit)
+            IconButton(
+              onPressed: () {},
+              icon: const Icon(Icons.edit_outlined, size: 18),
+            ),
+        ],
+      ),
+    );
+    Widget toggle(String key, String fallback, [String? sub]) => SwitchListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text('${row(key)?['label'] ?? fallback}'),
+      subtitle: sub == null ? null : Text(sub),
+      value: row(key)?['value'] == true,
+      onChanged: (_) {},
+    );
+    Widget method(
+      IconData icon,
+      String label,
+      String note,
+      String rate,
+      Widget trailing,
+    ) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label),
+                Text(note, style: t.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 330,
+            child: Text(rate, style: t.textTheme.titleSmall),
+          ),
+          SizedBox(
+            width: 90,
+            child: Align(alignment: Alignment.centerRight, child: trailing),
+          ),
+        ],
+      ),
+    );
+    Widget onSwitch(String key, {bool fallback = true}) => Switch(
+      value: row(key)?['value'] as bool? ?? fallback,
+      onChanged: (_) {},
+    );
+    Widget coming() => Text(
+      'Coming',
+      style: t.textTheme.labelMedium?.copyWith(color: t.colorScheme.outline),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        section(
+          'Accounts',
+          'Each brand, and each branch that is paid into its own bank. A branch without its own account is paid into its brand\'s.',
+          [
+            for (final p in _payees)
+              Padding(
+                padding: EdgeInsets.only(
+                  left: p['franchise_id'] == null ? 0 : 24,
+                  top: 3,
+                  bottom: 3,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _live(p) ? Icons.check_circle : Icons.circle_outlined,
+                      size: 16,
+                      color: _live(p)
+                          ? t.colorScheme.primary
+                          : t.colorScheme.outline,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text('${p['name'] ?? ''}')),
+                    SizedBox(
+                      width: 280,
+                      child: Text(
+                        _state(p),
+                        key: ValueKey('ezpay-state:${_key(p)}'),
+                        style: t.textTheme.bodySmall,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 130,
+                      child: may && !_live(p)
+                          ? FilledButton.tonal(
+                              key: ValueKey('ezpay-connect:${_key(p)}'),
+                              onPressed: _busy ? null : () => _connect(p),
+                              child: Text(
+                                p['stripe_account_id'] == null
+                                    ? 'Connect'
+                                    : 'Finish setup',
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+        if (_built.contains('settings')) ...[
+          section(
+            'Statement descriptor',
+            'How the business shows on the customer\'s card or bank statement.',
+            [
+              value(
+                'Shown as',
+                '${row('ezpay.statement_descriptor')?['value'] ?? '—'}',
+              ),
+            ],
+          ),
+          section('Notifications', 'Emails about customers\' payments.', [
+            toggle('ezpay.notify', 'Email me about each payment'),
+            value(
+              'Notification email',
+              '${row('ezpay.notify_email')?['value'] ?? '—'}',
+            ),
+          ]),
+          section(
+            'Payment settings',
+            'What customers can pay with on the Pay link, and Stripe\'s rate for each.',
+            [
+              method(
+                Icons.credit_card,
+                'Cards',
+                'Visa, Mastercard, Amex, Discover, debit',
+                _rates['card']!,
+                onSwitch('ezpay.cards'),
+              ),
+              method(
+                Icons.account_balance,
+                'Bank transfer (ACH)',
+                'Clears in about 4 business days',
+                _rates['ach']!,
+                onSwitch('ezpay.ach'),
+              ),
+              method(
+                Icons.phone_iphone,
+                'Apple Pay and Google Pay',
+                'Shown on phones that have them',
+                _rates['wallets']!,
+                onSwitch('ezpay.wallets'),
+              ),
+              method(
+                Icons.calendar_month_outlined,
+                'Pay over time',
+                'Affirm and Klarna: the customer pays in instalments, you are paid in full',
+                _rates['bnpl']!,
+                onSwitch('ezpay.pay_over_time', fallback: false),
+              ),
+            ],
+          ),
+          section(
+            'Tap to Pay',
+            'Technicians take cards on their phone in the EzTech app, no reader.',
+            [
+              method(
+                Icons.android,
+                'Tap to Pay on Android',
+                'NFC phones with Android 11 or later',
+                _rates['tap']!,
+                coming(),
+              ),
+              method(
+                Icons.phone_iphone,
+                'Tap to Pay on iPhone',
+                'iPhone XS or later; waiting on Apple\'s approval',
+                _rates['tap']!,
+                coming(),
+              ),
+            ],
+          ),
+          section('Service fee', 'Add a fee to card payments to cover processing.', [
+            toggle('ezpay.surcharge', 'Apply a fee on card payments'),
+            value(
+              'Service fee amount',
+              '${row('ezpay.surcharge_percent')?['value'] ?? 3}%',
+            ),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: t.colorScheme.tertiaryContainer.withValues(alpha: 0.4),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'The law: at most 3%, credit cards only (never debit or prepaid), shown to the customer before '
+                'they pay and on the receipt, and not allowed in Connecticut, Massachusetts or Puerto Rico. '
+                'EzPay never adds it on debit cards or for branches in those states.',
+              ),
+            ),
+          ]),
+          section(
+            'Payment policy',
+            'Deposits on estimates (Estimates\' settings).',
+            [
+              toggle(
+                'estimates.deposit_card_on_file',
+                'Save the card when a deposit is taken',
+              ),
+              toggle(
+                'estimates.deposit_pay_later',
+                'Clients can approve now and pay the deposit later',
+              ),
+            ],
+          ),
+          section('Tips', 'The Pay link offers a tip for the technician.', [
+            toggle('ezpay.tips', 'Allow clients to leave a tip'),
+            value(
+              'Default tip amounts',
+              '${row('ezpay.tip_choices')?['value'] ?? '10% · 15% · 20%'}',
+            ),
+          ]),
+          section('Receipts', 'Sent after every payment, by email and text.', [
+            value('Header', 'The company\'s or branch\'s letterhead'),
+            value(
+              'Button and footer',
+              'Pay with EzPay · powered by Stripe',
+              edit: false,
+            ),
+          ]),
+        ],
+        if (_built.contains('instant'))
+          section(
+            'Instant payouts',
+            'In the bank within 30 minutes, any day.',
+            [
+              value('Fee', _rates['instant']!, edit: false),
+              value(
+                'Daily limit',
+                '${_summary['instant_limit'] ?? 'Set by Stripe per account'}',
+                edit: false,
+              ),
+            ],
+          ),
+        section(
+          'Standard payouts',
+          'Daily, 2 business days after a card payment; bank transfers about 4.',
+          [
+            value('Bank', '${_summary['bank'] ?? '—'}', edit: false),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                // Standard accounts: the bank lives in the business's own Stripe Dashboard.
+                onPressed: () => launchUrl(
+                  Uri.parse('https://dashboard.stripe.com/settings/payouts'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.open_in_new, size: 16),
+                label: const Text('Change the bank in Stripe'),
+              ),
+            ),
+          ],
+        ),
+        section(
+          'Transaction details and fees',
+          'Stripe\'s standard US pricing, paid by each account to Stripe. EzBizi adds nothing.',
+          [
+            value('Charged currency', 'USD', edit: false),
+            value('Card typed in or online', _rates['card']!, edit: false),
+            value(
+              'Card in person (Tap to Pay, reader)',
+              _rates['tap']!,
+              edit: false,
+            ),
+            value('Bank transfer (ACH)', _rates['ach']!, edit: false),
+            value('Instant payout', _rates['instant']!, edit: false),
+            value('Dispute', '\$15, refunded if you win', edit: false),
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ── Expense card: Stripe Issuing, once Stripe allows it ───────
+
+  Widget _cardsTab(BuildContext context) {
+    final t = Theme.of(context);
+    final cards = ((_summary['cards'] as List?) ?? const []).cast<Map>();
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Card(
+          margin: const EdgeInsets.only(bottom: 16),
+          color: t.colorScheme.secondaryContainer.withValues(alpha: 0.5),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const Icon(Icons.info_outline),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Text(
+                    'Expense cards run on Stripe Issuing. Stripe has to switch Issuing on for EzPay accounts '
+                    'first, because they use the full Stripe Dashboard. EzPay has asked; this tab works '
+                    'once Stripe says yes.',
+                  ),
+                ),
+                FilledButton(onPressed: () {}, child: const Text('Apply')),
+              ],
+            ),
+          ),
+        ),
+        _asOf(context),
+        Wrap(
+          spacing: 16,
+          runSpacing: 16,
+          children: [
+            _tile(
+              context,
+              'Spent this month',
+              _money(_summary['expenses_month']),
+              [
+                '${_summary['expenses_count'] ?? 0} card payments',
+                'Last month ${_money(_summary['expenses_last_month'])}',
+              ],
+            ),
+            _tile(
+              context,
+              'Receipts',
+              '${_summary['receipts'] ?? 0} of ${_summary['expenses_count'] ?? 0}',
+              ['have a receipt photo', 'Missing ones are asked for by text'],
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Text('Cards', style: t.textTheme.titleMedium),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: () {},
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Issue a card'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Card(
+          margin: EdgeInsets.zero,
+          child: SizedBox(
+            width: double.infinity,
+            child: DataTable(
+              headingTextStyle: t.textTheme.labelMedium,
+              columns: const [
+                DataColumn(label: Text('Card')),
+                DataColumn(label: Text('Holder')),
+                DataColumn(label: Text('Type')),
+                DataColumn(label: Text('Limit')),
+                DataColumn(label: Text('Allowed')),
+                DataColumn(label: Text('Spent this month'), numeric: true),
+                DataColumn(label: Text('Status')),
+              ],
+              rows: [
+                for (final c in cards)
+                  DataRow(
+                    cells: [
+                      DataCell(Text('${c['card']}')),
+                      DataCell(Text('${c['holder']}')),
+                      DataCell(Text('${c['type']}')),
+                      DataCell(Text('${c['limit']}')),
+                      DataCell(Text('${c['allowed']}')),
+                      DataCell(Text(_money(c['spent'] as num?))),
+                      DataCell(Text('${c['status']}')),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Each card has its own limit (a day, week, month or year) and the kinds of shop it works at '
+          '(fuel, hardware, parking…). Card payments land in Financials as expenses, with the receipt.',
+          style: t.textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  // ── Readers: Tap to Pay and Stripe card readers ───────────────
+
+  Widget _readersTab(BuildContext context) {
+    final t = Theme.of(context);
+    final readers = ((_summary['readers'] as List?) ?? const []).cast<Map>();
+    Widget offer(
+      IconData icon,
+      String title,
+      String price,
+      List<String> points,
+      String action,
+    ) => Expanded(
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 32, color: t.colorScheme.primary),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(title, style: t.textTheme.titleMedium)),
+                  Text(price, style: t.textTheme.headlineSmall),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final p in points)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Icon(Icons.check, size: 16, color: t.colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(p)),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 12),
+              OutlinedButton(onPressed: () {}, child: Text(action)),
+            ],
+          ),
+        ),
+      ),
+    );
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        _asOf(context),
+        Text('Take cards in person', style: t.textTheme.titleLarge),
+        Text(
+          'In-person card payments go to the job\'s branch account like any other payment, at ${_rates['tap']}.',
+          style: t.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            offer(
+              Icons.contactless_outlined,
+              'Tap to Pay on iPhone and Android',
+              'Free',
+              const [
+                'The technician\'s phone is the reader, in the EzTech app',
+                'Contactless cards, Apple Pay and Google Pay',
+                'No hardware to buy or charge',
+                'iPhone: waiting on Apple\'s approval for EzTech',
+              ],
+              'Turn on (coming)',
+            ),
+            const SizedBox(width: 16),
+            offer(
+              Icons.point_of_sale_outlined,
+              'Stripe card reader',
+              'from \$59',
+              const [
+                'Chip, swipe and contactless',
+                'Pairs with the EzTech app over Bluetooth',
+                'Bought from Stripe, delivered to the branch',
+                'Registered to a branch, so its payments land there',
+              ],
+              'Order from Stripe',
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        Text('Readers', style: t.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        Card(
+          margin: EdgeInsets.zero,
+          child: SizedBox(
+            width: double.infinity,
+            child: DataTable(
+              headingTextStyle: t.textTheme.labelMedium,
+              columns: const [
+                DataColumn(label: Text('Reader')),
+                DataColumn(label: Text('Branch')),
+                DataColumn(label: Text('Used by')),
+                DataColumn(label: Text('Last used')),
+                DataColumn(label: Text('Status')),
+              ],
+              rows: [
+                for (final r in readers)
+                  DataRow(
+                    cells: [
+                      DataCell(Text('${r['reader']}')),
+                      DataCell(Text('${r['branch']}')),
+                      DataCell(Text('${r['user']}')),
+                      DataCell(Text('${r['last']}')),
+                      DataCell(Text('${r['status']}')),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (readers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text('No readers yet.', style: t.textTheme.bodySmall),
+          ),
+      ],
+    );
+  }
+
+  // ── Small pieces ──────────────────────────────────────────────
+
+  Widget _methodIcon(String method) => Icon(switch (method) {
+    'ach' => Icons.account_balance,
+    'wallet' => Icons.phone_iphone,
+    'bnpl' => Icons.calendar_month_outlined,
+    _ => Icons.credit_card,
+  }, size: 20);
+
+  Widget _statusChip(BuildContext context, String status) {
+    final t = Theme.of(context);
+    final (label, color) = switch (status) {
+      'succeeded' || 'paid' => ('Paid', t.colorScheme.primary),
+      'pending' || 'in_transit' => ('Processing', t.colorScheme.tertiary),
+      'refunded' => ('Refunded', t.colorScheme.outline),
+      'needs_response' => ('Needs response', t.colorScheme.error),
+      'won' => ('Won', t.colorScheme.primary),
+      'lost' ||
+      'failed' => (status == 'lost' ? 'Lost' : 'Failed', t.colorScheme.error),
+      _ => (status, t.colorScheme.outline),
+    };
+    return Text(label, style: t.textTheme.labelMedium?.copyWith(color: color));
+  }
+}

@@ -87,6 +87,7 @@ use App\Http\Controllers\Api\InventoryTransfersController;
 use App\Http\Controllers\Api\InventoryVendorsController;
 use App\Http\Controllers\Api\InvitationAcceptanceController;
 use App\Http\Controllers\Api\InviteLinkJoinController;
+use App\Http\Controllers\Api\EzPayController;
 use App\Http\Controllers\Api\InvoicePaymentsController;
 use App\Http\Controllers\Api\InvoicesController;
 use App\Http\Controllers\Api\JobBookingController;
@@ -1453,6 +1454,15 @@ Route::prefix('v1')
             Route::post('{invoice}/payments/{payment}/refund', 'refund');
             Route::post('{invoice}/void', 'void');
             Route::get('{invoice}/pdf', 'pdf');
+        });
+        // Settings › EzPay: each payee's money, live from its Stripe account.
+        Route::prefix('ezpay')->controller(EzPayController::class)->group(function (): void {
+            Route::get('summary', 'summary');
+            Route::get('transactions', 'transactions');
+            Route::get('payouts', 'payouts');
+            Route::get('disputes', 'disputes');
+            Route::post('disputes/{dispute}/respond', 'respond');
+            Route::post('disputes/{dispute}/accept', 'accept');
         });
         Route::middleware('permission:financials.bills.view')->group(function (): void {
             Route::get('financials/bills', [FinancialBillsController::class, 'index']);

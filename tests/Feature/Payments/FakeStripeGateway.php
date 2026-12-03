@@ -66,4 +66,69 @@ class FakeStripeGateway extends StripeGateway
 
         return ['id' => 'ch_'.$paymentIntentId, 'payment_intent' => $paymentIntentId, 'amount_refunded' => $this->refunded[$paymentIntentId]];
     }
+
+    // ── EzPay reads, per account id ──
+
+    /** @var array<string, array{available: int, pending: int, instant_available: int}> */
+    public array $balances = [];
+
+    /** @var array<string, list<array>> */
+    public array $payoutLists = [];
+
+    /** @var array<string, list<array>> */
+    public array $transactions = [];
+
+    /** @var array<string, list<array>> */
+    public array $disputeLists = [];
+
+    /** Accounts every read was asked about, in order. */
+    public array $read = [];
+
+    public function balance(string $accountId): array
+    {
+        $this->read[] = $accountId;
+
+        return $this->balances[$accountId] ?? ['available' => 0, 'pending' => 0, 'instant_available' => 0];
+    }
+
+    public function payouts(string $accountId, int $limit = 25): array
+    {
+        return $this->payoutLists[$accountId] ?? [];
+    }
+
+    public function balanceTransactions(string $accountId, int $since, int $limit = 100): array
+    {
+        return array_values(array_filter($this->transactions[$accountId] ?? [], fn ($t) => $t['created'] >= $since));
+    }
+
+    public function disputes(string $accountId, int $limit = 50): array
+    {
+        return $this->disputeLists[$accountId] ?? [];
+    }
+
+    /** @var list<array{account: string, filename: string, bytes: int}> */
+    public array $uploads = [];
+
+    /** @var array<string, array> dispute id => evidence submitted */
+    public array $evidence = [];
+
+    /** @var list<string> */
+    public array $closed = [];
+
+    public function uploadEvidence(string $accountId, string $filename, string $contents): string
+    {
+        $this->uploads[] = ['account' => $accountId, 'filename' => $filename, 'bytes' => strlen($contents)];
+
+        return 'file_'.count($this->uploads);
+    }
+
+    public function submitEvidence(string $accountId, string $disputeId, array $evidence): void
+    {
+        $this->evidence[$disputeId] = $evidence;
+    }
+
+    public function closeDispute(string $accountId, string $disputeId): void
+    {
+        $this->closed[] = $disputeId;
+    }
 }
