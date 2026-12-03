@@ -1028,12 +1028,14 @@ class SettingRegistry
                 type: SettingDefinition::TYPE_BOOL, default: true,
                 allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
                 help: 'The client\'s card is kept on file when they pay an estimate\'s deposit.',
+                notYetInEffect: 'EzBizi will use this once estimate deposits ship (EzPay).',
             ),
             new SettingDefinition(
                 key: 'estimates.deposit_pay_later', section: 'Estimates', label: 'Clients can approve now and pay the deposit later',
                 type: SettingDefinition::TYPE_BOOL, default: false,
                 allowedScopes: [SettingDefinition::SCOPE_ORGANIZATION, SettingDefinition::SCOPE_COMPANY],
                 help: 'The client can approve without paying the deposit then, and pay it offline or later.',
+                notYetInEffect: 'EzBizi will use this once estimate deposits ship (EzPay).',
             ),
             /*
              * Project Management's six sub-tabs (Jose, 2026-11-06): each one's
