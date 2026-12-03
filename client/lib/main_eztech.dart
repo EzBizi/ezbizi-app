@@ -25,6 +25,7 @@ import 'core/session.dart';
 import 'core/theme.dart';
 import 'core/token_store.dart';
 import 'core/version_gate.dart';
+import 'screens/eztech/take_payment.dart';
 import 'screens/field/record_card.dart';
 import 'screens/login_screen.dart';
 import 'screens/update_required_screen.dart';
@@ -128,7 +129,7 @@ class _EzTechAppState extends State<EzTechApp> {
 }
 
 /// The places, in the order the home tiles draw them.
-enum FieldPage { home, inspect, reports, qr, clock, you }
+enum FieldPage { home, inspect, reports, qr, pay, clock, you }
 
 /// The punch button's state, handed to the cards that draw it.
 typedef Punch = ({bool busy, String? error, VoidCallback onPressed});
@@ -208,6 +209,8 @@ class _EzTechHomeState extends State<EzTechHome> with WidgetsBindingObserver {
     return switch (page) {
       FieldPage.home || FieldPage.you => true,
       FieldPage.inspect || FieldPage.qr => me.can('inspection.create'),
+      // Money's rule for Take payment: change the job and see its money.
+      FieldPage.pay => me.can('jobs.edit') && me.can('jobs.financials'),
       FieldPage.reports => me.can('inspection.view'),
       FieldPage.clock => me.timeClock.showButton,
     };
@@ -286,6 +289,10 @@ class _EzTechHomeState extends State<EzTechHome> with WidgetsBindingObserver {
       FieldPage.qr => _Titled(
         title: 'Review QR code',
         child: ReviewQrPanel(api: widget.api),
+      ),
+      FieldPage.pay => _Titled(
+        title: 'Take payment',
+        child: TakePaymentPage(api: widget.api),
       ),
       FieldPage.clock => _ClockPage(
         session: widget.session,
@@ -445,6 +452,12 @@ class _Home extends StatelessWidget {
       'Every inspection you sent',
     ),
     (FieldPage.qr, Icons.qr_code_2, 'Review QR', 'Show the customer'),
+    (
+      FieldPage.pay,
+      Icons.contactless_outlined,
+      'Take payment',
+      'Tap to Pay or card reader',
+    ),
     (
       FieldPage.you,
       Icons.person_outline,

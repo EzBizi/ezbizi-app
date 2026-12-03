@@ -32,6 +32,8 @@
 	     for SOS. `location` in UIBackgroundModes keeps it running with the blue
 	     indicator showing; "Always" is never required, since sharing always
 	     starts while the app is open. -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>EzTech connects to your company's Bluetooth card reader to take a payment.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your organization uses your location while you are working, for your safety, to see when you arrive at a job, and to suggest the fastest route between your jobs. It is also sent when you press SOS.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
