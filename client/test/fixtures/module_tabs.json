@@ -162,6 +162,7 @@
                 "Live map",
                 "Route",
                 "Recordings",
+                "Text templates",
                 "Settings"
             ],
             "grants": {
@@ -179,6 +180,10 @@
                 ],
                 "Recordings": [
                     "field.recordings.view",
+                    "field.view"
+                ],
+                "Text templates": [
+                    "field.text_templates.view",
                     "field.view"
                 ],
                 "Settings": [
@@ -1230,6 +1235,7 @@
         "field.recordings.view",
         "field.route.view",
         "field.settings.view",
+        "field.text_templates.view",
         "field.tracked",
         "field.view",
         "financial_results.approve",
