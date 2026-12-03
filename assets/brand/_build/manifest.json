@@ -5808,5 +5808,474 @@
   "use": "EzChat social profile avatar 400 (light; inside the circle crop)",
   "group": "u1",
   "bytes": 24182
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-20x20@1x.png": {
+  "w": 20,
+  "h": 20,
+  "use": "EzPay iOS app icon (round 12 D3, monogram)",
+  "group": "r12",
+  "bytes": 657
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-20x20@2x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzPay iOS app icon (round 12 D3, monogram)",
+  "group": "r12",
+  "bytes": 1319
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-20x20@3x.png": {
+  "w": 60,
+  "h": 60,
+  "use": "EzPay iOS app icon (round 12 D3, monogram)",
+  "group": "r12",
+  "bytes": 1983
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-29x29@1x.png": {
+  "w": 29,
+  "h": 29,
+  "use": "EzPay iOS app icon (round 12 D3, monogram)",
+  "group": "r12",
+  "bytes": 917
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-29x29@2x.png": {
+  "w": 58,
+  "h": 58,
+  "use": "EzPay iOS app icon (round 12 D3, monogram)",
+  "group": "r12",
+  "bytes": 1876
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-29x29@3x.png": {
+  "w": 87,
+  "h": 87,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 4109
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-40x40@1x.png": {
+  "w": 40,
+  "h": 40,
+  "use": "EzPay iOS app icon (round 12 D3, monogram)",
+  "group": "r12",
+  "bytes": 1319
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-40x40@2x.png": {
+  "w": 80,
+  "h": 80,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 3851
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-40x40@3x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 5917
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-60x60@2x.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 5917
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-60x60@3x.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 9322
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-76x76@1x.png": {
+  "w": 76,
+  "h": 76,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 3579
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-76x76@2x.png": {
+  "w": 152,
+  "h": 152,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 7690
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png": {
+  "w": 167,
+  "h": 167,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 8434
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzPay iOS app icon (round 12 D3)",
+  "group": "r12",
+  "bytes": 88908
+ },
+ "apps/ezpay/ios/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest",
+  "group": "r12",
+  "bytes": 2641
+ },
+ "apps/ezpay/ios/AppIcon-ios18.appiconset/AppIcon-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzPay iOS 18 default (D3)",
+  "group": "r12",
+  "bytes": 88908
+ },
+ "apps/ezpay/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzPay iOS 18 dark",
+  "group": "r12",
+  "bytes": 40127
+ },
+ "apps/ezpay/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzPay iOS 18 tinted",
+  "group": "r12",
+  "bytes": 38478
+ },
+ "apps/ezpay/ios/AppIcon-ios18.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode 16+ icon set",
+  "group": "r12",
+  "bytes": 714
+ },
+ "apps/ezpay/ios/LaunchImage.imageset/LaunchImage.png": {
+  "w": 120,
+  "h": 120,
+  "use": "EzPay iOS launch image (round 12 D3)",
+  "group": "r12",
+  "bytes": 6621
+ },
+ "apps/ezpay/ios/LaunchImage.imageset/LaunchImage@2x.png": {
+  "w": 240,
+  "h": 240,
+  "use": "EzPay iOS launch image (round 12 D3)",
+  "group": "r12",
+  "bytes": 15041
+ },
+ "apps/ezpay/ios/LaunchImage.imageset/LaunchImage@3x.png": {
+  "w": 360,
+  "h": 360,
+  "use": "EzPay iOS launch image (round 12 D3)",
+  "group": "r12",
+  "bytes": 24144
+ },
+ "apps/ezpay/ios/LaunchImage.imageset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode image set manifest",
+  "group": "r12",
+  "bytes": 414
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/app_icon_16.png": {
+  "w": 16,
+  "h": 16,
+  "use": "EzPay macOS app icon (round 12 D3, Apple template)",
+  "group": "r12",
+  "bytes": 578
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/app_icon_32.png": {
+  "w": 32,
+  "h": 32,
+  "use": "EzPay macOS app icon (round 12 D3, Apple template)",
+  "group": "r12",
+  "bytes": 1216
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/app_icon_64.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzPay macOS app icon (round 12 D3, Apple template)",
+  "group": "r12",
+  "bytes": 2589
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/app_icon_128.png": {
+  "w": 128,
+  "h": 128,
+  "use": "EzPay macOS app icon (round 12 D3, Apple template)",
+  "group": "r12",
+  "bytes": 7861
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/app_icon_256.png": {
+  "w": 256,
+  "h": 256,
+  "use": "EzPay macOS app icon (round 12 D3, Apple template)",
+  "group": "r12",
+  "bytes": 15423
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/app_icon_512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzPay macOS app icon (round 12 D3, Apple template)",
+  "group": "r12",
+  "bytes": 35675
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/app_icon_1024.png": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzPay macOS app icon (round 12 D3, Apple template)",
+  "group": "r12",
+  "bytes": 138352
+ },
+ "apps/ezpay/macos/AppIcon.appiconset/Contents.json": {
+  "w": 0,
+  "h": 0,
+  "use": "Xcode icon set manifest",
+  "group": "r12",
+  "bytes": 1359
+ },
+ "apps/ezpay/macos/AppIcon.icns": {
+  "w": 1024,
+  "h": 1024,
+  "use": "EzPay macOS .icns",
+  "group": "r12",
+  "bytes": 256693
+ },
+ "apps/ezpay/windows/app_icon.ico": {
+  "w": 256,
+  "h": 256,
+  "use": "EzPay Windows app icon (round 12 D3; B2 monogram to 64)",
+  "group": "r12",
+  "bytes": 118533
+ },
+ "apps/ezpay/android/res/mipmap-mdpi/ic_launcher.png": {
+  "w": 48,
+  "h": 48,
+  "use": "EzPay Android launcher (round 12 D3, monogram)",
+  "group": "r12",
+  "bytes": 1589
+ },
+ "apps/ezpay/android/res/mipmap-hdpi/ic_launcher.png": {
+  "w": 72,
+  "h": 72,
+  "use": "EzPay Android launcher (round 12 D3)",
+  "group": "r12",
+  "bytes": 3417
+ },
+ "apps/ezpay/android/res/mipmap-xhdpi/ic_launcher.png": {
+  "w": 96,
+  "h": 96,
+  "use": "EzPay Android launcher (round 12 D3)",
+  "group": "r12",
+  "bytes": 4620
+ },
+ "apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher.png": {
+  "w": 144,
+  "h": 144,
+  "use": "EzPay Android launcher (round 12 D3)",
+  "group": "r12",
+  "bytes": 7235
+ },
+ "apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzPay Android launcher (round 12 D3)",
+  "group": "r12",
+  "bytes": 10084
+ },
+ "apps/ezpay/android/res/mipmap-mdpi/ic_launcher_foreground.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzPay adaptive foreground (round 12 D3, safe zone)",
+  "group": "r12",
+  "bytes": 2294
+ },
+ "apps/ezpay/android/res/mipmap-mdpi/ic_launcher_background.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzPay adaptive background",
+  "group": "r12",
+  "bytes": 1498
+ },
+ "apps/ezpay/android/res/mipmap-mdpi/ic_launcher_monochrome.png": {
+  "w": 108,
+  "h": 108,
+  "use": "EzPay themed-icon monochrome (letters)",
+  "group": "r12",
+  "bytes": 802
+ },
+ "apps/ezpay/android/res/mipmap-hdpi/ic_launcher_foreground.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzPay adaptive foreground (round 12 D3, safe zone)",
+  "group": "r12",
+  "bytes": 3420
+ },
+ "apps/ezpay/android/res/mipmap-hdpi/ic_launcher_background.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzPay adaptive background",
+  "group": "r12",
+  "bytes": 2225
+ },
+ "apps/ezpay/android/res/mipmap-hdpi/ic_launcher_monochrome.png": {
+  "w": 162,
+  "h": 162,
+  "use": "EzPay themed-icon monochrome (letters)",
+  "group": "r12",
+  "bytes": 1158
+ },
+ "apps/ezpay/android/res/mipmap-xhdpi/ic_launcher_foreground.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzPay adaptive foreground (round 12 D3, safe zone)",
+  "group": "r12",
+  "bytes": 4707
+ },
+ "apps/ezpay/android/res/mipmap-xhdpi/ic_launcher_background.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzPay adaptive background",
+  "group": "r12",
+  "bytes": 3288
+ },
+ "apps/ezpay/android/res/mipmap-xhdpi/ic_launcher_monochrome.png": {
+  "w": 216,
+  "h": 216,
+  "use": "EzPay themed-icon monochrome (letters)",
+  "group": "r12",
+  "bytes": 1576
+ },
+ "apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher_foreground.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzPay adaptive foreground (round 12 D3, safe zone)",
+  "group": "r12",
+  "bytes": 7347
+ },
+ "apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher_background.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzPay adaptive background",
+  "group": "r12",
+  "bytes": 5158
+ },
+ "apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png": {
+  "w": 324,
+  "h": 324,
+  "use": "EzPay themed-icon monochrome (letters)",
+  "group": "r12",
+  "bytes": 2458
+ },
+ "apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzPay adaptive foreground (round 12 D3, safe zone)",
+  "group": "r12",
+  "bytes": 10274
+ },
+ "apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher_background.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzPay adaptive background",
+  "group": "r12",
+  "bytes": 7745
+ },
+ "apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png": {
+  "w": 432,
+  "h": 432,
+  "use": "EzPay themed-icon monochrome (letters)",
+  "group": "r12",
+  "bytes": 3427
+ },
+ "apps/ezpay/android/res/mipmap-anydpi-v26/ic_launcher.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Adaptive icon definition",
+  "group": "r12",
+  "bytes": 335
+ },
+ "apps/ezpay/android/res/values/ic_launcher_background.xml": {
+  "w": 0,
+  "h": 0,
+  "use": "Fallback flat background colour",
+  "group": "r12",
+  "bytes": 121
+ },
+ "apps/ezpay/android/play-icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzPay Play icon (D3)",
+  "group": "r12",
+  "bytes": 34845
+ },
+ "apps/ezpay/web/favicon.ico": {
+  "w": 48,
+  "h": 48,
+  "use": "EzPay favicon (B2 monogram)",
+  "group": "r12",
+  "bytes": 15086
+ },
+ "apps/ezpay/web/favicon.png": {
+  "w": 64,
+  "h": 64,
+  "use": "EzPay favicon 64 (B2 monogram)",
+  "group": "r12",
+  "bytes": 2488
+ },
+ "apps/ezpay/web/icons/Icon-192.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzPay PWA icon 192 (round 12 B2)",
+  "group": "r12",
+  "bytes": 8669
+ },
+ "apps/ezpay/web/icons/Icon-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzPay PWA icon 512 (round 12 B2)",
+  "group": "r12",
+  "bytes": 32621
+ },
+ "apps/ezpay/web/icons/Icon-maskable-192.png": {
+  "w": 192,
+  "h": 192,
+  "use": "EzPay PWA maskable 192 (B2, inside the safe circle)",
+  "group": "r12",
+  "bytes": 6490
+ },
+ "apps/ezpay/web/icons/Icon-maskable-512.png": {
+  "w": 512,
+  "h": 512,
+  "use": "EzPay PWA maskable 512 (B2, inside the safe circle)",
+  "group": "r12",
+  "bytes": 24274
+ },
+ "apps/ezpay/web/apple-touch-icon.png": {
+  "w": 180,
+  "h": 180,
+  "use": "EzPay apple-touch-icon 180 (B2)",
+  "group": "r12",
+  "bytes": 6881
+ },
+ "wordmark/ezpay-wordmark-h-dark.svg": {
+  "w": 0,
+  "h": 0,
+  "use": "EzPay horizontal wordmark, dark (coin mark top right)",
+  "group": "r12",
+  "bytes": 4407
+ },
+ "wordmark/ezpay-wordmark-h-light.svg": {
+  "w": 0,
+  "h": 0,
+  "use": "EzPay horizontal wordmark, light (coin mark top right)",
+  "group": "r12",
+  "bytes": 4407
+ },
+ "wordmark/ezpay-tab-24.svg": {
+  "w": 24,
+  "h": 24,
+  "use": "EzPay Settings tab icon, 24 px, currentColor",
+  "group": "r12",
+  "bytes": 1018
  }
 }

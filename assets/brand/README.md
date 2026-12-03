@@ -40,6 +40,14 @@ Every app icon is now built like the EzBizi icon: a near-black gradient of the a
 - The `light/` folders under `apps/<app>/` are still the round-11 light-mode sets.
 - Rebuild: `node _build/install12.js` (uses `_build/r12lib.js`).
 
+## EzPay (Jose 12-03: payments, teal)
+
+- EzPay is payments (Stripe-powered), a Settings tab that feels like its own thing. Built like the round-12 icons: near-black teal gradient, "Ez" in teal `#2DD4BF`, "Pay" in white, a coin with a check as the glyph ("P" and "y" are built on the EzBizi letter system).
+- App-style icon = D3 (`apps/ezpay/`: iOS, Android, macOS, Windows, launch, Play); web = B2 (`apps/ezpay/web/`); 64 px and under = "Ez" with the small white coin.
+- Horizontal wordmarks with the coin mark: `wordmark/ezpay-wordmark-h-{dark,light}.svg` (light uses `#0E9F8E`); Settings tab icon: `wordmark/ezpay-tab-24.svg` (one colour, currentColor).
+- In the app: `client/assets/logo/` ezpay-wordmark-h-{dark,light}.svg, ezpay-tab-24.svg, app-tile-ezpay.png, ezpay-1024-d3.png, ezpay-1024-b2.png; theme tokens `EzBiziTheme.ezPayTeal` / `ezPayTealOnLight`.
+- Rebuild: `node _build/installezpay.js`.
+
 ## EzChat and EzTech (round 11, superseded by round 12 for the icons)
 
 - **Icon:** darker app-colour gradient (green, red); a large translucent glyph in the middle, white at 38% so the background shows through (EzChat: an upright chat bubble on a darker green; EzTech: an upright, geometric 8-tooth gear with a round centre hole); the name and "By EzBizi" sit fully inside the glyph's solid area (bubble body; inside the gear's tooth line, across the hole). "Ez" is a deep EzChat green on EzChat and a light red tint on EzTech; "Chat"/"Tech" are white (Jose 12-02); white "By" + the coloured EzBizi wordmark under it; soft drop shadows, no outlines. The same translucent look is used for the iOS 18 dark icon, Android adaptive foreground, macOS/Windows/launch tiles, logo files, avatars and Play graphics; the light-mode (white background) variants use a pale solid glyph.
@@ -82,7 +90,7 @@ Every app icon is now built like the EzBizi icon: a near-black gradient of the a
 
 client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-icon.png` (180) is the correct size if the desk wants to point it there.
 
-## Files (857)
+## Files (943)
 
 ### Wordmarks
 
@@ -112,8 +120,8 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | wordmark/ezcall-wordmark-dark-2048.png | 2048x2048 | 161.4 KB | EzCall logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezcall-wordmark-dark-512.png | 512x512 | 26.1 KB | EzCall logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezcall-wordmark-dark.svg | vector (764x764 units) | 12.2 KB | EzCall logo (U1 lockup) for dark backgrounds |
-| wordmark/ezcall-wordmark-h-dark.svg | vector | 3.4 KB |  |
-| wordmark/ezcall-wordmark-h-light.svg | vector | 3.4 KB |  |
+| wordmark/ezcall-wordmark-h-dark.svg | vector | 3.8 KB |  |
+| wordmark/ezcall-wordmark-h-light.svg | vector | 3.8 KB |  |
 | wordmark/ezcall-wordmark-light-1024.png | 1024x1024 | 87.6 KB | EzCall logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezcall-wordmark-light-2048.png | 2048x2048 | 279.9 KB | EzCall logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezcall-wordmark-light-512.png | 512x512 | 26.2 KB | EzCall logo (U1 lockup) for light backgrounds, transparent |
@@ -130,8 +138,8 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | wordmark/ezchat-wordmark-dark-2048.png | 2048x1886 | 266.2 KB | EzChat logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezchat-wordmark-dark-512.png | 512x472 | 36.9 KB | EzChat logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/ezchat-wordmark-dark.svg | vector (784x722 units) | 13.0 KB | EzChat logo (U1 lockup) for dark backgrounds |
-| wordmark/ezchat-wordmark-h-dark.svg | vector | 4.3 KB |  |
-| wordmark/ezchat-wordmark-h-light.svg | vector | 4.3 KB |  |
+| wordmark/ezchat-wordmark-h-dark.svg | vector | 5.0 KB |  |
+| wordmark/ezchat-wordmark-h-light.svg | vector | 5.0 KB |  |
 | wordmark/ezchat-wordmark-light-1024.png | 1024x943 | 175.1 KB | EzChat logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezchat-wordmark-light-2048.png | 2048x1886 | 612.4 KB | EzChat logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/ezchat-wordmark-light-512.png | 512x472 | 54.6 KB | EzChat logo (U1 lockup) for light backgrounds, transparent |
@@ -156,6 +164,9 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | wordmark/ezclient-wordmark-white-2048.png | 2048x1994 | 58.3 KB | EzClient logo (U1 lockup) one colour white, transparent |
 | wordmark/ezclient-wordmark-white-512.png | 512x499 | 10.9 KB | EzClient logo (U1 lockup) one colour white, transparent |
 | wordmark/ezclient-wordmark-white.svg | vector (764x744 units) | 13.3 KB | EzClient logo (U1 lockup) one colour white |
+| wordmark/ezpay-tab-24.svg | vector (24x24 units) | 1018 B | EzPay Settings tab icon, 24 px, currentColor |
+| wordmark/ezpay-wordmark-h-dark.svg | vector (0x0 units) | 4.3 KB | EzPay horizontal wordmark, dark (coin mark top right) |
+| wordmark/ezpay-wordmark-h-light.svg | vector (0x0 units) | 4.3 KB | EzPay horizontal wordmark, light (coin mark top right) |
 | wordmark/eztech-wordmark-black-1024.png | 1024x1024 | 26.3 KB | EzTech logo (U1 lockup) one colour black, transparent |
 | wordmark/eztech-wordmark-black-2048.png | 2048x2048 | 65.1 KB | EzTech logo (U1 lockup) one colour black, transparent |
 | wordmark/eztech-wordmark-black-512.png | 512x512 | 11.5 KB | EzTech logo (U1 lockup) one colour black, transparent |
@@ -164,8 +175,8 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | wordmark/eztech-wordmark-dark-2048.png | 2048x2048 | 180.1 KB | EzTech logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/eztech-wordmark-dark-512.png | 512x512 | 29.5 KB | EzTech logo (U1 lockup) for dark backgrounds, transparent |
 | wordmark/eztech-wordmark-dark.svg | vector (764x764 units) | 14.5 KB | EzTech logo (U1 lockup) for dark backgrounds |
-| wordmark/eztech-wordmark-h-dark.svg | vector | 3.8 KB |  |
-| wordmark/eztech-wordmark-h-light.svg | vector | 3.8 KB |  |
+| wordmark/eztech-wordmark-h-dark.svg | vector | 5.7 KB |  |
+| wordmark/eztech-wordmark-h-light.svg | vector | 5.7 KB |  |
 | wordmark/eztech-wordmark-light-1024.png | 1024x1023 | 129.0 KB | EzTech logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/eztech-wordmark-light-2048.png | 2048x2045 | 434.3 KB | EzTech logo (U1 lockup) for light backgrounds, transparent |
 | wordmark/eztech-wordmark-light-512.png | 512x511 | 35.2 KB | EzTech logo (U1 lockup) for light backgrounds, transparent |
@@ -764,6 +775,75 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | apps/ezcall/macos/AppIcon.icns | icns 16-1024 | 233.0 KB | EzCall macOS .icns (round 12) |
 | apps/ezcall/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 113.2 KB | EzCall Windows app icon (round 12 D3; B2 monogram to 64) |
 
+### EzPay icons (payments; Settings tab)
+
+| File | Pixels | Bytes | Use |
+|---|---|---|---|
+| apps/ezpay/android/play-icon-512.png | 512x512 (no alpha) | 34.0 KB | EzPay Play icon (D3) |
+| apps/ezpay/android/res/mipmap-anydpi-v26/ic_launcher.xml |  | 335 B | Adaptive icon definition |
+| apps/ezpay/android/res/mipmap-hdpi/ic_launcher.png | 72x72 (no alpha) | 3.3 KB | EzPay Android launcher (round 12 D3) |
+| apps/ezpay/android/res/mipmap-hdpi/ic_launcher_background.png | 162x162 (no alpha) | 2.2 KB | EzPay adaptive background |
+| apps/ezpay/android/res/mipmap-hdpi/ic_launcher_foreground.png | 162x162 | 3.3 KB | EzPay adaptive foreground (round 12 D3, safe zone) |
+| apps/ezpay/android/res/mipmap-hdpi/ic_launcher_monochrome.png | 162x162 | 1.1 KB | EzPay themed-icon monochrome (letters) |
+| apps/ezpay/android/res/mipmap-mdpi/ic_launcher.png | 48x48 (no alpha) | 1.6 KB | EzPay Android launcher (round 12 D3, monogram) |
+| apps/ezpay/android/res/mipmap-mdpi/ic_launcher_background.png | 108x108 (no alpha) | 1.5 KB | EzPay adaptive background |
+| apps/ezpay/android/res/mipmap-mdpi/ic_launcher_foreground.png | 108x108 | 2.2 KB | EzPay adaptive foreground (round 12 D3, safe zone) |
+| apps/ezpay/android/res/mipmap-mdpi/ic_launcher_monochrome.png | 108x108 | 802 B | EzPay themed-icon monochrome (letters) |
+| apps/ezpay/android/res/mipmap-xhdpi/ic_launcher.png | 96x96 (no alpha) | 4.5 KB | EzPay Android launcher (round 12 D3) |
+| apps/ezpay/android/res/mipmap-xhdpi/ic_launcher_background.png | 216x216 (no alpha) | 3.2 KB | EzPay adaptive background |
+| apps/ezpay/android/res/mipmap-xhdpi/ic_launcher_foreground.png | 216x216 | 4.6 KB | EzPay adaptive foreground (round 12 D3, safe zone) |
+| apps/ezpay/android/res/mipmap-xhdpi/ic_launcher_monochrome.png | 216x216 | 1.5 KB | EzPay themed-icon monochrome (letters) |
+| apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher.png | 144x144 (no alpha) | 7.1 KB | EzPay Android launcher (round 12 D3) |
+| apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher_background.png | 324x324 (no alpha) | 5.0 KB | EzPay adaptive background |
+| apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher_foreground.png | 324x324 | 7.2 KB | EzPay adaptive foreground (round 12 D3, safe zone) |
+| apps/ezpay/android/res/mipmap-xxhdpi/ic_launcher_monochrome.png | 324x324 | 2.4 KB | EzPay themed-icon monochrome (letters) |
+| apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher.png | 192x192 (no alpha) | 9.8 KB | EzPay Android launcher (round 12 D3) |
+| apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher_background.png | 432x432 (no alpha) | 7.6 KB | EzPay adaptive background |
+| apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher_foreground.png | 432x432 | 10.0 KB | EzPay adaptive foreground (round 12 D3, safe zone) |
+| apps/ezpay/android/res/mipmap-xxxhdpi/ic_launcher_monochrome.png | 432x432 | 3.3 KB | EzPay themed-icon monochrome (letters) |
+| apps/ezpay/android/res/values/ic_launcher_background.xml |  | 121 B | Fallback flat background colour |
+| apps/ezpay/ios/AppIcon-ios18.appiconset/AppIcon-1024.png | 1024x1024 (no alpha) | 86.8 KB | EzPay iOS 18 default (D3) |
+| apps/ezpay/ios/AppIcon-ios18.appiconset/AppIcon-dark-1024.png | 1024x1024 | 39.2 KB | EzPay iOS 18 dark |
+| apps/ezpay/ios/AppIcon-ios18.appiconset/AppIcon-tinted-1024.png | 1024x1024 | 37.6 KB | EzPay iOS 18 tinted |
+| apps/ezpay/ios/AppIcon-ios18.appiconset/Contents.json |  | 714 B | Xcode 16+ icon set |
+| apps/ezpay/ios/AppIcon.appiconset/Contents.json |  | 2.6 KB | Xcode icon set manifest |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-1024x1024@1x.png | 1024x1024 (no alpha) | 86.8 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-20x20@1x.png | 20x20 (no alpha) | 657 B | EzPay iOS app icon (round 12 D3, monogram) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-20x20@2x.png | 40x40 (no alpha) | 1.3 KB | EzPay iOS app icon (round 12 D3, monogram) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-20x20@3x.png | 60x60 (no alpha) | 1.9 KB | EzPay iOS app icon (round 12 D3, monogram) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-29x29@1x.png | 29x29 (no alpha) | 917 B | EzPay iOS app icon (round 12 D3, monogram) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-29x29@2x.png | 58x58 (no alpha) | 1.8 KB | EzPay iOS app icon (round 12 D3, monogram) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-29x29@3x.png | 87x87 (no alpha) | 4.0 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-40x40@1x.png | 40x40 (no alpha) | 1.3 KB | EzPay iOS app icon (round 12 D3, monogram) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-40x40@2x.png | 80x80 (no alpha) | 3.8 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-40x40@3x.png | 120x120 (no alpha) | 5.8 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-60x60@2x.png | 120x120 (no alpha) | 5.8 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-60x60@3x.png | 180x180 (no alpha) | 9.1 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-76x76@1x.png | 76x76 (no alpha) | 3.5 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-76x76@2x.png | 152x152 (no alpha) | 7.5 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/AppIcon.appiconset/Icon-App-83.5x83.5@2x.png | 167x167 (no alpha) | 8.2 KB | EzPay iOS app icon (round 12 D3) |
+| apps/ezpay/ios/LaunchImage.imageset/Contents.json |  | 414 B | Xcode image set manifest |
+| apps/ezpay/ios/LaunchImage.imageset/LaunchImage.png | 120x120 | 6.5 KB | EzPay iOS launch image (round 12 D3) |
+| apps/ezpay/ios/LaunchImage.imageset/LaunchImage@2x.png | 240x240 | 14.7 KB | EzPay iOS launch image (round 12 D3) |
+| apps/ezpay/ios/LaunchImage.imageset/LaunchImage@3x.png | 360x360 | 23.6 KB | EzPay iOS launch image (round 12 D3) |
+| apps/ezpay/macos/AppIcon.appiconset/Contents.json |  | 1.3 KB | Xcode icon set manifest |
+| apps/ezpay/macos/AppIcon.appiconset/app_icon_1024.png | 1024x1024 | 135.1 KB | EzPay macOS app icon (round 12 D3, Apple template) |
+| apps/ezpay/macos/AppIcon.appiconset/app_icon_128.png | 128x128 | 7.7 KB | EzPay macOS app icon (round 12 D3, Apple template) |
+| apps/ezpay/macos/AppIcon.appiconset/app_icon_16.png | 16x16 | 578 B | EzPay macOS app icon (round 12 D3, Apple template) |
+| apps/ezpay/macos/AppIcon.appiconset/app_icon_256.png | 256x256 | 15.1 KB | EzPay macOS app icon (round 12 D3, Apple template) |
+| apps/ezpay/macos/AppIcon.appiconset/app_icon_32.png | 32x32 | 1.2 KB | EzPay macOS app icon (round 12 D3, Apple template) |
+| apps/ezpay/macos/AppIcon.appiconset/app_icon_512.png | 512x512 | 34.8 KB | EzPay macOS app icon (round 12 D3, Apple template) |
+| apps/ezpay/macos/AppIcon.appiconset/app_icon_64.png | 64x64 | 2.5 KB | EzPay macOS app icon (round 12 D3, Apple template) |
+| apps/ezpay/macos/AppIcon.icns | icns 16-1024 | 250.7 KB | EzPay macOS .icns |
+| apps/ezpay/web/apple-touch-icon.png | 180x180 (no alpha) | 6.7 KB | EzPay apple-touch-icon 180 (B2) |
+| apps/ezpay/web/favicon.ico | ico 16/32/48 | 14.7 KB | EzPay favicon (B2 monogram) |
+| apps/ezpay/web/favicon.png | 64x64 | 2.4 KB | EzPay favicon 64 (B2 monogram) |
+| apps/ezpay/web/icons/Icon-192.png | 192x192 | 8.5 KB | EzPay PWA icon 192 (round 12 B2) |
+| apps/ezpay/web/icons/Icon-512.png | 512x512 | 31.9 KB | EzPay PWA icon 512 (round 12 B2) |
+| apps/ezpay/web/icons/Icon-maskable-192.png | 192x192 (no alpha) | 6.3 KB | EzPay PWA maskable 192 (B2, inside the safe circle) |
+| apps/ezpay/web/icons/Icon-maskable-512.png | 512x512 (no alpha) | 23.7 KB | EzPay PWA maskable 512 (B2, inside the safe circle) |
+| apps/ezpay/windows/app_icon.ico | ico 16/24/32/48/64/128/256 | 115.8 KB | EzPay Windows app icon (round 12 D3; B2 monogram to 64) |
+
 ### EzClient icons (customer web app; native sets kept for a future store app)
 
 | File | Pixels | Bytes | Use |
@@ -992,17 +1072,36 @@ client/web/index.html uses Icon-192 as the apple-touch-icon; `web/apple-touch-ic
 | _build/cdp.js |  | 2.5 KB | Headless Chromium renderer over DevTools protocol |
 | _build/ezcall-ideas-sheet.png | 2300x1613 (no alpha) | 680.1 KB |  |
 | _build/ezclient-ideas-sheet.png | 2300x2362 (no alpha) | 958.7 KB |  |
+| _build/ezpay/ezbizi-1024.png | 1024x1024 (no alpha) | 71.1 KB |  |
+| _build/ezpay/ezbizi-64.png | 64x64 (no alpha) | 2.0 KB |  |
+| _build/ezpay/ezpay-A-64.png | 64x64 (no alpha) | 1.9 KB |  |
+| _build/ezpay/ezpay-A-B2-1024.png | 1024x1024 (no alpha) | 68.0 KB |  |
+| _build/ezpay/ezpay-A-D3-1024.png | 1024x1024 (no alpha) | 82.4 KB |  |
+| _build/ezpay/ezpay-A-wordmark-h-dark.svg | vector | 4.3 KB |  |
+| _build/ezpay/ezpay-A-wordmark-h-light.svg | vector | 4.3 KB |  |
+| _build/ezpay/ezpay-B-64.png | 64x64 (no alpha) | 2.1 KB |  |
+| _build/ezpay/ezpay-B-B2-1024.png | 1024x1024 (no alpha) | 72.2 KB |  |
+| _build/ezpay/ezpay-B-D3-1024.png | 1024x1024 (no alpha) | 86.8 KB |  |
+| _build/ezpay/ezpay-B-wordmark-h-dark.svg | vector | 4.3 KB |  |
+| _build/ezpay/ezpay-B-wordmark-h-light.svg | vector | 4.3 KB |  |
+| _build/ezpay/ezpay-sheet.png | 2100x1098 (no alpha) | 291.7 KB |  |
+| _build/ezpay/ezpay-tab-24.svg | vector | 1018 B |  |
+| _build/ezpay/ezpay.html |  | 12.0 KB |  |
+| _build/ezpaylib.js |  | 3.8 KB | EzPay letters (P, y), coin glyph, wordmark and tab icon |
 | _build/fullset.js |  | 13.4 KB | Generator for an app full U1 set: node _build/fullset.js ezchat:A eztech:A |
 | _build/glyphs.js |  | 5.6 KB | Glyph library: original EzBizi paths + constructed Chat/Tech letters |
+| _build/hmarks.js |  | 3.3 KB | Header wordmarks with the app mark top right |
 | _build/ideas2.js |  | 17.2 KB | Glyph helpers used by apps.js (bubble, masks, By EzBizi block) |
 | _build/ideas3.js |  | 6.8 KB | Layout helpers used by apps.js |
 | _build/ideas5.js |  | 7.0 KB | Upright gear and drop-shadow helpers used by apps.js |
 | _build/install12.js |  | 10.6 KB | Round 12 installer: client launchers, assets/logo/<app>, brand kit sets |
+| _build/installezpay.js |  | 10.5 KB | EzPay installer (round-12 construction, teal) |
 | _build/manifest.json |  | 150.5 KB | Per-file use notes (source of this README) |
 | _build/mark.js |  | 2.6 KB | Colour schemes, placement, gradient |
 | _build/path.js |  | 2.7 KB | SVG path parser/bbox |
 | _build/png.js |  | 2.7 KB | PNG decode/encode (no dependencies) |
 | _build/r12lib.js |  | 6.4 KB | Round 12 icon composition (D3 app / B2 web / white-mark monogram) |
+| _build/tiles12.js |  | 683 B | Switch-app tiles (round-12 64 px icon) |
 | _build/webset.js |  | 4.2 KB | Generator for an app web/PWA icons and email header: node _build/webset.js ezclient:A |
 
 ### Top level

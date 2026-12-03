@@ -116,6 +116,11 @@ class EzBiziTheme {
   /// is 7.1:1).
   static const ezCallPurple = Color(0xFF7C3AED);
 
+  /// EzPay's teal (Jose 12-03, "Teal definitely"): the bright one on dark surfaces and in
+  /// the icons, the deeper one for text and marks on light surfaces (assets/brand/apps/ezpay).
+  static const ezPayTeal = Color(0xFF2DD4BF);
+  static const ezPayTealOnLight = Color(0xFF0E9F8E);
+
   static ThemeData ezCall(Brightness brightness) {
     final base = _build(brightness);
     final dark = brightness == Brightness.dark;

@@ -184,6 +184,13 @@ flutter:
     - assets/logo/app-tile-ezchat.png
     - assets/logo/app-tile-eztech.png
     - assets/logo/app-tile-ezcall.png
+    - assets/logo/app-tile-ezpay.png
+    # EzPay (Jose 12-03, teal): header wordmarks with the coin mark, the Settings tab icon, and the 1024 icons.
+    - assets/logo/ezpay-wordmark-h-light.svg
+    - assets/logo/ezpay-wordmark-h-dark.svg
+    - assets/logo/ezpay-tab-24.svg
+    - assets/logo/ezpay-1024-d3.png
+    - assets/logo/ezpay-1024-b2.png
 
     # The wordmark (Jose 12-02 rebrand, assets/brand/wordmark): black "Bizi" on
     # light, white on dark. EzBiziTheme.wordmark picks one by brightness.
