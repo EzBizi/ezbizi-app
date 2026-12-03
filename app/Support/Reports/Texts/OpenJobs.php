@@ -10,6 +10,7 @@ use App\Support\Workiz\WorkizWebSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Merav's Workiz custom report "Open Jobs" (2026-12-02): sold jobs over $1, under $1 still due
@@ -47,7 +48,40 @@ final class OpenJobs
             return ['rows' => self::fromMirror(), 'at' => $at, 'note' => self::stale($at, $live['refused'])];
         }
 
-        return ['rows' => self::unreached($live['rows'], self::fromMirror(), $at), 'note' => null, 'at' => $at];
+        // Merav 12-03: "exclude the subcontractors from the list". A job stays when anyone on it is not one (or nobody is).
+        $subs = self::subcontractors();
+        $rows = array_values(array_filter($live['rows'], fn (array $r) => $r['tech_ids'] === [] || array_diff($r['tech_ids'], $subs) !== []));
+
+        return ['rows' => self::unreached($rows, self::fromMirror(), $at), 'note' => null, 'at' => $at];
+    }
+
+    /**
+     * Workiz users of type Subcontractor, by id, from each account's Team list (Settings › Team).
+     * Workiz's type is `is_login`: "0" is a Subcontractor ("Can not login, can take jobs and get
+     * messages"), "1" a User (its user form, measured 12-03: 66 across A-1's ten accounts).
+     *
+     * @return list<string>
+     */
+    private static function subcontractors(): array
+    {
+        $connection = SocialConnection::query()->where('provider', SocialProvider::WorkizWeb->value)->where('status', 'connected')->first();
+        $ids = [];
+        foreach ($connection === null ? [] : WorkizWebSession::accounts($connection) as $acid => $name) {
+            $got = WorkizWebSession::inAccount($connection, (string) $acid, fn () => WorkizWebSession::call($connection, '/ajaxc/team/'));
+            if (($got['refused'] ?? null) !== null) {
+                // ponytail: an account whose team cannot be read keeps its subcontractors' jobs on the list; logged, not noted.
+                Log::warning('open jobs: Workiz team not read', ['account' => $name, 'refused' => $got['refused']]);
+
+                continue;
+            }
+            foreach ((array) ($got['data']['data'] ?? []) as $u) {
+                if (is_array($u) && (string) ($u['is_login'] ?? '1') === '0') {
+                    $ids[] = (string) ($u['id'] ?? '');
+                }
+            }
+        }
+
+        return $ids;
     }
 
     /**
@@ -249,6 +283,7 @@ final class OpenJobs
                 $crew = collect((array) json_decode((string) ($r['techIds'] ?? '[]'), true))->map(fn ($id) => $names[(string) $id] ?? "Tech {$id}")->implode(', ') ?: 'Unassigned';
             }
             $rows[] = ['acid' => (string) ($r['accountId'] ?? ''), 'account' => $account, 'franchise_id' => $branch, 'serial' => $serial, 'crew' => $crew,
+                'tech_ids' => array_map('strval', (array) json_decode((string) ($r['techIds'] ?? '[]'), true)),
                 'client' => trim(($r['firstName'] ?? '').' '.($r['lastName'] ?? '')) ?: (string) ($r['clientCompanyName'] ?? ''),
                 'status' => (string) ($r['status'] ?? ''), 'date' => ($r['jobDate'] ?? null) ?: null,
                 'tagged' => (array) (json_decode((string) ($r['tags'] ?? '[]'), true) ?: []) !== []];

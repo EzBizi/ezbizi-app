@@ -87,15 +87,19 @@ class OpenJobsTextTest extends TestCase
                 }
 
                 // As Workiz: pages from 1, and page 0 is page 1 again.
-                return Http::response(['total' => 5, 'data' => (int) $q['page'] <= 1
+                return Http::response(['total' => 6, 'data' => (int) $q['page'] <= 1
                     ? [$row('500002', '701', 'A1 Chimney - NJ', '[1]', 'Cy'), $row('500001', '701', 'A1 Chimney - NJ', '[1]', 'Ann'), $row('500003', '701', 'A1 Chimney - NJ', '[1,2]', 'Bea')]
-                    : [$row('500009', '701', 'A1 Chimney - NJ', '[9]', 'Dan'), $row('600001', '702', 'A1 Chimney - OH', '[3]', 'Eve')]]);
+                    : [$row('500009', '701', 'A1 Chimney - NJ', '[9]', 'Dan'), $row('600001', '702', 'A1 Chimney - OH', '[3]', 'Eve'), $row('500010', '701', 'A1 Chimney - NJ', '[4]', 'Sub')]]);
             }
             // The account switcher: the login's master is Nationwide (not listed), NJ and OH are sub-accounts; Workiz will not switch into 703.
             if (str_ends_with($request->url(), '/ajaxc/franchise/')) {
                 $sub = fn (string $fid, string $name) => ['fid' => $fid, 'invite_status' => '1', 'status' => '1', 'account_status' => 'active', 'account_custom_name' => $name];
 
                 return Http::response(['flag' => true, 'data' => [$sub('701', 'A1 Chimney - NJ'), $sub('702', 'A1 Chimney - OH'), $sub('703', 'A1 Chimney - NY')]]);
+            }
+            // Settings › Team: Ada and Bo are users; 4 is a Subcontractor (is_login "0", Workiz's user type).
+            if (str_ends_with($request->url(), '/ajaxc/team/')) {
+                return Http::response(['flag' => true, 'data' => [['id' => '1', 'is_login' => '1'], ['id' => '2', 'is_login' => '1'], ['id' => '4', 'is_login' => '0']]]);
             }
             if (str_ends_with($request->url(), '/ajaxc/account/getInfo/')) {
                 return Http::response(['flag' => true, 'data' => ['account_name' => 'A1 Chimney - Nationwide']]);
@@ -132,6 +136,7 @@ class OpenJobsTextTest extends TestCase
             $this->assertSame("ATTENTION \u{2757}\u{FE0F}", $lines[0]);
             $this->assertSame('The system shows that the following Jobs are still open. Please close them or post an update today.', $lines[2]);
             // Workiz's names, read now; the crew from EzBizi's copy, or by Workiz id for a job the copy has not got yet.
+            // #500010 is a subcontractor's only (Merav 12-03): not on the list.
             $this->assertSame(['A1 Chimney - NJ', 'As of 1:00 PM', '',
                 'Ada Tech', '#500001 - Ann Lee', '#500002 - Cy Lee', '',
                 'Ada Tech, Bo Tech', '#500003 - Bea Lee', '',
