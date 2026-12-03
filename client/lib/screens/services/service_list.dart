@@ -417,7 +417,7 @@ class _ServiceListState extends State<ServiceList> {
               ? PriceBookTable(
                   api: widget.api,
                   rows: shown,
-                  showCost: widget.session.me!.can('financials.view'),
+                  showCost: widget.session.me!.can('services.financials'),
                   selectedId: _selectedId,
                   onOpen: _openService,
                 )
@@ -1015,6 +1015,101 @@ class PriceBookTable extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// The price book's own fields, shared by the add and edit panes (Eve
+/// 01a23c93): type, cost (only when [cost] is given), brand, model and the
+/// three switches. Active appears only when [onActive] is given: a new item
+/// is always active.
+class PriceBookFields extends StatelessWidget {
+  const PriceBookFields({
+    super.key,
+    required this.enabled,
+    required this.type,
+    required this.onType,
+    required this.cost,
+    required this.brand,
+    required this.model,
+    required this.taxable,
+    required this.onTaxable,
+    required this.bookable,
+    required this.onBookable,
+    this.active = true,
+    this.onActive,
+  });
+
+  final bool enabled;
+  final String type;
+  final ValueChanged<String> onType;
+  final TextEditingController? cost;
+  final TextEditingController brand;
+  final TextEditingController model;
+  final bool taxable;
+  final ValueChanged<bool> onTaxable;
+  final bool bookable;
+  final ValueChanged<bool> onBookable;
+  final bool active;
+  final ValueChanged<bool>? onActive;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<String>(
+          key: const ValueKey('price-book-type'),
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: 'service', label: Text('Service')),
+            ButtonSegment(value: 'product', label: Text('Product')),
+          ],
+          selected: {type},
+          onSelectionChanged: enabled ? (v) => onType(v.first) : null,
+        ),
+        if (cost != null) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: cost,
+            enabled: enabled,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Cost'),
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextField(
+          controller: brand,
+          enabled: enabled,
+          decoration: const InputDecoration(labelText: 'Brand'),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: model,
+          enabled: enabled,
+          decoration: const InputDecoration(labelText: 'Model'),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Taxable'),
+          value: taxable,
+          onChanged: enabled ? onTaxable : null,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Online booking'),
+          value: bookable,
+          onChanged: enabled ? onBookable : null,
+        ),
+        if (onActive != null)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Active'),
+            subtitle: const Text('Off hides it from estimates and job lines.'),
+            value: active,
+            onChanged: enabled ? onActive : null,
+          ),
+      ],
     );
   }
 }
