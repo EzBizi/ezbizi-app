@@ -2,8 +2,11 @@
 
 namespace App\Support\Reports;
 
+use App\Models\Franchise;
 use App\Support\Settings\Lists\BusinessLists;
 use App\Support\Settings\Lists\ListRegistry;
+use App\Support\Settings\SettingsResolver;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +25,7 @@ use Illuminate\Support\Facades\DB;
  * Columns every caller can rely on:
  *   jobs():     ref, serial, job_source, service_area, status ('Done' |
  *               'Canceled' | anything else is open), booked_at, closed_at,
+ *               sold_at (when it counts as a sale, null if not yet: soldAt()),
  *               total (decimal), team (JSON list of {id, Name}), tags (JSON list), phone, created_by
  *   payments(): user_ref, amount (decimal), paid_at
  *   sales():    job_source, profit (decimal), job_date: Workiz's Sales report, a row a job
@@ -46,10 +50,66 @@ final class ReportJobs
                 DB::raw("coalesce(nullif(trim(json_unquote(json_extract(ec.payload, '$.company_name'))), ''), j.job_source) as job_source"),
                 'j.service_area', 'j.status', 'j.sub_status', 'j.booked_at',
                 DB::raw('coalesce(j.closed_at, j.last_status_update) as closed_at'),
+                DB::raw(self::soldAt($branchId).' as sold_at'),
                 DB::raw("cast(coalesce(json_unquote(json_extract(j.payload, '$.JobTotalPrice')), 0) as decimal(12,2)) as total"),
                 DB::raw("coalesce(json_extract(j.payload, '$.Team'), json_array()) as team"),
                 DB::raw("coalesce(json_extract(j.payload, '$.Tags'), json_array()) as tags"),
             ]);
+    }
+
+    /** The moments jobs.sales_definition can tick, in the order Workiz lists them. */
+    public const SALE_MOMENTS = ['estimate_approved', 'first_payment', 'done', 'invoiced', 'paid_in_full'];
+
+    /**
+     * When a job counts as a sale (Eve, 2026-12-03: Workiz › Sales definition): the first of
+     * its company's ticked moments (jobs.sales_definition) the job has reached; null when it
+     * has reached none, and always for a Canceled job. Ticked 'done' alone (the default) is
+     * exactly closed_at for a Done job, today's rule. Every date is Workiz's own wall clock:
+     *   estimate_approved  an estimate of the job marked Approved or Won, at statusUpdatedAt
+     *   first_payment      its first payment received, refunds (negative) left out
+     *   done               closed_at, while it is Done
+     *   invoiced           its first invoice
+     *   paid_in_full       the payment that brought what was received to the job's total
+     */
+    public static function soldAt(string $branchId): string
+    {
+        $paid = fn (string $a) => "{$a}.franchise_id = j.franchise_id and {$a}.type = 'payment' and {$a}.job_remote_id = j.v2_id"
+            ." and ({$a}.status is null or {$a}.status = 'succeeded')";
+        $total = "cast(coalesce(json_unquote(json_extract(j.payload, '$.JobTotalPrice')), 0) as decimal(12,2))";
+        $sql = [
+            'estimate_approved' => "(select min(coalesce(cast(json_unquote(json_extract(e.payload, '$.statusUpdatedAt')) as datetime), e.starts_at))"
+                ." from workiz_records e where e.franchise_id = j.franchise_id and e.type = 'estimate'"
+                ." and e.job_remote_id = j.v2_id and e.status in ('Approved', 'Won'))",
+            'first_payment' => "(select min(p.starts_at) from workiz_records p where {$paid('p')} and p.amount > 0)",
+            'done' => "case when j.status = 'Done' then coalesce(j.closed_at, j.last_status_update) end",
+            'invoiced' => "(select min(i.starts_at) from workiz_records i where i.franchise_id = j.franchise_id and i.type = 'invoice' and i.job_remote_id = j.v2_id)",
+            'paid_in_full' => "(select min(p.starts_at) from workiz_records p where {$paid('p')} and {$total} > 0"
+                ." and (select sum(q.amount) from workiz_records q where {$paid('q')} and q.starts_at <= p.starts_at) >= {$total})",
+        ];
+        $parts = array_map(fn (string $moment) => $sql[$moment], self::saleMoments($branchId));
+        $first = count($parts) === 1 ? $parts[0]
+            : 'nullif(least('.implode(', ', array_map(fn (string $part) => "coalesce({$part}, '9999-12-31')", $parts))."), '9999-12-31')";
+
+        return "(case when j.status = 'Canceled' then null else {$first} end)";
+    }
+
+    /**
+     * A branch's ticked moments: its company's jobs.sales_definition, never empty (then 'done').
+     * Read each time, not remembered: queue workers send the scheduled reports for days.
+     *
+     * @return list<string>
+     */
+    public static function saleMoments(string $branchId): array
+    {
+        // Reports run inside and outside a tenant (scheduled texts, PDFs); this reads one branch's chain.
+        $ticked = app(TenantContext::class)->runWithoutTenant(function () use ($branchId) {
+            $branch = Franchise::query()->withoutGlobalScopes()->find($branchId);
+
+            return $branch === null ? [] : (array) app(SettingsResolver::class)->get('jobs.sales_definition', $branch);
+        });
+        $moments = array_values(array_intersect(self::SALE_MOMENTS, $ticked));
+
+        return $moments === [] ? ['done'] : $moments;
     }
 
     /** A branch's jobs as Workiz's Sales report has them: what each made the company (SyncWorkizWebSales). */

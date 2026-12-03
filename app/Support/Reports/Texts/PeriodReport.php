@@ -124,12 +124,14 @@ final class PeriodReport
         $losing = [];
         $unjudged = [];
         $created = 0;
+        $word = 'Done';
         $body = '';
         // Four weeks to the end date, for the office cost per job (A1 Leads' last-4-weeks average).
         $four = [CarbonImmutable::parse($to)->subDays(27)->toDateString().' 00:00:00', $to.' 23:59:59'];
 
         foreach ($branches as $branch) {
             $f = $this->figures($branch, $from, $to);
+            $word = $f['sold_word'] === 'Sold' ? 'Sold' : $word;
             $pnl = $this->profitAndLoss($branch, $from, $to);
             $created += ReportJobs::created(ReportJobs::jobs((string) $branch->getKey())->whereBetween('j.booked_at', $four)->get())->count();
 
@@ -163,13 +165,13 @@ final class PeriodReport
         $office = app(AirtableSections::class)->hqExpenseCents((string) $organization->getKey(), substr($four[0], 0, 10), $to);
 
         $head = '<h2>Company summary</h2>'.self::table(
-            ['Company', 'Jobs created', 'Done', 'Closed as cancelled', 'Gross', 'Deposits', 'P&L income', 'Net', 'Margin'],
+            ['Company', 'Jobs created', $word, 'Closed as cancelled', 'Gross', 'Deposits', 'P&L income', 'Net', 'Margin'],
             $summary,
         ).'<h2>Technician sales</h2>'.($sales === [] ? '<p class="na">No jobs were done.</p>' : self::table(
-            ['Company', 'Technician', 'Done', 'Gross', 'Profit', 'Avg sale'], $sales,
-        ).'<p class="na">Jobs done in the dates; a job worked by two is split between them. Profit: Workiz\'s Sales report.</p>')
+            ['Company', 'Technician', $word, 'Gross', 'Profit', 'Avg sale'], $sales,
+        ).'<p class="na">Jobs '.($word === 'Done' ? 'done' : 'sold (each company\'s sales definition, Settings › Jobs)').' in the dates; a job worked by two is split between them. Profit: Workiz\'s Sales report.</p>')
             .'<h2>Losing money</h2>'.($losing === [] ? ($unjudged === [] ? '<p class="na">No source with an ad cost made less than it cost.</p>' : '') : self::table(
-                ['Company', 'Source', 'Cost', 'Jobs created', 'Done', 'Gross', 'Profit', 'Net', 'Cost / sales'],
+                ['Company', 'Source', 'Cost', 'Jobs created', $word, 'Gross', 'Profit', 'Net', 'Cost / sales'],
                 [...array_map(fn ($m) => [$m['branch'], $m['source'], $cents($m['cost_minor']), (string) $m['jobs_created'], (string) $m['done_jobs'],
                     $cents($m['gross_minor']), $cents($m['profit_minor']).($m['profit_estimated'] ?? false ? ' (est.)' : ''), $cents($m['net_profit_minor']),
                     $m['gross_minor'] ? self::percent(($m['cost_minor'] ?? 0) / $m['gross_minor']) : '—'], $losing),
@@ -219,6 +221,7 @@ final class PeriodReport
         ), array_keys($rows), $rows);
 
         $airtable = app(AirtableSections::class);
+        $word = $f['sold_word'] ?? 'Done';
 
         // Jose's list, 2026-11-03: "ADD KPI's".
         $created = ['all' => array_sum(array_column($f['created'], 'all')), 'done' => array_sum(array_column($f['created'], 'done'))];
@@ -226,13 +229,15 @@ final class PeriodReport
         $canceled = array_sum(array_column($f['closed'], 'canceled'));
         $gross = array_sum(array_column($f['closed'], 'gross'));
         $kpis = '<h2>Key figures</h2>'.self::table(
-            ['Jobs created', 'Close rate', 'Done', 'Closed as cancelled', 'Canc%', 'Gross', 'Avg sale', 'Deposits', 'Net margin'],
+            ['Jobs created', 'Close rate', $word, 'Closed as cancelled', 'Canc%', 'Gross', 'Avg sale', 'Deposits', 'Net margin'],
             [[(string) $created['all'], e(self::share($created['done'], $created['all'])), (string) $done, (string) $canceled,
                 $cancel($canceled, $done + $canceled), e(self::money($gross)), $avg($gross, $done),
                 ($f['payments_read'] ?? true) ? e(self::money(array_sum(array_column($f['techs'], 'deposits')))) : '—',
                 $pnl['income'] ? e(self::percent($pnl['net'] / $pnl['income'])) : '—']],
             raw: true,
-        ).'<p class="na">Jobs created: booked in the dates, without duplicates. Close rate: of those, the ones now Done. Done, Closed as cancelled, Gross: closed in the dates, whenever booked. Canc%: of the jobs closed in the dates.</p>';
+        ).($word === 'Done'
+            ? '<p class="na">Jobs created: booked in the dates, without duplicates. Close rate: of those, the ones now Done. Done, Closed as cancelled, Gross: closed in the dates, whenever booked. Canc%: of the jobs closed in the dates.</p>'
+            : '<p class="na">Jobs created: booked in the dates, without duplicates. Close rate: of those, the ones now sold. Sold, Gross: jobs that reached the company\'s sales definition (Settings › Jobs) in the dates, whenever booked, at their total. Closed as cancelled: closed in the dates. Canc%: of the jobs sold or cancelled in the dates.</p>');
         $reasons = $f['reasons'] ?? [];
         $breakdown = '<h2>Cancellation breakdown</h2>'.($reasons === [] ? '<p class="na">No jobs were canceled.</p>' : self::table(
             ['Reason', 'Canceled', 'Share', 'Service area', 'Job #s'],
@@ -257,15 +262,15 @@ final class PeriodReport
         }
 
         return $kpis.'<h2>Ad sources - created</h2>'
-            .self::table(['Source', 'All', 'Done', 'Open', 'Canc', 'Canc%', 'Gross', 'Avg sale'], $sourceRows($f['created'], true), raw: true)
+            .self::table(['Source', 'All', $word, 'Open', 'Canc', 'Canc%', 'Gross', 'Avg sale'], $sourceRows($f['created'], true), raw: true)
             .'<h2>Ad sources - closed</h2>'
-            .self::table(['Source', 'Done', 'Canc', 'Canc%', 'Gross', 'Avg sale', 'Profit', 'Avg profit'],
+            .self::table(['Source', $word, 'Canc', 'Canc%', 'Gross', 'Avg sale', 'Profit', 'Avg profit'],
                 array_map(fn ($cells, $r) => [...$cells, ...$profit($r['profit'] ?? null, $r['done'])], $sourceRows($f['closed'], false), array_values($f['closed'])), raw: true)
             .'<p class="na">Profit: Workiz\'s Sales report, per job. A dash: a done job is not in it yet.</p>'
             .$breakdown
             // Jose's list, 2026-11-03: "Add Tech KPI's breakdown".
             .'<h2>Field performance (by tech)</h2>'
-            .self::table(['Technician', 'Done', 'Canc', 'Canc%', 'Tech-caused canc', 'Gross', 'Share of gross', 'Avg sale', 'Profit', 'Deposits'], array_map(fn ($t) => [
+            .self::table(['Technician', $word, 'Canc', 'Canc%', 'Tech-caused canc', 'Gross', 'Share of gross', 'Avg sale', 'Profit', 'Deposits'], array_map(fn ($t) => [
                 e($t['name']), (string) $t['done'], (string) $t['canceled'],
                 $cancel($t['canceled'], $t['done'] + $t['canceled']),
                 (string) ($t['tech_canceled'] ?? 0),
@@ -401,29 +406,34 @@ final class PeriodReport
             $s = $source($job->job_source);
             $created[$s] ??= $row();
             $created[$s]['all']++;
-            $kind = self::kind($job->status);
+            $kind = self::saleKind($job);
             $created[$s][$kind]++;
             if ($kind === 'done') {
                 $created[$s]['gross'] += (float) $job->total;
             }
         }
 
-        // Closed: done or canceled in the period, whenever booked: when the sweep
-        // first saw it closed (closed_at), else its latest change for a row
+        // Closed: sold or canceled in the period, whenever booked. Sold is the company's sales
+        // definition (ReportJobs::soldAt: Done by default, when the sweep first saw it closed);
+        // canceled is when the sweep first saw it closed, else its latest change for a row
         // closed before that was kept.
         $closed = [];
         $techs = [];
         $reasons = [];
-        $when = $scheduled ? 'j.scheduled_for' : DB::raw('coalesce(j.closed_at, j.last_status_update)');
+        $sold = ReportJobs::soldAt((string) $branch->getKey());
         $cancels = [];
-        $closedJobs = $jobs()->whereBetween($when, $range)->whereIn('j.status', ['Done', 'Canceled'])->get()->filter($kept);
-        // Workiz's own profit per done job (its Sales report). A done job it has no row for
+        $closedJobs = $jobs()->where(fn ($q) => $scheduled
+            ? $q->whereBetween('j.scheduled_for', $range)->where(fn ($w) => $w->where('j.status', 'Canceled')->orWhereRaw("{$sold} is not null"))
+            : $q->where(fn ($w) => $w->where('j.status', 'Canceled')->whereBetween(DB::raw('coalesce(j.closed_at, j.last_status_update)'), $range))
+                ->orWhereRaw("{$sold} between ? and ?", $range))
+            ->get()->filter($kept);
+        // Workiz's own profit per sold job (its Sales report). A sold job it has no row for
         // leaves its source's and team's profit unknown, never too low (A1 Leads 093aa450).
-        $profits = ReportJobs::profits((string) $branch->getKey(), $closedJobs->where('status', 'Done')->mapWithKeys(fn ($j) => [(string) $j->ref => (float) $j->total])->all());
+        $profits = ReportJobs::profits((string) $branch->getKey(), $closedJobs->where('status', '!=', 'Canceled')->mapWithKeys(fn ($j) => [(string) $j->ref => (float) $j->total])->all());
         $plus = fn (?float $sum, ?float $add) => $sum === null || $add === null ? null : $sum + $add;
         foreach ($closedJobs as $job) {
             $s = $source($job->job_source);
-            $kind = self::kind($job->status);
+            $kind = self::saleKind($job);
             $price = $kind === 'done' ? (float) $job->total : 0.0;
             $profit = $kind === 'done' ? ($profits[(string) $job->ref] ?? null) : 0.0;
             $closed[$s] ??= $row();
@@ -489,7 +499,9 @@ final class PeriodReport
         ksort($cancels);
 
         return ['created' => $created, 'closed' => $closed, 'techs' => $techs, 'reasons' => $reasons, 'cancels' => $cancels, 'deposits' => $deposits,
-            'payments_read' => ReportJobs::syncedAt((string) $branch->getKey(), 'payments') !== null];
+            'payments_read' => ReportJobs::syncedAt((string) $branch->getKey(), 'payments') !== null,
+            // "Done" while the company counts a sale at Done (the default), else "Sold".
+            'sold_word' => ReportJobs::saleMoments((string) $branch->getKey()) === ['done'] ? 'Done' : 'Sold'];
     }
 
     /**
@@ -593,13 +605,10 @@ final class PeriodReport
         return (bool) preg_match('/\btech(nician)?\b/i', $reason);
     }
 
-    private static function kind(?string $status): string
+    /** A jobs() row as the sales definition sees it: canceled, sold ('done', it counts), or open. */
+    private static function saleKind(object $job): string
     {
-        return match ($status) {
-            'Done' => 'done',
-            'Canceled' => 'canceled',
-            default => 'open',
-        };
+        return $job->status === 'Canceled' ? 'canceled' : ($job->sold_at !== null ? 'done' : 'open');
     }
 
     private static function money(float $amount): string
