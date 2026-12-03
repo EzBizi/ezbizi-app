@@ -232,6 +232,9 @@ final class WorkizWebSession
     private static function locked(SocialConnection $connection, string $account, callable $read): mixed
     {
         return Cache::lock('workiz-web:'.$connection->getKey(), 300)->block(120, function () use ($connection, $account, $read) {
+            // A reader killed mid-account skips its finally and parks the login there (OH, 12-02: every read saw 4 of 9 accounts).
+            self::call($connection, '/ajaxc/franchise/goToMaster/');
+
             if ($account !== 'main') {
                 $in = self::call($connection, '/ajaxc/franchise/franchiseLogin/', ['acid' => $account, 'loginToRelated' => false]);
 

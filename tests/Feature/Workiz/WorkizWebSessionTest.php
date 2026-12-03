@@ -312,6 +312,19 @@ class WorkizWebSessionTest extends TestCase
         $this->assertLessThan($urls->search(fn ($u) => str_ends_with($u, '/ajaxc/franchise/')), $urls->search(fn ($u) => str_contains($u, 'goToMaster')));
     }
 
+    /** 12-02: a reader killed inside OH left the login there; every later read saw 4 of 9 accounts. */
+    public function test_a_main_account_read_first_returns_the_login_to_the_master(): void
+    {
+        $c = $this->connected();
+        Http::fake(['app.workiz.com/*' => Http::response(['flag' => true])]);
+
+        $this->inTenant($this->t['org'], fn () => WorkizWebSession::inAccount($c, 'main', fn () => WorkizWebSession::call($c, '/reporting-service/custom-job-view/get-view', ['query' => []])));
+
+        $urls = collect(Http::recorded())->map(fn ($pair) => $pair[0]->url())->values();
+        $this->assertStringContainsString('goToMaster', $urls[0]);
+        $this->assertStringContainsString('get-view', $urls[1]);
+    }
+
     /** Jobs' Book panel, 2026-10-27: each account's service areas (with ZIPs) and external companies. */
     public function test_service_areas_and_external_companies_land_per_branch(): void
     {
