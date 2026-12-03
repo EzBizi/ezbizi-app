@@ -156,7 +156,7 @@ class GlanceRegistry
             'sentence' => 'Ask anything, have it done or opened for you; changes go to the EzBizi team.',
         ],
         'ai_assistance' => [
-            'label' => 'Knowledge',
+            'label' => 'AI Knowledge',
             'sentence' => 'Answers for your team, on WhatsApp and in the app.',
         ],
         // Reference cards; nothing to count on the home screen.

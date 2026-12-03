@@ -32,7 +32,7 @@ class _EzAiScreenState extends State<EzAiScreen> {
 
   List<(String, IconData)> get _tabs => [
     if (_reaches('ask_ezbizi')) ('Chat', Icons.forum_outlined),
-    if (_reaches('ai_assistance')) ('Knowledge', Icons.menu_book_outlined),
+    if (_reaches('ai_assistance')) ('AI Knowledge', Icons.menu_book_outlined),
   ];
 
   @override
@@ -51,7 +51,7 @@ class _EzAiScreenState extends State<EzAiScreen> {
   /// An old AI Assistance link (a notification, a bookmark): to Knowledge.
   void _takeChildTab() {
     if (DeepLinks.childTab.value != 'ai_assistance') return;
-    final at = _tabs.indexWhere((t) => t.$1 == 'Knowledge');
+    final at = _tabs.indexWhere((t) => t.$1 == 'AI Knowledge');
     if (at < 0) return;
     DeepLinks.childTab.value = null;
     if (mounted) setState(() => _tab = at);
