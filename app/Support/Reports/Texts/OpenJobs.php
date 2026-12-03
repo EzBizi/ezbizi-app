@@ -205,7 +205,9 @@ final class OpenJobs
             foreach ((array) ($got['data']['data'] ?? []) as $h) {
                 $text = trim((string) preg_replace('/\s+/', ' ', (string) ($h['message_plain'] ?? '')));
                 if (! is_array($h) || ($h['last_message_direction'] ?? '') === 'outgoing' || ($h['menu_type'] ?? '') === 'Tech'
-                    || ! empty($h['is_archived']) || $text === '' || preg_match('/^(stop|stopall|unsubscribe|cancel|end|quit|opt[\s-]?out)\W*$/i', $text) === 1) {
+                    || ! empty($h['is_archived']) || $text === '' || preg_match('/^(stop|stopall|unsubscribe|cancel|end|quit|opt[\s-]?out)\W*$/i', $text) === 1
+                    // Merav 12-03: Workiz Payments' dispute notices land in the client's thread; a client's own words stay.
+                    || preg_match('/cardholder disputed this charge|the following dispute was|dispute was (not )?resolved in your business/i', $text) === 1) {
                     continue;
                 }
                 preg_match('/#\s?(\d{6,})/', $text, $job);
