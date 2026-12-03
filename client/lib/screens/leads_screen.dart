@@ -158,6 +158,9 @@ class _LeadsScreenState extends State<LeadsScreen> {
   /// 2026-11-06: "Create under leads new tab 'Returning Client Promo'").
   List<String> _promotionTabs = const [];
 
+  /// The business's own lead statuses (Settings › Lists › Lead statuses).
+  List<Map<String, dynamic>> _ownStatuses = const [];
+
   /// A phone's sources page is open in place of the list (design 30, 5).
   bool _choosingSource = false;
 
@@ -530,6 +533,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
       ];
       _promotionTabs = [
         for (final n in meta['promotion_tabs'] as List? ?? const []) '$n',
+      ];
+      _ownStatuses = [
+        for (final s in meta['statuses'] as List? ?? const [])
+          if (s is Map) Map<String, dynamic>.from(s),
       ];
     });
 
@@ -1194,8 +1201,14 @@ class _LeadsScreenState extends State<LeadsScreen> {
     isDense: true,
     contentPadding: _barPadding,
     options: [
-      for (final entry in _statuses.entries)
-        SearchOption(value: entry.key, label: entry.value),
+      if (_ownStatuses.isEmpty)
+        for (final entry in _statuses.entries)
+          SearchOption(value: entry.key, label: entry.value)
+      else ...[
+        const SearchOption(value: '', label: 'Any status'),
+        for (final s in _ownStatuses)
+          SearchOption(value: '${s['key']}', label: '${s['name']}'),
+      ],
     ],
     onChanged: (value) {
       setState(() => _status = value ?? '');
@@ -1839,6 +1852,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
             // Deciding what a lead is ends the visit: back to the list, which
             // reloads with the new status, rather than a stale control on a
             // screen holding the row as it was.
+            statuses: _ownStatuses,
             onStatusChanged: (status) async {
               await _setStatus(lead, status);
               if (mounted) close();
@@ -2035,6 +2049,7 @@ class _LeadsScreenState extends State<LeadsScreen> {
                       key: ValueKey('thread-${selected['id']}'),
                       api: widget.api,
                       lead: selected,
+                      statuses: _ownStatuses,
                       onStatusChanged: (status) => _setStatus(selected, status),
                       onRead: () => _markRead(selected),
                       onReplied: _load,
@@ -2369,9 +2384,10 @@ class _LeadsScreenState extends State<LeadsScreen> {
         _Badge('Test', key: ValueKey('test-badge-$id')),
       // Only when it is not New: 43,184 of 43,190 are, and a pill on
       // every row would say nothing.
-      if ((lead['status'] ?? 'new') != 'new')
+      if ((lead['status'] ?? 'new') != 'new' || lead['status_key'] != null)
         leadStatusPill(
           lead['status'],
+          label: lead['status_name'] as String?,
           key: ValueKey('status-pill-$id'),
           dense: true,
         ),
