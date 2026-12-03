@@ -13,7 +13,16 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0703', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0704', date: '3 Dec 2026', items: [
+      'Settings > EzPay: your card and bank payments in one place (balance, payouts, every payment with its fee, refunds, and disputes you answer with the invoice attached); customers see Pay with EzPay',
+      'Settings > Jobs: choose when a job counts as a sale, like Workiz; reports and texts follow it',
+      'With several EzBizi apps on one phone: a call rings in one app only, location is shared by one app, reading a chat quiets it everywhere, and each badge counts only its own items',
+      'A deactivated person stops receiving notifications and calls on their phones at once',
+      'Phones: customer calls keep ringing while you are in EzChat or EzTech; desktop notification clicks work after visiting EzChat',
+      'Signing out of an app stops that phone from ringing; EzCall and EzTech notifications open the right screen',
+      'Stripe setup uses the business email, not your own',
+    ]),
+    VersionRelease(version: '0.0.0703', date: '3 Dec 2026', deployed: '2026-12-03 14:45', items: [
       'Notifications arrive once, in the app they belong to: chat in EzChat, jobs in EzTech, calls, voicemails and texts in EzCall, everything else in EzBizi; each app counts only its own unread',
       'Being tagged is hard to miss: a push with sound, a banner with Open, and a count on Task Board; opening it goes straight to the update',
       'Task Board: Convert to subitem and Convert to item, as on Monday',
