@@ -479,6 +479,12 @@ class OnboardingForm
             return $value;
         }
 
+        // Merav 2026-12-02 (01a23c99): a tax ID is nine digits, kept in its
+        // own shape (SSN 123-45-6789, EIN 12-3456789) whatever was typed.
+        if (in_array($field->key, ['ssn', 'ein'], true)) {
+            return $this->taxIdValue($field, $value, $at, $errors);
+        }
+
         return match ($field->type) {
             FieldType::NUMBER => $this->numberValue($field, $value, $at, $errors),
             FieldType::DATE   => $this->dateValue($field, $value, $at, $errors),
@@ -486,6 +492,20 @@ class OnboardingForm
             FieldType::FILE   => $this->fileValue($onboarding, $field, $value, $at, $errors),
             default           => $value,
         };
+    }
+
+    private function taxIdValue(FieldDefinition $field, string $value, string $at, array &$errors): ?string
+    {
+        $d = preg_replace('/\D/', '', $value) ?? '';
+        if (strlen($d) !== 9) {
+            $errors[$at] = sprintf("'%s' is nine digits (%s).", $field->label, $field->key === 'ssn' ? 'XXX-XX-XXXX' : 'XX-XXXXXXX');
+
+            return null;
+        }
+
+        return $field->key === 'ssn'
+            ? substr($d, 0, 3).'-'.substr($d, 3, 2).'-'.substr($d, 5)
+            : substr($d, 0, 2).'-'.substr($d, 2);
     }
 
     private function numberValue(FieldDefinition $field, string $value, string $at, array &$errors): ?string
