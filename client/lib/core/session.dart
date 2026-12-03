@@ -5,6 +5,7 @@ import 'api_client.dart';
 import 'issue_reporter.dart';
 import 'password_policy.dart';
 import 'permissions.dart';
+import 'phone_call_service.dart';
 import 'push_registration.dart';
 import 'timestamps.dart';
 import 'token_store.dart';
@@ -372,6 +373,8 @@ class Session extends ChangeNotifier {
   /// that cannot be reached does not keep anybody signed in on this device.
   Future<void> logOut() async {
     await PushRegistration.unregister(_api);
+    // And the phone: a signed-out app must not keep ringing (12-03).
+    await PhoneCallService.current.signOut(_api);
     try {
       await _api.post('/auth/logout', {});
     } catch (_) {}

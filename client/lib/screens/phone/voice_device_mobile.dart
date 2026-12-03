@@ -643,6 +643,14 @@ class MobileVoiceDevice implements VoiceDevice, SendsDigits {
   void declineIncoming() =>
       unawaited(TwilioVoicePlatform.instance.call.hangUp());
 
+  /// Sign-out (12-03): Twilio stops pushing calls to this handset now, not
+  /// when the token runs out.
+  Future<void> unregister() async {
+    try {
+      await TwilioVoicePlatform.instance.unregister();
+    } catch (_) {}
+  }
+
   @override
   void dispose() {
     _events?.cancel();

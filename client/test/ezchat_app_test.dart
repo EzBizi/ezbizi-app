@@ -2,6 +2,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:convert';
 
 import 'package:ezbizi_client/core/api_client.dart';
+import 'package:ezbizi_client/core/os_notifications.dart';
 import 'package:ezbizi_client/core/session.dart';
 import 'package:ezbizi_client/core/theme.dart';
 import 'package:ezbizi_client/core/token_store.dart';
@@ -238,6 +239,53 @@ void main() {
       reason: 'above Sign out',
     );
     await tester.pumpWidget(const SizedBox());
+  });
+
+  // Coexistence review 12-03: inside EzBizi on a wide window the bell stays
+  // mounted, and EzChat took its notification clicks for good (nulled on the
+  // way out). A click that is not a chat's goes to the bell, and the bell
+  // has its clicks back once EzChat closes.
+  testWidgets('EzChat passes other clicks on and gives them back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = ApiClient(
+      client: MockClient((r) async {
+        if (r.url.path.endsWith('/me')) {
+          return _json({
+            'data': {
+              ..._me,
+              'permissions': const ['phone.chat.view'],
+            },
+          });
+        }
+        if (r.url.path.endsWith('/me/deletion')) {
+          return _json({
+            'data': {'may_delete': true},
+          });
+        }
+        return _json({'data': <Object>[]});
+      }),
+    );
+    final session = Session(api);
+    addTearDown(TokenStore.clear);
+    await tester.runAsync(() => session.adopt('tok'));
+    final bell = <String?>[];
+    void bellClick(String? payload) => bell.add(payload);
+    OsNotifications.onClick = bellClick;
+    addTearDown(() => OsNotifications.onClick = null);
+
+    await tester.pumpWidget(
+      MaterialApp(home: EzChatHome(api: api, session: session)),
+    );
+    await tester.pump();
+    OsNotifications.onClick!('lead:42');
+    expect(bell, ['lead:42'], reason: 'the bell lost a click');
+
+    await tester.pumpWidget(const SizedBox());
+    expect(OsNotifications.onClick, bellClick, reason: 'not given back');
   });
 
   /// Audit 11-27: EzChat's sign-out revokes the server token, not only the

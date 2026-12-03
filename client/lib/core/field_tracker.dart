@@ -22,6 +22,7 @@ import 'api_client.dart';
 import 'build_info.dart';
 import 'client_platform.dart';
 import 'field_recorder.dart';
+import 'push_registration.dart';
 import 'session.dart';
 
 class FieldTracker {
@@ -153,7 +154,13 @@ class FieldTracker {
       final tracked = grants.contains('field.tracked');
       var share = false;
       if (tracked || grants.contains('field.record')) {
-        final response = await _api.get('/field/me');
+        // One app per phone shares (coexistence 12-03): EzBizi stands down for EzTech.
+        final response = await _api.get('/field/me', {
+          'app': PushRegistration.app,
+          'platform': defaultTargetPlatform == TargetPlatform.iOS
+              ? 'ios'
+              : 'android',
+        });
         final data = response.ok
             ? response.body['data'] as Map<String, dynamic>?
             : null;
@@ -199,8 +206,9 @@ class FieldTracker {
         accuracy: LocationAccuracy.high,
         distanceFilter: 50,
         forceLocationManager: _platformProvider,
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'EzBizi is sharing your location',
+        foregroundNotificationConfig: ForegroundNotificationConfig(
+          notificationTitle:
+              '${PushRegistration.app == 'eztech' ? 'EzTech' : 'EzBizi'} is sharing your location',
           notificationText:
               'Your organization sees where you are while you are on the clock.',
           enableWakeLock: true,
