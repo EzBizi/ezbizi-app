@@ -1,0 +1,30 @@
+# EzAI's own workers (Jose, 2026-12-03): an EzAI answer takes up to ~105 s of
+# AI, and inside the web request it held one of the PHP-FPM children every
+# page shares. AnswerEzAiTurn runs here instead; the app polls the thread.
+#
+# Install (once), start three, then set EZAI_QUEUE_CONNECTION=database-ezai in
+# /var/www/ezbizi/.env and re-cache config:
+#   sudo cp deploy/ezbizi-worker-ezai@.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now ezbizi-worker-ezai@1 ezbizi-worker-ezai@2 ezbizi-worker-ezai@3
+# Until EZAI_QUEUE_CONNECTION is set, EzAI answers inside the request as
+# before ('sync'), so installing these first is safe.
+#
+# database-ezai's retry_after (150) is above --timeout, so a slow answer is
+# never handed to a second worker mid-run.
+
+[Unit]
+Description=EzBizi queue worker %i for EzAI answers
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/ezbizi-current
+ExecStart=/usr/bin/php8.4 /var/www/ezbizi-current/artisan queue:work database-ezai --queue=ezai --timeout=120 --sleep=1 --tries=1 --max-time=3600 --max-jobs=300
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -549,6 +549,7 @@ refresh "$ROOT/deploy/ezbizi-transcribe.timer" /etc/systemd/system/ezbizi-transc
 refresh "$ROOT/deploy/ezbizi-label.service" /etc/systemd/system/ezbizi-label.service 0644
 refresh "$ROOT/deploy/ezbizi-label.timer" /etc/systemd/system/ezbizi-label.timer 0644
 refresh "$ROOT/deploy/ezbizi-worker-staff.service" /etc/systemd/system/ezbizi-worker-staff.service 0644
+refresh "$ROOT/deploy/ezbizi-worker-ezai@.service" "/etc/systemd/system/ezbizi-worker-ezai@.service" 0644
 if [ "$updated" -eq 1 ]; then
   sudo systemctl daemon-reload
 else

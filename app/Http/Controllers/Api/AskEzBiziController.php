@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Jobs\AnswerEzAiTurn;
 use App\Models\AskThread;
+use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Http\InternalRequest;
 use App\Services\Leads\CallTranscripts;
@@ -196,8 +198,52 @@ class AskEzBiziController extends Controller
             abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
         }
 
+        // Its own worker (Jose 12-03): the answer is written by AnswerEzAiTurn on the `ezai` queue,
+        // and the app polls for it. Inline (sync) until EZAI_QUEUE_CONNECTION names the worker's connection.
         $turn = (string) $request->input('turn', '');
-        $this->stepsKey = Str::isUuid($turn) ? 'ask-turn:'.$request->user()->getKey().':'.$turn : null;
+        AnswerEzAiTurn::dispatch($thread->id, (string) $request->user()->getKey(), $body, $files,
+            Str::isUuid($turn) ? $turn : (string) Str::uuid(), $this->view($request));
+
+        return $thread->refresh();
+    }
+
+    /** "Couldn't finish": the asker sees why, in the thread, and can ask again. */
+    public const COULD_NOT_FINISH = 'I could not finish that one. Please try again.';
+
+    /** An answer that will not come, written so the app stops waiting. */
+    public static function failTurn(AskThread $thread, string $why): void
+    {
+        $messages = $thread->messages;
+        if (($messages[array_key_last($messages) ?? 0]['role'] ?? null) !== 'user') {
+            return;
+        }
+        $messages[] = ['id' => (string) Str::uuid(), 'role' => 'assistant', 'body' => $why, 'cites' => [], 'files' => [], 'failed' => true, 'at' => now()->toIso8601String()];
+        $thread->update(['messages' => $messages]);
+    }
+
+    /** The deadline of the answer being written: the worker kills at 115 s. */
+    private float $deadline = INF;
+
+    private function left(): int
+    {
+        return (int) ($this->deadline - microtime(true));
+    }
+
+    /**
+     * The answer to the thread's newest message, as the asker (AnswerEzAiTurn).
+     * The asker's Request is rebuilt for what reads it: who they are, the turn
+     * for the live steps, and the Company · Branch their screen was set to.
+     *
+     * @param  list<array<string, mixed>>  $files
+     */
+    public function answer(User $user, AskThread $thread, string $body, array $files, string $turn, ?string $view): void
+    {
+        $request = Request::create('/api/v1/ask', 'POST', array_filter(['turn' => $turn, 'view' => $view]));
+        $request->setUserResolver(fn () => $user);
+        $this->deadline = microtime(true) + 105;
+        $messages = $thread->messages;
+
+        $this->stepsKey = Str::isUuid($turn) ? 'ask-turn:'.$user->getKey().':'.$turn : null;
         $started = microtime(true);
         $this->step('Understanding your message');
         // Each read lands done; after it the answer is being written, so the trace never sits idle.
@@ -225,10 +271,13 @@ class AskEzBiziController extends Controller
                     : ['That is a change to EzBizi itself. Ask an administrator to pass it to the EzBizi team.', [], []],
                 'open' => [...$this->open($request, (array) ($route['open'] ?? [])), []],
                 'act' => [...$this->propose((array) ($route['act'] ?? [])), []],
-                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, 75, $this->context($thread).$this->looking($request), $this->view($request))],
+                default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, max(10, min(75, $this->left() - 5)), $this->context($thread).$this->looking($request), $this->view($request))],
             };
         } catch (\RuntimeException) {
-            abort(503, 'The AI is not available right now. Your message is saved; try again in a minute.');
+            $this->step(null);
+            self::failTurn($thread, self::COULD_NOT_FINISH);
+
+            return;
         } finally {
             AppAsk::$onRead = null;
         }
@@ -253,8 +302,6 @@ class AskEzBiziController extends Controller
             'at' => now()->toIso8601String(),
         ];
         $thread->update(['messages' => $messages]);
-
-        return $thread;
     }
 
     /**
@@ -339,9 +386,13 @@ class AskEzBiziController extends Controller
         // One retry: the one-turn CLI now and then stops on "max turns reached" (prod 12-03, Natalie's start date).
         $ask = function (string $prompt, array $schema, int $timeout) {
             try {
-                return GrokCli::ask($prompt, $schema, $timeout);
-            } catch (\RuntimeException) {
-                return GrokCli::ask($prompt, $schema, $timeout);
+                return GrokCli::ask($prompt, $schema, max(5, min($timeout, $this->left() - 5)));
+            } catch (\RuntimeException $e) {
+                if ($this->left() < 25) {
+                    throw $e;
+                }
+
+                return GrokCli::ask($prompt, $schema, max(5, min($timeout, $this->left() - 5)));
             }
         };
         $plan = fn (string $data) => $ask(

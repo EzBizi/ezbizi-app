@@ -290,6 +290,66 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$mine->id}/actions/{$msg}", ['decision' => 'confirm'])->assertNotFound();
     }
 
+    /** Jose 12-03, EzAI's own worker: the request returns at once; the job on `ezai` writes the answer, or says it could not. */
+    public function test_the_answer_is_written_by_the_ezai_worker_not_the_request(): void
+    {
+        config(['services.ai.ezai_connection' => 'database-ezai']);
+        \Illuminate\Support\Facades\Queue::fake();
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $this->grok([]);
+        $turn = (string) \Illuminate\Support\Str::uuid();
+
+        $id = $this->signedInAs($user)->postJson('/api/v1/ask/threads', ['body' => 'How many customers?', 'turn' => $turn])
+            ->assertCreated()->assertJsonCount(1, 'data.messages')->assertJsonPath('data.messages.0.role', 'user')->json('data.id');
+        $this->assertSame([], $this->prompts, 'no AI inside the request');
+
+        $jobs = [];
+        \Illuminate\Support\Facades\Queue::assertPushedOn('ezai', \App\Jobs\AnswerEzAiTurn::class, function ($job) use (&$jobs) {
+            $jobs[] = $job;
+
+            return true;
+        });
+        $this->assertSame('database-ezai', $jobs[0]->connection);
+        $this->assertSame($turn, $jobs[0]->turn);
+
+        // The worker answers, as them.
+        $this->grok([['kind' => 'answer'], ['calls' => [], 'reply' => 'None yet.']]);
+        $jobs[0]->handle(app(\App\Support\Tenancy\TenantContext::class));
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$id}")
+            ->assertJsonPath('data.messages.1.role', 'assistant')->assertJsonPath('data.messages.1.body', 'None yet.')
+            ->assertJsonPath('data.messages.1.steps.0.label', 'Understanding your message');
+
+        // The AI failing, or the worker killed: the thread says so, never a hang.
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/messages", ['body' => 'And jobs?'])->assertOk();
+        $this->grok([new \RuntimeException('The Grok CLI failed (exit 1)')]);
+        $jobs = [];
+        \Illuminate\Support\Facades\Queue::assertPushedOn('ezai', \App\Jobs\AnswerEzAiTurn::class, function ($job) use (&$jobs) {
+            $jobs[] = $job;
+
+            return true;
+        });
+        end($jobs)->handle(app(\App\Support\Tenancy\TenantContext::class));
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$id}")
+            ->assertJsonPath('data.messages.3.body', \App\Http\Controllers\Api\AskEzBiziController::COULD_NOT_FINISH);
+        end($jobs)->failed(new \RuntimeException('timed out'));   // after an answer: nothing more
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$id}")->assertJsonCount(4, 'data.messages');
+
+        // Out of EzAI since asking: not answered.
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/messages", ['body' => 'Leads?'])->assertOk();
+        $this->inTenant($t['org'], fn () => $user->forceFill(['is_active' => false])->save());
+        $jobs = [];
+        \Illuminate\Support\Facades\Queue::assertPushedOn('ezai', \App\Jobs\AnswerEzAiTurn::class, function ($job) use (&$jobs) {
+            $jobs[] = $job;
+
+            return true;
+        });
+        $this->grok([]);
+        end($jobs)->handle(app(\App\Support\Tenancy\TenantContext::class));
+        $this->assertSame('You no longer have EzAI, so this was not answered.',
+            $this->inTenant($t['org'], fn () => AskThread::find($id))->messages[5]['body']);
+    }
+
     /** Jose 12-03 (Eve, Natalie's start date): HR changes go through EzAI as the asker, after Confirm, with EzBizi's own refusal. */
     public function test_a_start_date_changes_after_confirm_only_with_the_hr_grant(): void
     {
