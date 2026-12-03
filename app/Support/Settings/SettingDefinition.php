@@ -245,7 +245,9 @@ final class SettingDefinition
             }
         }
 
-        if ($type === self::TYPE_SUBSET && ($choicesFrom === null || trim($choicesFrom) === '')) {
+        // A subset chooses from another setting's values, or from fixed options
+        // (jobs.sales_definition: the moments a job counts as a sale).
+        if ($type === self::TYPE_SUBSET && ($choicesFrom === null || trim($choicesFrom) === '') && $options === []) {
             throw new InvalidArgumentException("Subset setting '{$key}' names no setting to choose from.");
         }
 
@@ -550,6 +552,11 @@ final class SettingDefinition
         foreach ($this->castJson($value) as $item) {
             if (! is_string($item) || trim($item) === '') {
                 throw new InvalidArgumentException("Setting '{$this->key}' expects a list of text.");
+            }
+
+            // Fixed options are this definition's own, so they are checked here.
+            if ($this->choicesFrom === null && $this->options !== [] && ! in_array($item, $this->options, true)) {
+                throw new InvalidArgumentException("'{$item}' is not one of the choices for '{$this->label}'.");
             }
 
             $out[] = $item;

@@ -26,8 +26,9 @@ use Illuminate\Support\Facades\DB;
  *  - Closing rate: Reports' "leads to jobs" (MarketingReport::rows): leads
  *    received in the dates that became a job ÷ leads received, test leads
  *    left out.
- *  - Closed jobs: jobs Done with closed_at in the dates (ReportJobs, the one
- *    place reports read jobs). Cost per closed job = expenses ÷ closed jobs.
+ *  - Closed jobs: jobs sold in the dates by the company's sales definition
+ *    (ReportJobs::soldAt; Done with closed_at by default). Cost per closed
+ *    job = expenses ÷ closed jobs.
  */
 final class MarketFinancials
 {
@@ -130,8 +131,9 @@ final class MarketFinancials
 
     private static function closedJobs(string $franchiseId, string $from, string $to): int
     {
-        return ReportJobs::jobs($franchiseId)->where('j.status', 'Done')
-            ->whereRaw('coalesce(j.closed_at, j.last_status_update) between ? and ?', [$from.' 00:00:00', $to.' 23:59:59'])
+        // Sold in the dates, by the company's sales definition (Done by default, ReportJobs::soldAt).
+        return ReportJobs::jobs($franchiseId)
+            ->whereRaw(ReportJobs::soldAt($franchiseId).' between ? and ?', [$from.' 00:00:00', $to.' 23:59:59'])
             ->count();
     }
 

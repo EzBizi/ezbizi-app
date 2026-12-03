@@ -166,15 +166,18 @@ final class SameDayReport
             $out['sources'] = self::tally($booked->pluck('job_source'), 'No source');
             $out['areas'] = self::tally($booked->pluck('service_area'), 'No service area');
 
-            // When the sweep first saw it closed (closed_at); a row closed before
-            // that was kept reads its latest change, as it always did.
+            // Sold today by the company's sales definition (ReportJobs::soldAt: Done when the
+            // sweep first saw it closed, by default), or canceled today: when the sweep first
+            // saw it closed, else its latest change for a row closed before that was kept.
             $techs = [];
-            $closed = (clone $jobs)->whereBetween(DB::raw('coalesce(j.closed_at, j.last_status_update)'), $day)
-                ->whereIn('j.status', ['Done', 'Canceled'])->get();
+            $sold = ReportJobs::soldAt((string) $branch->getKey());
+            $closed = (clone $jobs)->where(fn ($q) => $q
+                ->where(fn ($w) => $w->where('j.status', 'Canceled')->whereBetween(DB::raw('coalesce(j.closed_at, j.last_status_update)'), $day))
+                ->orWhereRaw("{$sold} between ? and ?", $day))->get();
 
             foreach ($closed as $job) {
                 $team = ReportJobs::team($job);
-                $done = $job->status === 'Done';
+                $done = $job->status !== 'Canceled';
                 // A job worked by two shares its price, so the total stays the job's.
                 $share = $done ? (float) $job->total / count($team) : 0.0;
 
@@ -188,7 +191,7 @@ final class SameDayReport
 
             $out['techs'] = $techs;
             // Jobs, not technicians: a job two worked is one (2026-11-10).
-            $out['closed'] = ['completed' => $closed->where('status', 'Done')->count(), 'canceled' => $closed->where('status', 'Canceled')->count()];
+            $out['closed'] = ['completed' => $closed->where('status', '!=', 'Canceled')->count(), 'canceled' => $closed->where('status', 'Canceled')->count()];
         }
 
         if ($fresh('payments', self::PAYMENTS_STALE_MINUTES)) {
