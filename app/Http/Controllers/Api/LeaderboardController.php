@@ -7,12 +7,14 @@ use App\Models\CallReportDispatcherTag;
 use App\Models\User;
 use App\Support\Reports\Experimental\PerformancePeople;
 use App\Support\Reports\ReportView;
+use App\Support\Settings\Lists\BusinessLists;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Leaderboard (Trey, approved by Jose 2026-11-25): "only the top 3
@@ -359,10 +361,22 @@ final class LeaderboardController extends Controller
         return ['from' => $sunday->toDateString(), 'to' => $sunday->addDays(5)->toDateString()];
     }
 
-    /** @return Collection<string, int> the people marked for New Client Calls, as keys */
+    /**
+     * Those ranked, as keys: the people marked for New Client Calls, and everyone in a dispatcher
+     * role (reports.dispatcher_roles). Trey, 12-04: "make it where the remote dispatchers are able
+     * to see the leaderboard and their personal performance just like the other dispatchers":
+     * most remote dispatchers are marked Existing, and so read "Not on New Client Calls".
+     *
+     * @return Collection<string, int>
+     */
     private static function markedNew(): Collection
     {
-        return CallReportDispatcherTag::query()->where('tag', 'new')->pluck('person')->flip();
+        $roles = array_map(fn (array $row) => mb_strtolower(trim((string) ($row['value']['role'] ?? $row['key']))),
+            app(BusinessLists::class)->rows('reports.dispatcher_roles'));
+        $dispatchers = User::query()->where('is_active', true)
+            ->whereHas('role', fn ($q) => $q->whereIn(DB::raw('lower(trim(name))'), $roles))->pluck('name');
+
+        return CallReportDispatcherTag::query()->where('tag', 'new')->pluck('person')->merge($dispatchers)->unique()->flip();
     }
 
     /**

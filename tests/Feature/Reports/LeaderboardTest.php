@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Support\Reports\Experimental\PerformancePeople;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\Concerns\BuildsTenants;
 use Tests\TestCase;
 
@@ -58,7 +59,7 @@ class LeaderboardTest extends TestCase
                     CallReportScore::query()->create(['organization_id' => $this->t['org']->id, 'call_id' => $id, 'score' => $score,
                         'checks' => array_fill_keys(ScoreReportCalls::CHECKS, true)]);
                 }
-                // Ed takes Existing clients: the best score, and off the board.
+                // Ed takes Existing clients, and as a Remote Dispatcher still ranks (Trey, 12-04).
                 CallReportDispatcherTag::query()->create(['organization_id' => $this->t['org']->id, 'person' => $who, 'tag' => $who === 'Ed' ? 'existing' : 'new']);
             }
         });
@@ -95,30 +96,36 @@ class LeaderboardTest extends TestCase
 
         $this->assertSame(['from' => '2026-10-11', 'to' => '2026-10-16'], $board['week']);
         // By booking rate (Trey, 11-27), not by score (Ada 9, Bo 8, Cy 7, Di 6).
-        $this->assertSame(['Cy', 'Di', 'Ada'], array_column($board['top'], 'person'), 'Ed handles Existing; Fe decided too few');
-        $this->assertSame([[1, 75, 80], [2, 67, 80], [3, 60, 80]],
+        // Trey, 12-04: "the remote dispatchers ... just like the other dispatchers": Ed, marked Existing, ranks.
+        $this->assertSame(['Ed', 'Cy', 'Di'], array_column($board['top'], 'person'), 'Ed is a Remote Dispatcher; Fe decided too few');
+        $this->assertSame([[1, 90, 80], [2, 75, 80], [3, 67, 80]],
             array_map(fn ($p) => [$p['rank'], $p['booking_rate'], $p['answer_rate']], $board['top']), 'answer rate shown, not ranked by');
         $this->assertSame(['rank', 'person', 'user_id', 'booking_rate', 'booked', 'decided', 'answer_rate', 'score', 'calls_scored'],
             array_keys($board['top'][0]), 'three names and their numbers, nothing else of theirs');
-        $this->assertSame([$this->users['Di']->id, true], [$board['top'][1]['user_id'], is_numeric($board['top'][0]['score'])], 'a photo; the score still shown');
-        $this->assertSame(['person' => 'Di', 'rank' => 2, 'of' => 4, 'booking_rate' => 67, 'booked' => 2, 'decided' => 3, 'answer_rate' => 80, 'calls_scored' => 3, 'why' => null],
+        $this->assertSame([$this->users['Di']->id, true], [$board['top'][2]['user_id'], is_numeric($board['top'][0]['score'])], 'a photo; the score still shown');
+        $this->assertSame(['person' => 'Di', 'rank' => 3, 'of' => 5, 'booking_rate' => 67, 'booked' => 2, 'decided' => 3, 'answer_rate' => 80, 'calls_scored' => 3, 'why' => null],
             array_diff_key($board['me'], ['score' => true, 'trend' => true, 'to_next' => true]));
 
         // Everyone ranked (Jose: "more elaborate", UI/UX 214), names for the top three only (Jose, 2026-11-27).
-        $this->assertSame([[1, 'Cy', 0, false], [2, 'Di', 2, true], [3, 'Ada', -1, false], [4, null, -1, false]],
+        $this->assertSame([[1, 'Ed', 0, false], [2, 'Cy', 0, false], [3, 'Di', 2, true], [4, null, -1, false], [5, null, -1, false]],
             array_map(fn ($p) => [$p['rank'], $p['person'], $p['change']['rank'], $p['me']], $board['ranked']));
-        $this->assertSame([null, 50], [$board['ranked'][3]['user_id'], $board['ranked'][3]['booking_rate']]);
-        $this->assertSame([33, 33, 33, 33, 33, 67], $board['ranked'][1]['trend'], 'six weeks, oldest first, this one last');
-        $this->assertEquals(33.3, $board['ranked'][1]['change']['rate_pts']);
-        $this->assertSame([$board['ranked'][1]['trend'], ['rank' => 1, 'person' => 'Cy', 'bookings' => 1]], [$board['me']['trend'], $board['me']['to_next']],
+        $this->assertSame([null, 60], [$board['ranked'][3]['user_id'], $board['ranked'][3]['booking_rate']]);
+        $this->assertSame([33, 33, 33, 33, 33, 67], $board['ranked'][2]['trend'], 'six weeks, oldest first, this one last');
+        $this->assertEquals(33.3, $board['ranked'][2]['change']['rate_pts']);
+        $this->assertSame([$board['ranked'][2]['trend'], ['rank' => 2, 'person' => 'Cy', 'bookings' => 1]], [$board['me']['trend'], $board['me']['to_next']],
             'one more booking of her three calls puts her past Cy');
-        // Everyone marked New: Ada, Bo, Cy, Di and Fe, not Ed.
-        $this->assertSame([32, 19, 61, 80], [$board['team']['new_calls'], $board['team']['booked'], $board['team']['booking_rate'], $board['team']['answer_rate']]);
-        $this->assertEquals(['new_calls' => 0, 'booked' => 5.6, 'booking_rate' => 3.2, 'answer_rate' => 0], array_diff_key($board['team']['change'], ['score' => true]));
+        // Everyone ranked or rankable: Ada, Bo, Cy, Di and Fe marked New, and Ed a Remote Dispatcher.
+        $this->assertSame([42, 28, 68, 80], [$board['team']['new_calls'], $board['team']['booked'], $board['team']['booking_rate'], $board['team']['answer_rate']]);
+        $this->assertEquals(['new_calls' => 0, 'booked' => 3.7, 'booking_rate' => 2.4, 'answer_rate' => 0], array_diff_key($board['team']['change'], ['score' => true]));
 
         $why = fn (string $who) => $this->signedInAs($this->users[$who])->getJson('/api/v1/leaderboard'.self::WEEK)->assertOk()->json('data.me');
-        $this->assertSame([null, 'not_new', 90], [$why('Ed')['rank'], $why('Ed')['why'], $why('Ed')['booking_rate']]);
+        $this->assertSame([1, null, 90], [$why('Ed')['rank'], $why('Ed')['why'], $why('Ed')['booking_rate']]);
         $this->assertSame([null, 'too_few_calls', 2, null], [$why('Fe')['rank'], $why('Fe')['why'], $why('Fe')['decided'], $why('Fe')['booking_rate']]);
+
+        // Outside the dispatcher roles, marked Existing: still not on the board (a Dispatch Supervisor).
+        $this->inTenant($this->t['org'], fn () => CallReportDispatcherTag::query()->where('person', 'Fe')->update(['tag' => 'existing']));
+        Cache::flush();
+        $this->assertSame([null, 'not_new'], [$why('Fe')['rank'], $why('Fe')['why']]);
     }
 
     /** Trey: "each week it would start over on sunday, and you can check previous weeks winners". */
@@ -132,7 +139,7 @@ class LeaderboardTest extends TestCase
         // The database store, as on the box (its key column is 255).
         config(['cache.default' => 'database']);
         $weeks = $this->signedInAs($this->users['Di'])->getJson('/api/v1/leaderboard/weeks?limit=8')->assertOk()->json('data');
-        $this->assertSame([['2026-10-11', '2026-10-16', ['Cy', 'Di', 'Ada']]],
+        $this->assertSame([['2026-10-11', '2026-10-16', ['Ed', 'Cy', 'Di']]],
             array_map(fn ($w) => [$w['from'], $w['to'], array_column($w['top'], 'person')], $weeks));
 
         // A company with many branches: its branch list in the key 500'd 0.0.0649.
