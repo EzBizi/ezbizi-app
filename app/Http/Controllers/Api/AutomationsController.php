@@ -126,6 +126,7 @@ class AutomationsController extends Controller
         'task.complete_matching',
         'task.assign',
         'task.move_group',
+        'task.move_group_all',
         'task.shift_date',
         'task.set_value',
         'report.text',
@@ -1780,7 +1781,7 @@ class AutomationsController extends Controller
     // ── shared ───────────────────────────────────────────────────
 
     /** Task Board recipes may only use these (inbox 0120). */
-    private const BOARD_OWNER_STEPS = ['task.assign', 'notify', 'alert.send', 'change_status', 'task.move_group', 'task.shift_date', 'task.set_value'];
+    private const BOARD_OWNER_STEPS = ['task.assign', 'notify', 'alert.send', 'change_status', 'task.move_group', 'task.move_group_all', 'task.shift_date', 'task.set_value'];
 
     /**
      * BOARD OWNERS AUTOMATE THEIR OWN BOARD (Jose, 2026-10-13, asked whether an
@@ -2577,6 +2578,11 @@ class AutomationsController extends Controller
                 $parameter('group_id', 'Group', 'text'),
             ]),
             // Monday parity (2026-11-13): Recurring Tasks push their date on.
+            // Shneor 12-04: a weekly rollover ("Completed this week" into "Completed").
+            $type('task.move_group_all', 'Move every task in a group to another group', false, [
+                $parameter('from_group_id', 'From group', 'text'),
+                $parameter('group_id', 'To group', 'text'),
+            ]),
             $type('task.shift_date', 'Push a date', true, [
                 // "due", or a date column's id on the task's own board.
                 $parameter('column_id', 'Date', 'text'),
