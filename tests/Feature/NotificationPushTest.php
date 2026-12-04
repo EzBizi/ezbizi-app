@@ -531,6 +531,26 @@ class NotificationPushTest extends TestCase
         $this->assertSame($colleague->id, $devices->first()->user_id);
     }
 
+    /** Sweep 12-04: a handset moving to another ORGANIZATION was a 500. */
+    public function test_a_handset_that_moves_to_another_organization_is_reregistered_there(): void
+    {
+        $first = $this->provisionTenant('Kappa');
+        $second = $this->provisionTenant('Lambda');
+
+        $this->signedInAs($first['admin'])->postJson('/api/v1/notifications/devices', [
+            'token' => 'token-moving-phone', 'platform' => 'android',
+        ])->assertOk();
+
+        $this->signedInAs($second['admin'])->postJson('/api/v1/notifications/devices', [
+            'token' => 'token-moving-phone', 'platform' => 'android',
+        ])->assertOk();
+
+        $rows = DeviceToken::withoutGlobalScopes()->where('token', 'token-moving-phone')->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame($second['org']->id, $rows->first()->organization_id);
+        $this->assertSame($second['admin']->id, $rows->first()->user_id);
+    }
+
     /**
      * Renamed and inverted from
      * `test_an_ios_token_is_refused_while_there_is_no_apns_sender`, which was

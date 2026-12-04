@@ -295,8 +295,19 @@ class NotificationsController extends Controller
         $user = $request->user();
 
         $claim = function () use ($data, $user): void {
-            $device = DeviceToken::withoutGlobalScopes()->where('token', $data['token'])->first()
-                ?? new DeviceToken(['token' => $data['token'], 'created_at' => now()]);
+            $device = DeviceToken::withoutGlobalScopes()->where('token', $data['token'])->first();
+
+            // The handset last belonged to someone in ANOTHER organization. A
+            // row's organization is immutable, so the old row goes and a new
+            // one is made — saving it in place was a 500 (sweep 12-04).
+            if ($device !== null && $device->organization_id !== $user->organization_id) {
+                // By query: the model's tenant guard refuses a cross-org delete,
+                // and here the handset itself is proof it moved.
+                DeviceToken::withoutGlobalScopes()->whereKey($device->getKey())->delete();
+                $device = null;
+            }
+
+            $device ??= new DeviceToken(['token' => $data['token'], 'created_at' => now()]);
 
             $device->forceFill([
                 'organization_id' => $user->organization_id,
