@@ -845,6 +845,11 @@ class _AvailabilityPaneState extends State<AvailabilityPane>
             child: Text(
               line.isEmpty
                   ? 'No address on file for this branch'
+                  : office?['closest'] == true
+                  // Jovanni Martin, suggestion 01a2420f: the nearest one,
+                  // said plainly so nobody takes it for this branch's own.
+                  ? 'Closest location${office?['closest_to'] == null ? '' : ' to ${office!['closest_to']}'}'
+                        ' (this branch has no address on file): $line'
                   : 'Our office: $line',
               style: style,
             ),

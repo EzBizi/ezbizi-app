@@ -21,11 +21,14 @@ use Illuminate\Support\Collection;
  *   2. a website location whose ZIP lies inside the area;
  *   3. the company's own address.
  *
- * Null when none has a street: the screen says "No address on file".
+ * None with a street: the organization's listing closest to the ZIP, marked
+ * `closest` so the screen says it is not this branch's own (Jovanni Martin,
+ * suggestion 01a2420f; Jose: "make sure to note it as well when it is given").
+ * Null only when the organization has no listing with a street at all.
  */
 final class BranchOffice
 {
-    /** @return array{line: string, maps_url: string, source: string}|null */
+    /** @return array{line: string, maps_url: string, source: string, closest?: bool, closest_to?: ?string}|null */
     public static function for(ServiceArea $area, ?string $zip = null): ?array
     {
         $franchise = Franchise::query()->find($area->franchise_id);
@@ -52,7 +55,12 @@ final class BranchOffice
             return self::shape(self::line([$company->address_line1, $company->address_line2, $company->city, trim($company->state.' '.$company->postal_code)]), 'company');
         }
 
-        return null;
+        $near = $zip ?? $zips->first();
+        $closest = self::nearest(BusinessLocation::query()->whereNull('not_listed_since')->whereNotNull('address_line1')
+            ->orderBy('remote_name')->get(), $near);
+
+        return $closest === null ? null
+            : self::shape($closest->addressLine(), 'google_business_profile') + ['closest' => true, 'closest_to' => $near];
     }
 
     /**

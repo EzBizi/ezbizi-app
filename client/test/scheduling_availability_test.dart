@@ -191,6 +191,53 @@ void main() {
     expect(find.text('No address on file for this branch'), findsOneWidget);
   });
 
+  // Jovanni Martin, suggestion 01a2420f: the closest location, said plainly.
+  testWidgets(
+    'a branch with no address shows the closest location and says so',
+    (tester) async {
+      await _pump(
+        tester,
+        onRequest: (r) {
+          if (!r.url.path.endsWith('/scheduling/availability')) return null;
+          final area = (_dallas['areas'] as List).first as Map;
+          return _json({
+            'data': {
+              ..._dallas,
+              'areas': [
+                {
+                  ...area,
+                  'office': {
+                    'line': '3 Close Ave, Fort Worth, TX 76102',
+                    'maps_url':
+                        'https://www.google.com/maps/search/?api=1&query=x',
+                    'closest': true,
+                    'closest_to': '75243',
+                  },
+                },
+              ],
+            },
+          });
+        },
+      );
+      await tester.enterText(
+        find.byKey(const Key('availability-search')),
+        '75243',
+      );
+      await tester.tap(find.text('Check'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Closest location to 75243 (this branch has no address on file): '
+          '3 Close Ave, Fort Worth, TX 76102',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Our office'), findsNothing);
+      expect(find.byKey(const Key('availability-office-maps')), findsOneWidget);
+    },
+  );
+
   testWidgets('an address is asked as an address and shows where it landed', (
     tester,
   ) async {
