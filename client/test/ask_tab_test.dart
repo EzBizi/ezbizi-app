@@ -409,6 +409,95 @@ void main() {
     expect(find.byKey(const ValueKey('ask-to-suggestion-a')), findsNothing);
   });
 
+  testWidgets('sidebar A (Jose 12-04): a section, moving into it, the '
+      'filter icon, unread dots and search over the words', (tester) async {
+    String? section;
+    await pump(tester, (r) async {
+      if (r.method == 'PATCH' && r.url.path.endsWith('/ask/threads/t-1')) {
+        section = (jsonDecode(r.body) as Map)['section'] as String?;
+        return json({'data': thread()});
+      }
+      if (r.method == 'PATCH') return json({'data': <String, Object>{}});
+      if (r.url.queryParameters['q'] == 'Montano') {
+        return json({
+          'data': [
+            {'id': 't-3', 'title': 'Dispatchers'},
+          ],
+        });
+      }
+      return json({
+        'data': [
+          {
+            'id': 't-1',
+            'title': 'Tip field',
+            'mode': 'assistant',
+            'section': section,
+            'unread': true,
+          },
+          {
+            'id': 't-2',
+            'title': 'Dark mode',
+            'mode': 'build',
+            'status': 'live',
+          },
+          {'id': 't-3', 'title': 'Dispatchers', 'mode': 'assistant'},
+          {'id': 't-4', 'title': 'Hey there', 'mode': 'assistant'},
+        ],
+      });
+    });
+    expect(find.byKey(const ValueKey('ask-row-unread')), findsOneWidget);
+
+    // A section, named in the list, no dialog.
+    await tester.tap(find.byKey(const ValueKey('ask-add-section')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('ask-new-section')),
+      'Hiring',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(
+      bodies.where((b) => b.contains('ezai.sections') && b.contains('Hiring')),
+      hasLength(1),
+    );
+    expect(find.textContaining('Hiring'), findsOneWidget);
+
+    // Move a conversation into it.
+    await tester.tap(
+      find.byKey(const ValueKey('ask-thread-t-1')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-menu-section')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Hiring').last);
+    await tester.pumpAndSettle();
+    expect(section, startsWith('hiring-'));
+
+    // The filter: one icon, one small chip.
+    await tester.tap(find.byKey(const ValueKey('ask-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-filter-assistant')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-thread-t-2')), findsNothing);
+    expect(find.byKey(const ValueKey('ask-thread-t-3')), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('ask-filter-chip')),
+        matching: find.byType(Icon),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-thread-t-2')), findsOneWidget);
+
+    // Search finds the words, not only titles.
+    await tester.enterText(find.byType(TextField).first, 'Montano');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-thread-t-3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-thread-t-4')), findsNothing);
+  });
+
   testWidgets('Stop while EzAI works, then Try again', (tester) async {
     var state = 'waiting';
     Map<String, Object?> msg(

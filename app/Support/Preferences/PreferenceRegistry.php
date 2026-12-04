@@ -500,6 +500,13 @@ class PreferenceRegistry
                 'help' => 'Pick a tab at the top of Project Management settings.',
             ],
 
+            // EzAI's own sections in its conversation list (Jose 12-04, A): their order, names, folded or not.
+            'ezai.sections' => [
+                'label' => 'EzAI sections',
+                'type' => 'sections',
+                'default' => [],
+            ],
+
             // Automations › Your automations: module groups this person folded (Bar, 2026-12-02). Slugs.
             'automations.collapsed_groups' => [
                 'label' => 'Folded automation groups',
@@ -634,6 +641,11 @@ class PreferenceRegistry
                 ? array_slice(array_values(array_unique(array_filter($value, fn ($k) => is_string($k) && preg_match('/^[a-z0-9_.-]{1,60}$/', $k)))), 0, 200)
                 : [],
             'versions' => $this->cleanVersions($value),
+            // ponytail: 30 sections of 40 characters; nobody files more.
+            'sections' => array_slice(array_values(array_filter(array_map(fn ($s) => is_array($s)
+                && is_string($s['id'] ?? null) && preg_match('/^[a-z0-9-]{1,40}$/', $s['id']) && trim((string) ($s['name'] ?? '')) !== ''
+                ? ['id' => $s['id'], 'name' => mb_substr(trim((string) $s['name']), 0, 40), 'collapsed' => (bool) ($s['collapsed'] ?? false)]
+                : null, is_array($value) ? $value : []))), 0, 30),
             'widths' => $this->cleanWidths($value, $definition['keys'] ?? '/^[0-9a-f-]{36}:[0-9a-f-]{36}$/'),
             default => (string) $value,
         };

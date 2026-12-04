@@ -146,8 +146,9 @@ void main() {
       'screens/marketing/comments_inbox_tab.dart': 1,
       'screens/marketing/instagram_comments_panel.dart': 1,
       'screens/suggestions_screen.dart': 2,
-      // EzAI's rename box: opened only by asking to rename.
-      'screens/ai_assistance/ask_tab.dart': 1,
+      // EzAI's rename box, and a section's name (new or renamed): each opened
+      // only by asking to type it (Jose 12-04, sidebar A).
+      'screens/ai_assistance/ask_tab.dart': 3,
       'widgets/lead_thread.dart': 1,
       // Focus(autofocus: true) for keyboard shortcuts: no text box.
       'screens/email/gmail_inbox.dart': 1,

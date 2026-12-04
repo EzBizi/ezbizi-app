@@ -589,6 +589,35 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($other)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Mine now'])->assertNotFound();
     }
 
+    /** Jose 12-04, sidebar A: sections, unread dots, read on open, and search over the words. */
+    public function test_sections_unread_and_search(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $msg = fn (string $role, string $body) => ['id' => (string) \Illuminate\Support\Str::uuid(), 'role' => $role, 'body' => $body, 'cites' => [], 'files' => [], 'at' => now()->toIso8601String()];
+        $thread = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'Dispatchers', 'messages' => [
+            $msg('user', 'Who are the dispatchers?'), $msg('assistant', 'Briana Montano and 12 more.'),
+        ]]));
+
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.unread', true)->assertJsonPath('data.0.section', null);
+        $this->signedInAs($user)->getJson("/api/v1/ask/threads/{$thread->id}")->assertOk();
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.unread', false);
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$thread->id}", ['unread' => true, 'section' => 'hiring'])->assertOk();
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads')->assertJsonPath('data.0.unread', true)->assertJsonPath('data.0.section', 'hiring');
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$thread->id}", ['section' => 'Not A Slug!'])->assertStatus(422);
+
+        // Search finds the words, not only the title.
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads?q=Montano')->assertJsonCount(1, 'data');
+        $this->signedInAs($user)->getJson('/api/v1/ask/threads?q=nobody-said-this')->assertJsonCount(0, 'data');
+
+        // The sections themselves are theirs: names, order, folded.
+        $this->signedInAs($user)->patchJson('/api/v1/me/preferences', ['preferences' => ['ezai.sections' => [
+            ['id' => 'hiring', 'name' => '  Hiring ', 'collapsed' => true], ['id' => 'BAD id', 'name' => 'x'], ['id' => 'web', 'name' => ''],
+        ]]])->assertOk();
+        $this->assertSame([['id' => 'hiring', 'name' => 'Hiring', 'collapsed' => true]],
+            $this->signedInAs($user)->getJson('/api/v1/me/preferences')->json('data.ezai.sections') ?? $this->signedInAs($user)->getJson('/api/v1/me/preferences')->json('data')['ezai.sections']);
+    }
+
     /** Jose 12-03: the conversation menu pins (on top) and archives, without reordering by activity. */
     public function test_a_thread_can_be_pinned_and_archived(): void
     {
