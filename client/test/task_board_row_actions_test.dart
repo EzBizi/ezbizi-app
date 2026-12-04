@@ -283,6 +283,29 @@ void main() {
     });
   });
 
+  testWidgets('Adeline 12-04: the parent picker has a search box that '
+      'narrows the list, and Enter picks the first match', (tester) async {
+    await pumpBoard(tester);
+    await tester.tap(find.text('Order a cap'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('task-rc-to-sub')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('convert-parent-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('convert-parent-t3')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('convert-parent-search')),
+      'oak park',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('convert-parent-t1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('convert-parent-t3')), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(log.where((e) => e.$2 == '/tasks/t2/convert').single.$3, {
+      'parent_task_id': 't1',
+    });
+  });
+
   testWidgets('shift-click picks the rows between; right-click acts on all', (
     tester,
   ) async {

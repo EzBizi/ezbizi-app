@@ -1375,25 +1375,29 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         // its updates, files and history come along.
         String? parent;
         if (action == 'to-sub') {
-          // A second menu where the first was (no modals: theme_conventions).
+          // A search picker where the menu was (no modals: theme_conventions;
+          // Adeline 12-04: a board's every task ran off the screen).
+          final names = {
+            for (final g in _groups(_board!)) g['id']: '${g['name'] ?? ''}',
+          };
+          final all =
+              [
+                for (final x in _tasks)
+                  if (x['parent_task_id'] == null && x['id'] != id) x,
+              ]..sort(
+                (a, b) => '${names[a['group_id']]}'.compareTo(
+                  '${names[b['group_id']]}',
+                ),
+              );
           parent = await showMenu<String>(
             context: context,
             position: where,
             items: [
-              const PopupMenuItem(
+              PopupMenuItem<String>(
                 enabled: false,
-                height: 30,
-                child: Text('Make it a subitem of'),
+                padding: EdgeInsets.zero,
+                child: _ParentPicker(tasks: all, groupNames: names),
               ),
-              for (final x in _tasks.where(
-                (x) => x['parent_task_id'] == null && x['id'] != id,
-              ))
-                PopupMenuItem(
-                  key: ValueKey('convert-parent-${x['id']}'),
-                  value: x['id'] as String,
-                  height: 36,
-                  child: Text(taskTitle(x)),
-                ),
             ],
           );
           if (parent == null || !mounted) return;
@@ -3126,7 +3130,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     // What was still typed is saved as the panel closes: read the board
     // after it lands, or the row shows the old words (Jose, 2026-11-16).
     await Future.wait(saves);
-    if (mounted) await _load();
+    if (!mounted) return;
+    await _load();
+    // The reload is the first page only, so a search's server matches went
+    // with it: ask again (Jonathan 12-04: closing a task emptied the search).
+    if (mounted) await _findOnServer(_query);
   }
 
   /// The docked panel's ✕ or Esc: the blue clears, and the board is read
@@ -3143,7 +3151,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     // removes it: wait for that frame, then for the saves.
     await WidgetsBinding.instance.endOfFrame;
     await Future.wait(saves);
-    if (mounted) await _load();
+    if (!mounted) return;
+    await _load();
+    // The reload is the first page only, so a search's server matches went
+    // with it: ask again (Jonathan 12-04: closing a task emptied the search).
+    if (mounted) await _findOnServer(_query);
   }
 
   Widget _dockedPanel(_Json task) {
@@ -9734,3 +9746,91 @@ Widget _formatShortcuts(FormattedNotesController c, Widget child) =>
 String _appOrigin() => Uri.base.isScheme('http') || Uri.base.isScheme('https')
     ? Uri.base.origin
     : 'https://app.ezbizi.com';
+
+/// Convert to subitem's parent: a search box, then up to 50 matches grouped
+/// by board group, scrolling in a fixed height. Enter picks the first.
+class _ParentPicker extends StatefulWidget {
+  const _ParentPicker({required this.tasks, required this.groupNames});
+  final List<Map<String, dynamic>> tasks;
+  final Map<Object?, String> groupNames;
+
+  @override
+  State<_ParentPicker> createState() => _ParentPickerState();
+}
+
+class _ParentPickerState extends State<_ParentPicker> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    // ponytail: first 50 matches; typing narrows it.
+    final hits = [
+      for (final t in widget.tasks)
+        if (q.isEmpty || taskTitle(t).toLowerCase().contains(q)) t,
+    ].take(50).toList();
+    final small = Theme.of(context).textTheme.labelSmall;
+    String? lastGroup;
+    final rows = <Widget>[];
+    for (final t in hits) {
+      final g = widget.groupNames[t['group_id']] ?? '';
+      if (g != lastGroup) {
+        lastGroup = g;
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+            child: Text(g, style: small),
+          ),
+        );
+      }
+      rows.add(
+        ListTile(
+          key: ValueKey('convert-parent-${t['id']}'),
+          dense: true,
+          title: Text(
+            taskTitle(t),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: () => Navigator.of(context).pop(t['id'] as String),
+        ),
+      );
+    }
+    return SizedBox(
+      width: 320,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: TextField(
+              key: const Key('convert-parent-search'),
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Make it a subitem of…',
+                prefixIcon: Icon(Icons.search),
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _q = v),
+              onSubmitted: (_) {
+                if (hits.isNotEmpty) {
+                  Navigator.of(context).pop(hits.first['id'] as String);
+                }
+              },
+            ),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 320),
+            child: hits.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('No tasks match'),
+                  )
+                : ListView(shrinkWrap: true, children: rows),
+          ),
+        ],
+      ),
+    );
+  }
+}
