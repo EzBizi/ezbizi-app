@@ -40,6 +40,8 @@ class DashboardController extends Controller
             // Recommended layouts, built for this person's reach; applying one
             // is a PUT of its glances (DashboardTemplates).
             'templates' => DashboardTemplates::forReach($glances),
+            // What "Back to the standard layout" returns to: the role's default.
+            'role_template' => $request->user()->role?->dashboard_template,
             'glances' => array_map(fn (Glance $g) => [
                 'key' => $g->key(),
                 'label' => $g->label(),
@@ -168,7 +170,12 @@ class DashboardController extends Controller
 
         // Period-only saves must not replace the stored layout. Sending `{hr}`
         // (or an empty list) appends every other module at defaults.
-        if (array_key_exists('glances', $input)) {
+        // An empty list is "back to the standard layout": the saved layout is
+        // dropped, so the role's default template applies again, or the
+        // standard one where the role has none.
+        if (($input['glances'] ?? null) === []) {
+            unset($preferences['dashboard.glances']);
+        } elseif (array_key_exists('glances', $input)) {
             $seen = [];
             $layout = [];
 
@@ -233,6 +240,16 @@ class DashboardController extends Controller
     private function layoutFor(User $user): array
     {
         $saved = $user->preferences['dashboard.glances'] ?? null;
+
+        // No layout of their own: their role's default template, if it has
+        // one this person can open at least two boxes of (Jose, 2026-12-04).
+        // Their own Customize or "Use this layout" is saved and wins.
+        if (! is_array($saved)) {
+            $saved = DashboardTemplates::layoutFor(
+                $user->role?->dashboard_template,
+                $this->registry->availableTo($user),
+            );
+        }
 
         if (! is_array($saved)) {
             $saved = array_map(

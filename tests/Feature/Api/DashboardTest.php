@@ -1017,6 +1017,58 @@ class DashboardTest extends TestCase
         $this->assertSame($total, $figure['value']);
     }
 
+    // ── role default template (Jose, 2026-12-04) ──────────────────────
+
+    /**
+     * "set a default dashboard template for each role, they can change it
+     * later or choose another". No saved layout: the role's template, sized,
+     * moded and ordered, the boxes outside it hidden. A saved layout wins,
+     * and "Back to the standard layout" (an empty save) returns to the role's.
+     */
+    public function test_a_role_default_template_applies_until_the_person_chooses(): void
+    {
+        $dispatcher = $this->userWithPermissions(['jobs.view', 'hr.view', 'customers.view']);
+        $this->inTenant(fn () => $dispatcher->role->forceFill(['dashboard_template' => 'office'])->save());
+
+        $glances = collect($this->glancesOf($dispatcher));
+        $this->assertSame('jobs', $glances->first()['key'], 'Office leads with Jobs');
+        $jobs = $glances->firstWhere('key', 'jobs');
+        $this->assertSame(['large', 'bar', false], [$jobs['size'], $jobs['presentation'], $jobs['hidden']]);
+        $this->assertTrue($glances->firstWhere('key', 'hr')['hidden'], 'HR is not in Office');
+
+        // Their own choice wins.
+        $this->as($dispatcher)->putJson('/api/v1/dashboard/layout', [
+            'glances' => [['key' => 'hr', 'hidden' => false, 'size' => 'small'], ['key' => 'jobs', 'size' => 'small']],
+        ])->assertOk();
+        $glances = collect($this->glancesOf($dispatcher));
+        $this->assertSame('hr', $glances->first()['key']);
+        $this->assertSame('small', $glances->firstWhere('key', 'jobs')['size']);
+
+        // Back to the standard layout: the role's default again.
+        $this->as($dispatcher)->putJson('/api/v1/dashboard/layout', ['glances' => []])->assertOk();
+        $glances = collect($this->glancesOf($dispatcher));
+        $this->assertSame('jobs', $glances->first()['key']);
+        $this->assertTrue($glances->firstWhere('key', 'hr')['hidden']);
+
+        // Control: a role with no default gets the standard layout, nothing hidden.
+        $this->inTenant(fn () => $dispatcher->role->forceFill(['dashboard_template' => null])->save());
+        $this->assertNotContains(true, array_column($this->glancesOf($dispatcher->fresh()), 'hidden'));
+    }
+
+    /** Settings › Roles sets it; an unknown template is refused by name. */
+    public function test_a_role_default_template_is_set_from_the_roles_api(): void
+    {
+        $holder = $this->userWithPermissions(['jobs.view']);
+        $role = $this->inTenant(fn () => $holder->role);
+
+        $this->as($this->alpha['admin'])->patchJson("/api/v1/roles/{$role->id}", ['dashboard_template' => 'field'])
+            ->assertOk()->assertJsonPath('data.dashboard_template', 'field');
+        $this->as($this->alpha['admin'])->patchJson("/api/v1/roles/{$role->id}", ['dashboard_template' => 'nope'])
+            ->assertStatus(422)->assertJsonValidationErrors('dashboard_template');
+        $this->as($this->alpha['admin'])->patchJson("/api/v1/roles/{$role->id}", ['dashboard_template' => null])->assertOk();
+        $this->assertNull($this->inTenant(fn () => $role->fresh()->dashboard_template));
+    }
+
     // ── size (Jose, 2026-10-05: "change the widget sizes") ─────────────
 
     public function test_a_box_is_its_glances_default_size_until_somebody_picks_one(): void

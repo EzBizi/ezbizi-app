@@ -136,6 +136,7 @@ class RolesController extends Controller
                 'invitable_roles'  => $role->invitable_role_ids,
                 'hidden_on_leads'  => (bool) $role->hidden_on_leads,
                 'mobile_bar'       => $role->mobile_bar,
+                'dashboard_template' => $role->dashboard_template,
 
                 // Administrator holds everything implicitly and owns no rows, so
                 // reporting its stored (empty) set would draw an editor with
@@ -410,6 +411,15 @@ class RolesController extends Controller
                 }
             }
 
+            if (array_key_exists('dashboard_template', $input)) {
+                $role->dashboard_template = $input['dashboard_template'];
+
+                if ($role->isDirty('dashboard_template')) {
+                    $this->audit->logChange('role.updated', $role);
+                    $role->save();
+                }
+            }
+
             if (array_key_exists('hidden_on_leads', $input)) {
                 $role->hidden_on_leads = (bool) $input['hidden_on_leads'];
 
@@ -584,6 +594,10 @@ class RolesController extends Controller
             // Whether its holders are left off "X is viewing this lead".
             'hidden_on_leads' => ['sometimes', 'boolean'],
 
+            // The dashboard template its holders start from, or null for the
+            // standard layout (Jose, 2026-12-04).
+            'dashboard_template' => ['sometimes', 'nullable', 'string', Rule::in(\App\Support\Dashboard\DashboardTemplates::keys())],
+
             // Phone bottom-bar slots, [{module, tab|null}], or null to reset to
             // the client's default. What may be on it is checked in MobileBar.
             'mobile_bar' => ['sometimes', 'nullable', 'array'],
@@ -627,6 +641,7 @@ class RolesController extends Controller
             'invitable_roles'  => $role->invitable_role_ids,
             'hidden_on_leads'  => (bool) $role->hidden_on_leads,
             'mobile_bar'       => $role->mobile_bar,
+            'dashboard_template' => $role->dashboard_template,
         ];
     }
 }

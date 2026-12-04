@@ -107,6 +107,31 @@ final class DashboardTemplates
      * @param  Glance[]  $reachable  the glances this person can see
      * @return list<array{key: string, label: string, description: string, glances: list<array{key: string, size?: string, presentation?: string, hidden: bool}>}>
      */
+    /** @return list<string> every template key, for validating a role's default. */
+    public static function keys(): array
+    {
+        return array_keys(self::TEMPLATES);
+    }
+
+    /**
+     * One template as a ready layout for these glances, or null when the key
+     * is unknown or leaves fewer than two boxes this person can open. Used
+     * for a role's default (Jose, 2026-12-04).
+     *
+     * @param  Glance[]  $reachable
+     * @return list<array{key: string, size?: string, presentation?: string, hidden: bool}>|null
+     */
+    public static function layoutFor(?string $key, array $reachable): ?array
+    {
+        foreach (self::forReach($reachable) as $template) {
+            if ($template['key'] === $key) {
+                return $template['glances'];
+            }
+        }
+
+        return null;
+    }
+
     public static function forReach(array $reachable): array
     {
         $byKey = [];
