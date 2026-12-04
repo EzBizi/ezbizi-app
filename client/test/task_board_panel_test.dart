@@ -817,6 +817,29 @@ void main() {
     expect(find.byKey(const ValueKey('task-t9')), findsOneWidget);
   });
 
+  testWidgets('Jonathan 12-04: a search, a task opened and closed: the rows '
+      'stay as the search shows them', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('Close Lakeview'));
+    await settle(tester);
+    final box = find.descendant(
+      of: find.byKey(const Key('tasks-search')),
+      matching: find.byType(TextField),
+    );
+    await tester.enterText(box, 'harbor');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('task-open-t9')));
+    await settle(tester);
+    expect(find.byKey(const Key('task-dock')), findsOneWidget);
+    await tester.tap(find.byTooltip(RegExp(r'^Close ')).last);
+    await settle(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('task-dock')), findsNothing);
+    expect(find.byKey(const ValueKey('task-t9')), findsOneWidget);
+  });
+
   testWidgets('row 37: a visible rule under every row, painted over the '
       'row fill so no cell hides it, in light and dark', (tester) async {
     await pump(tester);
