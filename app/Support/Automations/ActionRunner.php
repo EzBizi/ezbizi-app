@@ -33,6 +33,7 @@ use App\Models\SocialConnection;
 use App\Models\Task;
 use App\Models\TaskColumn;
 use App\Models\TaskColumnValue;
+use App\Models\TaskGroup;
 use App\Models\TaskBoard;
 use App\Models\TimeClockReport;
 use App\Models\TrainingAssignment;
@@ -550,6 +551,7 @@ class ActionRunner
             'task.complete_matching' => $this->completeMatching($action, $event, $subject, $automation),
             'task.assign' => $this->assignTask($action, $event, $subject, $automation),
             'task.move_group' => $this->moveTaskToGroup($action, $subject, $automation, $event),
+            'task.move_group_all' => $this->moveGroupToGroup($action, $automation),
             'task.shift_date' => $this->shiftTaskDate($action, $subject, $automation, $event),
             'task.set_value' => $this->setTaskValue($action, $subject, $automation, $event),
             'alert.send' => $this->sendAlert($action, $event, $subject, $automation),
@@ -4368,6 +4370,27 @@ class ActionRunner
             app(TaskWriter::class)->update($subject, ['group_id' => $groupId], $actor);
 
             return 'Moved the task to another group.';
+        });
+    }
+
+    /** Shneor 12-04: every top-level task in one group into another on the same board (a weekly rollover). */
+    private function moveGroupToGroup(array $action, ?Automation $automation): array
+    {
+        $type = 'task.move_group_all';
+        $from = TaskGroup::query()->find((string) ($action['from_group_id'] ?? ''));
+        $to = TaskGroup::query()->find((string) ($action['group_id'] ?? ''));
+        if ($from === null || $to === null || $from->board_id !== $to->board_id || $from->is($to)) {
+            return ['type' => $type, 'ok' => false, 'detail' => 'Pick two different groups on the same board.'];
+        }
+
+        return $this->onTaskBoard($type, $automation, $to->board, function (User $actor) use ($from, $to) {
+            $n = 0;
+            foreach (Task::query()->where('group_id', $from->id)->whereNull('parent_task_id')->orderBy('position')->get() as $task) {
+                app(TaskWriter::class)->move($task, $to, null, $actor);
+                $n++;
+            }
+
+            return "Moved {$n} tasks from {$from->name} to {$to->name}.";
         });
     }
 

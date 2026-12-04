@@ -139,4 +139,31 @@ class TaskMondayRecipesTest extends TestCase
             $this->assertSame([$this->t['admin']->id, $second->id], $task->fresh()->owners()->pluck('user_id')->all(), 'Monday\'s "Add assignee" keeps whoever had it');
         });
     }
+
+    /** Shneor 12-04: on a schedule, "Completed this week" empties into "Completed"; subtasks travel, other groups stay. */
+    public function test_a_scheduled_rule_moves_every_task_in_a_group_to_another(): void
+    {
+        [$week, $done, $other] = $this->inTenant($this->t['org'], fn () => [
+            $this->board->groups()->create(['organization_id' => $this->t['org']->id, 'name' => 'Completed this week', 'position' => 50]),
+            $this->board->groups()->create(['organization_id' => $this->t['org']->id, 'name' => 'Completed', 'position' => 51]),
+            $this->board->groups()->first(),
+        ]);
+        $a = $this->task(['group_id' => $week->id]);
+        $b = $this->task(['group_id' => $week->id]);
+        $sub = $this->task(['parent_task_id' => $a->id]);
+        $stay = $this->task(['group_id' => $other->id]);
+
+        $this->inTenant($this->t['org'], function () use ($week, $done, $a, $b, $sub, $stay, $other) {
+            $rule = Automation::create(['name' => 'Weekly rollover', 'trigger_key' => 'automation.schedule_reached', 'is_active' => false, 'created_by' => $this->t['admin']->id]);
+            $event = new AutomationEvent(['event_key' => 'automation.schedule_reached', 'payload' => [],
+                'scope_snapshot' => ['type' => 'franchise', 'id' => $this->t['franchise']->id, 'company_chain' => []]]);
+            $r = app(ActionRunner::class)->run(['type' => 'task.move_group_all', 'from_group_id' => $week->id, 'group_id' => $done->id], $event, null, automation: $rule);
+
+            $this->assertTrue($r['ok'], json_encode($r));
+            $this->assertSame('Moved 2 tasks from Completed this week to Completed.', $r['detail']);
+            $this->assertSame([$done->id, $done->id, $done->id, $other->id], [$a->fresh()->group_id, $b->fresh()->group_id, $sub->fresh()->group_id, $stay->fresh()->group_id]);
+            $same = app(ActionRunner::class)->run(['type' => 'task.move_group_all', 'from_group_id' => $done->id, 'group_id' => $done->id], $event, null, automation: $rule);
+            $this->assertFalse($same['ok']);
+        });
+    }
 }
