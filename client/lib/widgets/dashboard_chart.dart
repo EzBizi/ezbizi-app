@@ -68,6 +68,29 @@ class DashboardChart extends StatefulWidget {
     );
   }
 
+  /// Whether a chart says enough to be worth its room: [canDraw], and at
+  /// least three non-zero points (slices for pie/bar, points across every
+  /// series for line/timeline). One or two points is a big blank box with a
+  /// dot or a solid ring in it (Jose's pick of dashboard B, 2026-12-04); the
+  /// numbers are better said as rows.
+  static bool worthDrawing(String presentation, Map<String, dynamic> data) {
+    if (!canDraw(presentation, data)) return false;
+    final rawSlices = data['slices'];
+    final rawSeries = data['series'];
+
+    final nonZero = switch (presentation) {
+      'pie' || 'bar' => _readSlices(
+        rawSlices is List ? rawSlices : null,
+      ).where((s) => s.total != 0).length,
+      _ => [
+        for (final row in _readSeries(rawSeries is List ? rawSeries : null))
+          ...row.points.where((p) => p.value != 0),
+      ].length,
+    };
+
+    return nonZero >= 3;
+  }
+
   @override
   State<DashboardChart> createState() => _DashboardChartState();
 }

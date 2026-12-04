@@ -15,15 +15,26 @@ import 'package:http/testing.dart';
 /// coming-soon stay a sentence. The switcher is a header control, not a
 /// dashboard-wide graph mode, and coming soon has none.
 void main() {
-  testWidgets('a pie is drawn for slices and not for coming soon', (tester) async {
-    await _pumpDashboard(tester, _glances(presentation: 'pie', slices: [
-      {'label': 'scheduled', 'total': 2},
-      {'label': 'completed', 'total': 1},
-    ]));
+  testWidgets('a pie is drawn for slices and not for coming soon', (
+    tester,
+  ) async {
+    await _pumpDashboard(
+      tester,
+      _glances(
+        presentation: 'pie',
+        slices: [
+          {'label': 'scheduled', 'total': 2},
+          {'label': 'completed', 'total': 1},
+          {'label': 'cancelled', 'total': 1},
+        ],
+      ),
+    );
     expect(find.byType(DashboardChart), findsOneWidget);
   });
 
-  testWidgets('coming soon has no chart and no presentation control', (tester) async {
+  testWidgets('coming soon has no chart and no presentation control', (
+    tester,
+  ) async {
     await _pumpDashboard(tester, _comingSoon());
     expect(find.byType(DashboardChart), findsNothing);
     expect(find.byTooltip('Choose panels'), findsNothing);
@@ -72,6 +83,7 @@ void main() {
         slices: [
           {'label': 'scheduled', 'total': 2},
           {'label': 'completed', 'total': 1},
+          {'label': 'cancelled', 'total': 1},
         ],
         sentence: '3 jobs on the board.',
       ),
@@ -92,6 +104,7 @@ void main() {
         slices: [
           {'label': 'Onboardings in flight', 'total': 2},
           {'label': 'Invitations stalled', 'total': 1},
+          {'label': 'Contracts unsigned', 'total': 1},
         ],
       ),
     );
@@ -111,6 +124,7 @@ void main() {
             'points': [
               {'at': '2026-08', 'value': 2},
               {'at': '2026-07', 'value': 1},
+              {'at': '2026-06', 'value': 1},
             ],
           },
         ],
@@ -129,6 +143,7 @@ void main() {
         slices: [
           {'label': 'scheduled', 'total': 2},
           {'label': 'completed', 'total': 1},
+          {'label': 'cancelled', 'total': 1},
         ],
       ),
     );
@@ -161,10 +176,12 @@ void main() {
             'points': [
               {'at': '2026-08-01', 'value': 0},
               {'at': '2026-08-08', 'value': 2},
+              {'at': '2026-08-15', 'value': 1},
+              {'at': '2026-08-22', 'value': 4},
             ],
           },
         ],
-        sentence: '2 new customers this month.',
+        sentence: '7 new customers this month.',
       ),
     );
 
@@ -227,6 +244,7 @@ void main() {
             'points': [
               {'at': '2026-08-01T10:00:00-04:00', 'value': 1},
               {'at': '2026-08-12T14:00:00-04:00', 'value': 1},
+              {'at': '2026-08-20T09:00:00-04:00', 'value': 1},
             ],
           },
         ],
@@ -289,10 +307,41 @@ void main() {
     expect(find.text('These are configured, not booked.'), findsOneWidget);
   });
 
-  /// The control for the test above: the SAME shape with one non-zero slice
-  /// does draw. Without it, a change that stopped rendering charts entirely
-  /// would leave that `findsNothing` green and reading like a feature.
-  testWidgets('one non-zero slice is enough to draw the chart', (tester) async {
+  /// The control for the test above: the SAME shape with three non-zero
+  /// slices does draw. Without it, a change that stopped rendering charts
+  /// entirely would leave that `findsNothing` green and reading like a feature.
+  testWidgets('three non-zero slices draw the chart', (tester) async {
+    await _pumpDashboard(tester, [
+      {
+        'key': 'jobs',
+        'label': 'Jobs',
+        'presentation': 'bar',
+        'allowed_presentations': ['bar', 'text'],
+        'snapshot': true,
+        'coming_soon': false,
+        'options': <String, dynamic>{},
+        'data': {
+          'empty': false,
+          'slices': [
+            {'label': 'Mon', 'total': 1},
+            {'label': 'Tue', 'total': 3},
+            {'label': 'Wed', 'total': 2},
+            {'label': 'Thu', 'total': 0},
+          ],
+          'sentences': ['Two areas have no hours set.'],
+        },
+      },
+    ]);
+
+    expect(find.byType(DashboardChart), findsOneWidget);
+    expect(find.text('Two areas have no hours set.'), findsOneWidget);
+  });
+
+  /// Dashboard B (Jose, 2026-12-04): one or two non-zero points is a blank
+  /// box with a dot or a solid ring. No chart; the numbers are said as rows.
+  testWidgets('fewer than three non-zero points draws no chart, only rows', (
+    tester,
+  ) async {
     await _pumpDashboard(tester, [
       {
         'key': 'jobs',
@@ -307,15 +356,34 @@ void main() {
           'slices': [
             {'label': 'Mon', 'total': 0},
             {'label': 'Tue', 'total': 3},
-            {'label': 'Wed', 'total': 0},
+            {'label': 'Wed', 'total': 5},
           ],
           'sentences': ['Two areas have no hours set.'],
         },
       },
     ]);
 
-    expect(find.byType(DashboardChart), findsOneWidget);
+    expect(find.byType(DashboardChart), findsNothing);
+    // Control: the numbers did not vanish with the chart.
+    expect(find.byKey(const Key('dashboard-figure-bars')), findsOneWidget);
+    expect(find.text('Tue'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
     expect(find.text('Two areas have no hours set.'), findsOneWidget);
+    expect(
+      DashboardChart.worthDrawing('line', {
+        'series': [
+          {
+            'label': 'x',
+            'points': [
+              {'at': '2026-08-01', 'value': 1},
+              {'at': '2026-08-02', 'value': 0},
+              {'at': '2026-08-03', 'value': 2},
+            ],
+          },
+        ],
+      }),
+      isFalse,
+    );
   });
 
   /// This test used to assert the bug, and was named for it.
@@ -335,9 +403,7 @@ void main() {
   /// read it as "the behaviour is deliberate, somebody tested it". Fixed at
   /// the root instead; this now asserts what a reader would have assumed all
   /// along.
-  testWidgets('empty draws every sentence, not just the first', (
-    tester,
-  ) async {
+  testWidgets('empty draws every sentence, not just the first', (tester) async {
     await _pumpDashboard(tester, [
       {
         'key': 'jobs',
@@ -489,7 +555,11 @@ void main() {
 
     expect(find.text('4 more'), findsOneWidget);
     expect(find.text('S8'), findsNothing, reason: 'S8 is inside the tail.');
-    expect(find.text('S7'), findsOneWidget, reason: 'S7 is the eighth identity.');
+    expect(
+      find.text('S7'),
+      findsOneWidget,
+      reason: 'S7 is the eighth identity.',
+    );
 
     expect(_chartSemantics(tester), contains('S11 12'));
   });
@@ -553,19 +623,12 @@ void main() {
 
   /// Dark is its own set of steps, not an automatic flip of the light one.
   testWidgets('dark mode draws its own palette', (tester) async {
-    final light = await _legendColors(
-      tester,
-      const [
-        {'label': 'A', 'total': 1},
-      ],
-    );
-    final dark = await _legendColors(
-      tester,
-      const [
-        {'label': 'A', 'total': 1},
-      ],
-      dark: true,
-    );
+    final light = await _legendColors(tester, const [
+      {'label': 'A', 'total': 1},
+    ]);
+    final dark = await _legendColors(tester, const [
+      {'label': 'A', 'total': 1},
+    ], dark: true);
 
     expect(light.single, isNot(dark.single));
   });
@@ -787,7 +850,9 @@ void main() {
     expect(find.byTooltip('How to draw “Inventory”'), findsNothing);
   });
 
-  testWidgets('an empty allowed list hides the presentation menu', (tester) async {
+  testWidgets('an empty allowed list hides the presentation menu', (
+    tester,
+  ) async {
     await _pumpDashboard(
       tester,
       _glances(
@@ -903,27 +968,29 @@ Future<void> _pumpDashboard(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  final api = ApiClient(client: MockClient((request) async {
-    final path = request.url.path;
+  final api = ApiClient(
+    client: MockClient((request) async {
+      final path = request.url.path;
 
-    if (path.endsWith('/me')) return _json({'data': _me});
+      if (path.endsWith('/me')) return _json({'data': _me});
 
-    if (request.method == 'PUT' && path.endsWith('/dashboard/layout')) {
-      record?.add(jsonDecode(request.body) as Map<String, dynamic>);
-      return _json({'ok': true});
-    }
+      if (request.method == 'PUT' && path.endsWith('/dashboard/layout')) {
+        record?.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return _json({'ok': true});
+      }
 
-    if (path.endsWith('/dashboard')) {
-      return _json({
-        'period': 'month',
-        'period_starts_on': '2026-08-01T00:00:00-04:00',
-        'period_ends_on': '2026-08-24T16:00:00-04:00',
-        'glances': glances,
-      });
-    }
+      if (path.endsWith('/dashboard')) {
+        return _json({
+          'period': 'month',
+          'period_starts_on': '2026-08-01T00:00:00-04:00',
+          'period_ends_on': '2026-08-24T16:00:00-04:00',
+          'glances': glances,
+        });
+      }
 
-    return _json({'message': 'Unexpected ${request.method} $path'}, 500);
-  }));
+      return _json({'message': 'Unexpected ${request.method} $path'}, 500);
+    }),
+  );
   final session = Session(api);
 
   await tester.runAsync(() => session.adopt('tok'));
@@ -933,7 +1000,9 @@ Future<void> _pumpDashboard(
   await tester.pumpWidget(
     MaterialApp(
       theme: EzBiziTheme.light(),
-      home: Scaffold(body: DashboardScreen(api: api, session: session)),
+      home: Scaffold(
+        body: DashboardScreen(api: api, session: session),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -1123,12 +1192,14 @@ Future<Future<void> Function(Offset)> _pointerOver(WidgetTester tester) async {
 /// asked with two instances the app itself made. That is the honest form of
 /// the question anyway: did THIS rebuild tell the canvas to redraw.
 CustomPainter _painterOf(WidgetTester tester) {
-  final paint = tester.widgetList<CustomPaint>(
-    find.descendant(
-      of: find.byType(DashboardChart),
-      matching: find.byType(CustomPaint),
-    ),
-  ).firstWhere((c) => c.painter != null);
+  final paint = tester
+      .widgetList<CustomPaint>(
+        find.descendant(
+          of: find.byType(DashboardChart),
+          matching: find.byType(CustomPaint),
+        ),
+      )
+      .firstWhere((c) => c.painter != null);
 
   return paint.painter!;
 }

@@ -361,9 +361,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }) async {
     final before = [for (final glance in _glances) _entryFor(glance)];
     _request++;
-    final response = await _putLayout({
-      'glances': glances,
-    });
+    final response = await _putLayout({'glances': glances});
     if (!mounted) return;
 
     if (!response.ok) {
@@ -384,9 +382,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     _request++;
     setState(() => _applied = null);
-    final response = await _putLayout({
-      'glances': applied.before,
-    });
+    final response = await _putLayout({'glances': applied.before});
     if (!mounted) return;
 
     if (!response.ok) {
@@ -489,6 +485,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (glance['hidden'] != true && glance['coming_soon'] != true)
           glance['key'] as String,
     ], widget.session.me?.navigationOrder ?? const []);
+    // What the strip and the attention list read: boxes on screen that loaded.
+    final shown = [
+      for (final glance in _glances)
+        if (glance['hidden'] != true &&
+            glance['coming_soon'] != true &&
+            glance['failed'] != true)
+          glance,
+    ];
+    final attention = dashboardAttention(shown);
 
     return AsyncBody(
       loading: _loading,
@@ -509,6 +514,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _appliedBar(context, applied.said),
           ],
           const SizedBox(height: 16),
+          // Dashboard B (Jose, 2026-12-04): headlines, then what needs
+          // somebody, then the sections.
+          if (shown.any((g) => _GlanceBody.figuresOf(g).isNotEmpty)) ...[
+            _TodayStrip(glances: shown, onOpen: _openBox),
+            const SizedBox(height: 12),
+          ],
+          if (attention.isNotEmpty) ...[
+            _AttentionList(rows: attention, onOpen: _openBox),
+            const SizedBox(height: 16),
+          ],
           // Every box hidden is a dashboard somebody emptied, not one with
           // nothing to say: it says how to bring a box back.
           if (sections.isEmpty && _glances.isNotEmpty)
@@ -580,6 +595,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+
+  void _openBox(String key) => DeepLinks.openModule(_moduleOf(key));
 
   /// The sidebar module a box belongs to. Most box keys ARE module keys;
   /// the few that live inside another module say so here.
@@ -900,7 +917,15 @@ class _GlanceBody extends StatelessWidget {
 
     final figures = figuresOf(glance);
     final small = size == 'small' && figures.isNotEmpty;
-    final charted = !small && DashboardChart.canDraw(presentation, data);
+    // Only a chart with three or more non-zero points says more than rows do.
+    final charted = !small && DashboardChart.worthDrawing(presentation, data);
+    // A chart too thin to draw still has its numbers: said as bar rows.
+    final thin =
+        !small &&
+        !charted &&
+        figures.isEmpty &&
+        DashboardChart.canDraw(presentation, data) &&
+        (presentation == 'pie' || presentation == 'bar');
     final chart = DashboardChart(
       presentation: presentation,
       slices: data['slices'] is List ? data['slices'] as List : null,
@@ -915,66 +940,43 @@ class _GlanceBody extends StatelessWidget {
     // is drawn). The old {amount_minor, currency} lists stay undrawn.
     return [
       if (figures.isNotEmpty) ...[
-        _Figures(figures: small ? figures.take(1).toList() : figures),
+        if (small)
+          _Figures(figures: figures.take(1).toList())
+        else
+          _FigureBars(figures: figures),
         if (charted) ...[const SizedBox(height: 12), chart],
         if (!small)
           for (final note in _notesOf(data))
-            Padding(padding: const EdgeInsets.only(top: 6), child: Text(note)),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(note, style: Theme.of(context).textTheme.bodySmall),
+            ),
       ] else ...[
         if (charted) chart,
-        ..._sentences(data, charted: charted),
+        if (thin) ...[
+          _FigureBars(figures: _slicesAsFigures(data)),
+          const SizedBox(height: 8),
+        ],
+        ..._sentences(data, charted: charted || thin),
       ],
-      ..._attention(context, data),
+      // What needs somebody is drawn once, in the list above the sections.
     ];
   }
 
-  /// What needs somebody. Large lists it; a smaller box says how much there is
-  /// rather than dropping it, because a warning a size choice hides is a
-  /// warning nobody chose to hide.
-  List<Widget> _attention(BuildContext context, Map<String, dynamic> data) {
-    final raw = data['attention'];
-    final rows = [
-      if (raw is List)
-        for (final row in raw)
-          if (row is Map &&
-              row['text'] is String &&
-              '${row['text']}'.isNotEmpty)
-            (bad: row['tone'] == 'bad', text: row['text'] as String),
-    ];
-    if (rows.isEmpty) return const [];
-
-    final theme = Theme.of(context);
-    Widget line(bool bad, String text) {
-      final colours = ToneColours.of(context, bad ? Tone.bad : Tone.caution);
-
-      return Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              bad ? Icons.error_outline : Icons.warning_amber_rounded,
-              size: 16,
-              color: colours.ink,
-            ),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
-          ],
-        ),
-      );
-    }
-
-    if (size == 'large') {
-      return [for (final row in rows) line(row.bad, row.text)];
-    }
+  /// A thin chart's slices as figure rows: label and count, no change.
+  static List<Map<String, dynamic>> _slicesAsFigures(
+    Map<String, dynamic> data,
+  ) {
+    final raw = data['slices'];
+    if (raw is! List) return const [];
 
     return [
-      line(
-        rows.any((row) => row.bad),
-        rows.length == 1
-            ? '1 needs attention'
-            : '${rows.length} need attention',
-      ),
+      for (final slice in raw)
+        if (slice is Map && slice['total'] is num && slice['total'] != 0)
+          {
+            'label': '${slice['label'] ?? ''}',
+            'value': (slice['total'] as num).round(),
+          },
     ];
   }
 
@@ -1101,7 +1103,6 @@ class _Figures extends StatelessWidget {
         ? figure['previous'] as int
         : null;
     final trend = trendOf(value, previous);
-    final neutral = ToneColours.of(context, Tone.neutral);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1124,23 +1125,10 @@ class _Figures extends StatelessWidget {
             if (trend != null)
               Tooltip(
                 message: '${show(previous!)} the period before',
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: neutral.fill,
-                    borderRadius: BorderRadius.circular(
-                      EzBiziTheme.controlRadius,
-                    ),
-                  ),
-                  child: Text(
-                    trend,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: neutral.ink,
-                      fontWeight: FontWeight.w800,
-                    ),
+                child: Text(
+                  trend,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -1148,6 +1136,266 @@ class _Figures extends StatelessWidget {
         ),
         Text(figure['label'] as String, style: theme.textTheme.bodySmall),
       ],
+    );
+  }
+}
+
+/// A figure's value as drawn: money only when it carries `currency`.
+String _showFigure(Map<String, dynamic> figure, int n) {
+  final currency = figure['currency'];
+  return currency is String
+      ? formatMoney(n, currency: currency, cents: false)
+      : formatCount(n);
+}
+
+int? _previousOf(Map<String, dynamic> figure) =>
+    figure['previous'] is int ? figure['previous'] as int : null;
+
+/// The headline strip: one compact tile per box with figures, its first
+/// figure and the change. Scrolls sideways when there are more than fit.
+class _TodayStrip extends StatelessWidget {
+  const _TodayStrip({required this.glances, required this.onOpen});
+
+  final List<Map<String, dynamic>> glances;
+  final void Function(String key) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = [
+      for (final glance in glances)
+        if (_GlanceBody.figuresOf(glance).firstOrNull case final figure?)
+          _tile(context, glance['key'] as String, figure),
+    ];
+
+    return SingleChildScrollView(
+      key: const Key('dashboard-today-strip'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (i, tile) in tiles.indexed) ...[
+            if (i > 0) const SizedBox(width: 8),
+            tile,
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(BuildContext context, String key, Map<String, dynamic> figure) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final value = figure['value'] as int;
+    final trend = _Figures.trendOf(value, _previousOf(figure));
+
+    return Material(
+      key: ValueKey('dashboard-tile-$key'),
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
+      ),
+      child: InkWell(
+        onTap: () => onOpen(key),
+        borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
+        child: Container(
+          width: 128,
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                figure['label'] as String,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(color: muted),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(
+                    child: Text(
+                      _showFigure(figure, value),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (trend != null) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      trend,
+                      style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One list of what needs somebody, from every box, bad first. Each row
+/// names its box and opens it.
+class _AttentionList extends StatelessWidget {
+  const _AttentionList({required this.rows, required this.onOpen});
+
+  final List<DashboardAttentionRow> rows;
+  final void Function(String key) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+
+    return Column(
+      key: const Key('dashboard-attention'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 6),
+          child: Text(
+            'Needs attention · ${rows.length}',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: muted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(EzBiziTheme.controlRadius),
+          ),
+          child: Column(
+            children: [
+              for (final (i, row) in rows.indexed) ...[
+                if (i > 0) const Divider(height: 1),
+                _row(context, row, muted),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, DashboardAttentionRow row, Color muted) {
+    final theme = Theme.of(context);
+    final ink = ToneColours.of(context, row.bad ? Tone.bad : Tone.caution).ink;
+
+    return InkWell(
+      onTap: () => onOpen(row.key),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        child: Row(
+          children: [
+            Icon(
+              row.bad ? Icons.error_outline : Icons.warning_amber_rounded,
+              size: 16,
+              color: ink,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Text(row.text, style: theme.textTheme.bodySmall)),
+            const SizedBox(width: 8),
+            Text(
+              row.label,
+              style: theme.textTheme.labelSmall?.copyWith(color: muted),
+            ),
+            Icon(Icons.chevron_right, size: 16, color: muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A Medium or Large box's figures as rows: label, a bar scaled to the
+/// largest count in the box, the value and the change. Money rows have no
+/// bar, so dollars and counts are never measured against each other.
+class _FigureBars extends StatelessWidget {
+  const _FigureBars({required this.figures});
+
+  final List<Map<String, dynamic>> figures;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final counts = [
+      for (final f in figures)
+        if (f['currency'] is! String) (f['value'] as int).abs(),
+    ];
+    final max = counts.fold<int>(0, (m, v) => v > m ? v : m);
+
+    return Column(
+      key: const Key('dashboard-figure-bars'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final figure in figures)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 104,
+                  child: Text(
+                    figure['label'] as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
+                ),
+                Expanded(child: _bar(context, figure, max)),
+                const SizedBox(width: 8),
+                Text(
+                  _showFigure(figure, figure['value'] as int),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(
+                  width: 52,
+                  child: Text(
+                    _Figures.trendOf(
+                          figure['value'] as int,
+                          _previousOf(figure),
+                        ) ??
+                        '',
+                    textAlign: TextAlign.right,
+                    style: theme.textTheme.labelSmall?.copyWith(color: muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _bar(BuildContext context, Map<String, dynamic> figure, int max) {
+    if (figure['currency'] is String || max <= 0) return const SizedBox();
+    final share = ((figure['value'] as int).abs() / max).clamp(0.0, 1.0);
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: share,
+        child: Container(
+          height: 6,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.primary,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+      ),
     );
   }
 }

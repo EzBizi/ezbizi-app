@@ -267,27 +267,22 @@ void main() {
       final sent = <Map<String, dynamic>>[];
       var loads = 0;
 
-      await _pumpScreen(
-        tester,
-        (request) async {
-          if (request.url.path.endsWith('/dashboard') && request.method == 'GET') {
-            loads++;
-          }
-          return _server(
-            [
-              shown('jobs', 'Jobs'),
-              {
-                'key': 'hr',
-                'label': 'Human Resources',
-                'hidden': true,
-                'size': 'medium',
-                'presentation': 'text',
-              },
-            ],
-            record: sent,
-          )(request);
-        },
-      );
+      await _pumpScreen(tester, (request) async {
+        if (request.url.path.endsWith('/dashboard') &&
+            request.method == 'GET') {
+          loads++;
+        }
+        return _server([
+          shown('jobs', 'Jobs'),
+          {
+            'key': 'hr',
+            'label': 'Human Resources',
+            'hidden': true,
+            'size': 'medium',
+            'presentation': 'text',
+          },
+        ], record: sent)(request);
+      });
 
       expect(_titles(tester), ['Jobs']);
 
@@ -301,7 +296,11 @@ void main() {
         for (final g in sent.single['glances'] as List) g['key']: g['hidden'],
       };
       expect(entries, {'jobs': false, 'hr': false});
-      expect(loads, 2, reason: 'A box that came back has no data until it is read.');
+      expect(
+        loads,
+        2,
+        reason: 'A box that came back has no data until it is read.',
+      );
     });
 
     testWidgets('hiding a box takes it away on the spot and saves it hidden', (
@@ -311,7 +310,10 @@ void main() {
 
       await _pumpScreen(
         tester,
-        _server([shown('jobs', 'Jobs'), shown('hr', 'Human Resources')], record: sent),
+        _server([
+          shown('jobs', 'Jobs'),
+          shown('hr', 'Human Resources'),
+        ], record: sent),
       );
       await _customize(tester);
 
@@ -326,7 +328,10 @@ void main() {
     });
 
     testWidgets('no hide until the server keeps a box hidden', (tester) async {
-      await _pumpScreen(tester, _server([_glance('jobs', 'Jobs', size: 'medium')]));
+      await _pumpScreen(
+        tester,
+        _server([_glance('jobs', 'Jobs', size: 'medium')]),
+      );
       await _customize(tester);
 
       // Control: Customize is open.
@@ -350,7 +355,9 @@ void main() {
       );
 
       expect(
-        find.text('Every box is hidden. Customize, then Add a box, brings one back.'),
+        find.text(
+          'Every box is hidden. Customize, then Add a box, brings one back.',
+        ),
         findsOneWidget,
       );
     });
@@ -481,38 +488,119 @@ void main() {
       },
     );
 
-    testWidgets('Small is the headline and a count of what needs somebody', (
-      tester,
-    ) async {
+    testWidgets('Small is the headline; what needs somebody is in the list '
+        'above, not the box', (tester) async {
       await _pumpScreen(tester, _server([jobs('small')]));
 
-      expect(find.text('181'), findsOneWidget);
-      expect(find.text('today'), findsOneWidget);
-      expect(find.text('▲ 13%'), findsOneWidget);
+      expect(_inCard('181'), findsOneWidget);
+      expect(_inCard('today'), findsOneWidget);
+      expect(_inCard('▲ 13%'), findsOneWidget);
       expect(find.text('977'), findsNothing);
       expect(find.text('3 have no technician.'), findsNothing);
-      expect(find.text('2 need attention'), findsOneWidget);
-      expect(find.text('6 jobs past their window'), findsNothing);
+      expect(_inCard('6 jobs past their window'), findsNothing);
+      expect(_inList('6 jobs past their window'), findsOneWidget);
+      expect(_inList('11 jobs with no technician'), findsOneWidget);
     });
 
     testWidgets('Medium is every figure and the notes, never the sentences '
         'that repeat them', (tester) async {
       await _pumpScreen(tester, _server([jobs('medium')]));
 
-      expect(find.text('181'), findsOneWidget);
-      expect(find.text('977'), findsOneWidget);
-      expect(find.text('coming up'), findsOneWidget);
-      expect(find.text('3 have no technician.'), findsOneWidget);
+      expect(_inCard('181'), findsOneWidget);
+      expect(_inCard('977'), findsOneWidget);
+      expect(_inCard('coming up'), findsOneWidget);
+      expect(_inCard('3 have no technician.'), findsOneWidget);
       expect(find.text('181 jobs today and 977 coming up.'), findsNothing);
-      expect(find.text('2 need attention'), findsOneWidget);
+      // Figures are bar rows, not a sparse chart.
+      expect(find.byKey(const Key('dashboard-figure-bars')), findsOneWidget);
+      expect(_inList('6 jobs past their window'), findsOneWidget);
     });
 
-    testWidgets('Large lists what needs somebody', (tester) async {
+    testWidgets('Large: what needs somebody is listed once, above the boxes', (
+      tester,
+    ) async {
       await _pumpScreen(tester, _server([jobs('large')]));
 
-      expect(find.text('6 jobs past their window'), findsOneWidget);
-      expect(find.text('11 jobs with no technician'), findsOneWidget);
-      expect(find.text('2 need attention'), findsNothing);
+      expect(_inList('6 jobs past their window'), findsOneWidget);
+      expect(_inList('11 jobs with no technician'), findsOneWidget);
+      expect(_inCard('6 jobs past their window'), findsNothing);
+    });
+
+    testWidgets('the attention list gathers every box, bad first, and is '
+        'gone when nothing needs anybody', (tester) async {
+      await _pumpScreen(
+        tester,
+        _server([
+          _glance(
+            'leads',
+            'Leads',
+            data: {
+              'empty': false,
+              'sentences': ['x'],
+              'attention': [
+                {'tone': 'caution', 'text': '4 leads not contacted'},
+              ],
+            },
+          ),
+          _glance(
+            'fleet_management',
+            'Fleet',
+            data: {
+              'empty': false,
+              'sentences': ['y'],
+              'attention': [
+                {'tone': 'bad', 'text': 'Truck 14 inspection overdue'},
+              ],
+            },
+          ),
+        ]),
+      );
+
+      final caution = tester.getTopLeft(_inList('4 leads not contacted')).dy;
+      final bad = tester.getTopLeft(_inList('Truck 14 inspection overdue')).dy;
+      expect(bad, lessThan(caution), reason: 'Bad comes first.');
+      // Each row names the box it came from.
+      expect(_inList('Fleet'), findsOneWidget);
+      expect(_inList('Leads'), findsOneWidget);
+
+      await _pumpScreen(
+        tester,
+        _server([jobs('medium')..['data'].remove('attention')]),
+      );
+      expect(find.byKey(const Key('dashboard-attention')), findsNothing);
+      // Control: the box itself is still drawn.
+      expect(_inCard('181'), findsOneWidget);
+    });
+
+    testWidgets('a strip tile shows no arrow when previous is null', (
+      tester,
+    ) async {
+      Map<String, dynamic> one(String key, int? previous) => _glance(
+        key,
+        key,
+        data: {
+          'empty': false,
+          'figures': [
+            {'key': key, 'label': 'of $key', 'value': 40, 'previous': previous},
+          ],
+        },
+      );
+      await _pumpScreen(tester, _server([one('snap', null), one('grew', 20)]));
+
+      Finder tile(String key, String text) => find.descendant(
+        of: find.byKey(ValueKey('dashboard-tile-$key')),
+        matching: find.text(text),
+      );
+      expect(tile('snap', '40'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('dashboard-tile-snap')),
+          matching: find.textContaining(RegExp('[▲▼=]')),
+        ),
+        findsNothing,
+      );
+      // Control: the tile with a previous value does draw its arrow.
+      expect(tile('grew', '▲ 100%'), findsOneWidget);
     });
 
     testWidgets(
@@ -567,16 +655,17 @@ void main() {
         ]),
       );
 
-      expect(find.text('▼ <1%'), findsOneWidget);
-      expect(find.text('= 0%'), findsOneWidget);
+      expect(_inCard('▼ <1%'), findsOneWidget);
+      expect(_inCard('= 0%'), findsOneWidget);
 
       // The Dashboard module's contract: no arrow against a previous zero
       // (a window with no history reads zero too) and none without one.
       // Control: both figures are drawn, so the absence is the arrow's.
-      expect(find.text('15'), findsOneWidget);
-      expect(find.text('40'), findsOneWidget);
+      expect(_inCard('15'), findsOneWidget);
+      expect(_inCard('40'), findsOneWidget);
       expect(find.textContaining('▲'), findsNothing);
-      expect(find.textContaining('▼'), findsOneWidget);
+      // One in the box, one on its strip tile.
+      expect(find.textContaining('▼'), findsNWidgets(2));
     });
 
     testWidgets('money is drawn from a figure that carries a currency', (
@@ -605,8 +694,8 @@ void main() {
         ]),
       );
 
-      expect(find.text(r'$12,340'), findsOneWidget);
-      expect(find.text('▲ 23%'), findsOneWidget);
+      expect(_inCard(r'$12,340'), findsOneWidget);
+      expect(_inCard('▲ 23%'), findsOneWidget);
     });
 
     testWidgets('a box that could not load says so as a fault', (tester) async {
@@ -641,6 +730,14 @@ void main() {
 }
 
 // ── reading the screen ─────────────────────────────────────────────
+
+Finder _inCard(String text) =>
+    find.descendant(of: find.byType(DashboardCard), matching: find.text(text));
+
+Finder _inList(String text) => find.descendant(
+  of: find.byKey(const Key('dashboard-attention')),
+  matching: find.text(text),
+);
 
 Rect _rect(WidgetTester tester, String title) => tester.getRect(
   find

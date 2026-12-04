@@ -14,13 +14,13 @@ import 'sidebar_order.dart';
 IconData dashboardPanelIcon(String key) {
   const byModule = <String, IconData>{
     'hr': Icons.badge_outlined,
-  // The same mark as its sidebar entry (module_screens.dart), so the rail and
-  // the dashboard name Work Hours alike (2026-09-24).
-  'work_hours': Icons.schedule_outlined,
-  // Same mark as its sidebar entry (module_screens.dart).
-  'ai_assistance': Icons.menu_book_outlined,
-  'ask_ezbizi': Icons.smart_toy_outlined,
-  'guidelines': Icons.menu_book_outlined,
+    // The same mark as its sidebar entry (module_screens.dart), so the rail and
+    // the dashboard name Work Hours alike (2026-09-24).
+    'work_hours': Icons.schedule_outlined,
+    // Same mark as its sidebar entry (module_screens.dart).
+    'ai_assistance': Icons.menu_book_outlined,
+    'ask_ezbizi': Icons.smart_toy_outlined,
+    'guidelines': Icons.menu_book_outlined,
     'customers': Icons.people_outline,
     'jobs': Icons.construction_outlined,
     // Same mark as its sidebar entry (module_screens.dart).
@@ -108,7 +108,38 @@ List<List<String>> dashboardSections(List<String> keys, List<String> order) {
     (sections[groupOf[key] ?? group] ??= []).add(key);
   }
 
-  return [
-    for (final at in sections.keys.toList()..sort()) sections[at]!,
+  return [for (final at in sections.keys.toList()..sort()) sections[at]!];
+}
+
+/// One row of the dashboard's "Needs attention" list: what a box said needs
+/// somebody, and which box said it.
+typedef DashboardAttentionRow = ({
+  bool bad,
+  String text,
+  String key,
+  String label,
+});
+
+/// Every visible box's `attention` rows gathered into one list, bad before
+/// caution, each box's own order kept inside a tone (dashboard B, Jose
+/// 2026-12-04: "attention first"). A row with no text is left out.
+List<DashboardAttentionRow> dashboardAttention(
+  List<Map<String, dynamic>> glances,
+) {
+  final rows = <DashboardAttentionRow>[
+    for (final glance in glances)
+      if (glance['data'] case {'attention': final List<dynamic> raw})
+        for (final row in raw)
+          if (row is Map &&
+              row['text'] is String &&
+              '${row['text']}'.isNotEmpty)
+            (
+              bad: row['tone'] == 'bad',
+              text: row['text'] as String,
+              key: '${glance['key']}',
+              label: '${glance['label'] ?? glance['key']}',
+            ),
   ];
+
+  return [...rows.where((r) => r.bad), ...rows.where((r) => !r.bad)];
 }
