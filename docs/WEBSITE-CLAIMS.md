@@ -3,7 +3,7 @@
 > **2026-11-02: www.ezbizi.com is WordPress now** (Jose: "remake it on wordpress then, the entire site"). `www/` edits NO LONGER GO LIVE. Pages live on the websites box, /var/www/vhosts/ezbizi.com/httpdocs (theme ezbizi-site). Body = one HTML block in post_content; <head> = post meta `_ezb_head`. Edit with wp-cli as ezbizi_ftp, `--user=ezbizi_admin` (else kses strips scripts). Imported from main f4cb9327e. The claims register below still holds; the daily check must diff the live page against WordPress, not `www/`. Owner of the WP plumbing: Web Module (local_89561020).
 
 
-> **2026-12-02: the site was redesigned (Jose: "go ahead with the redesign for ezbizi.com as well").** Shared sheet `/assets/site.css`, images in `/assets/` (webroot files, not WordPress media). Every sentence moved verbatim; the legal pages' visible text was compared to the pre-redesign text and is identical. Two NEW pages carry claims: **/platform/** (post 68) is the 21 module cards from the home page, verbatim; **/apps/** (post 69) lists EzBizi as Available with the store badges, and **EzChat, EzTech, EzCall and EzClient as "Coming soon"** with one-line purposes. Do not mark a companion Available until it is public in its store (EzChat was TestFlight / Play internal only on 2026-12-02). **Evening 2026-12-02: EzChat marked Available** (Play `com.ezbizi.ezchat` 200, App Store id6839349951 "EzChat by EzBizi", released 2026-12-02); EzTech, EzCall, EzClient still "Coming soon" (Play 404 / Apple 0 on `com.ezbizi.<name>`; their real ids are not in this repo, so re-measure by the id release.sh uses). Backups: /var/backups/ezbizi-site-redesign-20261202/ on the websites box.
+> **2026-12-02: the site was redesigned (Jose: "go ahead with the redesign for ezbizi.com as well").** Shared sheet `/assets/site.css`, images in `/assets/` (webroot files, not WordPress media). Every sentence moved verbatim; the legal pages' visible text was compared to the pre-redesign text and is identical. Two NEW pages carry claims: **/platform/** (post 68) is the 21 module cards from the home page, verbatim; **/apps/** (post 69) lists EzBizi as Available with the store badges, and **EzChat, EzTech, EzCall and EzClient as "Coming soon"** with one-line purposes. Do not mark a companion Available until it is public in its store (EzChat was TestFlight / Play internal only on 2026-12-02). **Evening 2026-12-02: EzChat marked Available** (Play `com.ezbizi.ezchat` 200, App Store id6839349951 "EzChat by EzBizi", released 2026-12-02); **2026-12-03: EzTech marked Available on Google Play only** (Play 200, Apple 0). EzCall, EzClient still "Coming soon" (Play 404 / Apple 0 on `com.ezbizi.<name>`; their real ids are not in this repo, so re-measure by the id release.sh uses). Backups: /var/backups/ezbizi-site-redesign-20261202/ on the websites box.
 
 The public site says what EzBizi does. This page records **why each claim is
 allowed to be there**, and — more importantly — what must *not* go back on.
@@ -4270,3 +4270,26 @@ LIVE pages ok - 4 terms, none present (control `ezbizi` 12/12), re-run after the
 0692), Google/Meta write paths. Training 59/83/12, `phone_ring_groups` 6, 6 of 15 numbers, Scheduled Jobs Triplex
 Group 80 / 0 elsewhere (all unchanged; scheduling row stays unwritten). LSA leads 57,764 all with `remote_id`. No 7th
 publisher. chats 30, chat_messages 243, ask_threads 13. Ask attachments: names only to xAI (confirmed).
+
+## 2026-12-03: 0.0.0697-0.0.0704 live, and EzTech was "Coming soon" on /apps/ while public on Google Play
+
+Production `/download/windows.json` reads 0.0.0704 at `ac59edc93`. All 12 live pages contain their WP post_content
+(method of 12-02); only WP changes since 12-02 were that run's pages 69 and 8.
+
+One page edited (pre-edit copy `~/ezb-wp-bak-20261203/page-69-before.html` on the websites box; purged bare + www;
+read back live on both: EzTech Play link 1, "Coming soon" 2):
+- **WP 69 `/apps/`:** EzTech "Coming soon" replaced with a Google Play badge (`com.ezbizi.eztech`). Play returns
+  `200`, title "EzTech - Apps on Google Play", no early-access marker (bogus id 404); `4175ee2a0` (in 0704) sends
+  published companions EzChat and EzTech to Play production. **No App Store badge:** Apple lookup `resultCount` 0 —
+  add it the day that returns 1 (by the id release.sh uses). EzTech's purpose line left as is; its Take payment work
+  (`020da83b0`) is NOT in `ac59edc93`, and payments are do-not-list anyway.
+- No sentence moves for: HR SSN/EIN formatting (`e9247871b`, field already existed; /privacy/ names neither),
+  EzBizi + EzTech sharing one location stream on one phone (`cc87270eb`: less collected, not more), job types from
+  Workiz (no page names Workiz), companion sessions staying signed in, EzPay brand assets (no page names payments).
+  Own diff `43e89a6cf..ac59edc93`: 0 new hosts on added lines in app/config/routes/client/lib (only a
+  `dashboard.stripe.com` link), composer unchanged, pubspec adds logo assets only.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split) over the 12
+LIVE pages ok - 4 terms, none present (control `ezbizi` 12/12), re-run on /apps/ after the edit 0. Stores: EzBizi
+Play `200`, Apple `resultCount` 1, 0.0.0690. EzChat Play `200`, Apple 1 (1.0). EzTech Play `200`, Apple 0. EzCall,
+EzClient Play `404`, Apple 0.
