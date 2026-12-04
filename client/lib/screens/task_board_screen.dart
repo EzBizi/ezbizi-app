@@ -1380,6 +1380,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           final names = {
             for (final g in _groups(_board!)) g['id']: '${g['name'] ?? ''}',
           };
+          final colours = {
+            for (final g in _groups(_board!)) g['id']: g['colour'] as String?,
+          };
           final all =
               [
                 for (final x in _tasks)
@@ -1396,7 +1399,11 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
               PopupMenuItem<String>(
                 enabled: false,
                 padding: EdgeInsets.zero,
-                child: _ParentPicker(tasks: all, groupNames: names),
+                child: _ParentPicker(
+                  tasks: all,
+                  groupNames: names,
+                  groupColours: colours,
+                ),
               ),
             ],
           );
@@ -9750,9 +9757,14 @@ String _appOrigin() => Uri.base.isScheme('http') || Uri.base.isScheme('https')
 /// Convert to subitem's parent: a search box, then up to 50 matches grouped
 /// by board group, scrolling in a fixed height. Enter picks the first.
 class _ParentPicker extends StatefulWidget {
-  const _ParentPicker({required this.tasks, required this.groupNames});
+  const _ParentPicker({
+    required this.tasks,
+    required this.groupNames,
+    this.groupColours = const {},
+  });
   final List<Map<String, dynamic>> tasks;
   final Map<Object?, String> groupNames;
+  final Map<Object?, String?> groupColours;
 
   @override
   State<_ParentPicker> createState() => _ParentPickerState();
@@ -9769,30 +9781,72 @@ class _ParentPickerState extends State<_ParentPicker> {
       for (final t in widget.tasks)
         if (q.isEmpty || taskTitle(t).toLowerCase().contains(q)) t,
     ].take(50).toList();
-    final small = Theme.of(context).textTheme.labelSmall;
+    final theme = Theme.of(context);
+    // Full contrast: the menu item holding the picker is disabled, which
+    // would grey everything in it (Adeline 12-04).
+    final text = theme.textTheme.bodyMedium!.copyWith(
+      color: theme.colorScheme.onSurface,
+    );
+    final header = theme.textTheme.labelSmall!.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      letterSpacing: 0.8,
+      fontWeight: FontWeight.w600,
+    );
     String? lastGroup;
     final rows = <Widget>[];
     for (final t in hits) {
       final g = widget.groupNames[t['group_id']] ?? '';
       if (g != lastGroup) {
         lastGroup = g;
+        if (rows.isNotEmpty) rows.add(const Divider(height: 9));
         rows.add(
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-            child: Text(g, style: small),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color:
+                        ColourField.parse(
+                          widget.groupColours[t['group_id']] ?? '',
+                        ) ??
+                        theme.colorScheme.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    g.toUpperCase(),
+                    style: header,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       }
       rows.add(
-        ListTile(
+        InkWell(
           key: ValueKey('convert-parent-${t['id']}'),
-          dense: true,
-          title: Text(
-            taskTitle(t),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          hoverColor: theme.colorScheme.primary.withValues(alpha: 0.08),
+          focusColor: theme.colorScheme.primary.withValues(alpha: 0.16),
           onTap: () => Navigator.of(context).pop(t['id'] as String),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              taskTitle(t),
+              style: text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ),
       );
     }
@@ -9803,9 +9857,10 @@ class _ParentPickerState extends State<_ParentPicker> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             child: TextField(
               key: const Key('convert-parent-search'),
+              style: text,
               autofocus: true,
               decoration: const InputDecoration(
                 hintText: 'Make it a subitem of…',
@@ -9824,7 +9879,7 @@ class _ParentPickerState extends State<_ParentPicker> {
             constraints: const BoxConstraints(maxHeight: 320),
             child: hits.isEmpty
                 ? const Padding(
-                    padding: EdgeInsets.all(12),
+                    padding: EdgeInsets.all(16),
                     child: Text('No tasks match'),
                   )
                 : ListView(shrinkWrap: true, children: rows),
