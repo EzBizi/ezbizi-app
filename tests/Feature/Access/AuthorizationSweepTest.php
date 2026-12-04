@@ -195,6 +195,7 @@ class AuthorizationSweepTest extends TestCase
         'GET api/v1/leads/{lead}/conversations/{conversation}/recording' => '404: abort(404) in the action, file or provider state the builder does not create',
         'GET api/v1/leads/{lead}/workiz-choices' => '422: needs a specific record state or query value',
         'GET api/v1/jobs/{job}/masked-call' => '404: answers only for a person on a call-masking list (Eve 12-03); the builder configures no masking line',
+        'GET api/v1/jobs/{job}/terminal-payment/{intent}' => '404: needs a Stripe Terminal PaymentIntent on the job payee (EzTech Take payment); the builder creates no payee or intent',
         'GET api/v1/leads/{lead}/booking/days' => '404: needs a child row ("No query results for model [App\Models\WebBooking) the builder does not create',
         'GET api/v1/financials/views/{view}/split' => '422: needs a specific record state or query value',
         'GET api/v1/financials/bank/transactions/{transaction}/candidates' => '404: a bank transaction is seen only through a Plaid connection in view (BankView); the builder creates none',

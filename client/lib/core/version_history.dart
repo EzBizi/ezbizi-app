@@ -13,7 +13,17 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0704', date: '3 Dec 2026', items: [
+    VersionRelease(version: '0.0.0705', date: '4 Dec 2026', items: [
+      'The job page follows Workiz: tabs with counts, Client / Job / Schedule / Team cards, and a Timeline of everything that happened',
+      'EzTech: Take payment on a job, with Tap to Pay on Android phones or a Bluetooth card reader; the payment lands on the invoice with a receipt',
+      'EzAI answers show tables, links to the records they mention, where the figures came from, and suggested next questions',
+      'EzAI Build is available only to the EzBizi team',
+      'Human Resources: change a person’s sign-in email; the old address is told and the new one confirms it',
+      'Automations: a step that moves every task in a group to another group, for weekly roll-overs',
+      'Delete my account loads again for everyone',
+      'Phones that switch company keep getting notifications',
+    ]),
+    VersionRelease(version: '0.0.0704', date: '3 Dec 2026', deployed: '2026-12-03 17:41', items: [
       'EzAI is simpler: one screen where you pick Assistant, Build or Suggestions, each shown only if your role allows it; your suggestions live there with their status; AI Knowledge is now under Settings',
       'Settings > EzPay: your card and bank payments in one place (balance, payouts, every payment with its fee, refunds, and disputes you answer with the invoice attached); customers see Pay with EzPay',
       'Settings > Jobs: choose when a job counts as a sale, like Workiz; reports and texts follow it',
