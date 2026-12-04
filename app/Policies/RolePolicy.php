@@ -69,6 +69,19 @@ class RolePolicy
         return Response::deny('Roles belong to the whole organization, and only somebody who works at the organization level can change them.');
     }
 
+    /**
+     * Who may set which role reports to which (Hierarchy, Jose 2026-12-04).
+     * Administrator included: placing it on the chart changes no permission.
+     */
+    public function arrange(User $user): Response
+    {
+        if (! $user->hasPermission('roles.edit')) {
+            return Refusal::permission('change roles');
+        }
+
+        return $this->atOrganization($user) ? Response::allow() : $this->notAtOrganization();
+    }
+
     public function update(User $user, Role $role): Response
     {
         // A role from another organization answers "no such role" — the same

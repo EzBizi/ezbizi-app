@@ -695,6 +695,17 @@ class EzBiziTheme {
   /// them unreadable there is exactly one place to fix it.
   /// Task Board folder and board colours (Jose 11-13): Monday's folder
   /// colours, kept as data like a status's colour. No purple.
+  /// Role Hierarchy branches (Jose 12-04, design C); [0] is the top ranks.
+  static const List<Color> hierarchyPalette = [
+    Color(0xFF94A3B8),
+    Color(0xFF2563EB),
+    Color(0xFFEA580C),
+    Color(0xFF0D9488),
+    Color(0xFF7C3AED),
+    Color(0xFF16A34A),
+    Color(0xFFDB2777),
+  ];
+
   static const List<Color> boardPalette = [
     Color(0xFFC4C4C4),
     Color(0xFFE2445C),

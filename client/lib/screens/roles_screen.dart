@@ -1,3 +1,4 @@
+import 'roles/role_hierarchy.dart';
 import 'role_mobile_bar.dart';
 import '../widgets/user_avatar.dart';
 import '../core/deep_links.dart';
@@ -406,10 +407,21 @@ class _RolesScreenState extends State<RolesScreen> {
     return null;
   }
 
+  // Hierarchy replaces the list in place (containment), not a pushed route.
+  bool _hierarchy = false;
+
   @override
   Widget build(BuildContext context) {
     final me = widget.session.me;
     final noCreate = me?.refusal('roles.create', 'add a role');
+
+    if (_hierarchy) {
+      return RoleHierarchy(
+        api: widget.api,
+        mayEdit: me?.can('roles.edit') ?? false,
+        onBack: () => setState(() => _hierarchy = false),
+      );
+    }
 
     return AsyncBody(
       loading: _loading,
@@ -438,6 +450,12 @@ class _RolesScreenState extends State<RolesScreen> {
                     hint: 'Find a role',
                     onChanged: (v) => setState(() => _listQuery = v),
                   ),
+                ),
+                IconButton.outlined(
+                  key: const ValueKey('roles-hierarchy'),
+                  tooltip: 'Hierarchy',
+                  onPressed: () => setState(() => _hierarchy = true),
+                  icon: const Icon(Icons.account_tree_outlined),
                 ),
                 Refused(
                   reason: noCreate,
