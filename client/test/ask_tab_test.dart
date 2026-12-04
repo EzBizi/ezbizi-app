@@ -537,25 +537,22 @@ void main() {
   // about 200 under the module's header, and an attachment pushed the box
   // off the bottom ("bottom overflowed by 50 pixels"). The composer keeps
   // its box in view.
-  // Jose 12-04, "patchworked": a new conversation says what EzAI does and
-  // offers somewhere to start; a starter asks at once.
-  testWidgets('a new conversation welcomes, and a starter asks it', (
+  // Jose 12-03: "all of it, except the example prompts". A new
+  // conversation is the mascot and one line, with nothing to tap but the box.
+  testWidgets('a new conversation is calm: one line, no example prompts', (
     tester,
   ) async {
     await pump(tester, (r) async => json({'data': const []}));
     await tester.tap(find.byKey(const ValueKey('ask-new')));
     await tester.pumpAndSettle();
-    expect(find.text('What can I help with?'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('ask-starter-Which invoices are overdue?')),
+    expect(find.byKey(const ValueKey('ask-welcome')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('ask-welcome')),
+        matching: find.byType(ActionChip),
+      ),
+      findsNothing,
     );
-    await tester.pump();
-    final post = sent.lastIndexWhere(
-      (r) => r.method == 'POST' && r.url.path.endsWith('/ask/threads'),
-    );
-    expect(post, isNot(-1));
-    expect(bodies[post], contains('Which invoices are overdue?'));
-    await tester.pumpAndSettle(const Duration(seconds: 1));
   });
 
   testWidgets('a short screen keeps the box in view after attaching', (

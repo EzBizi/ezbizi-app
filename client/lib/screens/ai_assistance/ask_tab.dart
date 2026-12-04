@@ -2171,33 +2171,20 @@ class _AskTabState extends State<AskTab> {
     );
   }
 
-  static const _starters = [
-    "What's on tomorrow's schedule?",
-    'Which invoices are overdue?',
-    'How do I reschedule a job?',
-    'Leads that came in this week',
-  ];
-
-  /// A new conversation: who EzAI is, what each mode does, and somewhere
-  /// to start.
+  /// A new conversation stays calm (Jose 12-03, "except the example
+  /// prompts"): the mascot and one line on what this mode does.
   Widget _welcome(BuildContext context) {
     final theme = Theme.of(context);
-    final (title, line) = switch (_mode) {
-      'build' => (
-        'What should we build?',
-        'Describe the change. It goes straight to the EzBizi team, who '
-            'reply here with drafts and the release it ships in.',
-      ),
-      'suggestion' => (
-        'Suggest a change',
+    final line = switch (_mode) {
+      'build' =>
+        'Describe the change. The EzBizi team replies here with drafts and '
+            'the release it ships in.',
+      'suggestion' =>
         'One message to the EzBizi team. You will see here when it is '
             'reviewed, approved and live.',
-      ),
-      _ => (
-        'What can I help with?',
-        'Ask about your jobs, leads, schedule and numbers, or how anything '
-            'in EzBizi works.',
-      ),
+      _ =>
+        'Ask anything about EzBizi. Answers point to the screen they are '
+            'about.',
     };
     return Padding(
       key: const ValueKey('ask-welcome'),
@@ -2206,42 +2193,14 @@ class _AskTabState extends State<AskTab> {
         children: [
           const EzAiPresence(size: 72),
           const SizedBox(height: 16),
-          Text(
-            title,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: Text(
               line,
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              style: theme.textTheme.bodyLarge,
             ),
           ),
-          if (_mode == 'assistant' && _canAsk) ...[
-            const SizedBox(height: 24),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final q in _starters)
-                  ActionChip(
-                    key: ValueKey('ask-starter-$q'),
-                    label: Text(q),
-                    onPressed: () {
-                      _composer.text = q;
-                      _send();
-                    },
-                  ),
-              ],
-            ),
-          ],
         ],
       ),
     );
