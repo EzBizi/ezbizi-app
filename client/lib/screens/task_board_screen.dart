@@ -1114,7 +1114,8 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         final res = await widget.api.post('/tasks/$id/archive', const {});
         if (!mounted) return;
         if (!res.ok) return _say(res.reason);
-        _say('Archived; restore it from the board menu › Archived items');
+        // Adeline 12-04: a misclick is one tap back.
+        _archivedSay([id]);
         await _load();
       case 'top':
         final moved = await widget.api.patch('/tasks/$id/move', {
@@ -1129,17 +1130,78 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     }
   }
 
+  /// "Archived · Undo" (Adeline 12-04): Undo restores what was just archived.
+  void _archivedSay(List<String> ids) =>
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          persist: false,
+          content: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ids.length == 1
+                      ? 'Task archived'
+                      : '${ids.length} tasks archived',
+                ),
+              ),
+              // The way back in, in the same line (the toolbar's Archive · N
+              // can sit in the ⋯ when the toolbar is full).
+              TextButton(
+                key: const Key('task-archived-see'),
+                style: TextButton.styleFrom(
+                  foregroundColor:
+                      Theme.of(context).snackBarTheme.actionTextColor ??
+                      Theme.of(context).colorScheme.inversePrimary,
+                ),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  _archivedItems();
+                },
+                child: const Text('See archived'),
+              ),
+            ],
+          ),
+          action: SnackBarAction(
+            key: const Key('task-archive-undo'),
+            label: 'Undo',
+            onPressed: () async {
+              // Failures are said, not swallowed (audit 11-27).
+              var failed = 0;
+              for (final id in ids) {
+                if (!(await widget.api.post(
+                  '/tasks/$id/restore',
+                  const {},
+                )).ok) {
+                  failed++;
+                }
+              }
+              if (!mounted) return;
+              if (failed > 0) _say('$failed could not be restored');
+              await _load();
+            },
+          ),
+        ),
+      );
+
+  int get _archivedHere =>
+      ((_board?['archived_tasks'] as num?)?.toInt() ?? 0) +
+      ((_board?['archived_groups'] as List?)?.length ?? 0);
+
   /// The board's Archive (row 69): archived tasks, newest first, each restorable.
   Future<void> _archivedItems() async {
     final res = await widget.api.get('/task-boards/${_board!['id']}/archived');
     if (!mounted) return;
     if (!res.ok) return _say(res.reason);
     final rows = (res.data as List? ?? const []).whereType<Map>().toList();
+    // Adeline 12-04: the board's whole Archive in one place, groups too.
+    final groups = (_board?['archived_groups'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
     await showSidePanel<void>(
       context,
       builder: (panel) => SidePanel(
-        title: 'Archived items',
-        child: rows.isEmpty
+        title: 'Archive',
+        child: rows.isEmpty && groups.isEmpty
             ? const Padding(
                 padding: EdgeInsets.all(16),
                 child: Text('Nothing archived on this board.'),
@@ -1148,6 +1210,27 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                 key: const Key('tasks-archived-list'),
                 shrinkWrap: true,
                 children: [
+                  for (final g in groups)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.inventory_2_outlined, size: 18),
+                      title: Text('${g['name']}'),
+                      subtitle: const Text('Group, with its tasks'),
+                      trailing: TextButton(
+                        key: ValueKey('group-restore-panel-${g['id']}'),
+                        onPressed: () {
+                          Navigator.of(panel).pop();
+                          _groupCall(
+                            widget.api.post(
+                              '$_groupsPath/${g['id']}/restore',
+                              const {},
+                            ),
+                            done: '${g['name']} restored',
+                          );
+                        },
+                        child: const Text('Restore'),
+                      ),
+                    ),
                   for (final r in rows)
                     ListTile(
                       dense: true,
@@ -1321,11 +1404,18 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
                 item('duplicate', 'Duplicate', Icons.copy_all_outlined),
                 item('below', 'Create new task below', Icons.add),
                 item('subtask', 'Add subtask', Icons.subdirectory_arrow_right),
+                item('copy', 'Copy to…', Icons.file_copy_outlined),
                 item('top', 'Move to top', Icons.vertical_align_top),
                 if (t['parent_task_id'] != null)
                   item('to-item', 'Convert to item', Icons.north_west)
                 else if (!_tasks.any((x) => x['parent_task_id'] == t['id']))
                   item('to-sub', 'Convert to subitem…', Icons.south_east),
+                item('link', 'Link…', Icons.link_outlined),
+                item(
+                  'sensitive',
+                  taskIsSensitive(t) ? 'Unmark sensitive' : 'Mark sensitive',
+                  Icons.lock_outline,
+                ),
                 const PopupMenuDivider(),
                 item('archive', 'Archive', Icons.archive_outlined),
                 item('delete', 'Delete', Icons.delete_outline),
@@ -1437,34 +1527,20 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     ),
   );
 
-  Widget _rowMenu(_Json t) => PopupMenuButton<String>(
-    key: ValueKey('task-menu-${t['id']}'),
-    tooltip: 'More',
-    padding: EdgeInsets.zero,
-    iconSize: 18,
-    icon: const Icon(Icons.more_horiz),
-    onSelected: (a) => _rowAction(t, a),
-    itemBuilder: (_) => [
-      const PopupMenuItem(value: 'open', child: Text('Open')),
-      if (_canEdit) ...[
-        const PopupMenuItem(value: 'move', child: Text('Move to…')),
-        const PopupMenuItem(value: 'copy', child: Text('Copy to…')),
-        const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-      ],
-      const PopupMenuItem(value: 'link', child: Text('Link…')),
-      if (_canEdit)
-        PopupMenuItem(
-          value: 'sensitive',
-          child: Text(
-            taskIsSensitive(t) ? 'Unmark sensitive' : 'Mark sensitive',
-          ),
-        ),
-      if (_canEdit) ...[
-        const PopupMenuItem(value: 'top', child: Text('Move to top')),
-        const PopupMenuItem(value: 'archive', child: Text('Archive')),
-        const PopupMenuItem(value: 'delete', child: Text('Delete')),
-      ],
-    ],
+  /// The row's ⋯ opens the right-click menu itself (Adeline 12-04: the two
+  /// offered different things).
+  Widget _rowMenu(_Json t) => Builder(
+    builder: (context) => IconButton(
+      key: ValueKey('task-menu-${t['id']}'),
+      tooltip: 'More',
+      padding: EdgeInsets.zero,
+      iconSize: 18,
+      icon: const Icon(Icons.more_horiz),
+      onPressed: () {
+        final box = context.findRenderObject() as RenderBox;
+        _rowRightClick(t, box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+      },
+    ),
   );
 
   /// Monday's Export to Excel (gap review P1): the board, one group or the
@@ -1558,7 +1634,9 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
     if (!res.ok) return _say(res.reason);
     final refused = ((res.body['data'] as Map)['refused'] as List? ?? const []);
     setState(_picked.clear);
-    if (refused.isNotEmpty) {
+    if (op == 'archive' && refused.isEmpty) {
+      _archivedSay(ids);
+    } else if (refused.isNotEmpty) {
       _say(
         refused.length == 1
             ? '1 task was not changed: ${(refused.first as Map)['reason']}'
@@ -3891,6 +3969,15 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
           count: 0,
           onTap: _quickFilters,
         ),
+      // Adeline 12-04: archived tasks and groups in sight, not only in the ⋯.
+      if (_board != null && _archivedHere > 0)
+        (
+          key: 'archive',
+          icon: Icons.archive_outlined,
+          label: 'Archive',
+          count: _archivedHere,
+          onTap: _archivedItems,
+        ),
       // Row 76 (Jose 11-30): a Refresh as well as the live board.
       if (_board != null)
         (
@@ -4520,12 +4607,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         onPressed: _export,
         child: const Text('Export to Excel'),
       ),
-      MenuItemButton(
-        key: const Key('tasks-archived-items'),
-        leadingIcon: const Icon(Icons.archive_outlined, size: 18),
-        onPressed: _archivedItems,
-        child: const Text('Archived items'),
-      ),
+      // One Archive entry: the toolbar's Archive · N once there is any.
+      if (_archivedHere == 0)
+        MenuItemButton(
+          key: const Key('tasks-archived-items'),
+          leadingIcon: const Icon(Icons.archive_outlined, size: 18),
+          onPressed: _archivedItems,
+          child: const Text('Archive'),
+        ),
       // Row 69: Monday's archived groups, each restorable with its tasks.
       if (_canEdit &&
           (board['archived_groups'] as List? ?? const []).isNotEmpty)

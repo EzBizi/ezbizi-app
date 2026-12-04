@@ -47,6 +47,9 @@ class TaskGroupMenuTest extends TestCase
         $shown = $api()->getJson("/api/v1/task-boards/{$board->id}")->assertOk()->json('data');
         $this->assertNotContains($copy['id'], collect($shown['groups'])->pluck('id'));
         $this->assertContains($copy['id'], collect($shown['archived_groups'])->pluck('id'));
+        // A group's tasks go with it, not into the task count (Adeline 12-04).
+        $this->assertSame(0, $shown['archived_tasks']);
+
         $this->inTenant($t['org'], fn () => $this->assertSame(0, Task::query()->where('group_id', $copy['id'])->count()));
         $api()->postJson("/api/v1/task-boards/{$board->id}/groups/{$copy['id']}/restore")->assertOk();
         $this->inTenant($t['org'], fn () => $this->assertSame(2, Task::query()->where('group_id', $copy['id'])->count()));
