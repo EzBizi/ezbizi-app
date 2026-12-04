@@ -1113,7 +1113,6 @@ class _AskTabState extends State<AskTab> {
   Widget _row(BuildContext context, Map t) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final build = t['mode'] == 'build';
     return GestureDetector(
       // A suggestion's row has no menu: it is the EzBizi team's record.
       onSecondaryTapDown: t['mode'] == 'suggestion'
@@ -1122,59 +1121,66 @@ class _AskTabState extends State<AskTab> {
       onLongPressStart: t['mode'] == 'suggestion'
           ? null
           : (d) => _rowMenu(t, d.globalPosition),
-      child: Card(
+      child: Material(
         key: ValueKey('ask-thread-${t['id']}'),
-        margin: const EdgeInsets.only(bottom: 8),
-        clipBehavior: Clip.antiAlias,
         color: '${t['id']}' == _selected
             ? scheme.secondaryContainer
-            : build
-            ? scheme.primaryContainer.withValues(alpha: 0.35)
-            : null,
-        child: Container(
-          decoration: build
-              ? BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: scheme.primary, width: 4),
-                  ),
-                )
-              : null,
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 2),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
+                dense: true,
+                visualDensity: VisualDensity.compact,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                minLeadingWidth: 20,
+                horizontalTitleGap: 10,
                 onTap: () => _openThread('${t['id']}'),
                 leading: Icon(
-                  t['mode'] == 'suggestion'
-                      ? Icons.lightbulb_outline
-                      : build
-                      ? Icons.construction
-                      : Icons.auto_awesome,
+                  _modeIcon(t['mode']),
                   key: ValueKey('ask-row-mode-${t['mode'] ?? 'assistant'}'),
-                  color: build ? scheme.primary : EzBiziTheme.ezAiDeep,
+                  size: 20,
+                  color: _modeColor(scheme, t['mode']),
                 ),
-                // The open thread renames in its header; one box at a time.
                 title: _renaming == '${t['id']}' && _selected != '${t['id']}'
                     ? _renameBox()
-                    // Rename is in the menu; a double-tap here held every
-                    // single tap 300 ms.
                     : Text(
                         '${t['title'] ?? 'Question'}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                        maxLines: 2,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                subtitle: Text(
-                  [
-                    if (build) 'Build',
-                    _statusLabel(t),
-                    _when(t['updated_at']),
-                  ].where((s) => s.isNotEmpty).join(' · '),
+                subtitle: Row(
+                  children: [
+                    if (t['status'] != null) ...[
+                      _dot(context, t),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        [
+                          if (t['status'] != null) _statusLabel(t),
+                          _when(t['updated_at']),
+                        ].where((s) => s.isNotEmpty).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 trailing: t['pinned'] == true
                     ? Icon(
                         Icons.push_pin,
-                        size: 18,
+                        size: 16,
                         key: const ValueKey('ask-row-pinned'),
                         color: scheme.primary,
                       )
@@ -1214,6 +1220,39 @@ class _AskTabState extends State<AskTab> {
       ),
     );
   }
+
+  static IconData _modeIcon(Object? mode) => switch (mode) {
+    'suggestion' => Icons.lightbulb_outline,
+    'build' => Icons.construction,
+    _ => Icons.auto_awesome,
+  };
+
+  static Color _modeColor(ColorScheme scheme, Object? mode) => switch (mode) {
+    'suggestion' => scheme.tertiary,
+    'build' => scheme.primary,
+    _ => EzBiziTheme.ezAiDeep,
+  };
+
+  /// Where the EzBizi team has it, as a colour: done, waiting on someone,
+  /// or moving.
+  static Color _statusColor(BuildContext context, Map? t) {
+    final scheme = Theme.of(context).colorScheme;
+    return switch (t?['status']) {
+      'live' || 'approved' || 'merged' => EzBiziTheme.clockIn(context),
+      'denied' => scheme.outline,
+      'needs_jose' => scheme.error,
+      _ => scheme.primary,
+    };
+  }
+
+  Widget _dot(BuildContext context, Map t) => Container(
+    width: 7,
+    height: 7,
+    decoration: BoxDecoration(
+      color: _statusColor(context, t),
+      shape: BoxShape.circle,
+    ),
+  );
 
   Widget _citeChip(Map c) => ActionChip(
     avatar: const Icon(Icons.open_in_new, size: 16),
@@ -1349,6 +1388,61 @@ class _AskTabState extends State<AskTab> {
     );
   }
 
+  static const _stages = ['received', 'building', 'merged', 'live'];
+
+  /// A Build request's road: Received, Building, Merged, Live, with the
+  /// release it rides on. Where it stands is the filled step.
+  List<Widget> _progress(BuildContext context, Map t) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final at = _stages.indexOf('${t['status']}');
+    final words = {
+      'received': 'Received',
+      'building': 'Building',
+      'merged': 'Merged',
+      'live': 'Live',
+    };
+    return [
+      if (t['status'] == 'needs_jose')
+        Text('Waiting on a decision', style: TextStyle(color: scheme.error)),
+      for (final (i, st) in _stages.indexed)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              Icon(
+                i < at || (i == at && st == 'live')
+                    ? Icons.check_circle
+                    : i == at
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                size: 18,
+                color: i <= at
+                    ? _statusColor(context, {
+                        'status': st == 'live' || i < at ? 'live' : st,
+                      })
+                    : scheme.outlineVariant,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                [
+                  words[st]!,
+                  if ((st == 'merged' || st == 'live') &&
+                      i <= at &&
+                      t['release_version'] != null)
+                    '${t['release_version']}',
+                ].join(' · '),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: i == at ? FontWeight.w700 : null,
+                  color: i <= at ? null : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
   /// Everything the EzBizi team sent in this thread, newest first.
   List<(Map, Map)> _outputs(Map? t) => [
     for (final m in _list(t?['messages']).reversed)
@@ -1372,9 +1466,6 @@ class _AskTabState extends State<AskTab> {
     final scheme = theme.colorScheme;
     final t = _thread!;
     final outs = _outputs(t);
-    final asked = _list(
-      t['messages'],
-    ).firstWhere((m) => m['role'] == 'user', orElse: () => const {});
     void close() => setState(() {
       _panelOnly = false;
       if (!narrow) _panelOpen = false;
@@ -1397,7 +1488,7 @@ class _AskTabState extends State<AskTab> {
                 ),
               Expanded(
                 child: Text(
-                  'About this request',
+                  'Progress',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
@@ -1411,42 +1502,8 @@ class _AskTabState extends State<AskTab> {
                 ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            '${t['title'] ?? ''}',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Chip(
-                avatar: const Icon(Icons.groups_outlined, size: 16),
-                label: Text(_statusLabel(t)),
-              ),
-              if (t['release_version'] != null)
-                Chip(
-                  avatar: const Icon(Icons.rocket_launch_outlined, size: 16),
-                  label: Text('Release ${t['release_version']}'),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (asked['body'] != null) ...[
-            Text(
-              'Asked ${_when(asked['created_at'])}',
-              style: theme.textTheme.labelMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${asked['body']}',
-              maxLines: 5,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+          const SizedBox(height: 8),
+          ..._progress(context, t),
           const SizedBox(height: 18),
           Text(
             'Outputs (${outs.length})',
@@ -1717,65 +1774,59 @@ class _AskTabState extends State<AskTab> {
                           overflow: TextOverflow.ellipsis,
                         ),
                 ),
-                if (thread != null)
-                  PopupMenuButton<String>(
-                    key: const ValueKey('ask-more'),
-                    tooltip: 'More',
-                    icon: const Icon(Icons.more_horiz),
-                    onSelected: (v) {
-                      if (v == 'rename') _startRename(thread);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'rename', child: Text('Rename')),
-                    ],
-                  ),
-                // A phone's header fits one chip: the status; the list says Build.
-                if (thread != null && !phone) ...[
-                  Chip(
-                    key: const ValueKey('ask-mode'),
-                    avatar: Icon(
-                      thread['mode'] == 'build'
-                          ? Icons.construction
-                          : Icons.auto_awesome,
-                      size: 16,
+                if (thread != null) ...[
+                  Flexible(child: _pill(context, thread, short: phone)),
+                  if (thread['mode'] == 'build')
+                    IconButton(
+                      key: const ValueKey('ask-panel-toggle'),
+                      tooltip: 'Details and outputs',
+                      isSelected: _panelOpen,
+                      onPressed: () => setState(() {
+                        _panelOpen = !_panelOpen || !_panelOnly;
+                        _panelOnly = true;
+                        if (MediaQuery.sizeOf(context).width >= 1100) {
+                          _panelOnly = false;
+                        }
+                      }),
+                      icon: const Icon(Icons.view_sidebar_outlined),
+                      selectedIcon: const Icon(Icons.view_sidebar),
                     ),
-                    label: Text(
-                      thread['mode'] == 'build' ? 'Build' : 'Assistant',
+                  if (thread['mode'] != 'suggestion')
+                    PopupMenuButton<String>(
+                      key: const ValueKey('ask-more'),
+                      tooltip: 'More',
+                      icon: const Icon(Icons.more_horiz),
+                      onSelected: (v) => switch (v) {
+                        'rename' => _startRename(thread),
+                        'pin' => _flag('${thread['id']}', {
+                          'pinned': thread['pinned'] != true,
+                        }),
+                        'delete' => setState(() => _confirmDelete = true),
+                        _ => null,
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(
+                          value: 'rename',
+                          child: Text('Rename'),
+                        ),
+                        PopupMenuItem(
+                          value: 'pin',
+                          child: Text(
+                            thread['pinned'] == true ? 'Unpin' : 'Pin',
+                          ),
+                        ),
+                        if (thread['status'] == null)
+                          PopupMenuItem(
+                            key: const ValueKey('ask-delete'),
+                            value: 'delete',
+                            child: Text(
+                              'Delete',
+                              style: TextStyle(color: scheme.error),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 6),
                 ],
-                if (thread?['mode'] == 'build')
-                  IconButton(
-                    key: const ValueKey('ask-panel-toggle'),
-                    tooltip: 'About and outputs',
-                    isSelected: _panelOpen,
-                    onPressed: () => setState(() {
-                      _panelOpen = !_panelOpen || !_panelOnly;
-                      _panelOnly = true;
-                      if (MediaQuery.sizeOf(context).width >= 1100) {
-                        _panelOnly = false;
-                      }
-                    }),
-                    icon: const Icon(Icons.view_sidebar_outlined),
-                    selectedIcon: const Icon(Icons.view_sidebar),
-                  ),
-                if (thread?['status'] != null)
-                  Chip(
-                    key: const ValueKey('ask-stage'),
-                    avatar: const Icon(Icons.groups_outlined, size: 16),
-                    label: Text(_statusLabel(thread)),
-                  ),
-                if (thread != null && thread['status'] == null)
-                  IconButton(
-                    key: const ValueKey('ask-delete'),
-                    tooltip: 'Delete this conversation',
-                    onPressed: _busy
-                        ? null
-                        : () =>
-                              setState(() => _confirmDelete = !_confirmDelete),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
               ],
             ),
           ),
@@ -1807,21 +1858,10 @@ class _AskTabState extends State<AskTab> {
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.all(16),
+                    padding: _column(box.maxWidth, 16),
                     children: [
-                      if (messages.isEmpty && _waitingOn == null) ...[
-                        const SizedBox(height: 24),
-                        const Center(child: EzAiPresence(size: 96)),
-                        Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(
-                            'Ask anything about EzBizi. Answers point to the '
-                            'screen they are about.',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyLarge,
-                          ),
-                        ),
-                      ],
+                      if (messages.isEmpty && _waitingOn == null)
+                        _welcome(context),
                       for (final m in messages) _bubble(context, m),
                       if (_waitingOn != null) ...[
                         _bubble(context, {'role': 'user', 'body': _waitingOn}),
@@ -1835,20 +1875,41 @@ class _AskTabState extends State<AskTab> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: ErrorNote(_error!),
             ),
-          const Divider(height: 1),
           // Never pushed off a short screen by its own attachments (Bar
           // 01a23c43, an iPhone Duo's cover).
           if (_suggestionOpen)
             Padding(
               key: const ValueKey('ask-suggestion-note'),
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'To add more, send a new suggestion.',
-                style: Theme.of(context).textTheme.bodyMedium,
+              padding: _column(box.maxWidth, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'A suggestion is one message. Anything more is a new one.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () {
+                      _newQuestion();
+                      setState(() => _mode = 'suggestion');
+                    },
+                    icon: const Icon(Icons.lightbulb_outline),
+                    label: const Text('New suggestion'),
+                  ),
+                ],
               ),
             )
           else
-            ComposerRoom(height: box.maxHeight, child: _composerRow(context)),
+            ComposerRoom(
+              height: box.maxHeight,
+              child: Padding(
+                padding: _column(box.maxWidth, 0),
+                child: _composerRow(context, wide: box.maxWidth >= 600),
+              ),
+            ),
         ],
       ),
     );
@@ -1880,42 +1941,52 @@ class _AskTabState extends State<AskTab> {
       for (final f in (m['files'] as List?) ?? const [])
         if (f is Map) f,
     ];
-    return Align(
+    final ai = !mine && !team;
+    final body = Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
+        constraints: BoxConstraints(maxWidth: mine ? 560 : double.infinity),
         child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 6),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: mine
-                ? scheme.primaryContainer
-                : team
-                ? scheme.secondaryContainer
-                : scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(16),
-          ),
+          margin: EdgeInsets.symmetric(vertical: ai ? 2 : 8),
+          padding: ai
+              ? const EdgeInsets.only(top: 4)
+              : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: ai
+              ? null
+              : BoxDecoration(
+                  color: mine ? scheme.primaryContainer : null,
+                  border: team
+                      ? Border.all(color: scheme.outlineVariant)
+                      : null,
+                  borderRadius: BorderRadius.circular(16),
+                ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!mine)
+              if (team)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        team ? Icons.groups : Icons.smart_toy_outlined,
-                        size: 16,
-                        color: team ? scheme.tertiary : scheme.primary,
-                      ),
+                      Icon(Icons.groups, size: 16, color: scheme.tertiary),
                       const SizedBox(width: 6),
                       Text(
-                        team ? 'EzBizi team' : 'EzAI',
+                        'EzBizi team',
                         style: theme.textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      if (_when(m['created_at']) case final w
+                          when w.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          w,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -2034,6 +2105,105 @@ class _AskTabState extends State<AskTab> {
         ),
       ),
     );
+    if (!ai) return body;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const EzAiPresence(size: 30),
+          const SizedBox(width: 12),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  /// The conversation and its composer read in one column, not across a
+  /// 2000-pixel window.
+  static EdgeInsets _column(double width, double v) {
+    final side = math.max(16.0, (width - 820) / 2);
+    return EdgeInsets.fromLTRB(side, v, side, v);
+  }
+
+  /// The one pill a conversation wears: what it is and where it stands.
+  Widget _pill(BuildContext context, Map t, {bool short = false}) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final label = [
+      if (!short || t['status'] == null)
+        switch (t['mode']) {
+          'build' => 'Build',
+          'suggestion' => 'Suggestion',
+          _ => 'Assistant',
+        },
+      if (t['status'] != null) _statusLabel(t),
+    ].join(' · ');
+    return Container(
+      key: const ValueKey('ask-stage'),
+      margin: const EdgeInsets.only(left: 8, right: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (t['status'] != null)
+            _dot(context, t)
+          else
+            Icon(
+              _modeIcon(t['mode']),
+              size: 14,
+              color: _modeColor(scheme, t['mode']),
+            ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A new conversation stays calm (Jose 12-03, "except the example
+  /// prompts"): the mascot and one line on what this mode does.
+  Widget _welcome(BuildContext context) {
+    final theme = Theme.of(context);
+    final line = switch (_mode) {
+      'build' =>
+        'Describe the change. The EzBizi team replies here with drafts and '
+            'the release it ships in.',
+      'suggestion' =>
+        'One message to the EzBizi team. You will see here when it is '
+            'reviewed, approved and live.',
+      _ =>
+        'Ask anything about EzBizi. Answers point to the screen they are '
+            'about.',
+    };
+    return Padding(
+      key: const ValueKey('ask-welcome'),
+      padding: const EdgeInsets.only(top: 48),
+      child: Column(
+        children: [
+          const EzAiPresence(size: 72),
+          const SizedBox(height: 16),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Text(
+              line,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   /// "Do this?" (Jose 12-02 "MCP powers"): nothing runs until Confirm.
@@ -2147,7 +2317,7 @@ class _AskTabState extends State<AskTab> {
     ),
   );
 
-  Widget _composerRow(BuildContext context) => Padding(
+  Widget _composerRow(BuildContext context, {bool wide = true}) => Padding(
     padding: const EdgeInsets.all(12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2188,39 +2358,6 @@ class _AskTabState extends State<AskTab> {
             );
           },
         ),
-        if (_modes.length > 1 && _selected == null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: SegmentedButton<String>(
-                key: const ValueKey('ask-mode-toggle'),
-                segments: [
-                  if (_canAsk)
-                    const ButtonSegment(
-                      value: 'assistant',
-                      icon: Icon(Icons.auto_awesome),
-                      label: Text('Assistant'),
-                    ),
-                  if (_canBuild)
-                    const ButtonSegment(
-                      value: 'build',
-                      icon: Icon(Icons.construction),
-                      label: Text('Build'),
-                    ),
-                  const ButtonSegment(
-                    value: 'suggestion',
-                    icon: Icon(Icons.lightbulb_outline),
-                    label: Text('Suggestions'),
-                  ),
-                ],
-                selected: {_mode},
-                onSelectionChanged: _busy
-                    ? null
-                    : (v) => setState(() => _mode = v.first),
-              ),
-            ),
-          ),
         if (_files.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -2272,19 +2409,27 @@ class _AskTabState extends State<AskTab> {
               ],
             ),
           ),
-        Row(
-          children: [
-            IconButton.outlined(
-              key: const ValueKey('ask-attach'),
-              tooltip: 'Attach a picture or file',
-              onPressed: _busy || _files.length >= _maxFiles ? null : _attach,
-              icon: const Icon(Icons.attach_file),
+        // A phone puts the mode switch on its own line, above the box, so a
+        // short screen scrolls it away before the box.
+        if (_modes.length > 1 && _selected == null && !wide)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Align(alignment: Alignment.centerLeft, child: _modeSwitch()),
+          ),
+        Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
             ),
-            const SizedBox(width: 8),
-            Expanded(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               // Enter sends, Shift+Enter is a new line; Ctrl/Cmd+V also
               // attaches a copied picture, and text still pastes as text.
-              child: Focus(
+              Focus(
                 canRequestFocus: false,
                 skipTraversal: true,
                 onKeyEvent: (_, event) {
@@ -2313,52 +2458,94 @@ class _AskTabState extends State<AskTab> {
                         ? 'Suggest a change…'
                         : 'Ask anything…',
                     hintMaxLines: 1,
-                    border: OutlineInputBorder(),
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    filled: false,
                     counterText: '',
-                    isDense: true,
+                    contentPadding: EdgeInsets.fromLTRB(16, 14, 16, 6),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            _listeningSince != null
-                ? IconButton.filled(
-                    key: const ValueKey('ask-mic'),
-                    tooltip: 'Stop and write it down',
-                    style: IconButton.styleFrom(
-                      backgroundColor: Theme.of(context).colorScheme.error,
-                      foregroundColor: Theme.of(context).colorScheme.onError,
+
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 0, 8, 8),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const ValueKey('ask-attach'),
+                      tooltip: 'Attach a picture or file',
+                      onPressed: _busy || _files.length >= _maxFiles
+                          ? null
+                          : _attach,
+                      icon: const Icon(Icons.attach_file),
                     ),
-                    onPressed: () => _stopListening(keep: true),
-                    icon: const Icon(Icons.stop),
-                  )
-                : IconButton.outlined(
-                    key: const ValueKey('ask-mic'),
-                    tooltip: 'Dictate',
-                    onPressed: _busy || _transcribing ? null : _listen,
-                    icon: const Icon(Icons.mic_none),
-                  ),
-            const SizedBox(width: 8),
-            // Sending keeps the keyboard up (Bar 01a238ec).
-            TextFieldTapRegion(
-              child: _waitingThread != null
-                  ? IconButton.filled(
-                      key: const ValueKey('ask-stop'),
-                      tooltip: 'Stop',
-                      onPressed: _stop,
-                      icon: const Icon(Icons.stop),
-                    )
-                  : IconButton.filled(
-                      key: const ValueKey('ask-send'),
-                      tooltip: 'Send',
-                      onPressed: _busy ? null : _send,
-                      icon: const Icon(Icons.send),
+                    if (_modes.length > 1 && _selected == null && wide)
+                      _modeSwitch(),
+                    const Spacer(),
+                    const SizedBox(width: 8),
+                    _listeningSince != null
+                        ? IconButton.filled(
+                            key: const ValueKey('ask-mic'),
+                            tooltip: 'Stop and write it down',
+                            style: IconButton.styleFrom(
+                              backgroundColor: Theme.of(
+                                context,
+                              ).colorScheme.error,
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.onError,
+                            ),
+                            onPressed: () => _stopListening(keep: true),
+                            icon: const Icon(Icons.stop),
+                          )
+                        : IconButton(
+                            key: const ValueKey('ask-mic'),
+                            tooltip: 'Dictate',
+                            onPressed: _busy || _transcribing ? null : _listen,
+                            icon: const Icon(Icons.mic_none),
+                          ),
+                    const SizedBox(width: 8),
+                    // Sending keeps the keyboard up (Bar 01a238ec).
+                    TextFieldTapRegion(
+                      child: _waitingThread != null
+                          ? IconButton.filled(
+                              key: const ValueKey('ask-stop'),
+                              tooltip: 'Stop',
+                              onPressed: _stop,
+                              icon: const Icon(Icons.stop),
+                            )
+                          : IconButton.filled(
+                              key: const ValueKey('ask-send'),
+                              tooltip: 'Send',
+                              onPressed: _busy ? null : _send,
+                              icon: const Icon(Icons.send),
+                            ),
                     ),
-            ),
-          ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     ),
+  );
+
+  /// Assistant, Build, Suggestions: the mode a new conversation starts in.
+  Widget _modeSwitch() => SegmentedButton<String>(
+    showSelectedIcon: false,
+    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+    key: const ValueKey('ask-mode-toggle'),
+    segments: [
+      if (_canAsk)
+        const ButtonSegment(value: 'assistant', label: Text('Assistant')),
+      if (_canBuild) const ButtonSegment(value: 'build', label: Text('Build')),
+      const ButtonSegment(value: 'suggestion', label: Text('Suggestions')),
+    ],
+    selected: {_mode},
+    onSelectionChanged: _busy ? null : (v) => setState(() => _mode = v.first),
   );
 }
 

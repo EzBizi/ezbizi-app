@@ -537,6 +537,24 @@ void main() {
   // about 200 under the module's header, and an attachment pushed the box
   // off the bottom ("bottom overflowed by 50 pixels"). The composer keeps
   // its box in view.
+  // Jose 12-03: "all of it, except the example prompts". A new
+  // conversation is the mascot and one line, with nothing to tap but the box.
+  testWidgets('a new conversation is calm: one line, no example prompts', (
+    tester,
+  ) async {
+    await pump(tester, (r) async => json({'data': const []}));
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-welcome')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('ask-welcome')),
+        matching: find.byType(ActionChip),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('a short screen keeps the box in view after attaching', (
     tester,
   ) async {
@@ -638,6 +656,9 @@ void main() {
       });
     });
     await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    // Delete lives in the conversation's ⋯ menu (Jose 12-04).
+    await tester.tap(find.byKey(const ValueKey('ask-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('ask-delete')));
     await tester.pumpAndSettle();
@@ -863,8 +884,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ask-to-build-a-1')));
     await tester.pumpAndSettle();
     expect(posts.keys.any((k) => k.endsWith('/to-build/a-1')), isTrue);
-    expect(find.byKey(const ValueKey('ask-mode')), findsOneWidget);
-    expect(find.text('Received'), findsWidgets);
+    // One pill says what it is and where it stands (Jose 12-04).
+    expect(find.text('Build · Received'), findsOneWidget);
   });
 
   testWidgets('a picture shows in the bubble and opens full size; a '
@@ -1043,7 +1064,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ask-panel')), findsOneWidget);
-    expect(find.text('Release 0.0.0701'), findsOneWidget);
+    // Its progress, with the release it rides on (Jose 12-04).
+    expect(find.text('Merged · 0.0.0701'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
     expect(find.text('Outputs (2)'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ask-output-t-9-0')));
