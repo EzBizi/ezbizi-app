@@ -1,3 +1,4 @@
+import 'roles/role_dashboard_template.dart';
 import 'roles/role_hierarchy.dart';
 import 'role_mobile_bar.dart';
 import '../widgets/user_avatar.dart';
@@ -168,6 +169,9 @@ class _RolesScreenState extends State<RolesScreen> {
   /// Which of them each role already holds, off the same answer as the roles.
   Map<String, Set<String>> _held = const {};
 
+  /// Each role's Dashboard template, off the same answer as the roles.
+  Map<String, String?> _templates = const {};
+
   /// The role on the right, by id so it survives the reload every save ends
   /// in. Null picks the first one in the list.
   String? _selectedId;
@@ -235,6 +239,7 @@ class _RolesScreenState extends State<RolesScreen> {
       // as saved rather than kept as a local copy of it.
       if (remount) _generation++;
       _held = inboxHoldingsFrom(roles.data);
+      _templates = RoleDashboardTemplate.from(roles.data);
       // The whole body, not `data`: this endpoint answers with `modules` at the
       // top level. PermissionCatalogue.fromResponse reads either.
       _catalogue = PermissionCatalogue.fromResponse(catalogue.body);
@@ -571,6 +576,7 @@ class _RolesScreenState extends State<RolesScreen> {
     catalogue: _catalogue,
     inboxes: _inboxes,
     heldInboxes: _held[role.id] ?? const {},
+    dashboardTemplate: _templates[role.id],
     allRoles: _roles,
     narrow: narrow,
     compare: _compare?.id == role.id ? null : _compare,
@@ -716,6 +722,7 @@ class _RolePage extends StatefulWidget {
     required this.onCompare,
     required this.askForName,
     required this.narrow,
+    this.dashboardTemplate,
     this.allRoles = const [],
     this.compare,
     this.onBack,
@@ -727,6 +734,9 @@ class _RolePage extends StatefulWidget {
   /// Why Rename or Delete is greyed, or null when it may be used.
   final String? renameRefusal;
   final String? deleteRefusal;
+
+  /// The role's Dashboard template, null for the standard layout.
+  final String? dashboardTemplate;
 
   /// For the holders' photos; null in tests that do not need them.
   final ApiClient? api;
@@ -1587,6 +1597,17 @@ class _RolePageState extends State<_RolePage> {
                 ? (seen) => setState(() => _hiddenOnLeads = !seen)
                 : null,
           ),
+          if (widget.api != null) ...[
+            const SizedBox(height: 16),
+            RoleDashboardTemplate(
+              key: ValueKey('dashboard-template:${widget.dashboardTemplate}'),
+              api: widget.api!,
+              roleId: widget.role.id,
+              value: widget.dashboardTemplate,
+              writable: _writable,
+              onSaved: widget.onRefreshed,
+            ),
+          ],
           // Design 208: this role's phone bottom bar, saved on its own.
           if (widget.api != null) ...[
             const SizedBox(height: 16),

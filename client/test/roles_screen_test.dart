@@ -59,6 +59,8 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('role-invitable-r-3')));
     await tester.tap(find.byKey(const ValueKey('role-invitable-r-3')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
@@ -267,6 +269,35 @@ void main() {
         {'module': 'jobs', 'tab': 'estimates'},
       ],
     });
+  });
+
+  testWidgets('the dashboard template saves alone, as its key', (
+    tester,
+  ) async {
+    _wide(tester);
+    final patches = <Map<String, dynamic>>[];
+    await _pumpRoles(
+      tester,
+      roles: [
+        _role('r-2', 'Technician', permissions: const ['jobs.view']),
+      ],
+      onPatch: patches.add,
+    );
+    await tester.tap(_firstRole);
+    await tester.pumpAndSettle();
+
+    final field = find.byKey(const ValueKey('role-dashboard-template'));
+    await tester.ensureVisible(field);
+    expect(
+      find.descendant(of: field, matching: find.text('Standard layout')),
+      findsOneWidget,
+    );
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Office and dispatch').last);
+    await tester.pumpAndSettle();
+
+    expect(patches.last, {'dashboard_template': 'office'});
   });
 
   // Audit 11-27: a Mobile bar save must not drop unsaved permission edits.
@@ -2449,6 +2480,8 @@ void main() {
 
     Future<void> open(WidgetTester tester) async {
       _wide(tester);
+      // Tall enough that the lazy page builds every holder's row.
+      tester.view.physicalSize = const Size(1400, 1400);
       await _pumpRoles(
         tester,
         roles: [
