@@ -39,6 +39,31 @@ void main() {
     expect(s.lists.last['position'], 'tech');
   });
 
+  testWidgets('the branch picker says Company · Branch (Brian 2026-12-04)', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _Server(),
+      companies: [
+        {'id': 'c-1', 'name': 'Alpha'},
+        {'id': 'c-2', 'name': 'Beta'},
+      ],
+      franchises: [
+        {'id': 'f-1', 'name': 'Main', 'company_id': 'c-1'},
+        {'id': 'f-2', 'name': 'Main', 'company_id': 'c-2'},
+      ],
+    );
+    final labels = tester
+        .widget<SearchPickerField<String?>>(
+          find.byKey(const ValueKey('recruiting-filter-branch')),
+        )
+        .options
+        .map((o) => o.label)
+        .toList();
+    expect(labels, containsAll(['Alpha · Main', 'Beta · Main']));
+  });
+
   testWidgets('a click docks the applicant; Relevant, stage and an '
       'interview are saved', (tester) async {
     final s = _Server();
@@ -252,6 +277,8 @@ Future<void> _pump(
   _Server s, {
   bool edit = true,
   Size size = const Size(1400, 900),
+  List<Map<String, dynamic>> companies = const [],
+  List<Map<String, dynamic>> franchises = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -268,8 +295,8 @@ Future<void> _pump(
             'modules': <dynamic>[],
             'preferences': <String, dynamic>{},
             'organization': {'id': 'org-1', 'name': 'Northside'},
-            'companies': <dynamic>[],
-            'franchises': <dynamic>[],
+            'companies': companies,
+            'franchises': franchises,
           },
         });
       }
