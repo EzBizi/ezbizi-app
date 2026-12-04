@@ -22,6 +22,10 @@ class VersionHistory {
       'Automations: a step that moves every task in a group to another group, for weekly roll-overs',
       'Delete my account loads again for everyone',
       'Phones that switch company keep getting notifications',
+      'Switch view opens collapsed: the organization, each company and its own branches, with sub-companies behind an expand arrow; search still finds everything',
+      'EzAI never leaves a question unanswered, says plainly when it cannot read something, and can send a change request as a suggestion with one tap',
+      'Fixed: EzAI could crash on Windows while typing out an answer with emoji; chat could crash on the web while scrolling',
+      'Human Resources: the people list shows each person’s phone',
     ]),
     VersionRelease(version: '0.0.0704', date: '3 Dec 2026', deployed: '2026-12-03 17:41', items: [
       'EzAI is simpler: one screen where you pick Assistant, Build or Suggestions, each shown only if your role allows it; your suggestions live there with their status; AI Knowledge is now under Settings',
