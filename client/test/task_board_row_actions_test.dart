@@ -233,6 +233,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(log.any((l) => l.$2 == '/tasks/t1/archive'), isTrue);
     expect(find.text('Archive · 1'), findsOneWidget);
+    expect(find.byKey(const Key('task-archived-see')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('task-archive-undo')));
     await tester.pumpAndSettle();

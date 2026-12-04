@@ -1131,22 +1131,57 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
   }
 
   /// "Archived · Undo" (Adeline 12-04): Undo restores what was just archived.
-  void _archivedSay(List<String> ids) => _say(
-    ids.length == 1
-        ? 'Task archived. It is under Archive at the top of the board.'
-        : '${ids.length} tasks archived. They are under Archive at the top '
-              'of the board.',
-    action: SnackBarAction(
-      key: const Key('task-archive-undo'),
-      label: 'Undo',
-      onPressed: () async {
-        for (final id in ids) {
-          await widget.api.post('/tasks/$id/restore', const {});
-        }
-        if (mounted) await _load();
-      },
-    ),
-  );
+  void _archivedSay(List<String> ids) =>
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          persist: false,
+          content: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ids.length == 1
+                      ? 'Task archived'
+                      : '${ids.length} tasks archived',
+                ),
+              ),
+              // The way back in, in the same line (the toolbar's Archive · N
+              // can sit in the ⋯ when the toolbar is full).
+              TextButton(
+                key: const Key('task-archived-see'),
+                style: TextButton.styleFrom(
+                  foregroundColor:
+                      Theme.of(context).snackBarTheme.actionTextColor ??
+                      Theme.of(context).colorScheme.inversePrimary,
+                ),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                  _archivedItems();
+                },
+                child: const Text('See archived'),
+              ),
+            ],
+          ),
+          action: SnackBarAction(
+            key: const Key('task-archive-undo'),
+            label: 'Undo',
+            onPressed: () async {
+              // Failures are said, not swallowed (audit 11-27).
+              var failed = 0;
+              for (final id in ids) {
+                if (!(await widget.api.post(
+                  '/tasks/$id/restore',
+                  const {},
+                )).ok) {
+                  failed++;
+                }
+              }
+              if (!mounted) return;
+              if (failed > 0) _say('$failed could not be restored');
+              await _load();
+            },
+          ),
+        ),
+      );
 
   int get _archivedHere =>
       ((_board?['archived_tasks'] as num?)?.toInt() ?? 0) +
@@ -4572,12 +4607,14 @@ class _TaskBoardScreenState extends State<TaskBoardScreen>
         onPressed: _export,
         child: const Text('Export to Excel'),
       ),
-      MenuItemButton(
-        key: const Key('tasks-archived-items'),
-        leadingIcon: const Icon(Icons.archive_outlined, size: 18),
-        onPressed: _archivedItems,
-        child: const Text('Archive'),
-      ),
+      // One Archive entry: the toolbar's Archive · N once there is any.
+      if (_archivedHere == 0)
+        MenuItemButton(
+          key: const Key('tasks-archived-items'),
+          leadingIcon: const Icon(Icons.archive_outlined, size: 18),
+          onPressed: _archivedItems,
+          child: const Text('Archive'),
+        ),
       // Row 69: Monday's archived groups, each restorable with its tasks.
       if (_canEdit &&
           (board['archived_groups'] as List? ?? const []).isNotEmpty)
