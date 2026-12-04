@@ -2828,6 +2828,14 @@ class ModuleServiceProvider extends ServiceProvider
                         description: 'Moves the task the rule fired on into another group on its own board.',
                         executionType: 'task.move_group',
                     ),
+                    // Shneor 12-04: on a schedule, empty one group into another (a weekly rollover).
+                    new ActionDefinition(
+                        key: 'task.move_group_all',
+                        label: 'Move every task in a group to another group',
+                        description: 'Moves every top-level task in one group into another group on the same board.',
+                        executionType: 'task.move_group_all',
+                        subjectBound: false,
+                    ),
                     // Monday parity (2026-11-13): "push Date by 1 month" on Recurring Tasks.
                     new ActionDefinition(
                         key: 'task.shift_date',
