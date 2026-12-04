@@ -2424,7 +2424,7 @@ class _BubbleState extends State<_Bubble> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       // Right-click is the message menu. A Listener, not onSecondaryTapDown:
-      // the text's SelectionArea wins that gesture on a desk (Bar, 01a238ee).
+      // the selectable text wins that gesture on a desk (Bar, 01a238ee).
       child: Listener(
         onPointerDown: (e) {
           if (e.buttons == kSecondaryMouseButton) widget.onMenu(e.position);
@@ -2609,24 +2609,26 @@ class _BubbleState extends State<_Bubble> {
     }
     if (caption.isNotEmpty && m['kind'] != 'call') {
       if (parts.isNotEmpty) parts.add(const SizedBox(height: 4));
-      final text = Text.rich(
-        TextSpan(
-          children: richText(
-            caption,
-            theme,
-            mentions: [
-              for (final x
-                  in ((m['meta'] as Map?)?['mentions'] as List? ?? const []))
-                if (x is Map) '${x['name']}',
-            ],
-          ),
+      final span = TextSpan(
+        children: richText(
+          caption,
+          theme,
+          mentions: [
+            for (final x
+                in ((m['meta'] as Map?)?['mentions'] as List? ?? const []))
+              if (x is Map) '${x['name']}',
+          ],
         ),
-        style: theme.textTheme.bodyLarge,
       );
       // A mouse selects part of a message (Bar, 01a238ee): Windows, macOS,
       // Linux, and the web on them. A touch screen copies the whole one from
       // the long-press menu: a selection would take long-press (an iPad's
       // menu) and swipe-to-reply.
+      //
+      // SelectableText, not a SelectionArea per bubble: a SelectionArea's
+      // registrar null-checked the size of bubbles the recycling list was
+      // mounting or tearing down mid-frame, six web crashes from 0698
+      // (Phone/UI-UX 12-04: SelectionContainerDelegate.hasSize).
       const mouseFirst = {
         TargetPlatform.windows,
         TargetPlatform.macOS,
@@ -2634,12 +2636,13 @@ class _BubbleState extends State<_Bubble> {
       };
       parts.add(
         widget.phone || !mouseFirst.contains(defaultTargetPlatform)
-            ? text
-            : SelectionArea(
+            ? Text.rich(span, style: theme.textTheme.bodyLarge)
+            : SelectableText.rich(
+                span,
                 key: ValueKey('chat-select-${m['id']}'),
+                style: theme.textTheme.bodyLarge,
                 // Right-click stays the message menu (Copy is in it).
                 contextMenuBuilder: (_, _) => const SizedBox.shrink(),
-                child: text,
               ),
       );
     }
