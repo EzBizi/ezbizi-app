@@ -527,6 +527,9 @@ class RolesController extends Controller
             ]);
 
             $role->permissions()->detach();
+            // Its direct reports move up to its own manager (Hierarchy, 12-04).
+            Role::query()->where('reports_to_role_id', $role->getKey())
+                ->update(['reports_to_role_id' => $role->reports_to_role_id]);
             $role->delete();
         });
 

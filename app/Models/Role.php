@@ -47,7 +47,7 @@ class Role extends Model
      * cannot, which is a stronger guarantee than a policy check that somebody
      * later forgets to add to a second endpoint.
      */
-    protected $fillable = ['organization_id', 'name', 'is_system'];
+    protected $fillable = ['organization_id', 'name', 'is_system', 'reports_to_role_id'];
 
     protected function casts(): array
     {
