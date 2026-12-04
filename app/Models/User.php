@@ -46,6 +46,8 @@ use Laravel\Sanctum\HasApiTokens;
     'hours_type',
     // Who they answer to (Jose, 2026-11-03, the ownership chart).
     'reports_to_user_id',
+    // A title under their role (Jose 2026-12-04); a name only, never access.
+    'role_title_id',
 ])]
 #[Hidden(['password', 'remember_token', 'totp_secret', 'pending_totp_secret', 'recovery_codes', 'saved_signature'])]
 class User extends Authenticatable implements HoldsPersonalData
@@ -361,6 +363,19 @@ class User extends Authenticatable implements HoldsPersonalData
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function roleTitle(): BelongsTo
+    {
+        return $this->belongsTo(RoleTitle::class);
+    }
+
+    /** Their title when it is one of their own role's, else null. */
+    public function titleName(): ?string
+    {
+        $title = $this->roleTitle;
+
+        return $title !== null && $title->role_id === $this->role_id ? $title->name : null;
     }
 
     /**

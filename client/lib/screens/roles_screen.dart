@@ -419,6 +419,7 @@ class _RolesScreenState extends State<RolesScreen> {
       return RoleHierarchy(
         api: widget.api,
         mayEdit: me?.can('roles.edit') ?? false,
+        meId: me?.id,
         onBack: () => setState(() => _hierarchy = false),
       );
     }

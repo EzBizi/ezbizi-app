@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'role_label.dart';
 
 import 'package:flutter/foundation.dart';
 import 'api_client.dart';
@@ -1156,7 +1157,8 @@ class Me {
     id: json['id'] as String,
     name: json['name'] as String,
     email: json['email'] as String,
-    roleName: (json['role'] as Map<String, dynamic>?)?['name'] as String?,
+    // "Title · Role" wherever the role shows (Jose 2026-12-04).
+    roleName: roleLabel(json['role']),
     hasAvatar: json['has_avatar'] == true,
     profileMissing: [
       for (final key in (json['profile_missing'] as List? ?? const []))

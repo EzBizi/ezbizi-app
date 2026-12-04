@@ -19,6 +19,28 @@ void main() {
     },
     {'id': 'tech', 'name': 'Technician', 'reports_to': null, 'users_count': 4},
   ];
+  final titles = [
+    {'id': 'ceo', 'role_id': 'own', 'name': 'CEO'},
+  ];
+  final people = [
+    for (var i = 0; i < 7; i++)
+      {
+        'id': 'p$i',
+        'name': 'Tech $i',
+        'role_id': 'tech',
+        'title_id': null,
+        'has_avatar': false,
+        'avatar_version': null,
+      },
+    {
+      'id': 'boss',
+      'name': 'Bo Boss',
+      'role_id': 'own',
+      'title_id': 'ceo',
+      'has_avatar': false,
+      'avatar_version': null,
+    },
+  ];
 
   Future<List<http.Request>> pump(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
@@ -29,7 +51,7 @@ void main() {
       client: MockClient((request) async {
         calls.add(request);
         return http.Response(
-          jsonEncode({'data': roles}),
+          jsonEncode({'data': roles, 'titles': titles, 'people': people}),
           200,
           headers: const {'content-type': 'application/json'},
         );
@@ -38,7 +60,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: RoleHierarchy(api: api, mayEdit: true, onBack: () {}),
+          body: RoleHierarchy(
+            api: api,
+            mayEdit: true,
+            meId: 'boss',
+            onBack: () {},
+          ),
         ),
       ),
     );
@@ -89,6 +116,7 @@ void main() {
     final put = calls.singleWhere((c) => c.method == 'PUT');
     expect(jsonDecode(put.body), {
       'links': {'tech': 'gm'},
+      'title_links': <String, String>{},
     });
   });
 
@@ -128,5 +156,51 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a title is a card one rank under its role, with its people', (
+    tester,
+  ) async {
+    await pump(tester);
+    final owners = tester.getTopLeft(
+      find.byKey(const ValueKey('hierarchy-card:own')),
+    );
+    final ceo = tester.getTopLeft(
+      find.byKey(const ValueKey('hierarchy-card:t:ceo')),
+    );
+    expect(ceo.dy, greaterThan(owners.dy));
+    // The role card names the title; the title card the person alone.
+    expect(find.text('Bo Boss · CEO'), findsOneWidget);
+    expect(find.text('Bo Boss'), findsOneWidget);
+    expect(find.text('You'), findsNWidgets(2));
+    // Five shown, then the rest behind "+2 more".
+    expect(find.text('Tech 6'), findsNothing);
+    await tester.tap(find.text('+2 more'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tech 6'), findsOneWidget);
+  });
+
+  testWidgets('dropping a role on a title sends it as a title link', (
+    tester,
+  ) async {
+    final calls = await pump(tester);
+    await tester.tap(find.byKey(const ValueKey('hierarchy-edit')));
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('hierarchy-card:tech'))),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    await gesture.moveTo(
+      tester.getCenter(find.byKey(const ValueKey('hierarchy-card:t:ceo'))),
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hierarchy-save')));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(calls.singleWhere((c) => c.method == 'PUT').body), {
+      'links': <String, String>{},
+      'title_links': {'tech': 'ceo'},
+    });
   });
 }

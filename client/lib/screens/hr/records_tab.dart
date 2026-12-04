@@ -4,6 +4,7 @@ import '../../widgets/list_search.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../core/role_label.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
@@ -568,7 +569,7 @@ class _RecordsTabState extends State<RecordsTab> {
   Widget _row(BuildContext context, Map<String, dynamic> person) {
     final theme = Theme.of(context);
     final id = person['id']?.toString();
-    final roleName = (person['role'] as Map<String, dynamic>?)?['name'];
+    final roleName = roleLabel(person['role']);
     final active = person['is_active'] != false;
     final missing = (person['missing'] as num?)?.toInt() ?? 0;
 
@@ -1157,7 +1158,7 @@ class _PersonRecordState extends State<_PersonRecord> {
         version: '',
       ),
       title: Text('${p['name']}'),
-      subtitle: switch ((p['role'] as Map?)?['name']) {
+      subtitle: switch (roleLabel(p['role'])) {
         final String role => Text(role),
         _ => null,
       },
@@ -1313,7 +1314,7 @@ class _PersonRecordState extends State<_PersonRecord> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final ink = scheme.onPrimaryContainer;
-    final roleName = (_person['role'] as Map<String, dynamic>?)?['name'];
+    final roleName = roleLabel(_person['role']);
     final where = _RecordsTabState._where(_person);
     final name = _person['name'] as String? ?? '';
     final phone = (_person['phone'] as String?)?.trim() ?? '';
@@ -2666,6 +2667,29 @@ class _EmploymentSectionState extends State<_EmploymentSection> {
   String? get _savedStart => widget.person['started_on']?.toString();
 
   late String? _role = _savedRole;
+
+  // A title within their role (Jose 2026-12-04): a name only, never access.
+  String? get _savedTitle =>
+      (widget.person['role'] as Map<String, dynamic>?)?['title_id']?.toString();
+  late String? _title = _savedTitle;
+  List<Map<String, dynamic>> _titles = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTitles();
+  }
+
+  Future<void> _loadTitles() async {
+    final r = await widget.api.get('/roles/hierarchy');
+    if (!mounted || !r.ok) return;
+    setState(
+      () => _titles = ((r.body['titles'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList(),
+    );
+  }
+
   late bool _active = _savedActive;
   late String? _start = _savedStart;
   // Full or part time; '' is "from their schedule" (Eric, 2026-11-25).
@@ -2681,6 +2705,7 @@ class _EmploymentSectionState extends State<_EmploymentSection> {
 
   Map<String, dynamic> get _change => {
     if (_role != _savedRole && _role != null) 'role_id': _role,
+    if (_title != _savedTitle) 'role_title_id': _title,
     if (_active != _savedActive) 'is_active': _active,
     if (_start != _savedStart && _start != null) 'started_on': _start,
     if (_hours != _savedHours) 'hours_type': _hours.isEmpty ? null : _hours,
@@ -2728,9 +2753,33 @@ class _EmploymentSectionState extends State<_EmploymentSection> {
                   'reach everywhere.',
           helperMaxLines: 4,
           onChanged: roleRefused == null
-              ? (value) => setState(() => _role = value)
+              ? (value) => setState(() {
+                  if (value != _role) _title = null;
+                  _role = value;
+                })
               : null,
         ),
+        if (_titles.any((t) => t['role_id'] == _role)) ...[
+          const SizedBox(height: 16),
+          SearchPickerField<String>(
+            key: const ValueKey('hr-record-title'),
+            label: 'Title',
+            value: _title,
+            hint: 'No title',
+            allowClear: true,
+            options: [
+              for (final t in _titles)
+                if (t['role_id'] == _role)
+                  SearchOption(
+                    value: t['id'] as String,
+                    label: t['name'] as String,
+                  ),
+            ],
+            helperText:
+                'A name within their role. It changes nothing they can do.',
+            onChanged: editable ? (v) => setState(() => _title = v) : null,
+          ),
+        ],
         const SizedBox(height: 16),
         Text('Status', style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 6),
@@ -2941,7 +2990,7 @@ class _WorksAtState extends State<_WorksAt> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final places = _places;
-    final role = (widget.person['role'] as Map<String, dynamic>?)?['name'];
+    final role = roleLabel(widget.person['role']);
 
     return Card(
       key: const ValueKey('hr-works-at'),

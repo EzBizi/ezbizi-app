@@ -415,7 +415,7 @@ class HrPeopleController extends Controller
                 // The last time they left, unless they started again after it.
                 'terminated_on' => $left !== null && ($lastStart === null || $left->occurred_on->gte($lastStart->occurred_on))
                     ? $left->occurred_on->toDateString() : null,
-                'role' => $person->role === null ? null : ['id' => $person->role->getKey(), 'name' => $person->role->name],
+                'role' => $person->role === null ? null : ['id' => $person->role->getKey(), 'name' => $person->role->name, 'title' => $person->titleName()],
                 // W-2 or 1099 (the accountant via Jose, 2026-11-02): a 1099
                 // contract, or an EIN given as their tax ID, is 1099; any other
                 // contract is W-2; no contract is unknown (null).
@@ -694,6 +694,10 @@ class HrPeopleController extends Controller
         $rules = [
             'role_id' => ['sometimes', 'required', 'uuid', Rule::exists('roles', 'id')
                 ->where('organization_id', $this->tenant->idOrFail())],
+            // A title of their own role, or none (Jose 2026-12-04). Checked
+            // against the role below, which may change in the same request.
+            'role_title_id' => ['sometimes', 'nullable', 'uuid', Rule::exists('role_titles', 'id')
+                ->where('organization_id', $this->tenant->idOrFail())],
             'is_active' => ['sometimes', 'required', 'boolean'],
             // The lock-screen exemption (design 2026-09-08 §4). Same
             // authority as the rest of the row: hr.edit within reach.
@@ -854,6 +858,20 @@ class HrPeopleController extends Controller
 
             $onFile = $user->addressParts();
             $user->fill($input);
+
+            // A title belongs to one role: a role change drops one it does not
+            // have, and a title from another role is refused.
+            if ($user->role_title_id !== null) {
+                $titleRole = \App\Models\RoleTitle::query()->whereKey($user->role_title_id)->value('role_id');
+                if ($titleRole !== $user->role_id) {
+                    if (array_key_exists('role_title_id', $input)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'role_title_id' => 'That title belongs to a different role.',
+                        ]);
+                    }
+                    $user->role_title_id = null;
+                }
+            }
 
             if (array_intersect_key($input, array_flip(User::ADDRESS_PARTS)) !== []) {
                 // Parts not sent keep what is on file, including the parts read
@@ -1302,7 +1320,7 @@ class HrPeopleController extends Controller
                     'earned' => $answer['earned'],
                     'upcoming_earned' => $answer['upcoming_earned'],
                     'period_start' => $answer['window_from'],
-                    'role' => $person->role === null ? null : ['id' => $person->role->getKey(), 'name' => $person->role->name],
+                    'role' => $person->role === null ? null : ['id' => $person->role->getKey(), 'name' => $person->role->name, 'title' => $person->titleName()],
                     // Every dated day off, whatever window it counted in: one before the last
                     // reset still shows on the timeline (Eve 2026-12-02, 01a23762).
                     'days_off' => $days->get($person->getKey(), collect())
@@ -1486,6 +1504,8 @@ class HrPeopleController extends Controller
             'role' => [
                 'id' => $person->role_id,
                 'name' => $person->role?->name,
+                'title_id' => $person->titleName() === null ? null : $person->role_title_id,
+                'title' => $person->titleName(),
             ],
             'reports_to_user_id' => $person->reports_to_user_id,
             'assignments' => $person->assignments
