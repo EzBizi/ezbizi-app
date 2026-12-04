@@ -11,6 +11,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   gal
   geolocator_windows
   pasteboard
+  permission_handler_windows
   printing
   record_windows
   screen_retriever_windows
