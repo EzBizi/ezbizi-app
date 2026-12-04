@@ -12,6 +12,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../core/branch_options.dart';
 import '../../core/api_client.dart';
 import '../../core/numbers.dart';
 import '../../core/session.dart';
@@ -122,10 +123,12 @@ class _RecruitingTabState extends State<RecruitingTab> {
 
 bool _canEdit(Session s) => s.me?.can('hr.edit') ?? false;
 
+/// "Company · Branch", sorted, as every branch picker reads (Brian
+/// 2026-12-04: six "Main"s were indistinguishable).
 List<_Option> _branchesOf(Session s) => [
   for (final f in s.me?.switchableFranchises ?? const <FranchiseSummary>[])
-    (value: f.id, label: f.name),
-];
+    (value: f.id, label: branchLabelOf(s.me, f.id, f.name)),
+]..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
 
 // ── Applicants ──────────────────────────────────────────────────────
 
