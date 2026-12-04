@@ -13,7 +13,12 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0707', date: '4 Dec 2026', items: [
+    VersionRelease(version: '0.0.0708', date: '4 Dec 2026', items: [
+      VersionNote(tab: 'Task Board', tag: NoteTag.fix, text: 'The Convert to subitem picker is now easier to read and matches the other menus in EzBizi.'),
+      VersionNote(tab: 'Human Resources', tag: NoteTag.fix, text: 'The Recruiting branch pickers now show each branch as Company · Branch, so branches with the same name can be told apart.'),
+      VersionNote(tab: 'Release Notes', tag: NoteTag.design, text: 'Release notes from the past ten versions have been rewritten in the new format.'),
+    ]),
+    VersionRelease(version: '0.0.0707', date: '4 Dec 2026', deployed: '2026-12-04 18:44', items: [
       VersionNote(tab: 'Roles', tag: NoteTag.newFeature, text: 'A company hierarchy shows which role reports to which, as a chart or a list. Every member can open it from Your account › Company hierarchy and see the people in each role.'),
       VersionNote(tab: 'Roles', tag: NoteTag.newFeature, text: 'Titles such as CEO or Marketing Director can be set under a role and given to a person. A title is a name only; access still comes from the role.'),
       VersionNote(tab: 'Leaderboard', tag: NoteTag.fix, text: 'Remote dispatchers are now ranked on the leaderboard alongside the other dispatchers.'),
