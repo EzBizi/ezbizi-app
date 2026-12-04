@@ -84,6 +84,12 @@ void main() {
                 'id': 'sg-1',
                 'body': 'Add a tip line on invoices',
                 'status': 'approved',
+                'progress': 'live',
+                'steps': {
+                  'sent': '2026-12-02T15:00:00Z',
+                  'approved': '2026-12-03T10:00:00Z',
+                  'live': '2026-12-04T18:00:00Z',
+                },
                 'release_version': '0.0.0701',
                 'decision_note': 'Thanks, Bar.',
                 'files': <Object>[],
@@ -140,7 +146,11 @@ void main() {
     expect(find.byIcon(Icons.lightbulb_outline), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('ask-thread-s:sg-1')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('It ships in 0.0.0701.'), findsOneWidget);
+    // B (Jose 12-04): the thread is the timeline; live with its release.
+    expect(find.byKey(const ValueKey('ask-step-sent')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-live-card')), findsOneWidget);
+    expect(find.text('Live in 0.0.0701'), findsOneWidget);
+    expect(find.textContaining('Thanks, Bar.'), findsOneWidget);
     expect(find.byKey(const ValueKey('ask-suggestion-note')), findsOneWidget);
     expect(find.byKey(const ValueKey('ask-composer')), findsNothing);
     // Not a dead end (Jose 12-04): New suggestion opens a fresh one.
@@ -186,7 +196,7 @@ void main() {
       const DeepLink(module: 'suggestions', type: 'suggestion', id: 'sg-1'),
     );
     await pump(tester, const []);
-    expect(find.textContaining('It ships in 0.0.0701.'), findsOneWidget);
+    expect(find.text('Live in 0.0.0701'), findsOneWidget);
     expect(DeepLinks.pending.value, isNull);
   });
 }
