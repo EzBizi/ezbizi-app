@@ -79,7 +79,9 @@ class AccountDeletionController extends Controller
         return response()->json(['data' => [
             'may_delete'   => $this->blockedBecause($user) === null,
             'blocked_because' => $this->blockedBecause($user),
-            'preview'      => $this->anonymiser->preview($user),
+            // No preview (health sweep 12-04): the dry run loaded every
+            // personal-data row and ran out of memory for heavy users, and no
+            // client read it.
         ]]);
     }
 

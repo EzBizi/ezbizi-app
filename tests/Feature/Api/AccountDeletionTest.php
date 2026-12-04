@@ -158,7 +158,8 @@ class AccountDeletionTest extends TestCase
             ->getJson('/api/v1/me/deletion')
             ->assertOk()
             ->assertJsonPath('data.may_delete', false)
-            ->assertJsonStructure(['data' => ['may_delete', 'blocked_because', 'preview']]);
+            ->assertJsonStructure(['data' => ['may_delete', 'blocked_because']])
+            ->assertJsonMissingPath('data.preview');
 
         $member = $this->userWithRole($tenant, 'Technician', ['jobs.view']);
 
