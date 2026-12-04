@@ -37,11 +37,12 @@ class MondayParity extends Command
     public function handle(TenantContext $tenant, MondaySync $sync): int
     {
         $drift = 0;
+        $skipped = [];
         foreach (SocialConnection::query()->withoutGlobalScopes()->where('provider', 'monday')
             ->where('status', SocialConnection::STATUS_CONNECTED)->get() as $connection) {
             $org = Organization::query()->withoutGlobalScopes()->findOrFail($connection->organization_id);
             $reader = new MondayBoardReader(MondayClient::for($connection));
-            $missingThere = $tenant->run($org, function () use ($reader, $connection, &$drift) {
+            $missingThere = $tenant->run($org, function () use ($reader, $connection, &$drift, &$skipped) {
                 $boards = TaskBoard::query()->where('external_ref', 'like', 'monday:%')->whereNull('archived_at')
                     // Names, comma separated; a name with % is a LIKE pattern ("%Project Management%").
                     ->when($this->option('boards'), fn ($q, $names) => $q->where(function ($w) use ($names) {
@@ -50,8 +51,20 @@ class MondayParity extends Command
                         }
                     }))
                     ->orderBy('name')->get()
-                    // The 30-minute run leaves the big boards (NW, ~24k) to the nightly one.
-                    ->when($this->option('max-items'), fn ($c, $max) => $c->filter(fn ($b) => Task::query()->where('board_id', $b->id)->where('external_ref', 'like', 'monday:%')->count() <= (int) $max));
+                    // The 30-minute run leaves the big boards (NW, ~24k) to the nightly one, out loud
+                    // (desk 12-04: IL at 2,117 was skipped silently). Live tasks only: the trash is not the board.
+                    // ponytail: a cap; when a board nears it, page the board instead of raising it again.
+                    ->when($this->option('max-items'), function ($c, $max) use (&$skipped) {
+                        return $c->filter(function ($b) use ($max, &$skipped) {
+                        $n = Task::query()->where('board_id', $b->id)->where('external_ref', 'like', 'monday:%')->count();
+                        if ($n <= (int) $max) {
+                            return true;
+                        }
+                        $skipped[] = "{$b->name} ({$n})";
+
+                        return false;
+                    });
+                    });
                 // Every live Monday item, by board: an item here on another board was moved here, one on no board is gone there.
                 $where = [];
                 $groupOf = [];
@@ -144,6 +157,11 @@ class MondayParity extends Command
             }
         }
 
+        if ($skipped !== []) {
+            $line = 'Skipped '.count($skipped).' boards over the cap of '.$this->option('max-items').': '.implode(', ', $skipped);
+            $this->warn($line);
+            Log::warning('monday-parity: '.$line);
+        }
         $this->info("Drift: {$drift}".($this->option('fix') ? ' (queued and imported)' : ''));
         if ($drift > 0) {
             Log::warning('Monday parity: drift', ['count' => $drift]);
