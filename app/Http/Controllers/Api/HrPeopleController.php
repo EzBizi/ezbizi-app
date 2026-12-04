@@ -1477,6 +1477,8 @@ class HrPeopleController extends Controller
             'first_name' => $person->first_name,
             'last_name' => $person->last_name,
             'email' => $person->email,
+            // The record's phone, on the list too (Eric 2026-12-04: who is missing one).
+            'phone' => $person->phone,
             'has_avatar' => $person->avatar_path !== null,
             // Changes with every new picture, for the client's image cache.
             'avatar_version' => $person->avatar_path === null ? null : substr(md5($person->avatar_path), 0, 12),

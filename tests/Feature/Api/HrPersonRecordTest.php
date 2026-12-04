@@ -98,7 +98,8 @@ class HrPersonRecordTest extends TestCase
             ->firstWhere('id', $person->id);
 
         $this->assertSame(3, $row()['missing'], 'A missing middle name was counted as a gap.');
-        $this->assertArrayNotHasKey('phone', $row());
+        // The phone is the one full box the row shows: a work contact (Eric 2026-12-04).
+        $this->assertSame('(203) 555-0148', $row()['phone']);
 
         $this->inTenant($t['org'], fn () => EmploymentEvent::create([
             'organization_id' => $t['org']->id,
@@ -414,6 +415,18 @@ class HrPersonRecordTest extends TestCase
         \Illuminate\Support\Facades\Notification::assertSentOnDemand(\App\Notifications\SignInEmailChanged::class,
             fn ($n, $channels, $notifiable) => $notifiable->routes['mail'] === $before);
         unset($other);
+    }
+
+    /** Eric 2026-12-04: the HR list rows carry the phone, under the list's own permission. */
+    public function test_the_people_list_carries_the_phone(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        $person = $this->userWithRole($t, 'Technician', ['customers.view']);
+        $this->inTenant($t['org'], fn () => $person->forceFill(['phone' => '+12035550100'])->save());
+
+        $rows = collect($this->signedInAs($t['admin'])->getJson('/api/v1/hr/people')->assertOk()->json('data'));
+        $this->assertSame('+12035550100', $rows->firstWhere('id', $person->id)['phone']);
+        $this->signedInAs($person)->getJson('/api/v1/hr/people')->assertForbidden();
     }
 
     public function test_reading_is_not_editing(): void
