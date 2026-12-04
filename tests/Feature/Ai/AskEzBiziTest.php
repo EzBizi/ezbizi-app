@@ -400,6 +400,37 @@ class AskEzBiziTest extends TestCase
             $this->inTenant($t['org'], fn () => AskThread::find($id))->messages[5]['body']);
     }
 
+    /** Live 12-04: never silent (Jonathan), honest about what it could not read (Eric), and a change is filed as a suggestion (Shneor). */
+    public function test_live_fixes_of_12_04(): void
+    {
+        $t = $this->provisionTenant('Alpha');
+        config(['ezai.build_orgs' => ['none']]);
+        $user = $this->userWithRole($t, 'Coordinator', ['ask_ezbizi.view', 'customers.view']);
+
+        // Jonathan: the route stops on "max turns reached" twice; it answers anyway.
+        $max = fn () => new \RuntimeException('The Grok CLI failed (exit 1): Error: max turns reached');
+        $this->grok([$max(), $max(), ['calls' => [], 'reply' => 'Yes, they can be merged.']]);
+        $id = $this->signedInAs($user)->postJson('/api/v1/ask/threads', ['body' => 'can this be merged'])->assertCreated()
+            ->assertJsonPath('data.messages.1.body', 'Yes, they can be merged.')->json('data.id');
+
+        // Eric: what it could not read is said so, never "not on file".
+        $this->grok([['kind' => 'answer'], ['calls' => [['path' => 'customers', 'query' => '', 'view' => '']]], ['reply' => 'One customer.']]);
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/messages", ['body' => 'Their phones?'])->assertOk();
+        $this->assertStringContainsString("never conclude from it that a value is missing, empty or \"not on file\"", end($this->prompts));
+
+        // Shneor: a change, without Build: one tap files it as his suggestion, never "ask an administrator".
+        $this->grok([['kind' => 'change']]);
+        $offer = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/messages", ['body' => 'Add a second contractor cost column'])
+            ->assertOk()->assertJsonPath('data.messages.5.offer_suggestion', true)->assertJsonPath('data.messages.5.offer_build', false)
+            ->json('data.messages.5');
+        $this->assertStringNotContainsString('administrator', $offer['body']);
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/to-suggestion/{$offer['id']}")->assertCreated()
+            ->assertJsonPath('data.messages.5.offer_suggestion', false)
+            ->assertJsonPath('data.messages.6.body', 'Sent as a suggestion. You will see its status in your list.');
+        $this->signedInAs($user)->getJson('/api/v1/suggestions')->assertJsonPath('data.0.body', 'Add a second contractor cost column');
+        $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$id}/to-suggestion/{$offer['id']}")->assertNotFound();
+    }
+
     /** Jose 12-03, phase 3: a table, the records it is about (only ids the asker read), follow-ups. */
     public function test_a_rich_answer_keeps_only_records_the_asker_read(): void
     {

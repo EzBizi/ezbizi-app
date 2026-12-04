@@ -450,6 +450,14 @@ class _Step extends StatelessWidget {
 
 /// The answer typed out (Jose 12-02): the real text, shown progressively
 /// with a caret, then whole. Reduced motion shows it at once.
+/// The first [t] (0..1) of [text], cut between characters, never inside
+/// one: a cut emoji is a lone surrogate, which the text layout refuses
+/// (sweep ASK-UTF16, 12-04).
+String typedPrefix(String text, double t) {
+  final chars = text.characters;
+  return chars.take((chars.length * t).round()).toString();
+}
+
 class EzAiTypeOut extends StatefulWidget {
   const EzAiTypeOut({super.key, required this.text, required this.build});
 
@@ -499,8 +507,7 @@ class _EzAiTypeOutState extends State<EzAiTypeOut>
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _c,
     builder: (context, _) {
-      final n = (widget.text.length * _c.value).round();
-      return widget.build(widget.text.substring(0, n), _c.value < 1);
+      return widget.build(typedPrefix(widget.text, _c.value), _c.value < 1);
     },
   );
 }

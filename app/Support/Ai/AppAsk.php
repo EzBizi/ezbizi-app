@@ -193,10 +193,15 @@ final class AppAsk
             if ($left() < 15) {
                 break;
             }
-            $last = $round === 3 || $left() < 55;   // the answer over a full DATA needs ~25 s (prod 11-05: 19 s timed out)
+            // A big read answers now with the time left (Eric 12-04: 21 people's rows timed out at 30 s, then 25 s).
+            $last = $round === 3 || $left() < 55 || strlen((string) json_encode($data)) > 20000;   // the answer over a full DATA needs ~25 s (prod 11-05: 19 s timed out)
             $a = $ask(
                 $about.'Answer from the DATA below. Never invent names, numbers or dates; if the data '
                 .'only partly answers, say what it shows and what it does not. '
+                // Eric 12-04: a 403 read was reported as "phone not on file" for everyone.
+                .'A read that came back as "HTTP 403", "HTTP 404", "refused" or "not readable here" is something you could not read: '
+                .'say "I couldn\'t read <what> (your role does not open it)" for a 403, and never conclude from it that a value is '
+                .'missing, empty or "not on file". A field that is not in the DATA at all is "not in what I can read", not missing. '
                 .($last ? '' : 'If you need more data first (a failed read, another company, a different '
                     .'filter, the next page), return up to '.self::MAX_CALLS.' more calls from the PATHS list '
                     .'and leave reply empty. ')

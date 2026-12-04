@@ -241,6 +241,41 @@ class AskEzBiziController extends Controller
         return response()->json(['data' => $this->present($thread->refresh())]);
     }
 
+    /** A change to EzBizi for someone without Build (Shneor 12-04): filed as their suggestion with one tap. */
+    private const SUGGEST = 'That is a change to EzBizi itself. Tap Send as a suggestion and it goes to the EzBizi team with your words.';
+
+    /**
+     * "Send as a suggestion": the message the offer answered becomes their
+     * Suggestion, the same record the Suggestions mode files (its table,
+     * statuses, pop-ups), attachments copied.
+     */
+    public function toSuggestion(Request $request, string $id, string $message): JsonResponse
+    {
+        $thread = $this->mine($request, $id);
+        $msgs = collect($thread->messages);
+        $i = $msgs->search(fn ($m) => $m['id'] === $message);
+        abort_if($i === false || ! ($msgs[$i]['offer_suggestion'] ?? false), 404);
+        $asked = $msgs->slice(0, $i)->where('role', 'user')->last();
+        abort_if($asked === null, 404);
+        $files = array_values(array_filter(array_map(fn ($f) => ($bytes = $this->store->contents($f['path'], $f['disk'])) === null ? null
+            : [...$f, 'path' => $this->store->putContents($bytes, $this->store->directoryFor('suggestions', $request->user()->organization_id),
+                pathinfo($f['path'], PATHINFO_EXTENSION), $f['disk'])], array_slice($asked['files'] ?? [], 0, Suggestion::MAX_FILES))));
+        $suggestion = Suggestion::create([
+            'user_id' => $request->user()->getKey(),
+            'body' => mb_substr((string) $asked['body'], 0, 2000),
+            'files' => $files ?: null,
+            'status' => Suggestion::STATUS_NEW,
+        ]);
+        $all = $thread->messages;
+        $all[$i]['offer_suggestion'] = false;
+        $all[$i]['suggestion_id'] = $suggestion->id;
+        $all[] = ['id' => (string) Str::uuid(), 'role' => 'assistant', 'body' => 'Sent as a suggestion. You will see its status in your list.',
+            'cites' => [], 'files' => [], 'at' => now()->toIso8601String()];
+        $thread->update(['messages' => $all]);
+
+        return response()->json(['data' => $this->present($thread->refresh())], 201);
+    }
+
     /** "Couldn't finish": the asker sees why, in the thread, and can ask again. */
     public const COULD_NOT_FINISH = 'I could not finish that one. Please try again.';
 
@@ -308,12 +343,17 @@ class AskEzBiziController extends Controller
             [$reply, $extra, $a] = match ($route['kind'] ?? 'answer') {
                 'change' => $request->user()->hasPermission('ask_ezbizi.build')
                     ? ['That is a change to EzBizi itself. Tap Send to Build and the EzBizi team takes it from here.', ['offer_build' => true], []]
-                    : ['That is a change to EzBizi itself. Ask an administrator to pass it to the EzBizi team.', [], []],
+                    // Never "go find an admin" (Shneor 12-04): one tap files it as their suggestion.
+                    : [self::SUGGEST, ['offer_suggestion' => true], []],
                 'open' => [...$this->open($request, (array) ($route['open'] ?? [])), []],
                 'act' => [...$this->propose((array) ($route['act'] ?? [])), []],
                 default => [null, [], AppAsk::answerWithMedia($request->user(), $body.$named, max(10, min(75, $this->left() - 5)), $this->context($thread).$this->looking($request).$this->where($request), $this->view($request), rich: true)],
             };
-        } catch (\RuntimeException) {
+        } catch (\Throwable $e) {
+            // Never silent (Jonathan 12-03): whatever broke, the thread says so and can be tried again.
+            if (! $e instanceof \RuntimeException) {
+                report($e);
+            }
             $this->step(null);
             self::failTurn($thread, self::COULD_NOT_FINISH);
 
@@ -325,8 +365,9 @@ class AskEzBiziController extends Controller
 
         $reply ??= (string) ($a['reply'] ?? 'I could not find an answer to that. Try asking another way.');
         if (str_contains($reply, self::CHANGE_MARKER)) {
-            $reply = 'That is a change to EzBizi itself.'.($request->user()->hasPermission('ask_ezbizi.build') ? ' Tap Send to Build and the EzBizi team takes it from here.' : '');
-            $extra = $request->user()->hasPermission('ask_ezbizi.build') ? ['offer_build' => true] : [];
+            $build = $request->user()->hasPermission('ask_ezbizi.build');
+            $reply = $build ? 'That is a change to EzBizi itself. Tap Send to Build and the EzBizi team takes it from here.' : self::SUGGEST;
+            $extra = $build ? ['offer_build' => true] : ['offer_suggestion' => true];
         }
 
         $messages = $thread->fresh()?->messages ?? [];
@@ -401,7 +442,19 @@ class AskEzBiziController extends Controller
             ."\n\nCONVERSATION SO FAR:\n".$this->transcript($thread, 6, skipLast: true)."\n\nMESSAGE: {$message}\n\n";
 
         // 1) The route, short (desk 12-02: the 39 KB action list made every turn 5-24 s): rules, screens, companies.
-        $route = GrokCli::ask(
+        // The CLI now and then stops on "max turns reached" (Jonathan 12-03, twice): once more, then just answer.
+        $routeOnce = fn (string $prompt, array $schema) => GrokCli::ask($prompt, $schema, max(5, min(30, $this->left() - 40)));
+        $route = (function (string $prompt, array $schema) use ($routeOnce) {
+            foreach ([1, 2] as $try) {
+                try {
+                    return $routeOnce($prompt, $schema);
+                } catch (\RuntimeException) {
+                    if ($try === 2 || $this->left() < 60) {
+                        return ['kind' => 'answer'];
+                    }
+                }
+            }
+        })(
             'You route one message from a staff member to the EzBizi app\'s assistant.'
             ."\n\n".AppAsk::business($request->user(), true)
             ."MODULES AND TABS (key (label)):\n{$tabs}".$talk
@@ -418,7 +471,6 @@ class AskEzBiziController extends Controller
                 'kind' => ['type' => 'string', 'enum' => ['answer', 'change', 'open', 'act']],
                 'open' => $openSchema,
             ]],
-            30,
         );
         if (($route['kind'] ?? '') !== 'act') {
             return $route;
@@ -842,6 +894,8 @@ READS (GET path [query]):
             'media' => $m['media'] ?? [],
             'open' => $m['open'] ?? null,
             'offer_build' => (bool) ($m['offer_build'] ?? false),
+            'offer_suggestion' => (bool) ($m['offer_suggestion'] ?? false),
+            'suggestion_id' => $m['suggestion_id'] ?? null,
             'steps' => $m['steps'] ?? [],
             'thought_ms' => $m['thought_ms'] ?? null,
             'moved_to' => $m['moved_to'] ?? null,

@@ -778,6 +778,28 @@ class _AskTabState extends State<AskTab> {
   }
 
   /// "Send to Build": the request and its attachments go to the EzBizi team.
+  /// A change to EzBizi, for someone without Build (Shneor 12-04): their
+  /// words become their suggestion with one tap.
+  Future<void> _toSuggestion(Map m) async {
+    final id = _selected;
+    if (id == null || _busy) return;
+    setState(() => _busy = true);
+    final r = await widget.api.post(
+      '/ask/threads/$id/to-suggestion/${m['id']}',
+      const {},
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (r.ok && r.data is Map) {
+        _thread = Map<String, dynamic>.from(r.data as Map);
+      } else {
+        _error = r.message;
+      }
+    });
+    if (r.ok) await _loadList();
+  }
+
   Future<void> _toBuild(Map m) async {
     final id = _selected;
     if (id == null || _busy) return;
@@ -1951,6 +1973,7 @@ class _AskTabState extends State<AskTab> {
                   m['open'] is Map ||
                   m['failed'] == true ||
                   (m['offer_build'] == true && _canBuild) ||
+                  m['offer_suggestion'] == true ||
                   ((m['media'] as List?)?.isNotEmpty ?? false)) ...[
                 const SizedBox(height: 8),
                 Wrap(
@@ -1971,6 +1994,13 @@ class _AskTabState extends State<AskTab> {
                         avatar: const Icon(Icons.refresh, size: 16),
                         label: const Text('Try again'),
                         onPressed: _retry,
+                      ),
+                    if (m['offer_suggestion'] == true)
+                      ActionChip(
+                        key: ValueKey('ask-to-suggestion-${m['id']}'),
+                        avatar: const Icon(Icons.lightbulb_outline, size: 16),
+                        label: const Text('Send as a suggestion'),
+                        onPressed: _busy ? null : () => _toSuggestion(m),
                       ),
                     if (m['offer_build'] == true && _canBuild)
                       ActionChip(
