@@ -2309,6 +2309,8 @@ Route::prefix('v1')
         // Who answers to whom, display only (Jose 2026-12-04).
         Route::get('roles/hierarchy', [\App\Http\Controllers\Api\RoleHierarchyController::class, 'show']);
         Route::put('roles/hierarchy', [\App\Http\Controllers\Api\RoleHierarchyController::class, 'update']);
+        Route::post('roles/{role}/titles', [\App\Http\Controllers\Api\RoleHierarchyController::class, 'storeTitle']);
+        Route::delete('role-titles/{title}', [\App\Http\Controllers\Api\RoleHierarchyController::class, 'destroyTitle']);
         Route::get('roles/{role}/mobile-bar/options', [RolesController::class, 'mobileBarOptions']);
         Route::post('roles', [RolesController::class, 'store']);
         Route::patch('roles/{role}', [RolesController::class, 'update']);

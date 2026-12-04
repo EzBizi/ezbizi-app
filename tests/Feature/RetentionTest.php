@@ -633,6 +633,8 @@ class RetentionTest extends TestCase
             'roles' => 'the permission sets an organization composed for itself (§4). '
                 .'One row per role, edited in place; it names nobody, and it grows only when '
                 .'somebody creates a role',
+            'role_titles' => 'the job titles an organization names under a role (Jose '
+                .'2026-12-04). A label, edited in place; it names nobody, and goes with its role',
             'settings' => 'one override per setting per scope (§6), overwritten when the '
                 .'value changes rather than appended to. Absence means inherit, so a stale '
                 .'row is a wrong answer rather than clutter, and it is corrected rather than '

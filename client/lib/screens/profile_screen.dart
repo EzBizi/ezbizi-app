@@ -18,6 +18,7 @@ import '../core/phone_numbers.dart';
 import '../widgets/user_avatar.dart';
 import '../widgets/work_schedule_card.dart';
 import '../widgets/work_schedule_panel.dart';
+import 'roles/role_hierarchy.dart';
 
 /// Your own account (plan §2.1 category 6).
 ///
@@ -153,8 +154,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (response.ok) _load();
   }
 
+  // Everyone reads the company hierarchy from here (Jose 2026-12-04); it
+  // replaces the page in place, like Roles › Hierarchy.
+  bool _hierarchy = false;
+
+  Widget _hierarchyButton() => OutlinedButton.icon(
+    key: const ValueKey('account-hierarchy'),
+    onPressed: () => setState(() => _hierarchy = true),
+    icon: const Icon(Icons.account_tree_outlined),
+    label: const Text('Company hierarchy'),
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (_hierarchy) {
+      final me = widget.session.me;
+      return RoleHierarchy(
+        api: widget.api,
+        mayEdit: me?.can('roles.edit') ?? false,
+        meId: me?.id,
+        backLabel: 'Your account',
+        onBack: () => setState(() => _hierarchy = false),
+      );
+    }
     return AsyncBody(
       loading: _loading,
       error: _error,
@@ -192,7 +214,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     final facts = at(
       const ValueKey('tour-account-facts'),
-      AccountFactsCard(session: widget.session, dense: wide),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AccountFactsCard(session: widget.session, dense: wide),
+          const SizedBox(height: 8),
+          _hierarchyButton(),
+        ],
+      ),
     );
 
     final rest = <Widget>[
@@ -367,6 +396,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Role and access',
               () => AccountFactsCard(session: widget.session, dense: true),
             ),
+          ),
+          _row(
+            context,
+            Icons.account_tree_outlined,
+            'Company hierarchy',
+            null,
+            () => setState(() => _hierarchy = true),
           ),
           _row(context, Icons.mail_outline, 'Email', me?.email ?? '', () {
             _open(

@@ -48,7 +48,7 @@ class MeController extends Controller
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
-            'role' => ['id' => $user->role?->id, 'name' => $user->role?->name],
+            'role' => ['id' => $user->role?->id, 'name' => $user->role?->name, 'title' => $user->titleName()],
 
             /*
                  * WHAT this person may do, and WHICH modules exist for them

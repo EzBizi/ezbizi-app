@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
+import '../../core/role_label.dart';
 import '../../core/deep_links.dart';
 import '../../core/session.dart';
 import '../../widgets/error_note.dart';
@@ -115,7 +116,7 @@ class _OrgChartTabState extends State<OrgChartTab> {
       ].firstOrNull ??
       '';
 
-  String _role(_P p) => '${(p['role'] as Map?)?['name'] ?? 'No role'}';
+  String _role(_P p) => roleLabel(p['role']) ?? 'No role';
 
   bool _hit(_P p) =>
       _query.isNotEmpty &&
