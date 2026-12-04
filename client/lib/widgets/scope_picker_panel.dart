@@ -4,6 +4,9 @@ import '../core/session.dart';
 import 'logo_badge.dart';
 import 'side_panel.dart';
 import '../core/soft_keyboard.dart';
+import '../screens/marketing/newsletter_local_copy_io.dart'
+    if (dart.library.js_interop) '../screens/marketing/newsletter_local_copy_web.dart'
+    as device;
 
 /// Choosing which part of the business to look at, at any size (plan §3).
 ///
@@ -47,6 +50,8 @@ class _Entry {
     required this.depth,
     required this.path,
     this.logoPath,
+    this.under,
+    this.subs = 0,
   });
 
   final String value;
@@ -59,12 +64,34 @@ class _Entry {
 
   final String? logoPath;
 
+  /// The top-level company whose sub-companies this sits among; null for
+  /// the primary levels (Jose 12-04: they collapse behind their parent).
+  final String? under;
+
+  /// A top-level company's own sub-companies, for its chevron.
+  final int subs;
+
   bool matches(String term) => path.toLowerCase().contains(term);
 }
 
 class _ScopePickerPanelState extends State<ScopePickerPanel> {
   final _search = TextEditingController();
   final _focus = FocusNode();
+
+  /// The top-level companies whose sub-companies are open (Jose 12-04),
+  /// remembered per person on this device.
+  // ponytail: localStorage on the web; desktop and phones keep it for the
+  // running app only (the newsletter store's ceiling). A file store if asked.
+  late final String _openKey = 'scope-picker-open:${widget.session.me!.id}';
+  late final Set<String> _openRoots = {
+    for (final id in (device.read(_openKey) ?? '').split(','))
+      if (id.isNotEmpty) id,
+  };
+
+  void _toggle(String root) => setState(() {
+    if (!_openRoots.remove(root)) _openRoots.add(root);
+    device.write(_openKey, _openRoots.isEmpty ? null : _openRoots.join(','));
+  });
 
   @override
   void dispose() {
@@ -93,9 +120,16 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
     final companies = me.switchableCompanies;
     final places = me.switchableFranchises;
 
-    void addCompany(CompanySummary company, int depth, String prefix) {
+    void addCompany(
+      CompanySummary company,
+      int depth,
+      String prefix,
+      String? root,
+    ) {
       final path = prefix.isEmpty ? company.name : '$prefix › ${company.name}';
       final subs = companies.where((c) => c.parentCompanyId == company.id);
+      // A top-level company's subs (and theirs) fold under it.
+      final under = depth == 0 ? null : root;
 
       out.add(
         _Entry(
@@ -105,6 +139,8 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
           depth: depth,
           path: path,
           logoPath: '/branding/companies/${company.id}',
+          under: under,
+          subs: depth == 0 ? subs.length : 0,
         ),
       );
 
@@ -116,12 +152,13 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
             icon: Icons.storefront_outlined,
             depth: depth + 1,
             path: '$path › ${f.name}',
+            under: under,
           ),
         );
       }
 
       for (final sub in subs) {
-        addCompany(sub, depth + 1, path);
+        addCompany(sub, depth + 1, path, root ?? company.id);
       }
     }
 
@@ -131,7 +168,7 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
           c.parentCompanyId == null ||
           !reachableIds.contains(c.parentCompanyId),
     )) {
-      addCompany(company, 0, '');
+      addCompany(company, 0, '', null);
     }
 
     return out;
@@ -143,8 +180,19 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
     final term = _search.text.trim().toLowerCase();
     final all = _entries;
 
+    // The place in view always shows: its parent opens on its own.
+    final here = all
+        .where((e) => _isSelected(e, me))
+        .map((e) => e.under)
+        .firstOrNull;
     final visible = term.isEmpty
-        ? all
+        ? [
+            for (final e in all)
+              if (e.under == null ||
+                  e.under == here ||
+                  _openRoots.contains(e.under))
+                e,
+          ]
         : all.where((e) => e.matches(term)).toList();
 
     // A search box for five entries is a control that only gets in the way.
@@ -225,9 +273,9 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
 
   Widget _row(_Entry entry, Me me, {required bool searching}) {
     final scheme = Theme.of(context).colorScheme;
-    final selected =
-        '${me.scope.type}:${me.scope.id}' == entry.value ||
-        (entry.value == 'organization' && me.scope.type == 'organization');
+    final selected = _isSelected(entry, me);
+    final root = entry.value.substring('company:'.length);
+    final open = _openRoots.contains(root);
 
     return InkWell(
       onTap: () => _select(entry.value),
@@ -291,11 +339,30 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
                 ],
               ),
             ),
+            if (entry.subs > 0 && !searching)
+              TextButton.icon(
+                key: Key('scope-picker-subs-$root'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: scheme.onSurfaceVariant,
+                ),
+                onPressed: () => _toggle(root),
+                icon: Icon(open ? Icons.expand_less : Icons.expand_more),
+                label: Text(
+                  open
+                      ? 'Hide'
+                      : '${entry.subs} sub-compan${entry.subs == 1 ? 'y' : 'ies'}',
+                ),
+              ),
           ],
         ),
       ),
     );
   }
+
+  static bool _isSelected(_Entry e, Me me) =>
+      '${me.scope.type}:${me.scope.id}' == e.value ||
+      (e.value == 'organization' && me.scope.type == 'organization');
 
   void _select(String value) {
     Navigator.of(context).pop();
