@@ -292,6 +292,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('convert-parent-search')), findsOneWidget);
     expect(find.byKey(const ValueKey('convert-parent-t3')), findsOneWidget);
+    // Adeline 12-04 (2): full-contrast names, rows 40 px or taller.
+    final row = find.byKey(const ValueKey('convert-parent-t3'));
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(40));
+    final name = tester.widget<Text>(
+      find.descendant(of: row, matching: find.byType(Text)),
+    );
+    expect(
+      name.style?.color,
+      Theme.of(tester.element(row)).colorScheme.onSurface,
+    );
     await tester.enterText(
       find.byKey(const Key('convert-parent-search')),
       'oak park',
