@@ -46,7 +46,11 @@ class AskEzBiziController extends Controller
     public function index(Request $request): JsonResponse
     {
         // Pinned on top, then the newest (Jose 12-03); archived ones come too, the app folds them away.
+        // Search reads the words too, not only the titles (Jose 12-04).
+        $q = trim((string) $request->query('q', ''));
+        $like = '%'.addcslashes($q, '%_\\').'%';
         $rows = AskThread::query()->where('user_id', $request->user()->getKey())
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('title', 'like', $like)->orWhere('messages', 'like', $like)))
             ->orderByRaw('pinned_at is null')->latest('pinned_at')->latest('updated_at')->get()
             ->map(fn (AskThread $t) => [
                 'id' => $t->id,
@@ -57,14 +61,34 @@ class AskEzBiziController extends Controller
                 'release_version' => $t->release_version,
                 'pinned' => $t->pinned_at !== null,
                 'archived' => $t->archived_at !== null,
+                'section' => $t->section,
+                'unread' => self::unread($t),
             ]);
 
         return response()->json(['data' => $rows]);
     }
 
+    /** An answer or a team reply they have not opened since (Jose 12-04: the dots). */
+    private static function unread(AskThread $t): bool
+    {
+        $messages = $t->messages ?? [];
+        $last = $messages[array_key_last($messages) ?? 0] ?? null;
+        if ($last === null || ! in_array($last['role'] ?? '', ['assistant', 'team'], true)) {
+            return false;
+        }
+
+        return $t->last_read_at === null || \Illuminate\Support\Carbon::parse($last['at'])->gt($t->last_read_at);
+    }
+
     public function show(Request $request, string $id): JsonResponse
     {
-        return response()->json(['data' => $this->present($this->mine($request, $id))]);
+        $thread = $this->mine($request, $id);
+        // Opened is read; not activity, so the list order stays.
+        $thread->timestamps = false;
+        $thread->forceFill(['last_read_at' => now()])->save();
+        $thread->timestamps = true;
+
+        return response()->json(['data' => $this->present($thread)]);
     }
 
     public function store(Request $request): JsonResponse
@@ -118,7 +142,15 @@ class AskEzBiziController extends Controller
             'title' => ['sometimes', 'nullable', 'string', 'max:80'],
             'pinned' => ['sometimes', 'boolean'],
             'archived' => ['sometimes', 'boolean'],
+            'section' => ['sometimes', 'nullable', 'string', 'regex:/^[a-z0-9-]{1,40}$/'],
+            'unread' => ['sometimes', 'boolean'],
         ]);
+        if (array_key_exists('section', $in)) {
+            $thread->section = $in['section'];
+        }
+        if (array_key_exists('unread', $in)) {
+            $thread->last_read_at = $in['unread'] ? null : now();
+        }
         if (array_key_exists('title', $in)) {
             $title = trim((string) $in['title']);
             $thread->title = $title !== '' ? $title : self::autoTitle($thread->messages);

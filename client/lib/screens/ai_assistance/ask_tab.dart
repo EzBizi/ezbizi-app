@@ -195,6 +195,8 @@ class _AskTabState extends State<AskTab> {
     _listenTicker?.cancel();
     _stepPoll?.cancel();
     DeepLinks.pending.removeListener(_takeSuggestionLink);
+    _searchDebounce?.cancel();
+    _sectionName.dispose();
     if (_listeningSince != null) unawaited(_mic.cancel());
     super.dispose();
   }
@@ -286,6 +288,9 @@ class _AskTabState extends State<AskTab> {
   }
 
   Future<void> _openThread(String id) async {
+    for (final t in _threads ?? const <Map<String, dynamic>>[]) {
+      if (t['id'] == id) t['unread'] = false;
+    }
     if (id.startsWith('s:')) {
       final row = (_threads ?? const []).firstWhere(
         (t) => t['id'] == id,
@@ -878,11 +883,103 @@ class _AskTabState extends State<AskTab> {
   );
 
   /// The conversation menu (Jose 12-03, like Claude's sidebar): right-click on
-  /// a computer, long-press on a phone.
+  /// a computer, long-press on a phone. Shortcut letters on a computer.
   Future<void> _rowMenu(Map t, Offset at) async {
-    final id = '${t['id']}';
     final pinned = t['pinned'] == true;
     final archived = t['archived'] == true;
+    final unread = t['unread'] == true;
+    final keys = MediaQuery.sizeOf(context).width >= 760;
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final scheme = Theme.of(context).colorScheme;
+    PopupMenuItem<String> item(
+      String value,
+      IconData icon,
+      String label, {
+      String? key,
+      Color? color,
+    }) => PopupMenuItem(
+      key: ValueKey('ask-menu-$value'),
+      value: value,
+      child: ListTile(
+        leading: Icon(icon, color: color),
+        title: Text(label, style: TextStyle(color: color)),
+        trailing: keys && key != null
+            ? Text(
+                key,
+                style: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              )
+            : null,
+      ),
+    );
+    final v = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & const Size(1, 1),
+        Offset.zero & box.size,
+      ),
+      items: [
+        item(
+          'pin',
+          pinned ? Icons.push_pin : Icons.push_pin_outlined,
+          pinned ? 'Unpin' : 'Pin',
+          key: 'P',
+        ),
+        item(
+          'unread',
+          unread
+              ? Icons.mark_email_read_outlined
+              : Icons.mark_email_unread_outlined,
+          unread ? 'Mark as read' : 'Mark as unread',
+          key: 'U',
+        ),
+        item('rename', Icons.edit_outlined, 'Rename', key: 'R'),
+        const PopupMenuDivider(),
+        item('section', Icons.drive_file_move_outline, 'Move to section…'),
+        item(
+          'archive',
+          archived ? Icons.unarchive_outlined : Icons.archive_outlined,
+          archived ? 'Unarchive' : 'Archive',
+          key: 'A',
+        ),
+        const PopupMenuDivider(),
+        item(
+          'delete',
+          Icons.delete_outline,
+          'Delete',
+          key: 'D',
+          color: scheme.error,
+        ),
+      ],
+    );
+    if (!mounted || v == null) return;
+    await _act(v, t, at);
+  }
+
+  /// One action on a conversation: from its menu or its letter.
+  Future<void> _act(String v, Map t, [Offset? at]) async {
+    final id = '${t['id']}';
+    switch (v) {
+      case 'rename':
+        _startRename(t);
+      case 'pin':
+        await _flag(id, {'pinned': t['pinned'] != true});
+      case 'unread':
+        await _flag(id, {'unread': t['unread'] != true});
+      case 'archive':
+        await _flag(id, {'archived': t['archived'] != true});
+      case 'section':
+        await _moveMenu(t, at ?? Offset.zero);
+      case 'delete':
+        // Asks in the row itself, not a dialog (house rule: no modals).
+        setState(() => _rowDelete = id);
+    }
+  }
+
+  /// "Move to section": theirs, none, or a new one named in the list.
+  Future<void> _moveMenu(Map t, Offset at) async {
     final box = Overlay.of(context).context.findRenderObject() as RenderBox;
     final v = await showMenu<String>(
       context: context,
@@ -891,58 +988,118 @@ class _AskTabState extends State<AskTab> {
         Offset.zero & box.size,
       ),
       items: [
+        for (final sec in _sections)
+          PopupMenuItem(
+            key: ValueKey('ask-move-${sec['id']}'),
+            value: '${sec['id']}',
+            child: ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: Text('${sec['name']}'),
+              trailing: t['section'] == sec['id']
+                  ? const Icon(Icons.check, size: 18)
+                  : null,
+            ),
+          ),
+        if (t['section'] != null)
+          const PopupMenuItem(
+            value: '',
+            child: ListTile(
+              leading: Icon(Icons.folder_off_outlined),
+              title: Text('No section'),
+            ),
+          ),
         const PopupMenuItem(
-          value: 'rename',
+          key: ValueKey('ask-move-new'),
+          value: '+',
           child: ListTile(
-            leading: Icon(Icons.edit_outlined),
-            title: Text('Rename'),
-          ),
-        ),
-        PopupMenuItem(
-          value: 'pin',
-          child: ListTile(
-            leading: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
-            title: Text(pinned ? 'Unpin' : 'Pin'),
-          ),
-        ),
-        PopupMenuItem(
-          value: 'archive',
-          child: ListTile(
-            leading: Icon(
-              archived ? Icons.unarchive_outlined : Icons.archive_outlined,
-            ),
-            title: Text(archived ? 'Unarchive' : 'Archive'),
-          ),
-        ),
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          key: const ValueKey('ask-menu-delete'),
-          value: 'delete',
-          child: ListTile(
-            leading: Icon(
-              Icons.delete_outline,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            title: Text(
-              'Delete',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            leading: Icon(Icons.create_new_folder_outlined),
+            title: Text('New section…'),
           ),
         ),
       ],
     );
     if (!mounted || v == null) return;
-    switch (v) {
-      case 'rename':
-        _startRename(t);
-      case 'pin':
-        await _flag(id, {'pinned': !pinned});
-      case 'archive':
-        await _flag(id, {'archived': !archived});
-      case 'delete':
-        // Asks in the row itself, not a dialog (house rule: no modals).
-        setState(() => _rowDelete = id);
+    if (v == '+') {
+      setState(() {
+        _newSection = TextEditingController();
+        _newSectionFor = '${t['id']}';
+      });
+      return;
     }
+    await _flag('${t['id']}', {'section': v.isEmpty ? null : v});
+  }
+
+  /// Their sections (preference `ezai.sections`): order, name, folded.
+  List<Map<String, dynamic>> get _sections => [
+    for (final x
+        in (_ownSections ??
+            (widget.session?.me?.preferences['ezai.sections'] as List?) ??
+            const []))
+      if (x is Map) Map<String, dynamic>.from(x),
+  ];
+
+  List? _ownSections;
+
+  Future<void> _saveSections(List<Map<String, dynamic>> next) async {
+    setState(() => _ownSections = next);
+    final r = await widget.api.patch('/me/preferences', {
+      'preferences': {'ezai.sections': next},
+    });
+    if (!mounted || r.ok) return;
+    setState(() => _error = r.message);
+  }
+
+  /// A new section from its name; the conversation that asked for it moves in.
+  Future<void> _createSection(String name) async {
+    final n = name.trim();
+    final forThread = _newSectionFor;
+    setState(() {
+      _newSection = null;
+      _newSectionFor = null;
+    });
+    if (n.isEmpty) return;
+    final slug = n
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final id =
+        '${slug.isEmpty ? 'section' : slug.substring(0, math.min(28, slug.length))}'
+        '-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+    await _saveSections([
+      ..._sections,
+      {'id': id, 'name': n, 'collapsed': false},
+    ]);
+    if (forThread != null) await _flag(forThread, {'section': id});
+  }
+
+  TextEditingController? _newSection;
+  String? _newSectionFor;
+  String? _renamingSection;
+  final _sectionName = TextEditingController();
+  bool _recentAll = false;
+
+  /// The filter behind the search box's icon (Jose 12-04: the chips were
+  /// "too bulky"): all, or one mode.
+  String _filter = 'all';
+
+  /// Conversations whose words match the search, from the server.
+  Set<String>? _hits;
+  Timer? _searchDebounce;
+
+  void _search(String v) {
+    setState(() => _query = v.trim());
+    _searchDebounce?.cancel();
+    if (_query.isEmpty || !_canAsk) {
+      setState(() => _hits = null);
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      final r = await widget.api.get(
+        '/ask/threads?q=${Uri.encodeQueryComponent(_query)}',
+      );
+      if (!mounted || !r.ok) return;
+      setState(() => _hits = {for (final t in _list(r.data)) '${t['id']}'});
+    });
   }
 
   Future<void> _flag(String id, Map<String, dynamic> body) async {
@@ -1050,17 +1207,160 @@ class _AskTabState extends State<AskTab> {
 
   Widget _threadList(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final threads = _threads;
+    final q = _query.toLowerCase();
     final shown = [
       for (final t in threads ?? const <Map<String, dynamic>>[])
-        if (_query.isEmpty ||
-            '${t['title']}'.toLowerCase().contains(_query.toLowerCase()))
+        if ((_filter == 'all' || (t['mode'] ?? 'assistant') == _filter) &&
+            (q.isEmpty ||
+                '${t['title']}'.toLowerCase().contains(q) ||
+                (_hits?.contains('${t['id']}') ?? false)))
           t,
+    ];
+    final active = [
+      for (final t in shown)
+        if (t['archived'] != true) t,
     ];
     final archived = [
       for (final t in shown)
         if (t['archived'] == true) t,
     ];
+    final sections = _sections;
+    final known = {for (final x in sections) '${x['id']}'};
+    final pinned = [
+      for (final t in active)
+        if (t['pinned'] == true) t,
+    ];
+    final recent = [
+      for (final t in active)
+        if (t['pinned'] != true && !known.contains('${t['section']}')) t,
+    ];
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+
+    Widget header(
+      String key,
+      String name,
+      int n, {
+      IconData icon = Icons.folder_outlined,
+      Map? section,
+    }) {
+      final collapsed = section?['collapsed'] == true;
+      final head = Padding(
+        key: ValueKey('ask-section-$key'),
+        padding: const EdgeInsets.fromLTRB(2, 12, 0, 2),
+        child: Row(
+          children: [
+            if (section != null)
+              InkWell(
+                key: ValueKey('ask-section-fold-$key'),
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => _saveSections([
+                  for (final x in sections)
+                    x['id'] == section['id']
+                        ? {...x, 'collapsed': !collapsed}
+                        : x,
+                ]),
+                child: Icon(
+                  collapsed ? Icons.chevron_right : Icons.expand_more,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+              )
+            else
+              const SizedBox(width: 18),
+            const SizedBox(width: 4),
+            Icon(icon, size: 15, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _renamingSection == key
+                  ? TextField(
+                      key: const ValueKey('ask-section-rename'),
+                      controller: _sectionName,
+                      autofocus: true,
+                      maxLength: 40,
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        counterText: '',
+                      ),
+                      onSubmitted: (v) {
+                        setState(() => _renamingSection = null);
+                        if (v.trim().isEmpty) return;
+                        _saveSections([
+                          for (final x in sections)
+                            x['id'] == key ? {...x, 'name': v.trim()} : x,
+                        ]);
+                      },
+                    )
+                  : Text(
+                      '$name  $n',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+            ),
+            if (section != null)
+              PopupMenuButton<String>(
+                key: ValueKey('ask-section-menu-$key'),
+                tooltip: 'Section',
+                iconSize: 18,
+                icon: Icon(Icons.more_horiz, color: scheme.onSurfaceVariant),
+                onSelected: (v) {
+                  if (v == 'rename') {
+                    _sectionName.text = name;
+                    setState(() => _renamingSection = key);
+                  } else if (v == 'delete') {
+                    // Its conversations go back to Recent; nothing is deleted.
+                    _saveSections([
+                      for (final x in sections)
+                        if (x['id'] != key) x,
+                    ]);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Remove the section'),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      );
+      if (section == null || !wide) return head;
+      // Drop a conversation on a section to move it there.
+      return DragTarget<String>(
+        onAcceptWithDetails: (d) => _flag(d.data, {'section': key}),
+        builder: (context, over, _) => Container(
+          decoration: BoxDecoration(
+            color: over.isNotEmpty ? scheme.primaryContainer : null,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: head,
+        ),
+      );
+    }
+
+    Widget row(Map t) {
+      final r = _row(context, t);
+      if (!wide || t['mode'] == 'suggestion') return r;
+      return Draggable<String>(
+        data: '${t['id']}',
+        feedback: Material(
+          elevation: 6,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Text('${t['title'] ?? ''}'),
+          ),
+        ),
+        child: r,
+      );
+    }
+
     return ListView(
       key: const ValueKey('ask-threads'),
       padding: const EdgeInsets.all(14),
@@ -1074,11 +1374,58 @@ class _AskTabState extends State<AskTab> {
         ),
         const SizedBox(height: 12),
         if ((threads?.length ?? 0) > 3) ...[
-          ListSearch(
-            hint: 'Search conversations',
-            onChanged: (v) => setState(() => _query = v.trim()),
+          Row(
+            children: [
+              Expanded(
+                child: ListSearch(
+                  hint: 'Search titles and messages',
+                  onChanged: _search,
+                ),
+              ),
+              // One icon, a small menu (Jose 12-04: no bulky chips).
+              PopupMenuButton<String>(
+                key: const ValueKey('ask-filter'),
+                tooltip: 'Show only',
+                icon: Icon(
+                  Icons.filter_list,
+                  color: _filter == 'all' ? null : scheme.primary,
+                ),
+                onSelected: (v) => setState(() => _filter = v),
+                itemBuilder: (_) => [
+                  for (final (v, l) in [
+                    ('all', 'All'),
+                    if (_canAsk) ('assistant', 'Assistant'),
+                    if (_canBuild) ('build', 'Build'),
+                    ('suggestion', 'Suggestions'),
+                  ])
+                    CheckedPopupMenuItem(
+                      key: ValueKey('ask-filter-$v'),
+                      value: v,
+                      checked: _filter == v,
+                      child: Text(l),
+                    ),
+                ],
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+          if (_filter != 'all')
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: InputChip(
+                  key: const ValueKey('ask-filter-chip'),
+                  visualDensity: VisualDensity.compact,
+                  label: Text(switch (_filter) {
+                    'assistant' => 'Assistant',
+                    'build' => 'Build',
+                    _ => 'Suggestions',
+                  }),
+                  onDeleted: () => setState(() => _filter = 'all'),
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
         ],
         if (_listError != null) ErrorNote(_listError!),
         if (threads == null)
@@ -1096,14 +1443,71 @@ class _AskTabState extends State<AskTab> {
               style: theme.textTheme.bodyMedium,
             ),
           ),
-        for (final t in shown)
-          if (t['archived'] != true) _row(context, t),
+        if (pinned.isNotEmpty) ...[
+          header(
+            'pinned',
+            'Pinned',
+            pinned.length,
+            icon: Icons.push_pin_outlined,
+          ),
+          for (final t in pinned) row(t),
+        ],
+        for (final sec in sections) ...[
+          header(
+            '${sec['id']}',
+            '${sec['name']}',
+            active
+                .where((t) => t['pinned'] != true && t['section'] == sec['id'])
+                .length,
+            section: sec,
+          ),
+          if (sec['collapsed'] != true)
+            for (final t in active)
+              if (t['pinned'] != true && t['section'] == sec['id']) row(t),
+        ],
+        if (recent.isNotEmpty && (pinned.isNotEmpty || sections.isNotEmpty))
+          header('recent', 'Recent', recent.length, icon: Icons.history),
+        for (final t in _recentAll ? recent : recent.take(10)) row(t),
+        if (!_recentAll && recent.length > 10)
+          TextButton(
+            key: const ValueKey('ask-show-more'),
+            onPressed: () => setState(() => _recentAll = true),
+            child: Text('Show ${recent.length - 10} more'),
+          ),
+        if (_newSection case final c?)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TextField(
+              key: const ValueKey('ask-new-section'),
+              controller: c,
+              autofocus: true,
+              maxLength: 40,
+              decoration: const InputDecoration(
+                isDense: true,
+                counterText: '',
+                prefixIcon: Icon(Icons.create_new_folder_outlined),
+                hintText: 'Name the section',
+              ),
+              onSubmitted: _createSection,
+            ),
+          )
+        else if (_canAsk && threads != null && threads.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('ask-add-section'),
+              onPressed: () =>
+                  setState(() => _newSection = TextEditingController()),
+              icon: const Icon(Icons.create_new_folder_outlined),
+              label: const Text('New section'),
+            ),
+          ),
         if (archived.isNotEmpty)
           ExpansionTile(
             key: const ValueKey('ask-archived'),
             tilePadding: const EdgeInsets.symmetric(horizontal: 4),
             leading: const Icon(Icons.archive_outlined),
-            title: Text('Archived (${archived.length})'),
+            title: Text('Show archived (${archived.length})'),
             children: [for (final t in archived) _row(context, t)],
           ),
       ],
@@ -1181,12 +1585,29 @@ class _AskTabState extends State<AskTab> {
                           ),
                         ],
                       ),
-                trailing: t['pinned'] == true
-                    ? Icon(
-                        Icons.push_pin,
-                        size: 16,
-                        key: const ValueKey('ask-row-pinned'),
-                        color: scheme.primary,
+                trailing: t['pinned'] == true || t['unread'] == true
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (t['unread'] == true)
+                            Container(
+                              key: const ValueKey('ask-row-unread'),
+                              width: 9,
+                              height: 9,
+                              margin: const EdgeInsets.only(right: 6),
+                              decoration: BoxDecoration(
+                                color: scheme.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          if (t['pinned'] == true)
+                            Icon(
+                              Icons.push_pin,
+                              size: 16,
+                              key: const ValueKey('ask-row-pinned'),
+                              color: scheme.primary,
+                            ),
+                        ],
                       )
                     : null,
               ),
