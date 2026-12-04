@@ -78,7 +78,7 @@ class Suggestion extends Model implements HoldsPersonalData
 
     protected $fillable = [
         'organization_id', 'user_id', 'body', 'module', 'files', 'status',
-        'decision_note', 'decided_by', 'decided_at', 'progress', 'release_version',
+        'decision_note', 'decided_by', 'decided_at', 'progress', 'release_version', 'steps',
     ];
 
     /**
@@ -87,6 +87,17 @@ class Suggestion extends Model implements HoldsPersonalData
      */
     protected static function booted(): void
     {
+        // The timeline's dates (Jose 12-04): when each status and progress step was first reached, whoever saves it.
+        static::saving(function (Suggestion $row) {
+            $log = $row->steps ?? [];
+            foreach ([$row->isDirty('status') ? $row->status : null, $row->isDirty('progress') ? $row->progress : null] as $step) {
+                if (is_string($step) && $step !== self::STATUS_NEW && ! isset($log[$step])) {
+                    $log[$step] = now()->toIso8601String();
+                }
+            }
+            $row->steps = $log ?: null;
+        });
+
         static::updated(function (Suggestion $row) {
             if ($row->wasChanged('status') && $row->status === self::STATUS_APPROVED) {
                 SuggestionAlerts::approved($row);
@@ -115,7 +126,7 @@ class Suggestion extends Model implements HoldsPersonalData
 
     protected function casts(): array
     {
-        return ['decided_at' => 'datetime', 'files' => 'array'];
+        return ['decided_at' => 'datetime', 'files' => 'array', 'steps' => 'array'];
     }
 
     /** What the client is shown of the files: never the disk or the path. */

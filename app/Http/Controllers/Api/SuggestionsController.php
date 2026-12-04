@@ -273,6 +273,13 @@ class SuggestionsController extends Controller
             'decision_note' => $row->decision_note,
             'progress' => $row->progress,
             'release_version' => $row->release_version,
+            // The timeline (Jose 12-04): sent is the row's own date; a decision before the log began, its decided_at.
+            'steps' => array_filter([
+                'sent' => $row->created_at?->toIso8601String(),
+                ...(in_array($row->status, [Suggestion::STATUS_APPROVED, Suggestion::STATUS_DENIED], true) && $row->decided_at
+                    ? [$row->status => $row->decided_at->toIso8601String()] : []),
+                ...($row->steps ?? []),
+            ]),
             'decided_at' => $row->decided_at?->toIso8601String(),
             'created_at' => $row->created_at?->toIso8601String(),
         ];

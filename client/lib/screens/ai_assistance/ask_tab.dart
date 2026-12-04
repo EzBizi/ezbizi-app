@@ -18,6 +18,7 @@ import '../../core/pasted_image.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../email/message_html.dart';
+import '../../widgets/version_history_panel.dart';
 import '../../widgets/pdf_view.dart';
 import '../../widgets/ez_ai_presence.dart';
 import '../../core/timestamps.dart';
@@ -262,6 +263,7 @@ class _AskTabState extends State<AskTab> {
       'mode': 'suggestion',
       'status': s['status'],
       'release_version': s['release_version'],
+      'suggestion': s,
       'messages': [
         {
           'id': 'su-${s['id']}',
@@ -1156,27 +1158,29 @@ class _AskTabState extends State<AskTab> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                subtitle: Row(
-                  children: [
-                    if (t['status'] != null) ...[
-                      _dot(context, t),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        [
-                          if (t['status'] != null) _statusLabel(t),
-                          _when(t['updated_at']),
-                        ].where((s) => s.isNotEmpty).join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                subtitle: t['suggestion'] is Map
+                    ? _stepBar(context, t['suggestion'] as Map)
+                    : Row(
+                        children: [
+                          if (t['status'] != null) ...[
+                            _dot(context, t),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              [
+                                if (t['status'] != null) _statusLabel(t),
+                                _when(t['updated_at']),
+                              ].where((s) => s.isNotEmpty).join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
-                ),
                 trailing: t['pinned'] == true
                     ? Icon(
                         Icons.push_pin,
@@ -1219,6 +1223,280 @@ class _AskTabState extends State<AskTab> {
         ),
       ),
     );
+  }
+
+  // ── A suggestion's way to the app (Jose 12-04, B: the thread is the timeline) ──
+
+  static const _stepNames = {
+    'sent': 'Sent',
+    'reviewing': 'Reviewing',
+    'approved': 'Approved',
+    'denied': 'Not planned',
+    'building': 'Building',
+    'testing': 'Testing',
+    'releasing': 'Releasing',
+    'live': 'Live',
+  };
+
+  static const _stepIcons = {
+    'sent': Icons.send_outlined,
+    'reviewing': Icons.visibility_outlined,
+    'approved': Icons.thumb_up_outlined,
+    'denied': Icons.close,
+    'building': Icons.construction,
+    'testing': Icons.fact_check_outlined,
+    'releasing': Icons.rocket_launch_outlined,
+    'live': Icons.celebration_outlined,
+  };
+
+  /// Its steps in order, and how far along it is (an index into them).
+  static (List<String>, int) _steps(Map s) {
+    if (s['status'] == 'denied') {
+      return (const ['sent', 'reviewing', 'denied'], 2);
+    }
+    const all = [
+      'sent',
+      'reviewing',
+      'approved',
+      'building',
+      'testing',
+      'releasing',
+      'live',
+    ];
+    final at = switch (s['status']) {
+      'reviewing' => 1,
+      'approved' => math.max(2, all.indexOf('${s['progress'] ?? 'approved'}')),
+      _ => 0,
+    };
+    return (all, at);
+  }
+
+  /// The list row's seven-part bar and the step it is on.
+  Widget _stepBar(BuildContext context, Map s) {
+    final scheme = Theme.of(context).colorScheme;
+    final (steps, at) = _steps(s);
+    final denied = s['status'] == 'denied';
+    final done = steps[at] == 'live';
+    return Row(
+      key: ValueKey('ask-stepbar-${s['id']}'),
+      children: [
+        for (var i = 0; i < 7; i++) ...[
+          Expanded(
+            child: Container(
+              height: 4,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(2),
+                color: denied
+                    ? (i <= at
+                          ? _statusColor(context, const {'status': 'denied'})
+                          : scheme.outlineVariant)
+                    : i <= at
+                    ? (done ? EzBiziTheme.clockIn(context) : scheme.primary)
+                    : scheme.outlineVariant,
+              ),
+            ),
+          ),
+          if (i < 6) const SizedBox(width: 2),
+        ],
+        const SizedBox(width: 8),
+        Text(
+          _stepNames[steps[at]]!,
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      ],
+    );
+  }
+
+  /// The thread drawn as the timeline: each step dated down the side, what
+  /// they wrote under Sent, the team's note under its decision, and Live
+  /// with its release and what changed. No empty screen.
+  List<Widget> _timeline(BuildContext context, Map thread) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final s = thread['suggestion'] as Map;
+    final (steps, at) = _steps(s);
+    final dates = s['steps'] is Map ? s['steps'] as Map : const {};
+    final messages = _list(thread['messages']);
+    final note = '${s['decision_note'] ?? ''}'.trim();
+    return [
+      for (var i = 0; i < steps.length; i++)
+        IntrinsicHeight(
+          key: ValueKey('ask-step-${steps[i]}'),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 36,
+                child: Column(
+                  children: [
+                    Container(
+                      width: i == at ? 30 : 24,
+                      height: i == at ? 30 : 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: steps[i] == 'denied'
+                            ? scheme.error
+                            : i < at || (i == at && steps[i] == 'live')
+                            ? scheme.primary
+                            : i == at
+                            ? scheme.primaryContainer
+                            : scheme.surface,
+                        border: Border.all(
+                          width: 2,
+                          color: steps[i] == 'denied'
+                              ? scheme.error
+                              : i <= at
+                              ? scheme.primary
+                              : scheme.outlineVariant,
+                        ),
+                      ),
+                      child: Icon(
+                        steps[i] == 'denied'
+                            ? Icons.close
+                            : i < at || (i == at && steps[i] == 'live')
+                            ? Icons.check
+                            : _stepIcons[steps[i]],
+                        size: 14,
+                        color: steps[i] == 'denied'
+                            ? scheme.onError
+                            : i < at || (i == at && steps[i] == 'live')
+                            ? scheme.onPrimary
+                            : i == at
+                            ? scheme.primary
+                            : scheme.outline,
+                      ),
+                    ),
+                    if (i < steps.length - 1)
+                      Expanded(
+                        child: Container(
+                          width: 3,
+                          color: i < at
+                              ? scheme.primary
+                              : scheme.outlineVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            _stepNames[steps[i]]!,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: i <= at
+                                  ? scheme.onSurface
+                                  : scheme.outline,
+                            ),
+                          ),
+                          if (i <= at && dates[steps[i]] != null)
+                            Text(
+                              _whenFull(dates[steps[i]]),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          if (i == at &&
+                              steps[i] != 'live' &&
+                              steps[i] != 'denied')
+                            Container(
+                              key: const ValueKey('ask-step-now'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                'Now',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (steps[i] == 'sent' && messages.isNotEmpty)
+                        _bubble(context, messages.first),
+                      if ((steps[i] == 'approved' || steps[i] == 'denied') &&
+                          i <= at &&
+                          note.isNotEmpty)
+                        _bubble(context, {
+                          'id': 'note-${s['id']}',
+                          'role': 'team',
+                          'body': note,
+                          'cites': const [],
+                          'files': const [],
+                          'created_at': s['decided_at'],
+                        }),
+                      if (steps[i] == 'live' && i == at)
+                        Container(
+                          key: const ValueKey('ask-live-card'),
+                          margin: const EdgeInsets.only(top: 8),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: EzBiziTheme.clockIn(context),
+                              width: 1.5,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.celebration_outlined,
+                                color: EzBiziTheme.clockIn(context),
+                                size: 28,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  s['release_version'] == null
+                                      ? 'Live in EzBizi'
+                                      : 'Live in ${s['release_version']}',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                key: const ValueKey('ask-what-changed'),
+                                onPressed: () => showVersionHistory(
+                                  context,
+                                  api: widget.api,
+                                ),
+                                child: const Text('What changed'),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  String _whenFull(Object? iso) {
+    final at = iso is String ? DateTime.tryParse(iso) : null;
+    if (at == null) return '';
+    final local = at.toLocal();
+    return '${widget.formats.formatDate(local)}, '
+        '${widget.formats.formatTime(local.hour, local.minute)}';
   }
 
   static IconData _modeIcon(Object? mode) => switch (mode) {
@@ -1862,7 +2140,10 @@ class _AskTabState extends State<AskTab> {
                     children: [
                       if (messages.isEmpty && _waitingOn == null)
                         _welcome(context),
-                      for (final m in messages) _bubble(context, m),
+                      if (_suggestionOpen && thread?['suggestion'] is Map)
+                        ..._timeline(context, thread!)
+                      else
+                        for (final m in messages) _bubble(context, m),
                       if (_waitingOn != null) ...[
                         _bubble(context, {'role': 'user', 'body': _waitingOn}),
                         _typing(context),

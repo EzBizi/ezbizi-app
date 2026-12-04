@@ -36,6 +36,29 @@ class SuggestionsTest extends TestCase
             ->assertJsonPath('data.0.body', 'Let the board remember its filter.');
     }
 
+    /** Jose 12-04, the suggestion timeline: each step's date, whoever moves it (the staff queue, the desk's tinker). */
+    public function test_each_step_is_dated_when_it_is_reached(): void
+    {
+        $t = $this->provisionTenant();
+        $this->travelTo(now()->setDate(2026, 12, 2)->setTime(9, 0));
+        $id = $this->signedInAs($t['admin'])->postJson('/api/v1/suggestions', ['body' => 'A tip on the pay page'])->json('data.id');
+        $set = fn (array $a) => $this->inTenant($t['org'], fn () => Suggestion::find($id)->update($a));
+
+        $this->travelTo(now()->setDate(2026, 12, 2)->setTime(14, 0));
+        $set(['status' => Suggestion::STATUS_REVIEWING]);
+        $this->travelTo(now()->setDate(2026, 12, 3)->setTime(10, 0));
+        $set(['status' => Suggestion::STATUS_APPROVED, 'decided_at' => now(), 'progress' => 'approved']);
+        $this->travelTo(now()->setDate(2026, 12, 4)->setTime(18, 0));
+        $set(['progress' => 'live', 'release_version' => '0.0.0701']);
+        $set(['decision_note' => 'Thanks!']);   // a later save moves no date
+
+        $steps = $this->signedInAs($t['admin'])->getJson('/api/v1/suggestions')->json('data.0.steps');
+        $this->assertEqualsCanonicalizing(['sent', 'reviewing', 'approved', 'live'], array_keys($steps));
+        $this->assertStringStartsWith('2026-12-02T14:00', $steps['reviewing']);
+        $this->assertStringStartsWith('2026-12-03T10:00', $steps['approved']);
+        $this->assertStringStartsWith('2026-12-04T18:00', $steps['live']);
+    }
+
     public function test_a_colleague_in_the_same_organization_sees_nothing(): void
     {
         $t = $this->provisionTenant();
