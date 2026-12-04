@@ -4,9 +4,7 @@ import '../core/session.dart';
 import 'logo_badge.dart';
 import 'side_panel.dart';
 import '../core/soft_keyboard.dart';
-import '../screens/marketing/newsletter_local_copy_io.dart'
-    if (dart.library.js_interop) '../screens/marketing/newsletter_local_copy_web.dart'
-    as device;
+import '../core/device_prefs.dart';
 
 /// Choosing which part of the business to look at, at any size (plan §3).
 ///
@@ -79,18 +77,27 @@ class _ScopePickerPanelState extends State<ScopePickerPanel> {
   final _focus = FocusNode();
 
   /// The top-level companies whose sub-companies are open (Jose 12-04),
-  /// remembered per person on this device.
-  // ponytail: localStorage on the web; desktop and phones keep it for the
-  // running app only (the newsletter store's ceiling). A file store if asked.
+  /// remembered per person on this device, across restarts.
   late final String _openKey = 'scope-picker-open:${widget.session.me!.id}';
-  late final Set<String> _openRoots = {
-    for (final id in (device.read(_openKey) ?? '').split(','))
-      if (id.isNotEmpty) id,
-  };
+  final Set<String> _openRoots = {};
+
+  @override
+  void initState() {
+    super.initState();
+    DevicePrefs.read(_openKey).then((v) {
+      if (!mounted || v == null) return;
+      setState(
+        () => _openRoots.addAll(v.split(',').where((id) => id.isNotEmpty)),
+      );
+    });
+  }
 
   void _toggle(String root) => setState(() {
     if (!_openRoots.remove(root)) _openRoots.add(root);
-    device.write(_openKey, _openRoots.isEmpty ? null : _openRoots.join(','));
+    DevicePrefs.write(
+      _openKey,
+      _openRoots.isEmpty ? null : _openRoots.join(','),
+    );
   });
 
   @override
