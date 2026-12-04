@@ -1,0 +1,7 @@
+<!-- EzCall tracks nobody: drop the Field tracker's location foreground-service
+     permission, so Play asks for no location foreground-service declaration
+     (12-04). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove"/>
+</manifest>
