@@ -10,6 +10,7 @@ import 'package:ezbizi_client/widgets/tab_bar_like.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -185,6 +186,52 @@ void main() {
 
     expect(fake.sent.single['reply_to_id'], 'm-1');
   });
+
+  // Phone/UI-UX 12-04: a SelectionArea per bubble crashed the web build
+  // (its registrar null-checked bubbles the list was mounting or tearing
+  // down). The text is SelectableText, and a link in it still opens.
+  testWidgets(
+    'desk bubbles select without a SelectionArea; a link still opens',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final launched = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/url_launcher'),
+        (call) async {
+          launched.add(call.arguments);
+          return true;
+        },
+      );
+      final fake = _Fake();
+      fake.thread.add(fake.message('m-2', 'Photos at https://example.com/van'));
+      await _pump(tester, fake);
+      await tester.tap(find.byKey(const ValueKey('chat-row-c-1')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.byKey(const ValueKey('chat-select-m-2')), findsOneWidget);
+      // SelectableText draws through an editable: tap the link's own letters.
+      final editable = tester.allRenderObjects
+          .whereType<RenderEditable>()
+          .firstWhere((r) => r.text!.toPlainText().contains('example.com'));
+      final at = editable.text!.toPlainText().indexOf('example.com') + 3;
+      final caret = editable.getLocalRectForCaret(TextPosition(offset: at));
+      await tester.tapAt(editable.localToGlobal(caret.center));
+      // A single tap resolves once the double-tap (reply) window has passed.
+      await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      expect(launched.toString(), contains('https://example.com/van'));
+
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/url_launcher'),
+        null,
+      );
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    },
+  );
 
   // Jose 12-03: the doodle wallpaper stays inside the thread pane; it painted
   // past its left edge into the list's divider on a wide layout.
