@@ -25,6 +25,8 @@ class TaskArchiveTest extends TestCase
         $api()->postJson("/api/v1/tasks/{$a}/archive")->assertOk();
         $this->assertSame([$a], collect($api()->getJson("/api/v1/task-boards/{$board->id}/archived")->assertOk()->json('data'))->pluck('id')->all());
         $this->inTenant($t['org'], fn () => $this->assertNull(Task::query()->find($a), 'off the board'));
+        // The board's Archive button counts it (Adeline 12-04).
+        $api()->getJson("/api/v1/task-boards/{$board->id}")->assertJsonPath('data.archived_tasks', 1);
         $api()->postJson("/api/v1/tasks/{$a}/restore")->assertOk();
         $this->inTenant($t['org'], fn () => $this->assertNull(Task::query()->find($a)->archived_at));
         $this->assertSame([], $api()->getJson("/api/v1/task-boards/{$board->id}/archived")->json('data'));

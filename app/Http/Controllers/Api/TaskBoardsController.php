@@ -287,6 +287,8 @@ class TaskBoardsController extends Controller
             // Row 69: archived groups, for the board menu's Restore.
             'archived_groups' => TaskGroup::query()->where('board_id', $taskBoard->id)->whereNotNull('archived_at')->orderByDesc('archived_at')
                 ->get()->map(fn (TaskGroup $g) => ['id' => $g->id, 'name' => $g->name, 'archived_at' => $g->archived_at?->toIso8601String()])->all(),
+            // Adeline 12-04: the board's Archive in sight, with its count.
+            'archived_tasks' => Task::onlyTrashed()->where('board_id', $taskBoard->id)->whereNotNull('archived_at')->whereNull('parent_task_id')->count(),
             // has_avatar: a face without a photo is not asked for one (each was a 404).
             // Two active accounts of one name (Artem Maliuk, Jose 11-24) say which is which.
             'assignable' => $assignable->map(fn ($u) => [

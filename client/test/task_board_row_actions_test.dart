@@ -29,6 +29,7 @@ void main() {
 
   late List<Map<String, dynamic>> tasks;
   late List<(String, String, Object?)> log;
+  var archived = 0;
 
   Map<String, dynamic> task(String id, String title, {Map? from}) => {
     'id': id,
@@ -45,6 +46,7 @@ void main() {
   };
 
   ApiClient fakeServer() {
+    archived = 0;
     tasks = [
       task('t1', 'Sweep the Oak Park flue'),
       task('t2', 'Order a cap'),
@@ -113,7 +115,16 @@ void main() {
                 {'id': 'g1', 'name': 'Open Tasks', 'colour': '#579BFC'},
               ],
               'tasks': tasks,
+              'archived_tasks': archived,
             },
+          });
+        }
+        final arch = RegExp(r'^/tasks/(t\d+)/archive$').firstMatch(path);
+        if (arch != null) {
+          tasks.removeWhere((t) => t['id'] == arch.group(1));
+          archived++;
+          return json({
+            'data': {'archived': true},
           });
         }
         if (path == '/tasks/bulk') {
@@ -132,6 +143,7 @@ void main() {
         }
         final restore = RegExp(r'^/tasks/(t\d+)/restore$').firstMatch(path);
         if (restore != null) {
+          if (archived > 0) archived--;
           tasks.add(task(restore.group(1)!, 'Back'));
           return json({'data': tasks.last});
         }
@@ -166,7 +178,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('task-menu-t1')));
     await tester.pumpAndSettle();
     for (final label in [
-      'Open',
+      'Open task',
       'Move to…',
       'Copy to…',
       'Duplicate',
@@ -175,6 +187,57 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+  });
+
+  // Adeline 12-04: right-click and the ⋯ offered different things.
+  testWidgets('the ⋯ and right-click offer the same actions', (tester) async {
+    Set<String> shown() => {
+      for (final e
+          in find
+              .byWidgetPredicate(
+                (w) =>
+                    w.key is ValueKey<String> &&
+                    (w.key as ValueKey<String>).value.startsWith('task-rc-'),
+              )
+              .evaluate())
+        (e.widget.key as ValueKey<String>).value,
+    };
+    await pumpBoard(tester);
+    await tester.tap(find.byKey(const ValueKey('task-menu-t1')));
+    await tester.pumpAndSettle();
+    final dots = shown();
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text('Sweep the Oak Park flue'),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    expect(shown(), dots);
+    expect(
+      dots,
+      containsAll(['task-rc-copy', 'task-rc-link', 'task-rc-archive']),
+    );
+  });
+
+  // Adeline 12-04: a misclicked Archive is one tap back, and the Archive is
+  // in sight on the board, not only in its ⋯.
+  testWidgets('archiving offers Undo, and the board shows its Archive', (
+    tester,
+  ) async {
+    await pumpBoard(tester);
+    expect(find.byKey(const Key('list-toolbar-archive')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('task-menu-t1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('task-rc-archive')));
+    await tester.pumpAndSettle();
+    expect(log.any((l) => l.$2 == '/tasks/t1/archive'), isTrue);
+    expect(find.text('Archive · 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('task-archive-undo')));
+    await tester.pumpAndSettle();
+    expect(log.any((l) => l.$2 == '/tasks/t1/restore'), isTrue);
+    expect(find.byKey(const Key('list-toolbar-archive')), findsNothing);
   });
 
   testWidgets('a branch task sits in the group of the same name, labelled', (
