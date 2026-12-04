@@ -241,7 +241,7 @@ foreach (config('services.monday.enabled') ? range(0, 3) : [] as $shard) {
 // Every 30 minutes, group moves only (desk 11-18: a missed call closed on Monday must close here soon,
 // and a Monday move may not bump the item's clock), plus what Monday archived or deleted (state-confirmed):
 // every board up to 2,000 items; NW stays nightly.
-config('services.monday.enabled') && Schedule::command('ezbizi:monday-parity --fix --groups-only --gone --max-items=2000')->everyThirtyMinutes()->withoutOverlapping(25);
+config('services.monday.enabled') && Schedule::command('ezbizi:monday-parity --fix --groups-only --gone --max-items=5000')->everyThirtyMinutes()->withoutOverlapping(25);
 config('services.monday.enabled') && Schedule::command('ezbizi:monday-parity --values')->dailyAt('04:30')->timezone('America/New_York')->withoutOverlapping(90);
 // Desk 11-24: a Monday board nobody mirrored (DMV NEW) is reported within the hour.
 config('services.monday.enabled') && Schedule::command('ezbizi:monday-unmirrored')->hourly()->withoutOverlapping(30);

@@ -404,7 +404,7 @@ class MondaySyncTest extends TestCase
         $this->monday['states'] = ['78' => 'deleted'];
 
         // Two Monday items here: above a max of 1, the board is left to the nightly run.
-        $this->artisan('ezbizi:monday-parity', ['--fix' => true, '--groups-only' => true, '--gone' => true, '--max-items' => 1])->assertSuccessful();
+        $this->artisan('ezbizi:monday-parity', ['--fix' => true, '--groups-only' => true, '--gone' => true, '--max-items' => 1])->expectsOutputToContain('Skipped 1 boards over the cap of 1')->assertSuccessful();
         $this->assertNotNull($this->task('78'));
 
         $this->artisan('ezbizi:monday-parity', ['--fix' => true, '--groups-only' => true, '--gone' => true, '--max-items' => 2000])->assertSuccessful();
