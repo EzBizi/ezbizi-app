@@ -351,6 +351,64 @@ void main() {
     expect(post, contains('Which are unpaid?'));
   });
 
+  testWidgets('a change, without Build, is filed as a suggestion with one '
+      'tap (Shneor 12-04)', (tester) async {
+    var filed = false;
+    Map<String, Object?> t() => {
+      'id': 't-c',
+      'title': 'Cost column',
+      'mode': 'assistant',
+      'messages': [
+        {
+          'id': 'u',
+          'role': 'user',
+          'body': 'Add a second cost column',
+          'cites': <Object>[],
+          'files': <Object>[],
+          'created_at': '2026-12-04T10:00:00Z',
+        },
+        {
+          'id': 'a',
+          'role': 'assistant',
+          'body':
+              'That is a change to EzBizi itself. Tap Send as a suggestion and it goes to the EzBizi team with your words.',
+          'cites': <Object>[],
+          'files': <Object>[],
+          'offer_suggestion': !filed,
+          'created_at': '2026-12-04T10:00:03Z',
+        },
+        if (filed)
+          {
+            'id': 's',
+            'role': 'assistant',
+            'body':
+                'Sent as a suggestion. You will see its status in your list.',
+            'cites': <Object>[],
+            'files': <Object>[],
+            'created_at': '2026-12-04T10:00:09Z',
+          },
+      ],
+    };
+    await pump(tester, (r) async {
+      if (r.url.path.endsWith('/to-suggestion/a')) {
+        filed = true;
+        return json({'data': t()}, 201);
+      }
+      if (r.url.path.endsWith('/ask/threads/t-c')) return json({'data': t()});
+      return json({
+        'data': [
+          {'id': 't-c', 'title': 'Cost column', 'mode': 'assistant'},
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-c')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-to-suggestion-a')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sent as a suggestion.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ask-to-suggestion-a')), findsNothing);
+  });
+
   testWidgets('Stop while EzAI works, then Try again', (tester) async {
     var state = 'waiting';
     Map<String, Object?> msg(

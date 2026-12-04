@@ -2400,6 +2400,7 @@ Route::prefix('v1')
             Route::post('{thread}/messages', [AskEzBiziController::class, 'message']);
             Route::post('{thread}/actions/{message}', [AskEzBiziController::class, 'act']);
             Route::post('{thread}/to-build/{message}', [AskEzBiziController::class, 'toBuild']);
+            Route::post('{thread}/to-suggestion/{message}', [AskEzBiziController::class, 'toSuggestion']);
             Route::post('{thread}/cancel', [AskEzBiziController::class, 'cancel']);
             Route::post('{thread}/retry', [AskEzBiziController::class, 'retry']);
             Route::get('{thread}/files/{message}/{index}', [AskEzBiziController::class, 'attachment'])->whereNumber('index');
