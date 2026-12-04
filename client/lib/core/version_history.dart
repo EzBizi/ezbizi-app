@@ -13,7 +13,14 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0706', date: '4 Dec 2026', items: [
+    VersionRelease(version: '0.0.0707', date: '4 Dec 2026', items: [
+      VersionNote(tab: 'Roles', tag: NoteTag.newFeature, text: 'A company hierarchy shows which role reports to which, as a chart or a list. Every member can open it from Your account › Company hierarchy and see the people in each role.'),
+      VersionNote(tab: 'Roles', tag: NoteTag.newFeature, text: 'Titles such as CEO or Marketing Director can be set under a role and given to a person. A title is a name only; access still comes from the role.'),
+      VersionNote(tab: 'Leaderboard', tag: NoteTag.fix, text: 'Remote dispatchers are now ranked on the leaderboard alongside the other dispatchers.'),
+      VersionNote(tab: 'Scheduling', tag: NoteTag.improvement, text: 'When a branch has no address on file, Availability now shows the closest location to the ZIP code, clearly labelled as such.'),
+      VersionNote(tab: 'Release Notes', tag: NoteTag.design, text: 'Each note now shows the tab it affects and whether it is new, an improvement, a fix, a security update, a change, a design update or a removal.'),
+    ]),
+    VersionRelease(version: '0.0.0706', date: '4 Dec 2026', deployed: '2026-12-04 17:01', items: [
       'EzAI redesigned as one piece: a cleaner chat, conversation list and side panel, without the starter questions',
       'Task Board: closing a task while searching keeps your search results; Convert to subitem has a search box',
       'Switch view remembers which companies you expanded, across restarts',
