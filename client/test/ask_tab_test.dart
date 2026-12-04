@@ -537,6 +537,27 @@ void main() {
   // about 200 under the module's header, and an attachment pushed the box
   // off the bottom ("bottom overflowed by 50 pixels"). The composer keeps
   // its box in view.
+  // Jose 12-04, "patchworked": a new conversation says what EzAI does and
+  // offers somewhere to start; a starter asks at once.
+  testWidgets('a new conversation welcomes, and a starter asks it', (
+    tester,
+  ) async {
+    await pump(tester, (r) async => json({'data': const []}));
+    await tester.tap(find.byKey(const ValueKey('ask-new')));
+    await tester.pumpAndSettle();
+    expect(find.text('What can I help with?'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('ask-starter-Which invoices are overdue?')),
+    );
+    await tester.pump();
+    final post = sent.lastIndexWhere(
+      (r) => r.method == 'POST' && r.url.path.endsWith('/ask/threads'),
+    );
+    expect(post, isNot(-1));
+    expect(bodies[post], contains('Which invoices are overdue?'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+  });
+
   testWidgets('a short screen keeps the box in view after attaching', (
     tester,
   ) async {
@@ -638,6 +659,9 @@ void main() {
       });
     });
     await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    // Delete lives in the conversation's ⋯ menu (Jose 12-04).
+    await tester.tap(find.byKey(const ValueKey('ask-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('ask-delete')));
     await tester.pumpAndSettle();
@@ -863,8 +887,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ask-to-build-a-1')));
     await tester.pumpAndSettle();
     expect(posts.keys.any((k) => k.endsWith('/to-build/a-1')), isTrue);
-    expect(find.byKey(const ValueKey('ask-mode')), findsOneWidget);
-    expect(find.text('Received'), findsWidgets);
+    // One pill says what it is and where it stands (Jose 12-04).
+    expect(find.text('Build · Received'), findsOneWidget);
   });
 
   testWidgets('a picture shows in the bubble and opens full size; a '
@@ -1043,7 +1067,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ask-panel')), findsOneWidget);
-    expect(find.text('Release 0.0.0701'), findsOneWidget);
+    // Its progress, with the release it rides on (Jose 12-04).
+    expect(find.text('Merged · 0.0.0701'), findsOneWidget);
+    expect(find.text('Live'), findsOneWidget);
     expect(find.text('Outputs (2)'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('ask-output-t-9-0')));

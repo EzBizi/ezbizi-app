@@ -143,6 +143,13 @@ void main() {
     expect(find.textContaining('It ships in 0.0.0701.'), findsOneWidget);
     expect(find.byKey(const ValueKey('ask-suggestion-note')), findsOneWidget);
     expect(find.byKey(const ValueKey('ask-composer')), findsNothing);
+    // Not a dead end (Jose 12-04): New suggestion opens a fresh one.
+    await tester.tap(find.text('New suggestion'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ask-composer')), findsOneWidget);
+    expect(find.text('Suggest a change…'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('ask-thread-s:sg-1')));
+    await tester.pumpAndSettle();
 
     // A new one files the same suggestion record as before.
     await tester.tap(find.text('Suggest a change'));

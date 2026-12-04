@@ -1775,7 +1775,7 @@ class _AskTabState extends State<AskTab> {
                         ),
                 ),
                 if (thread != null) ...[
-                  _pill(context, thread),
+                  Flexible(child: _pill(context, thread, short: phone)),
                   if (thread['mode'] == 'build')
                     IconButton(
                       key: const ValueKey('ask-panel-toggle'),
@@ -1907,7 +1907,7 @@ class _AskTabState extends State<AskTab> {
               height: box.maxHeight,
               child: Padding(
                 padding: _column(box.maxWidth, 0),
-                child: _composerRow(context),
+                child: _composerRow(context, wide: box.maxWidth >= 600),
               ),
             ),
         ],
@@ -2127,15 +2127,16 @@ class _AskTabState extends State<AskTab> {
   }
 
   /// The one pill a conversation wears: what it is and where it stands.
-  Widget _pill(BuildContext context, Map t) {
+  Widget _pill(BuildContext context, Map t, {bool short = false}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final label = [
-      switch (t['mode']) {
-        'build' => 'Build',
-        'suggestion' => 'Suggestion',
-        _ => 'Assistant',
-      },
+      if (!short || t['status'] == null)
+        switch (t['mode']) {
+          'build' => 'Build',
+          'suggestion' => 'Suggestion',
+          _ => 'Assistant',
+        },
       if (t['status'] != null) _statusLabel(t),
     ].join(' · ');
     return Container(
@@ -2158,7 +2159,13 @@ class _AskTabState extends State<AskTab> {
               color: _modeColor(scheme, t['mode']),
             ),
           const SizedBox(width: 6),
-          Text(label, style: theme.textTheme.labelMedium),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );
@@ -2351,7 +2358,7 @@ class _AskTabState extends State<AskTab> {
     ),
   );
 
-  Widget _composerRow(BuildContext context) => Padding(
+  Widget _composerRow(BuildContext context, {bool wide = true}) => Padding(
     padding: const EdgeInsets.all(12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2443,6 +2450,13 @@ class _AskTabState extends State<AskTab> {
               ],
             ),
           ),
+        // A phone puts the mode switch on its own line, above the box, so a
+        // short screen scrolls it away before the box.
+        if (_modes.length > 1 && _selected == null && !wide)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Align(alignment: Alignment.centerLeft, child: _modeSwitch()),
+          ),
         Container(
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerLow,
@@ -2508,34 +2522,8 @@ class _AskTabState extends State<AskTab> {
                           : _attach,
                       icon: const Icon(Icons.attach_file),
                     ),
-                    if (_modes.length > 1 && _selected == null)
-                      SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        style: const ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        key: const ValueKey('ask-mode-toggle'),
-                        segments: [
-                          if (_canAsk)
-                            const ButtonSegment(
-                              value: 'assistant',
-                              label: Text('Assistant'),
-                            ),
-                          if (_canBuild)
-                            const ButtonSegment(
-                              value: 'build',
-                              label: Text('Build'),
-                            ),
-                          const ButtonSegment(
-                            value: 'suggestion',
-                            label: Text('Suggestions'),
-                          ),
-                        ],
-                        selected: {_mode},
-                        onSelectionChanged: _busy
-                            ? null
-                            : (v) => setState(() => _mode = v.first),
-                      ),
+                    if (_modes.length > 1 && _selected == null && wide)
+                      _modeSwitch(),
                     const Spacer(),
                     const SizedBox(width: 8),
                     _listeningSince != null
@@ -2584,6 +2572,21 @@ class _AskTabState extends State<AskTab> {
         ),
       ],
     ),
+  );
+
+  /// Assistant, Build, Suggestions: the mode a new conversation starts in.
+  Widget _modeSwitch() => SegmentedButton<String>(
+    showSelectedIcon: false,
+    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+    key: const ValueKey('ask-mode-toggle'),
+    segments: [
+      if (_canAsk)
+        const ButtonSegment(value: 'assistant', label: Text('Assistant')),
+      if (_canBuild) const ButtonSegment(value: 'build', label: Text('Build')),
+      const ButtonSegment(value: 'suggestion', label: Text('Suggestions')),
+    ],
+    selected: {_mode},
+    onSelectionChanged: _busy ? null : (v) => setState(() => _mode = v.first),
   );
 }
 
