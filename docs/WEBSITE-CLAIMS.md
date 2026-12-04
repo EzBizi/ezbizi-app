@@ -4293,3 +4293,33 @@ Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbi
 LIVE pages ok - 4 terms, none present (control `ezbizi` 12/12), re-run on /apps/ after the edit 0. Stores: EzBizi
 Play `200`, Apple `resultCount` 1, 0.0.0690. EzChat Play `200`, Apple 1 (1.0). EzTech Play `200`, Apple 0. EzCall,
 EzClient Play `404`, Apple 0.
+
+**Later the same run: the Stripe trigger fired, and EzChat's in-app delete became measurable.** Two more pages
+(pre-edit copies `~/ezb-wp-bak-20261203/page-{5,8}-before.html` and `-head-before.html`; purged bare + www; read back
+live on both; `_ezb_head` `dateModified` and Last updated moved to 3 December on both):
+- **WP 8 `/privacy/` — Stripe added to "these are all of them"** (before Photon). The 11-06 trigger read: "the day
+  Stripe keys land on prod or a company connects, `/privacy/` must name Stripe". Desk: `payment_accounts` 1. Content
+  measured in `InvoicePaymentsController` / `StripeGateway` at `ac59edc93`: Checkout on the business's connected
+  account (card, `us_bank_account`, `affirm`/`klarna`), line items = amount due + what it is for + tip + card fee,
+  Stripe Customer with name + first email (`customerFor`), `receipt_email`, saved cards stay at Stripe; card funding
+  type kept; Terminal location = business/branch address; dispute evidence upload. Worded without the gate's terms
+  (no "invoice", no "bill"). **Trigger:** EzBizi storing a card or bank number, or sending Stripe more than this
+  (phone, address, job details), makes it false. Marketing pages still say nothing about payments (do-not row stands).
+- **WP 5 `/delete-account/`** — added "Or delete it yourself in the app": EzBizi account screen or EzChat › You,
+  *Delete my account*, password, deleted at once (`AccountDeletionController::destroy` purges in a transaction), sole
+  administrator must hand over first or email. Desk: EzChat Play production is 0.0.0703, which has the card
+  (`main_ezchat.dart:420`). EzCall not named: not public (Play record does not exist; iOS held).
+- After the edits all 12 live pages contain their WP post_content again; forbidden-terms over 12 live pages ok - 4
+  terms, none present (control 12/12).
+- No sentence moves for (desk list): call masking (Twilio, already listed; 0 masking lines, recording off by default,
+  streamed never copied), push routing per companion app (Apple/Google item already covers it), EzAI sending the open
+  record's type and id (an id, read through the asker's permissions; ask_threads 38), six customer message templates
+  and On the way / Running late texts (existing Twilio and mail paths, off until switched on), WhatsApp
+  `open_jobs_update` to staff (Meta item already names reports to staff), SSN/EIN (encrypted at rest, unchanged).
+
+**Desk (12-04 ~00:10 UTC), recorded as given** (`docs/agents/done/website-daily-2026-12-03-desk-reply.md`,
+`533a1f61b`): 0697-0704 live, 0703/0704 notes folded into 0703, 0 rolled back. 0 new hosts, scopes, packages, public
+URIs (103 unauth = 100 app + 3 framework); the Pay link now takes POST too. Tap to Pay (`020da83b0`) not in 0704.
+EzTech: Apple review, Play production review (the listing is already public). Training 59/84/12, `phone_ring_groups`
+6, 6 of 15 numbers, Scheduled Jobs Triplex Group 81 / 0 elsewhere (scheduling row stays unwritten). LSA leads 57,984
+all with `remote_id`. No 7th publisher. chats 39, chat_messages 399, hr_change_requests 0.
