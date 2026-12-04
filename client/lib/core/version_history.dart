@@ -7016,11 +7016,41 @@ class VersionRelease {
 
   final String version;
   final String date;
-  final List<String> items;
+
+  /// A plain sentence (every note before 0706), or a [VersionNote].
+  final List<Object> items;
 
   /// When it went live, UTC `yyyy-MM-dd HH:mm` (Jose 11-24: show the time of
   /// deployment, in the viewer's local time). The desk fills it in after the
   /// cut, so the newest row usually has none and the panel falls back to this
   /// build's own BUILT_AT.
   final String? deployed;
+}
+
+/// What kind of change a note is (Jose 12-04), each with its own colour.
+enum NoteTag {
+  newFeature('New'),
+  improvement('Improvement'),
+  fix('Fix'),
+  security('Security'),
+  change('Change'),
+  design('Design'),
+  removed('Removed');
+
+  const NoteTag(this.label);
+  final String label;
+}
+
+/// A release note in Jose's 12-04 style: the tab it is on, its tag, then
+/// what changed. Drawn as "Jobs – Fix" over the sentence.
+class VersionNote {
+  const VersionNote({required this.tab, required this.tag, required this.text});
+
+  final String tab;
+  final NoteTag tag;
+  final String text;
+
+  /// One line, where a note is plain text (the staff Releases card).
+  @override
+  String toString() => '$tab – ${tag.label}: $text';
 }

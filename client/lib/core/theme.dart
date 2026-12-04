@@ -659,6 +659,27 @@ class EzBiziTheme {
 
   static const Color accent = _cyan;
 
+  /// Release notes (Jose 12-04): the tab name's blue, and each tag's colour
+  /// by [NoteTag] name. Dark uses Jose's swatches; light the deeper shade of
+  /// each so it reads on white.
+  static Color noteTab(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xFF38BDF8)
+      : Theme.of(context).colorScheme.primary;
+
+  static Color noteTag(BuildContext context, String tag) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return switch (tag) {
+      'newFeature' => dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
+      'improvement' => dark ? const Color(0xFFA78BFA) : const Color(0xFF6D28D9),
+      'fix' => dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+      'security' => dark ? const Color(0xFFF87171) : const Color(0xFFB91C1C),
+      'change' => dark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
+      'design' => dark ? const Color(0xFFF472B6) : const Color(0xFFBE185D),
+      _ => dark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+    };
+  }
+
   /// The fixed dark surface outside the app proper: the sign-in page's
   /// identity panel (auth_shell.dart draws the same three stops) and the Clock
   /// In lock screen. It looks the same in light and dark by design, so what

@@ -133,7 +133,7 @@ void main() {
       expect(release.date, isNotEmpty);
       expect(release.items, isNotEmpty);
       for (final item in release.items) {
-        expect(item.trim(), isNotEmpty);
+        expect('$item'.trim(), isNotEmpty);
       }
     }
   });
@@ -247,4 +247,83 @@ void main() {
       );
     },
   );
+
+  // Jose 12-04: a structured note is the tab in blue, a dash, the tag in its
+  // colour, and the sentence under it.
+  for (final dark in [false, true]) {
+    testWidgets('a structured note shows its tab, tag and text '
+        '(${dark ? 'dark' : 'light'})', (tester) async {
+      final theme = dark ? EzBiziTheme.dark() : EzBiziTheme.light();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const Scaffold(
+            body: VersionNoteLine(
+              note: VersionNote(
+                tab: 'Jobs',
+                tag: NoteTag.fix,
+                text: 'A job moved to tomorrow keeps its technician.',
+              ),
+            ),
+          ),
+        ),
+      );
+      final line = tester.widget<RichText>(
+        find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText() == 'Jobs – Fix',
+        ),
+      );
+      final spans = <TextSpan>[];
+      line.text.visitChildren((s) {
+        if (s is TextSpan && s.style?.color != null && s.text != null) {
+          spans.add(s);
+        }
+        return true;
+      });
+      expect(spans.map((s) => s.text), ['Jobs', 'Fix']);
+      final ctx = tester.element(find.byType(VersionNoteLine));
+      expect(spans.first.style!.color, EzBiziTheme.noteTab(ctx));
+      expect(spans.first.style!.fontWeight, FontWeight.w700);
+      expect(spans.last.style!.color, EzBiziTheme.noteTag(ctx, 'fix'));
+      expect(spans.last.style!.color, isNot(spans.first.style!.color));
+      expect(
+        find.text('A job moved to tomorrow keeps its technician.'),
+        findsOneWidget,
+      );
+    });
+  }
+
+  for (final dark in [false, true]) {
+    testWidgets('seven tags, seven colours, none the tab blue '
+        '(${dark ? 'dark' : 'light'})', (tester) async {
+      late BuildContext ctx;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? EzBiziTheme.dark() : EzBiziTheme.light(),
+          home: Builder(
+            builder: (c) {
+              ctx = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      final colours = {
+        for (final t in NoteTag.values) EzBiziTheme.noteTag(ctx, t.name),
+      };
+      expect(colours, hasLength(NoteTag.values.length));
+      expect(colours, isNot(contains(EzBiziTheme.noteTab(ctx))));
+    });
+  }
+
+  test('a structured note reads as one line where notes are plain text', () {
+    expect(
+      const VersionNote(
+        tab: 'Jobs',
+        tag: NoteTag.newFeature,
+        text: 'x',
+      ).toString(),
+      'Jobs – New: x',
+    );
+  });
 }

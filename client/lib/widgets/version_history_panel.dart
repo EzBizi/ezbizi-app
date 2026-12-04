@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/api_client.dart';
 
 import '../core/build_info.dart';
+import '../core/theme.dart';
 import '../core/timestamps.dart';
 import '../core/version_history.dart';
 import 'side_panel.dart';
@@ -166,20 +167,25 @@ class _ReleaseBlock extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            for (final item in release.items) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('·  ', style: theme.textTheme.bodyMedium),
-                    Expanded(
-                      child: Text(item, style: theme.textTheme.bodyMedium),
-                    ),
-                  ],
+            for (final (i, item) in release.items.indexed)
+              if (item is VersionNote)
+                VersionNoteLine(
+                  note: item,
+                  first: i == 0 || release.items[i - 1] is! VersionNote,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('·  ', style: theme.textTheme.bodyMedium),
+                      Expanded(
+                        child: Text('$item', style: theme.textTheme.bodyMedium),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
           ],
         ),
       ),
@@ -199,4 +205,58 @@ String _when(BuildContext context, VersionRelease release, bool current) {
       : DateTime.tryParse('${utc.replaceFirst(' ', 'T')}:00Z')?.toLocal();
   if (at == null) return release.date;
   return '${at.day} ${shortMonths[at.month - 1]} ${at.year} · ${TimeOfDay.fromDateTime(at).format(context)}';
+}
+
+/// One note in Jose's 12-04 style: "Jobs – Fix" in the tab's blue and the
+/// tag's colour, the sentence under it, a thin line between notes.
+class VersionNoteLine extends StatelessWidget {
+  const VersionNoteLine({super.key, required this.note, this.first = true});
+
+  final VersionNote note;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      key: ValueKey('version-note-${note.tab}-${note.tag.name}'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: first
+          ? null
+          : BoxDecoration(
+              border: Border(
+                top: BorderSide(color: theme.colorScheme.outlineVariant),
+              ),
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: note.tab,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: EzBiziTheme.noteTab(context),
+                  ),
+                ),
+                const TextSpan(text: ' – '),
+                TextSpan(
+                  text: note.tag.label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: EzBiziTheme.noteTag(context, note.tag.name),
+                  ),
+                ),
+              ],
+            ),
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 2),
+          Text(note.text, style: theme.textTheme.bodyMedium),
+        ],
+      ),
+    );
+  }
 }
