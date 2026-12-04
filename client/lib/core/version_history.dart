@@ -13,7 +13,13 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
-    VersionRelease(version: '0.0.0705', date: '4 Dec 2026', items: [
+    VersionRelease(version: '0.0.0706', date: '4 Dec 2026', items: [
+      'EzAI redesigned as one piece: a cleaner chat, conversation list and side panel, without the starter questions',
+      'Task Board: closing a task while searching keeps your search results; Convert to subitem has a search box',
+      'Switch view remembers which companies you expanded, across restarts',
+      'EzCall no longer asks for location in the background',
+    ]),
+    VersionRelease(version: '0.0.0705', date: '4 Dec 2026', deployed: '2026-12-04 15:28', items: [
       'The job page follows Workiz: tabs with counts, Client / Job / Schedule / Team cards, and a Timeline of everything that happened',
       'EzTech: Take payment on a job, with Tap to Pay on Android phones or a Bluetooth card reader; the payment lands on the invoice with a receipt',
       'EzAI answers show tables, links to the records they mention, where the figures came from, and suggested next questions',
