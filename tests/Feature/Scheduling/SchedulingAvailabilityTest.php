@@ -231,6 +231,37 @@ class SchedulingAvailabilityTest extends TestCase
     }
 
     /**
+     * Jovanni Martin, suggestion 01a2420f (Jose: "make sure to note it as well
+     * when it is given"): a branch with no address still gets the closest
+     * location to the ZIP, marked as such; one with its own address is not marked.
+     */
+    public function test_a_branch_with_no_address_gets_the_closest_location_marked_as_such(): void
+    {
+        $tenant = $this->provisionTenant('Alpha');
+        $this->dallas($tenant);
+        \Illuminate\Support\Facades\DB::table('zip_centroids')->insert([
+            ['zip' => '75201', 'latitude' => 32.79, 'longitude' => -96.80],
+            ['zip' => '78701', 'latitude' => 30.27, 'longitude' => -97.74],
+            ['zip' => '76102', 'latitude' => 32.75, 'longitude' => -97.33],
+        ]);
+        $other = $this->extraFranchise($tenant, 'Elsewhere');
+        $this->inTenant($tenant['org'], function () use ($tenant, $other) {
+            foreach ([['9 Far Rd', 'Austin', '78701'], ['3 Close Ave', 'Fort Worth', '76102']] as [$street, $city, $zip]) {
+                \App\Models\BusinessLocation::create(['organization_id' => $tenant['org']->id, 'company_id' => $tenant['company']->id,
+                    'franchise_id' => $other->id, 'remote_name' => 'locations/'.$city, 'title' => 'A1',
+                    'address_line1' => $street, 'city' => $city, 'state' => 'TX', 'postal_code' => $zip]);
+            }
+        });
+        $office = fn () => $this->signedInAs($tenant['admin'])->getJson('/api/v1/scheduling/availability?zip=75201')->json('data.areas.0.office');
+
+        $this->assertSame(['3 Close Ave, Fort Worth, TX, 76102', true, '75201'], [$office()['line'], $office()['closest'], $office()['closest_to']]);
+
+        $this->inTenant($tenant['org'], fn () => $tenant['company']->update(['address_line1' => '1 Main St', 'city' => 'Dallas', 'state' => 'TX', 'postal_code' => '75201']));
+        $this->assertSame('1 Main St, Dallas, TX 75201', $office()['line']);
+        $this->assertArrayNotHasKey('closest', $office(), 'its own address is not marked');
+    }
+
+    /**
      * Mia, 2026-10-02: San Antonio is set up closed every day, and Availability
      * said "check Workiz" as if nobody had set it up. A week saved with every
      * day closed is set up, and closed.
