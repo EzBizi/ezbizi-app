@@ -13,6 +13,13 @@ class VersionHistory {
   VersionHistory._();
 
   static const List<VersionRelease> releases = [
+    VersionRelease(version: '0.0.0710', date: '4 Dec 2026', items: [
+      VersionNote(tab: 'EzAI', tag: NoteTag.newFeature, text: 'Conversations can be organised into your own sections, with unread replies marked and a search that looks inside conversations.'),
+      VersionNote(tab: 'EzAI', tag: NoteTag.newFeature, text: 'A conversation can be branched from any answer, nested under another, reordered, and handled with Alt keyboard shortcuts.'),
+      VersionNote(tab: 'EzAI', tag: NoteTag.newFeature, text: 'Every conversation has a details panel showing when it started, who can see it, its branches and its attachments.'),
+      VersionNote(tab: 'EzAI', tag: NoteTag.improvement, text: 'A suggestion now shows each step on its way into the app, with dates, the team’s notes and what changed when it went live.'),
+      VersionNote(tab: 'Task Board', tag: NoteTag.improvement, text: 'Archiving a task can now be undone, archived tasks are one click away under Archive, and the ⋯ and right-click menus offer the same actions.'),
+    ]),
     VersionRelease(version: '0.0.0709', date: '4 Dec 2026', items: [
       VersionNote(tab: 'Dashboard', tag: NoteTag.newFeature, text: 'Each role now has a default dashboard template, set under Settings › Roles. Everyone starts with their role’s layout and can still choose another template or customise their own.'),
       VersionNote(tab: 'Dashboard', tag: NoteTag.design, text: 'The dashboard has been redesigned: headline figures across the top, one Needs attention list with links, and clearer boxes without empty charts.'),
