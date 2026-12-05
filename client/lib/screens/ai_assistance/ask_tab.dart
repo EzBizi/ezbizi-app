@@ -1329,7 +1329,8 @@ class _AskTabState extends State<AskTab> {
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth;
-        final build = _thread?['mode'] == 'build' && _open;
+        // Details for every conversation (Jose 12-04, sidebar A), Build's progress inside.
+        final build = _thread != null && _selected != null && _open;
         if (width < 760) {
           if (!_open) return _threadList(context);
           return build && _panelOnly
@@ -2380,7 +2381,7 @@ class _AskTabState extends State<AskTab> {
                 ),
               Expanded(
                 child: Text(
-                  'Progress',
+                  'Details',
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
@@ -2395,39 +2396,165 @@ class _AskTabState extends State<AskTab> {
             ],
           ),
           const SizedBox(height: 8),
-          ..._progress(context, t),
-          const SizedBox(height: 18),
-          Text(
-            'Outputs (${outs.length})',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          if (outs.isEmpty)
+          if (t['mode'] == 'build') ...[
+            const SizedBox(height: 12),
+            ..._progress(context, t),
+          ],
+          ..._details(context, t),
+          if (t['mode'] == 'build' || t['mode'] == 'suggestion') ...[
+            const SizedBox(height: 18),
             Text(
-              'Previews, pictures and files the EzBizi team sends show here.',
-              style: theme.textTheme.bodyMedium,
-            ),
-          for (final (m, f) in outs)
-            Card(
-              key: ValueKey('ask-output-${m['id']}-${f['index']}'),
-              margin: const EdgeInsets.only(bottom: 8, right: 8),
-              child: ListTile(
-                leading: Icon(_kindIcon(f), color: scheme.primary),
-                title: Text(
-                  '${f['name']}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text('EzBizi team · ${_when(m['created_at'])}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => setState(() => _viewing = (m, f)),
+              'Outputs (${outs.length})',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
               ),
             ),
+            const SizedBox(height: 6),
+            if (outs.isEmpty)
+              Text(
+                'Previews, pictures and files the EzBizi team sends show here.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            for (final (m, f) in outs)
+              Card(
+                key: ValueKey('ask-output-${m['id']}-${f['index']}'),
+                margin: const EdgeInsets.only(bottom: 8, right: 8),
+                child: ListTile(
+                  leading: Icon(_kindIcon(f), color: scheme.primary),
+                  title: Text(
+                    '${f['name']}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text('EzBizi team · ${_when(m['created_at'])}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => setState(() => _viewing = (m, f)),
+                ),
+              ),
+          ],
         ],
       ),
     );
+  }
+
+  /// About, branches and attachments: what every conversation's details show.
+  List<Widget> _details(BuildContext context, Map t) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final messages = _list(t['messages']);
+    final row = (_threads ?? const <Map<String, dynamic>>[]).firstWhere(
+      (x) => x['id'] == _selected,
+      orElse: () => const {},
+    );
+    final parent = (_threads ?? const <Map<String, dynamic>>[]).firstWhere(
+      (x) => x['id'] == row['parent_id'],
+      orElse: () => const {},
+    );
+    final children = [
+      for (final x in _threads ?? const <Map<String, dynamic>>[])
+        if (x['parent_id'] == _selected) x,
+    ];
+    final attachments = [
+      for (final m in messages)
+        if (m['role'] == 'user')
+          for (final f in _list(m['files'])) (m, f),
+    ];
+    Widget heading(String s) => Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 6),
+      child: Text(
+        s,
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+    Widget kv(IconData i, String k, String v) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(i, size: 17, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 10),
+          SizedBox(width: 92, child: Text(k, style: theme.textTheme.bodySmall)),
+          Expanded(
+            child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
+    Widget link(Map x, IconData icon, String sub) => Card(
+      key: ValueKey('ask-detail-link-${x['id']}'),
+      margin: const EdgeInsets.only(bottom: 6, right: 8),
+      child: ListTile(
+        dense: true,
+        leading: Icon(icon, color: scheme.primary),
+        title: Text(
+          '${x['title'] ?? ''}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(sub),
+        onTap: () => _openThread('${x['id']}'),
+      ),
+    );
+    return [
+      heading('About'),
+      kv(
+        _modeIcon(t['mode']),
+        'Mode',
+        [
+          switch (t['mode']) {
+            'build' => 'Build',
+            'suggestion' => 'Suggestion',
+            _ => 'Assistant',
+          },
+          if (t['status'] != null) _statusLabel(t),
+        ].join(' · '),
+      ),
+      kv(
+        Icons.schedule,
+        'Created',
+        messages.isEmpty ? '' : _whenFull(messages.first['created_at']),
+      ),
+      kv(
+        Icons.bolt,
+        'Last active',
+        messages.isEmpty ? '' : _whenFull(messages.last['created_at']),
+      ),
+      kv(Icons.forum_outlined, 'Messages', '${messages.length}'),
+      kv(
+        Icons.lock_outline,
+        'Who sees it',
+        t['mode'] == 'assistant' || t['mode'] == null
+            ? 'Only you'
+            : 'You and the EzBizi team',
+      ),
+      if (parent.isNotEmpty || children.isNotEmpty) ...[
+        heading('Branches'),
+        if (parent.isNotEmpty)
+          link(parent, Icons.vertical_align_top, 'Where this one came from'),
+        for (final c in children)
+          link(c, Icons.call_split, 'Branched from this one'),
+      ],
+      if (attachments.isNotEmpty) ...[
+        heading('Attachments (${attachments.length})'),
+        for (final (m, f) in attachments)
+          Card(
+            key: ValueKey('ask-attachment-${m['id']}-${f['index']}'),
+            margin: const EdgeInsets.only(bottom: 6, right: 8),
+            child: ListTile(
+              dense: true,
+              leading: Icon(_kindIcon(f), color: scheme.primary),
+              title: Text(
+                '${f['name']}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text('You · ${_when(m['created_at'])}'),
+              onTap: () => setState(() => _viewing = (m, f)),
+            ),
+          ),
+      ],
+    ];
   }
 
   /// One output, full size: a picture to zoom, the HTML in the sandboxed
@@ -2668,10 +2795,10 @@ class _AskTabState extends State<AskTab> {
                 ),
                 if (thread != null) ...[
                   Flexible(child: _pill(context, thread, short: phone)),
-                  if (thread['mode'] == 'build')
+                  if (_selected != null)
                     IconButton(
                       key: const ValueKey('ask-panel-toggle'),
-                      tooltip: 'Details and outputs',
+                      tooltip: 'Details',
                       isSelected: _panelOpen,
                       onPressed: () => setState(() {
                         _panelOpen = !_panelOpen || !_panelOnly;
