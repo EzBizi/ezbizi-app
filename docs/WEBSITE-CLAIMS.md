@@ -4323,3 +4323,41 @@ URIs (103 unauth = 100 app + 3 framework); the Pay link now takes POST too. Tap 
 EzTech: Apple review, Play production review (the listing is already public). Training 59/84/12, `phone_ring_groups`
 6, 6 of 15 numbers, Scheduled Jobs Triplex Group 81 / 0 elsewhere (scheduling row stays unwritten). LSA leads 57,984
 all with `remote_id`. No 7th publisher. chats 39, chat_messages 399, hr_change_requests 0.
+
+## 2026-12-04: 0.0.0705-0.0.0709 live, and `/privacy/` said location was asked only for Field tracking while EzTech's Take payment asks for it
+
+Production `/download/windows.json` reads 0.0.0709 at `985f20141`. Before editing, all 12 live pages contained their WP
+post_content (method of 12-02); no WP page changed since the 12-03 run (posts 5/8/69 at 12-04 00:0x UTC were that run).
+
+**The false one, found in code, not in the desk's list.** Tap to Pay (`020da83b0`, `ca606e24d`) is in 0709, and EzTech
+Android **0.0.0708 is public on Play** (the Play page carries `"0.0.0708"`). `take_payment.dart:60-69` requests
+`Permission.locationWhenInUse` on Android before Stripe Terminal starts (plus Bluetooth scan/connect for the M2 reader;
+on iPhone the SDK asks itself). `/privacy/` said "your location, only if your employer has turned on Field tracking".
+The desk's reply named the Bluetooth permissions and missed location — read the client code, not only the reply.
+
+One page edited, WP 8 `/privacy/` (pre-edit copies `~/ezb-wp-bak-20261204/page-8-before.html` and `-head-before.html`;
+purged bare + www; read back live on both; `_ezb_head` `dateModified` and Last updated now 4 December):
+- **Location:** "...Field tracking for your role — described in full below — or while you take a card payment in
+  EzTech, because Stripe's card-reading software will not start without it; when that payment uses a card reader, also
+  **Bluetooth**, to find and connect to the reader." Not claimed: that location goes to Stripe (unmeasured).
+  **Trigger:** EzTech (or EzBizi) sending the phone's location to EzBizi's server during a payment makes it incomplete.
+- **Where EzBizi runs:** named EzTech beside EzChat ("both of which sign in to the same account") — EzTech has been
+  public on Play since 12-03 and the page named only EzChat (same miss as EzChat on 11-30).
+- **Stripe item:** added "A card tapped on a technician's phone in EzTech, or read by the business's card reader, is
+  read by Stripe's own software and goes straight to Stripe, so EzBizi never sees the card number." Worded without the
+  gate's terms. Marketing pages still say nothing about payments (do-not row stands).
+- No sentence moves for: EzCall dropping background location (not public), HR sign-in email change (old address told,
+  new confirms; account email already covered), company hierarchy (names/avatars to members, no contact details), job
+  Timeline (no new data), EzAI "Send as a suggestion" (Suggestions already described), dashboard template per role.
+
+Gate: `check-site.py` ok - 8 pages, 8 sitemap entries (repo copy, frozen); forbidden-terms (LINE-split) over the 12
+LIVE pages ok - 4 terms, none present (control `ezbizi` 12/12), before and after the edit. Stores: EzBizi Play `200`,
+Apple 1 (0.0.0702). EzChat Play `200`, Apple 1. EzTech Play `200` (0.0.0708), Apple 0 — App Store badge still waits.
+EzCall, EzClient Play `404`, Apple 0. Bogus id 404. `/apps/` matches all of this.
+
+**Desk (12-05 ~00:05 UTC), recorded as given** (`docs/agents/done/website-daily-2026-12-04-desk-reply.md`): 0705-0709
+live, 0 rolled back. 0 new hosts, scopes, public URIs; pubspec adds `mek_stripe_terminal` 5.6.0 and
+`permission_handler` 12.0.1. Training 59/84/12, `phone_ring_groups` 6, 6 of 15 numbers, Scheduled Jobs Triplex Group 82
++ EzBizi Demo 1 / 0 elsewhere (scheduling row stays unwritten). LSA leads 58,362 all with `remote_id`; first count of
+7+-row `created_at` clusters: 1,040 (bulk imports, unverified per row — LSA row stands unwritten). No 7th publisher.
+EzCall Play record exists as an unsubmitted production draft, waiting on Jose (demo video, IARC rating).
