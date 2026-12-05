@@ -577,6 +577,52 @@ void main() {
     );
   });
 
+  testWidgets('every conversation has details: about, who sees it, its '
+      'branches and attachments (sidebar A phase 4)', (tester) async {
+    await pump(tester, (r) async {
+      if (r.url.path.endsWith('/ask/threads/t-1')) {
+        return json({'data': thread()});
+      }
+      return json({
+        'data': [
+          {'id': 't-1', 'title': 'Tip field', 'mode': 'assistant'},
+          {
+            'id': 't-2',
+            'title': 'Only tips',
+            'mode': 'assistant',
+            'parent_id': 't-1',
+          },
+        ],
+      });
+    });
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('ask-panel'));
+    expect(panel, findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.text('Only you')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.byKey(const ValueKey('ask-detail-link-t-2')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: panel,
+        matching: find.byKey(const ValueKey('ask-attachment-m-1-0')),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.textContaining('Outputs')),
+      findsNothing,
+    );
+  });
+
   testWidgets('Stop while EzAI works, then Try again', (tester) async {
     var state = 'waiting';
     Map<String, Object?> msg(
@@ -1053,7 +1099,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(posts.keys.any((k) => k.endsWith('/to-build/a-1')), isTrue);
     // One pill says what it is and where it stands (Jose 12-04).
-    expect(find.text('Build · Received'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('ask-stage')),
+        matching: find.text('Build · Received'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a picture shows in the bubble and opens full size; a '
