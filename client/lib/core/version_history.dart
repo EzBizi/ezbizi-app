@@ -20,7 +20,7 @@ class VersionHistory {
       VersionNote(tab: 'EzAI', tag: NoteTag.improvement, text: 'A suggestion now shows each step on its way into the app, with dates, the team’s notes and what changed when it went live.'),
       VersionNote(tab: 'Task Board', tag: NoteTag.improvement, text: 'Archiving a task can now be undone, archived tasks are one click away under Archive, and the ⋯ and right-click menus offer the same actions.'),
     ]),
-    VersionRelease(version: '0.0.0709', date: '4 Dec 2026', items: [
+    VersionRelease(version: '0.0.0709', date: '4 Dec 2026', deployed: '2026-12-04 18:35', items: [
       VersionNote(tab: 'Dashboard', tag: NoteTag.newFeature, text: 'Each role now has a default dashboard template, set under Settings › Roles. Everyone starts with their role’s layout and can still choose another template or customise their own.'),
       VersionNote(tab: 'Dashboard', tag: NoteTag.design, text: 'The dashboard has been redesigned: headline figures across the top, one Needs attention list with links, and clearer boxes without empty charts.'),
     ]),
