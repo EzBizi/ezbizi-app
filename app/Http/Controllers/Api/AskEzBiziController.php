@@ -51,7 +51,7 @@ class AskEzBiziController extends Controller
         $like = '%'.addcslashes($q, '%_\\').'%';
         $rows = AskThread::query()->where('user_id', $request->user()->getKey())
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('title', 'like', $like)->orWhere('messages', 'like', $like)))
-            ->orderByRaw('pinned_at is null')->latest('pinned_at')->latest('updated_at')->get()
+            ->orderByRaw('pinned_at is null')->latest('pinned_at')->orderByRaw('position is null')->orderBy('position')->latest('updated_at')->get()
             ->map(fn (AskThread $t) => [
                 'id' => $t->id,
                 'title' => $t->title,
@@ -62,6 +62,7 @@ class AskEzBiziController extends Controller
                 'pinned' => $t->pinned_at !== null,
                 'archived' => $t->archived_at !== null,
                 'section' => $t->section,
+                'parent_id' => $t->parent_id,
                 'unread' => self::unread($t),
             ]);
 
@@ -143,8 +144,17 @@ class AskEzBiziController extends Controller
             'pinned' => ['sometimes', 'boolean'],
             'archived' => ['sometimes', 'boolean'],
             'section' => ['sometimes', 'nullable', 'string', 'regex:/^[a-z0-9-]{1,40}$/'],
+            'parent' => ['sometimes', 'nullable', 'uuid'],
             'unread' => ['sometimes', 'boolean'],
         ]);
+        if (array_key_exists('parent', $in)) {
+            // Nested one level under another of theirs, never under itself or its own child.
+            $parent = $in['parent'] === null ? null : $this->mine($request, (string) $in['parent']);
+            abort_if($parent !== null && ($parent->id === $thread->id || $parent->parent_id === $thread->id), 422, 'It cannot sit under itself.');
+            // One level: under the one it sits under, when that one is still theirs.
+            $root = $parent?->parent_id === null ? null : AskThread::query()->where('user_id', $request->user()->getKey())->find($parent->parent_id);
+            $thread->parent_id = $root?->id ?? $parent?->id;
+        }
         if (array_key_exists('section', $in)) {
             $thread->section = $in['section'];
         }
@@ -192,6 +202,8 @@ class AskEzBiziController extends Controller
             $this->store->delete($f['path'], $f['disk']);
         }
         $thread->delete();
+        // What sat under it stands on its own.
+        AskThread::query()->where('user_id', $request->user()->getKey())->where('parent_id', $thread->id)->update(['parent_id' => null]);
 
         return response()->json([], 204);
     }
@@ -271,6 +283,55 @@ class AskEzBiziController extends Controller
             Str::isUuid($turn) ? $turn : (string) Str::uuid(), $this->view($request), self::here($request));
 
         return response()->json(['data' => $this->present($thread->refresh())]);
+    }
+
+    /**
+     * Branch (Jose 12-04, like Claude's fork): a new conversation with this
+     * one's history up to a message (all of it when none is named), its own
+     * copies of the attachments, sitting under the one it came from.
+     */
+    public function branch(Request $request, string $id): JsonResponse
+    {
+        $thread = $this->mine($request, $id);
+        abort_if($thread->mode !== AskThread::ASSISTANT, 422, 'Only an Assistant conversation can be branched.');
+        $upTo = (string) $request->input('message', '');
+        $messages = [];
+        foreach ($thread->messages ?? [] as $m) {
+            $m['files'] = array_values(array_filter(array_map(fn ($f) => ($bytes = $this->store->contents($f['path'], $f['disk'])) === null ? null
+                : [...$f, 'path' => $this->store->putContents($bytes, dirname($f['path']), pathinfo($f['path'], PATHINFO_EXTENSION), $f['disk'])],
+                $m['files'] ?? [])));
+            unset($m['action']);   // a write offered there is not offered again here
+            $messages[] = $m;
+            if ($upTo !== '' && $m['id'] === $upTo) {
+                break;
+            }
+        }
+        $copy = AskThread::create([
+            'user_id' => $request->user()->getKey(),
+            'title' => Str::limit('Branch: '.$thread->title, 80, '…'),
+            'messages' => $messages,
+            'mode' => AskThread::ASSISTANT,
+            'section' => $thread->section,
+            'parent_id' => $thread->parent_id ?? $thread->id,
+            'last_read_at' => now(),
+        ]);
+
+        return response()->json(['data' => $this->present($copy)], 201);
+    }
+
+    /** Move up / Move down: the order they put a group in. */
+    public function order(Request $request): JsonResponse
+    {
+        $ids = $request->validate(['ids' => ['required', 'array', 'max:500'], 'ids.*' => ['uuid']])['ids'];
+        $mine = AskThread::query()->where('user_id', $request->user()->getKey())->whereIn('id', $ids)->get()->keyBy('id');
+        foreach (array_values($ids) as $i => $tid) {
+            if ($t = $mine->get($tid)) {
+                $t->timestamps = false;
+                $t->forceFill(['position' => $i])->save();
+            }
+        }
+
+        return response()->json([], 204);
     }
 
     /** A change to EzBizi for someone without Build (Shneor 12-04): filed as their suggestion with one tap. */
