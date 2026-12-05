@@ -564,6 +564,24 @@ class _AskTabState extends State<AskTab> {
             ),
           ),
         ),
+      // Branch from any answer (Jose 12-04): this history up to here.
+      if (m['role'] == 'assistant' &&
+          (_thread?['mode'] ?? 'assistant') == 'assistant' &&
+          m['id'] != null &&
+          !_busy)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: ValueKey('ask-branch-${m['id']}'),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+            ),
+            onPressed: () => _branch('$_selected', '${m['id']}'),
+            icon: const Icon(Icons.call_split, size: 16),
+            label: const Text('Branch from here'),
+          ),
+        ),
       if (follow.isNotEmpty && last && !_busy)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -905,7 +923,7 @@ class _AskTabState extends State<AskTab> {
         title: Text(label, style: TextStyle(color: color)),
         trailing: keys && key != null
             ? Text(
-                key,
+                'Alt+$key',
                 style: TextStyle(
                   color: scheme.onSurfaceVariant,
                   fontWeight: FontWeight.w700,
@@ -936,8 +954,13 @@ class _AskTabState extends State<AskTab> {
           key: 'U',
         ),
         item('rename', Icons.edit_outlined, 'Rename', key: 'R'),
+        if ((t['mode'] ?? 'assistant') == 'assistant')
+          item('branch', Icons.call_split, 'Branch', key: 'F'),
         const PopupMenuDivider(),
+        item('up', Icons.arrow_upward, 'Move up'),
+        item('down', Icons.arrow_downward, 'Move down'),
         item('section', Icons.drive_file_move_outline, 'Move to section…'),
+        item('nest', Icons.subdirectory_arrow_right, 'Nest under…'),
         item(
           'archive',
           archived ? Icons.unarchive_outlined : Icons.archive_outlined,
@@ -972,10 +995,140 @@ class _AskTabState extends State<AskTab> {
         await _flag(id, {'archived': t['archived'] != true});
       case 'section':
         await _moveMenu(t, at ?? Offset.zero);
+      case 'branch':
+        await _branch(id);
+      case 'up' || 'down':
+        await _move(t, v == 'up' ? -1 : 1);
+      case 'nest':
+        await _nestMenu(t, at ?? Offset.zero);
       case 'delete':
         // Asks in the row itself, not a dialog (house rule: no modals).
         setState(() => _rowDelete = id);
     }
+  }
+
+  /// Branch (Jose 12-04, like Claude's fork): a new conversation with this
+  /// one's history up to [message] (all of it when null), opened at once.
+  Future<void> _branch(String id, [String? message]) async {
+    final r = await widget.api.post('/ask/threads/$id/branch', {
+      'message': ?message,
+    });
+    if (!mounted) return;
+    if (!r.ok || r.data is! Map) {
+      setState(() => _error = r.message);
+      return;
+    }
+    await _loadList();
+    await _openThread('${(r.data as Map)['id']}');
+  }
+
+  /// The conversations [t] sits among, in the order they are drawn: same
+  /// pinned, same section, same parent.
+  List<Map<String, dynamic>> _siblings(Map t) {
+    final known = {for (final x in _sections) '${x['id']}'};
+    String group(Map x) => x['pinned'] == true
+        ? 'pinned'
+        : known.contains('${x['section']}')
+        ? '${x['section']}'
+        : 'recent';
+    return [
+      for (final x in _threads ?? const <Map<String, dynamic>>[])
+        if (x['archived'] != true &&
+            x['mode'] != 'suggestion' &&
+            group(x) == group(t) &&
+            x['parent_id'] == t['parent_id'])
+          x,
+    ];
+  }
+
+  /// Move up / Move down: one place within its group, kept by the server.
+  Future<void> _move(Map t, int by) async {
+    final group = _siblings(t);
+    final i = group.indexWhere((x) => x['id'] == t['id']);
+    final j = i + by;
+    if (i < 0 || j < 0 || j >= group.length) return;
+    final moved = group.removeAt(i);
+    group.insert(j, moved);
+    final r = await widget.api.post('/ask/threads/order', {
+      'ids': [for (final x in group) x['id']],
+    });
+    if (!mounted) return;
+    if (!r.ok) {
+      setState(() => _error = r.message);
+      return;
+    }
+    await _loadList();
+  }
+
+  /// "Nest under": another conversation of the same group; it then sits
+  /// indented beneath it.
+  Future<void> _nestMenu(Map t, Offset at) async {
+    final box = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final hosts = [
+      for (final x in _threads ?? const <Map<String, dynamic>>[])
+        if (x['id'] != t['id'] &&
+            x['parent_id'] == null &&
+            x['archived'] != true &&
+            x['mode'] != 'suggestion')
+          x,
+    ].take(15);
+    final v = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & const Size(1, 1),
+        Offset.zero & box.size,
+      ),
+      items: [
+        for (final x in hosts)
+          PopupMenuItem(
+            key: ValueKey('ask-nest-${x['id']}'),
+            value: '${x['id']}',
+            child: ListTile(
+              leading: Icon(_modeIcon(x['mode'])),
+              title: Text(
+                '${x['title'] ?? ''}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        if (t['parent_id'] != null)
+          const PopupMenuItem(
+            value: '',
+            child: ListTile(
+              leading: Icon(Icons.vertical_align_top),
+              title: Text('Not nested'),
+            ),
+          ),
+      ],
+    );
+    if (!mounted || v == null) return;
+    await _flag('${t['id']}', {'parent': v.isEmpty ? null : v});
+  }
+
+  /// Alt+letter on the conversation that is open (the menu shows them).
+  KeyEventResult _shortcut(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent || !HardwareKeyboard.instance.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    final v = switch (e.logicalKey) {
+      LogicalKeyboardKey.keyP => 'pin',
+      LogicalKeyboardKey.keyU => 'unread',
+      LogicalKeyboardKey.keyR => 'rename',
+      LogicalKeyboardKey.keyF => 'branch',
+      LogicalKeyboardKey.keyA => 'archive',
+      LogicalKeyboardKey.keyD => 'delete',
+      _ => null,
+    };
+    final t = (_threads ?? const <Map<String, dynamic>>[]).firstWhere(
+      (x) => x['id'] == _selected,
+      orElse: () => const {},
+    );
+    if (v == null || t.isEmpty || t['mode'] == 'suggestion') {
+      return KeyEventResult.ignored;
+    }
+    _act(v, t);
+    return KeyEventResult.handled;
   }
 
   /// "Move to section": theirs, none, or a new one named in the list.
@@ -1168,6 +1321,11 @@ class _AskTabState extends State<AskTab> {
 
   @override
   Widget build(BuildContext context) {
+    // Alt+P/U/R/F/A/D on the open conversation, wherever focus is inside.
+    return Focus(onKeyEvent: _shortcut, child: _layout(context));
+  }
+
+  Widget _layout(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.maxWidth;
@@ -1344,7 +1502,15 @@ class _AskTabState extends State<AskTab> {
       );
     }
 
-    Widget row(Map t) {
+    final visible = {for (final t in active) '${t['id']}'};
+    List<Map> kids(Map t) => [
+      for (final x in active)
+        if (x['parent_id'] == t['id']) x,
+    ];
+    bool nested(Map t) =>
+        t['parent_id'] != null && visible.contains('${t['parent_id']}');
+
+    Widget leaf(Map t) {
       final r = _row(context, t);
       if (!wide || t['mode'] == 'suggestion') return r;
       return Draggable<String>(
@@ -1358,6 +1524,33 @@ class _AskTabState extends State<AskTab> {
           ),
         ),
         child: r,
+      );
+    }
+
+    Widget row(Map t) {
+      if (nested(t)) return const SizedBox.shrink();
+      final children = kids(t);
+      if (children.isEmpty) return leaf(t);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          leaf(t),
+          for (final c in children)
+            Padding(
+              key: ValueKey('ask-nested-${c['id']}'),
+              padding: const EdgeInsets.only(left: 18),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.subdirectory_arrow_right,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  Expanded(child: leaf(c)),
+                ],
+              ),
+            ),
+        ],
       );
     }
 

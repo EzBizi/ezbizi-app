@@ -2398,6 +2398,7 @@ Route::prefix('v1')
             Route::get('', [AskEzBiziController::class, 'index']);
             Route::post('', [AskEzBiziController::class, 'store']);
             Route::post('dictate', [AskEzBiziController::class, 'dictate']);
+            Route::post('order', [AskEzBiziController::class, 'order']);
             Route::get('turns/{turn}', [AskEzBiziController::class, 'turnSteps']);
             Route::get('{thread}', [AskEzBiziController::class, 'show']);
             Route::delete('{thread}', [AskEzBiziController::class, 'destroy']);
@@ -2407,6 +2408,7 @@ Route::prefix('v1')
             Route::post('{thread}/to-build/{message}', [AskEzBiziController::class, 'toBuild']);
             Route::post('{thread}/to-suggestion/{message}', [AskEzBiziController::class, 'toSuggestion']);
             Route::post('{thread}/cancel', [AskEzBiziController::class, 'cancel']);
+            Route::post('{thread}/branch', [AskEzBiziController::class, 'branch']);
             Route::post('{thread}/retry', [AskEzBiziController::class, 'retry']);
             Route::get('{thread}/files/{message}/{index}', [AskEzBiziController::class, 'attachment'])->whereNumber('index');
         });

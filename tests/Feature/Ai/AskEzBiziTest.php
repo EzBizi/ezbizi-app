@@ -589,6 +589,41 @@ class AskEzBiziTest extends TestCase
         $this->signedInAs($other)->patchJson("/api/v1/ask/threads/{$id}", ['title' => 'Mine now'])->assertNotFound();
     }
 
+    /** Jose 12-04, sidebar A phase 3: branch from a message, nest under, and their own order. */
+    public function test_branch_nest_and_order(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('suggestions/x/roster.png', 'PNG');
+        $t = $this->provisionTenant('Alpha');
+        $user = $this->userWithRole($t, 'Lead Manager', ['ask_ezbizi.view']);
+        $m = fn (string $id, string $role, string $body, array $files = []) => ['id' => $id, 'role' => $role, 'body' => $body, 'cites' => [], 'files' => $files, 'at' => now()->toIso8601String()];
+        $shot = ['name' => 'roster.png', 'mime' => 'image/png', 'size' => 3, 'disk' => 'local', 'path' => 'suggestions/x/roster.png'];
+        $a = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'Dispatchers', 'section' => 'hiring', 'messages' => [
+            $m('m1', 'user', 'Dispatchers?', [$shot]), $m('m2', 'assistant', '13 of them.'), $m('m3', 'user', 'Phones?'), $m('m4', 'assistant', 'Extensions…'),
+        ]]));
+        $b = $this->inTenant($t['org'], fn () => AskThread::create(['user_id' => $user->id, 'title' => 'Other', 'messages' => []]));
+
+        $branch = $this->signedInAs($user)->postJson("/api/v1/ask/threads/{$a->id}/branch", ['message' => 'm2'])->assertCreated()->json('data');
+        $this->assertSame(['m1', 'm2'], array_column($branch['messages'], 'id'));
+        $row = collect($this->signedInAs($user)->getJson('/api/v1/ask/threads')->json('data'))->firstWhere('id', $branch['id']);
+        $this->assertSame($a->id, $row['parent_id']);
+        $this->assertSame('hiring', $row['section']);
+        // Its own copy of the picture: deleting the original leaves it.
+        $this->signedInAs($user)->deleteJson("/api/v1/ask/threads/{$a->id}")->assertSuccessful();
+        $this->assertSame('PNG', $this->signedInAs($user)->get("/api/v1/ask/threads/{$branch['id']}/files/m1/0")->streamedContent());
+
+        // Nest under, never under itself.
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$b->id}", ['parent' => $branch['id']])->assertOk();
+        $this->signedInAs($user)->patchJson("/api/v1/ask/threads/{$b->id}", ['parent' => $b->id])->assertStatus(422);
+        $this->assertSame($branch['id'], collect($this->signedInAs($user)->getJson('/api/v1/ask/threads')->json('data'))->firstWhere('id', $b->id)['parent_id']);
+
+        // Their order.
+        $this->signedInAs($user)->postJson('/api/v1/ask/threads/order', ['ids' => [$b->id, $branch['id']]])->assertNoContent();
+        $this->assertSame([$b->id, $branch['id']], array_column($this->signedInAs($user)->getJson('/api/v1/ask/threads')->json('data'), 'id'));
+        $this->signedInAs($user)->postJson('/api/v1/ask/threads/order', ['ids' => [$branch['id'], $b->id]])->assertNoContent();
+        $this->assertSame([$branch['id'], $b->id], array_column($this->signedInAs($user)->getJson('/api/v1/ask/threads')->json('data'), 'id'));
+    }
+
     /** Jose 12-04, sidebar A: sections, unread dots, read on open, and search over the words. */
     public function test_sections_unread_and_search(): void
     {

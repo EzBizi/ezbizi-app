@@ -24,7 +24,7 @@ class AskThread extends Model implements HoldsPersonalData
     use BelongsToTenant;
     use HasUuids;
 
-    protected $fillable = ['organization_id', 'user_id', 'title', 'messages', 'suggestion_id', 'status', 'release_version', 'mode', 'pinned_at', 'archived_at', 'section', 'last_read_at'];
+    protected $fillable = ['organization_id', 'user_id', 'title', 'messages', 'suggestion_id', 'status', 'release_version', 'mode', 'pinned_at', 'archived_at', 'section', 'last_read_at', 'parent_id', 'position'];
 
     /** Assistant = Grok, instant; Build = the EzBizi team, relayed (Jose 12-02: "you for building and grok for the rest"). */
     public const ASSISTANT = 'assistant';

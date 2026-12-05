@@ -9,6 +9,7 @@ import 'package:ezbizi_client/core/timestamps.dart';
 import 'package:ezbizi_client/screens/ai_assistance/ask_tab.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -496,6 +497,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('ask-thread-t-3')), findsOneWidget);
     expect(find.byKey(const ValueKey('ask-thread-t-4')), findsNothing);
+  });
+
+  testWidgets('sidebar A phase 3: branches nest under their parent; Branch, '
+      'Branch from here, Move down and Alt+P', (tester) async {
+    await pump(tester, (r) async {
+      if (r.url.path.endsWith('/branch')) {
+        return json({
+          'data': {
+            'id': 't-9',
+            'title': 'Branch: Tip field',
+            'mode': 'assistant',
+            'messages': <Object>[],
+          },
+        }, 201);
+      }
+      if (r.url.path.endsWith('/order')) return http.Response('', 204);
+      if (r.method == 'PATCH') return json({'data': thread()});
+      if (r.url.path.endsWith('/ask/threads/t-1')) {
+        return json({'data': thread()});
+      }
+      if (r.url.path.contains('/ask/threads/t-')) {
+        return json({
+          'data': {
+            'id': 't-9',
+            'title': 'Branch',
+            'mode': 'assistant',
+            'messages': <Object>[],
+          },
+        });
+      }
+      return json({
+        'data': [
+          {'id': 't-1', 'title': 'Tip field', 'mode': 'assistant'},
+          {
+            'id': 't-2',
+            'title': 'Only remote ones',
+            'mode': 'assistant',
+            'parent_id': 't-1',
+          },
+          {'id': 't-3', 'title': 'Dispatchers', 'mode': 'assistant'},
+        ],
+      });
+    });
+    expect(find.byKey(const ValueKey('ask-nested-t-2')), findsOneWidget);
+
+    // Move down: the group's new order goes to the server.
+    await tester.tap(
+      find.byKey(const ValueKey('ask-thread-t-1')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-menu-down')));
+    await tester.pumpAndSettle();
+    final order =
+        bodies[sent.lastIndexWhere((r) => r.url.path.endsWith('/order'))];
+    expect(order, contains('"ids":["t-3","t-1"]'));
+
+    // Branch from here, under an answer.
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('ask-branch-m-2')));
+    await tester.pumpAndSettle();
+    final branch =
+        bodies[sent.lastIndexWhere((r) => r.url.path.endsWith('/branch'))];
+    expect(branch, contains('"message":"m-2"'));
+
+    // Alt+P pins the open conversation.
+    await tester.tap(find.byKey(const ValueKey('ask-thread-t-3')));
+    await tester.pumpAndSettle();
+    await tester.showKeyboard(find.byKey(const ValueKey('ask-composer')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    expect(
+      sent.where((r) => r.method == 'PATCH' && r.url.path.endsWith('/t-3')),
+      hasLength(1),
+    );
   });
 
   testWidgets('Stop while EzAI works, then Try again', (tester) async {
